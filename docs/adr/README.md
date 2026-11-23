@@ -1,0 +1,18 @@
+# Architecture decision records
+
+An ADR records one significant decision: the context, what we decided, and the consequences.
+To add one, copy [template.md](template.md) to the next number and link it below.
+ADRs are not edited after acceptance; a new ADR supersedes an old one.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-ai-authors-deterministic-runs.md) | AI writes and repairs tests; a deterministic engine runs them | Accepted |
+| [0002](0002-temporal-orchestration.md) | Temporal for durable flow orchestration | Accepted |
+| [0003](0003-typescript-everywhere.md) | TypeScript across the stack | Accepted |
+| [0004](0004-docker-compose-first.md) | Docker Compose first, Kubernetes when scale or on-premises needs it | Accepted |
+| [0005](0005-flows-as-yaml-in-git.md) | Flows are YAML files stored in the customer's Git repository | Accepted |
+| [0006](0006-llm-gateway.md) | One LLM gateway with redaction and pluggable providers | Accepted |
+| [0007](0007-pgvector-first.md) | pgvector before a dedicated vector database | Accepted |
+| [0008](0008-nats-job-queues.md) | NATS JetStream for runner job queues | Proposed |
+| [0009](0009-npm-workspaces.md) | npm workspaces instead of pnpm and Turborepo | Accepted |
+| [0010](0010-engine-as-library.md) | The run engine is a library shared by the CLI and the orchestrator | Accepted |

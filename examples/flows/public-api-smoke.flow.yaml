@@ -1,0 +1,44 @@
+# A flow you can run today against a public test API (needs internet access):
+#   node apps/cli/dist/bin.js run examples/flows/public-api-smoke.flow.yaml --env-file examples/env/public.yaml
+flow: Public API smoke test
+id: examples.public-api-smoke
+description: Creates a post, reads a user, and checks values pass between steps.
+tags: [example]
+context:
+  title: Chainwright smoke test
+
+steps:
+  - id: create_post
+    name: Create a post
+    channel: api
+    request:
+      method: POST
+      url: "${env.baseUrl}/posts"
+      body: { title: "${title}", body: "Created by Chainwright", userId: 1 }
+    extract: { postId: body.id, userId: body.userId }
+    assert:
+      status: 201
+      body.title: "${title}"
+
+  - id: get_author
+    name: Read the author of the post
+    channel: api
+    request:
+      url: "${env.baseUrl}/users/${create_post.userId}"
+    extract: { email: body.email }
+    assert:
+      status: 200
+      body.id: "${create_post.userId}"
+      body.email: "contains:@"
+
+  - id: list_posts
+    name: List the author's posts and check there are some
+    channel: api
+    request:
+      url: "${env.baseUrl}/posts"
+      query: { userId: 1 }
+    retry: { attempts: 2, delay: 1s }
+    timeout: 15s
+    assert:
+      status: 200
+      body[0].userId: 1

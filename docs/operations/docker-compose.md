@@ -1,0 +1,65 @@
+# Docker Compose stack
+
+The Compose file at `deploy/compose/docker-compose.yml` runs the infrastructure Chainwright is built on.
+Application services (API, studio, orchestrator, agents, runners) are added to it as each one is built.
+Kubernetes comes later, with the same images ([ADR 0004](../adr/0004-docker-compose-first.md)).
+
+## Start it
+
+```bash
+cp deploy/compose/.env.example deploy/compose/.env
+# Edit deploy/compose/.env and replace every CHANGE_ME value
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d
+docker compose -f deploy/compose/docker-compose.yml ps
+```
+
+`deploy/compose/.env` is ignored by Git. Never commit it.
+
+## Services
+
+All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
+
+| Service | Image | Local port | Purpose |
+|---|---|---|---|
+| postgres | `pgvector/pgvector:pg16` | 5432 | Control-plane database and vector search |
+| redis | `redis:7.4-alpine` | 6379 | Cache, locks, live run state |
+| nats | `nats:2.10-alpine` (JetStream) | 4222 | Job queues to runners |
+| temporal | `temporalio/auto-setup:1.25.2` | 7233 | Durable flow orchestration |
+| temporal-ui | `temporalio/ui:2.31.2` | 8233 | Workflow inspection UI |
+| minio | `minio/minio` | 9000 (S3 API), 9001 (console) | Evidence storage |
+| keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode) |
+
+Optional profiles:
+
+| Profile | Adds | Start with |
+|---|---|---|
+| `telco` | Mailpit email test server (UI on 8025, SMTP on 1025); USSD and SMS simulators will join here | `--profile telco` |
+| `analytics` | ClickHouse for results analytics | `--profile analytics` |
+| `observability` | Grafana on 3001 | `--profile observability` |
+
+## Configuration
+
+| Variable | Used by | Notes |
+|---|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | postgres, temporal | Temporal stores its data in the same Postgres |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | minio | Password must be at least 8 characters |
+| `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin` |
+
+## Everyday commands
+
+```bash
+# Stop, keeping data
+docker compose -f deploy/compose/docker-compose.yml stop
+# Stop and delete all data volumes
+docker compose -f deploy/compose/docker-compose.yml down -v
+# Follow logs for one service
+docker compose -f deploy/compose/docker-compose.yml logs -f temporal
+# Check the file without starting anything (also run in CI)
+npm run compose:check
+```
+
+## Production notes
+
+This stack is for development and demos. Before production use: pin image versions you have tested,
+use managed databases and object storage, keep secrets in a vault, run Keycloak in production mode
+with TLS, and move to Kubernetes with Helm and KEDA when you need autoscaled runners.

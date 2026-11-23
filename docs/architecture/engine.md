@@ -1,0 +1,125 @@
+# Run engine
+
+The engine (`packages/engine`) runs one flow and returns a result with every step's status,
+evidence and checks. It is deterministic: given the same flow, environment and system responses,
+it does the same thing every time and makes no AI calls. This page must match `src/runner.ts`.
+
+## Where it fits
+
+The engine is a library. Today the `cw` CLI calls it directly. In phase 1 the Temporal flow
+orchestrator will call the same library inside durable workflow activities, so the behaviour
+described here is the behaviour everywhere ([ADR 0010](../adr/0010-engine-as-library.md)).
+
+```mermaid
+flowchart LR
+  CLI["cw run"] --> E["runFlow()"]
+  ORCH["Temporal orchestrator (planned)"] --> E
+  E --> R["Adapter registry"]
+  R --> API["API adapter"]
+  R -.-> DB["DB adapter (planned)"]
+  R -.-> USSD["USSD adapter (planned)"]
+  R -.-> SMS["SMS adapter (planned)"]
+  E --> REP["JUnit / JSON result"]
+```
+
+## Run order
+
+1. **setup** steps, in order.
+2. **steps**, in order.
+3. **teardown** steps, in order. These always run.
+
+When a setup or main step does not pass (status `failed`, `error` or `not_compiled`), later setup and
+main steps are **skipped**, except steps marked `runAlways: true`.
+
+A teardown step, or a `runAlways` step, is skipped with a clear message when it reads values from a
+step that never produced any (for example, a reversal that needs `${dial.txnRef}` when `dial` was
+skipped). Problems in teardown never block other teardown steps.
+
+## One step, in detail
+
+```mermaid
+flowchart TD
+  A[Step] --> B{Has channel details?}
+  B -- no --> NC[not_compiled]
+  B -- yes --> C{Runner for channel?}
+  C -- no --> ER1[error]
+  C -- yes --> D["Fill in ${...} (except extract and assert)"]
+  D -- missing value --> ER2[error]
+  D --> E["Adapter executes, with timeout"]
+  E -- throws or times out --> ER3[error]
+  E --> F[Extract values]
+  F -- no match --> FA1[failed]
+  F --> G["Fill in ${...} in assert, then check"]
+  G -- any check fails --> FA2[failed]
+  G --> P[passed]
+```
+
+- **Filling in values.** Every text value except `extract` rules is interpolated just before the
+  attempt. A value that is exactly one `${...}` keeps its type. A missing value is an `error`
+  with a message such as `"env.coreApi" has no value`, and the channel is not called.
+- **Timeouts.** Each attempt gets the step's `timeout`, else 30 seconds. SMS steps with
+  `waitFor.timeout` get that timeout plus 5 seconds. On timeout the adapter's abort signal fires and
+  the step is an `error` with `Timed out after N ms`.
+- **Saving values.** After the adapter returns, the step's output data plus its extracted values are
+  saved under the step id. They are saved even if a check then fails, so cleanup can still use them.
+- **Checks.** `assert` values are interpolated, then compared with the output (see the
+  [flow format](../reference/flow-format.md#assertions)). Channel shorthands such as USSD
+  `expect.finalScreen` become checks too.
+- **Retries.** With `retry: { attempts, delay }` the whole attempt (fill in, execute, extract, check)
+  repeats until it passes or attempts run out. The result records how many attempts were used.
+
+## Statuses
+
+| Step status | Meaning |
+|---|---|
+| `passed` | Ran and every check passed |
+| `failed` | Ran, but a check failed or an extraction found nothing |
+| `error` | Could not run: missing value, no runner for the channel, timeout, connection problem |
+| `skipped` | Not run because an earlier step did not pass, or it needed values from steps that did not run |
+| `not_compiled` | Plain-English only; needs the AI author (planned) or hand-written channel details |
+
+| Run status | When |
+|---|---|
+| `passed` | No step failed or errored and every step was compiled |
+| `failed` | At least one step `failed` or `error` |
+| `incomplete` | Nothing failed, but at least one step was `not_compiled` |
+
+## Secret masking
+
+Every secret value of 3 or more characters is replaced with `••••` in step messages, evidence,
+assertion details and reports before anything leaves the engine. The API adapter also redacts
+`Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence.
+Numbers are not masked, so keep secrets as text.
+
+## Events
+
+`runFlow(flow, { onEvent })` emits `step:start`, `step:end` and `run:end`. The CLI uses these to
+print progress; the web studio will stream them to the live run view.
+
+## Adapters
+
+An adapter drives one channel and implements:
+
+```ts
+interface ChannelAdapter {
+  readonly channel: Channel;
+  execute(step: Step, ctx: { signal: AbortSignal; env: Record<string, unknown>; log(msg: string): void }): Promise<StepOutput>;
+}
+
+interface StepOutput {
+  data: Record<string, unknown>;   // what extract and assert paths read
+  text?: string;                   // what regex extraction reads
+  evidence?: Evidence[];           // request/response, transcript, query, message, screenshot, log
+}
+```
+
+Adapters receive the step with values already filled in. They throw only for problems that stop the
+step (connection refused, invalid URL) and must stop work when `signal` fires. They never decide
+pass or fail; the engine does that from `assert`. Register adapters with `AdapterRegistry`;
+`createDefaultAdapters()` returns the adapters available in this build.
+
+## Reports
+
+- `toJUnitXml(result)`: one `<testcase>` per step; `failed` becomes `<failure>`, `error` becomes `<error>`,
+  `skipped` and `not_compiled` become `<skipped>`. Jenkins, GitHub Actions, GitLab and Azure DevOps read it.
+- The full `RunResult` is plain JSON (`cw run --json`).

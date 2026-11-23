@@ -1,0 +1,199 @@
+/**
+ * Schema for Chainwright flow files (`*.flow.yaml`).
+ *
+ * A flow is one business process tested end to end. It has optional `setup`
+ * steps, the main `steps`, and `teardown` steps that always run. Every step
+ * runs on one channel and is either:
+ *  - explicit: it carries the channel details (an HTTP request, a SQL query, ...), or
+ *  - intent-only: it carries a plain-English `intent` that the AI author compiles later.
+ *
+ * The full reference lives in docs/reference/flow-format.md. Keep the two in sync.
+ */
+import { z } from 'zod';
+
+export const CHANNELS = ['web', 'api', 'db', 'ussd', 'sms', 'mobile', 'perf'] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+export const CHANNEL_LABELS: Record<Channel, string> = {
+  web: 'Web',
+  api: 'API',
+  db: 'Database',
+  ussd: 'USSD',
+  sms: 'SMS',
+  mobile: 'Mobile',
+  perf: 'Performance',
+};
+
+export const STEP_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
+export const FLOW_ID_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/;
+export const DURATION_PATTERN = /^\d+(\.\d+)?(ms|s|m)$/;
+const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const Duration = z.string().regex(DURATION_PATTERN, 'Use a duration such as 500ms, 30s or 2m');
+
+const common = {
+  id: z
+    .string()
+    .regex(STEP_ID_PATTERN, 'Step ids start with a lowercase letter and use only lowercase letters, digits and underscores'),
+  /** Plain-English sentence shown in the business view. */
+  name: z.string().min(1).optional(),
+  /** Plain-English description of what the step should do; compiled by the AI author. */
+  intent: z.string().min(1).optional(),
+  /** Values to save from the step output, by name. */
+  extract: z
+    .record(z.string().regex(NAME_PATTERN, 'Extract names must be identifiers such as txnRef'), z.string().min(1))
+    .optional(),
+  /** Checks on the step output: path -> expected value or matcher. */
+  assert: z.record(z.string().min(1), z.unknown()).optional(),
+  timeout: Duration.optional(),
+  retry: z
+    .strictObject({
+      attempts: z.number().int().min(1).max(10),
+      delay: Duration.optional(),
+    })
+    .optional(),
+  /** Run this step even when an earlier step failed. Teardown steps always run. */
+  runAlways: z.boolean().optional(),
+};
+
+const HttpMethod = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+
+const HttpRequest = z.strictObject({
+  method: HttpMethod.default('GET'),
+  url: z.string().min(1),
+  headers: z.record(z.string(), z.string()).optional(),
+  query: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+  body: z.unknown().optional(),
+});
+
+export const ApiStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('api'),
+  request: HttpRequest.optional(),
+});
+
+export const DbStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('db'),
+  /** Named connection configured by an admin; defaults to "default". */
+  connection: z.string().min(1).optional(),
+  query: z.string().min(1).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const UssdStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('ussd'),
+  session: z.string().min(1).optional(),
+  inputs: z.array(z.union([z.string(), z.number()]).transform(String)).optional(),
+  expect: z.strictObject({ finalScreen: z.string().optional() }).optional(),
+});
+
+export const SmsStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('sms'),
+  waitFor: z
+    .strictObject({
+      to: z.string().min(1),
+      from: z.string().optional(),
+      contains: z.string().optional(),
+      timeout: Duration.optional(),
+    })
+    .optional(),
+});
+
+const UiAction = z.record(z.string(), z.unknown());
+
+export const WebStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('web'),
+  actions: z.array(UiAction).optional(),
+});
+
+export const MobileStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('mobile'),
+  actions: z.array(UiAction).optional(),
+});
+
+export const PerfStepSchema = z.strictObject({
+  ...common,
+  channel: z.literal('perf'),
+  profile: z
+    .strictObject({
+      users: z.number().int().min(1),
+      duration: Duration,
+      rampUp: Duration.optional(),
+      thresholds: z.record(z.string(), z.string()).optional(),
+    })
+    .optional(),
+  request: HttpRequest.optional(),
+});
+
+export const StepSchema = z.discriminatedUnion(
+  'channel',
+  [ApiStepSchema, DbStepSchema, UssdStepSchema, SmsStepSchema, WebStepSchema, MobileStepSchema, PerfStepSchema],
+  {
+    error: (issue) =>
+      issue.code === 'invalid_union' ? `channel must be one of: ${CHANNELS.join(', ')}` : undefined,
+  },
+);
+
+export const FlowSchema = z.strictObject({
+  flow: z.string().min(1, 'Give the flow a name'),
+  id: z
+    .string()
+    .regex(FLOW_ID_PATTERN, 'Flow ids use lowercase words separated by dots or hyphens, such as payments.cash-out'),
+  description: z.string().optional(),
+  tags: z.array(z.string().min(1)).default([]),
+  /** Link to the requirement this flow covers, such as JIRA:PAY-412. */
+  requirement: z.string().optional(),
+  /** Dataset reference; the flow runs once per row. */
+  data: z.string().optional(),
+  /** Named values available to every step as ${name}. */
+  context: z.record(z.string().regex(NAME_PATTERN, 'Context names must be identifiers'), z.unknown()).default({}),
+  setup: z.array(StepSchema).default([]),
+  steps: z.array(StepSchema).min(1, 'A flow needs at least one step'),
+  teardown: z.array(StepSchema).default([]),
+});
+
+export type Flow = z.output<typeof FlowSchema>;
+export type Step = z.output<typeof StepSchema>;
+export type ApiStep = z.output<typeof ApiStepSchema>;
+export type DbStep = z.output<typeof DbStepSchema>;
+export type UssdStep = z.output<typeof UssdStepSchema>;
+export type SmsStep = z.output<typeof SmsStepSchema>;
+export type WebStep = z.output<typeof WebStepSchema>;
+export type MobileStep = z.output<typeof MobileStepSchema>;
+export type PerfStep = z.output<typeof PerfStepSchema>;
+export type Phase = 'setup' | 'steps' | 'teardown';
+
+/** What an explicit step must carry, per channel. Used in validation messages. */
+export const COMPILED_FIELDS: Record<Channel, string> = {
+  api: 'a request',
+  db: 'a query',
+  ussd: 'a session',
+  sms: 'a waitFor block',
+  web: 'actions',
+  mobile: 'actions',
+  perf: 'a profile and a request',
+};
+
+/** True when the step has the concrete channel details needed to run without the AI author. */
+export function isCompiled(step: Step): boolean {
+  switch (step.channel) {
+    case 'api':
+      return step.request !== undefined;
+    case 'db':
+      return step.query !== undefined;
+    case 'ussd':
+      return step.session !== undefined;
+    case 'sms':
+      return step.waitFor !== undefined;
+    case 'web':
+    case 'mobile':
+      return (step.actions?.length ?? 0) > 0;
+    case 'perf':
+      return step.profile !== undefined && step.request !== undefined;
+  }
+}

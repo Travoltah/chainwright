@@ -1,0 +1,30 @@
+# Chainwright documentation
+
+## Using Chainwright
+
+- [Getting started](guides/getting-started.md): install, run the tests, run your first flow
+- [Writing flows](guides/writing-flows.md): build a cross-channel flow step by step
+- [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion
+- [CLI guide](guides/cli.md): `cw validate` and `cw run`
+- [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
+
+## How it works
+
+- [Product vision](product/vision.md): what we are building and for whom
+- [Architecture overview](architecture/overview.md): layers, services and how a run flows through them
+- [Run engine](architecture/engine.md): exact execution behaviour, statuses and masking
+- [Integrations](architecture/integrations.md): connector model, including Figma, Jira and CI tools
+- [Architecture decisions (ADRs)](adr/README.md)
+
+## Running it
+
+- [Docker Compose stack](operations/docker-compose.md)
+- [Security model](security/security-model.md)
+
+## Developing it
+
+- [Contributing](../CONTRIBUTING.md)
+- [Repository structure](development/repo-structure.md)
+- [Testing](development/testing.md)
+- [Roadmap](roadmap.md) and [changelog](../CHANGELOG.md)
+- [Design references](design/README.md): blueprint, wireframes and clickable prototype

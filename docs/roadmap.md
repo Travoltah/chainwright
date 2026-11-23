@@ -1,0 +1,52 @@
+# Roadmap
+
+This page tracks what is built. Update it in the same change that builds something.
+
+## Phase 1: MVP foundation (in progress)
+
+- [x] Monorepo, strict TypeScript, CI on GitHub Actions
+- [x] Flow format with schema and semantic validation (line-numbered issues)
+- [x] `${...}` expression language: chaining values and arithmetic
+- [x] Run engine: phases, extraction, assertions, retries, timeouts, masking, cleanup rules
+- [x] API channel adapter
+- [x] `cw validate` and `cw run` with env files, secrets, JSON and JUnit output
+- [x] Docker Compose infrastructure stack
+- [x] Documentation set and ADRs
+- [ ] Database channel adapter (Postgres, MySQL, SQL Server, Oracle) with read-only connections
+- [ ] Data rows: run a flow once per row of a dataset (`data:`)
+- [ ] Suites and tags: `cw run --tags smoke`
+- [ ] Control-plane API service (NestJS) with projects, environments and runs
+- [ ] Temporal orchestrator calling the engine
+- [ ] Web channel (Playwright) with compiled actions and evidence
+- [ ] AI Author agent: compile plain-English intents into steps
+- [ ] Web studio: plain-English editor, visual builder, run viewer
+- [ ] Git sync (GitHub first), Jira defects
+
+## Phase 2: Process power
+
+- [ ] USSD channel with session simulator, SMS channel with SMPP simulator
+- [ ] Test data manager
+- [ ] Self-healing with a review queue; Triage agent
+- [ ] Process template library
+- [ ] Excel import/export, TestRail, Zephyr, Xray
+- [ ] Slack and Microsoft Teams notifications
+- [ ] Figma: tests from prototypes, visual checks
+- [ ] Web recorder
+
+## Phase 3: Scale
+
+- [ ] Mobile channel (Appium or Maestro) and mobile recorder
+- [ ] Flows as load tests (k6)
+- [ ] ClickHouse dashboards
+- [ ] Kubernetes with Helm and KEDA runner autoscaling
+- [ ] SSO, RBAC and audit hardening
+- [ ] GitLab, Bitbucket and Azure DevOps
+
+## Phase 4: Enterprise
+
+- [ ] On-premises and air-gapped Helm install
+- [ ] Self-hosted LLM support
+- [ ] Explorer agent
+- [ ] Selenium, Postman and JMeter importers
+- [ ] Connector marketplace
+- [ ] SOC 2 Type II audit

@@ -1,0 +1,23 @@
+{
+  "name": "@chainwright/flow-schema",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Flow file format for Chainwright: schema, parser, semantic validator and the ${...} expression language.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

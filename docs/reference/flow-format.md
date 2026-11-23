@@ -1,0 +1,152 @@
+# Flow format reference
+
+A **flow** is one business process tested end to end. Flows are YAML files named `*.flow.yaml`
+and are stored in Git. The schema lives in `packages/flow-schema/src/schema.ts`; this page must match it.
+
+Check a file at any time with `cw validate <path>`.
+
+## File structure
+
+```yaml
+flow: Agent cash-out, end to end      # required: readable name
+id: payments.cash-out                 # required: lowercase words separated by dots or hyphens
+description: Optional longer text
+tags: [smoke, payments]               # optional: used to pick suites
+requirement: JIRA:PAY-412             # optional: link to the requirement this flow covers
+data: datasets/subscribers.yaml       # optional: dataset reference (row iteration is planned)
+context:                              # optional: named values every step can use as ${name}
+  amount: 500
+  fee: 10
+
+setup: []                             # optional: steps that prepare the run
+steps: []                             # required: at least one step
+teardown: []                          # optional: cleanup steps that always run
+```
+
+Unknown keys are rejected, so typos such as `intnet:` are caught by validation.
+
+## Steps
+
+Every step has an `id` and a `channel`, plus either:
+
+- **channel details** (an *explicit* step that runs today if its channel runner exists), or
+- an **`intent`** in plain English (compiled into channel details by the AI author, which is planned).
+
+A step may have both; the details are used to run it and the intent documents it.
+
+### Fields every step accepts
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | text, required | Unique in the flow. Starts with a lowercase letter; lowercase letters, digits and `_` only. Other steps use it to read this step's values. |
+| `channel` | required | One of `web`, `api`, `db`, `ussd`, `sms`, `mobile`, `perf`. |
+| `name` | text | Plain-English sentence shown in the business view and in reports. |
+| `intent` | text | Plain-English description of what the step does. |
+| `extract` | map of name → rule | Values to save from the output. See [Extraction](#extraction). |
+| `assert` | map of path → expected | Checks on the output. See [Assertions](#assertions). |
+| `timeout` | duration | Maximum time for one attempt. Default `30s`. |
+| `retry` | `{ attempts, delay }` | Try again when the step does not pass. `attempts` is 1 to 10; `delay` is a duration. |
+| `runAlways` | true/false | Run even after an earlier step failed. Teardown steps always run. |
+
+Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
+
+### Channel details
+
+| Channel | Fields | Runner status |
+|---|---|---|
+| `api` | `request: { method, url, headers, query, body }`. `method` defaults to `GET`. An object `body` is sent as JSON. | Available |
+| `db` | `query`, `params` (named parameters), `connection` (named connection; default `default`) | Planned |
+| `ussd` | `session` (the code to dial, such as `"*123#"`), `inputs` (list of replies), `expect: { finalScreen }` | Planned |
+| `sms` | `waitFor: { to, from, contains, timeout }` | Planned |
+| `web` | `actions` (list of compiled UI actions) | Planned |
+| `mobile` | `actions` (list of compiled UI actions) | Planned |
+| `perf` | `profile: { users, duration, rampUp, thresholds }` and `request` | Planned |
+
+What each channel returns as output (and so what `extract` and `assert` can read):
+
+| Channel | Output data |
+|---|---|
+| `api` | `status` (number), `ok` (true for 2xx), `headers`, `body` (parsed JSON, else text), `durationMs`. Regex extraction reads the raw response body. |
+
+Output for the planned channels is documented here as each runner ships.
+
+## Using values: `${...}`
+
+Any text value can include `${...}`. The engine fills it in just before the step runs.
+
+| Write | Reads |
+|---|---|
+| `${env.coreApi}` | A value from the environment file (`--env-file`) |
+| `${secrets.pin}` | A secret (from `CW_SECRET_PIN` locally, a vault in production). Masked in all output. |
+| `${data.msisdn}` | A value from the current data row |
+| `${amount}` | A value from the flow's `context` |
+| `${dial.txnRef}` | A value saved by an earlier step (`dial`), by extraction or from its output |
+
+Paths can go into objects and lists: `${verify.body.items[0].id}`.
+
+Expressions support numbers, quoted text, parentheses and `+ - * /`:
+
+```yaml
+assert:
+  rows[0].balance: "${before.balance - amount - fee}"
+intent: "Search for ${'Ref ' + dial.txnRef}"
+```
+
+Rules:
+
+- When a value is exactly one `${...}`, it keeps its type (a number stays a number). Otherwise the result is text.
+- Numeric text such as `"12,450.00"` counts as a number in arithmetic and comparisons.
+- `+` joins text when either side is not a number.
+- There are no function calls; flow files cannot run code.
+
+Validation catches references to unknown names, to steps that run later, and to the step itself.
+It warns when you read a value that the referenced step does not list in `extract`.
+
+## Extraction
+
+`extract` saves values from a step's output under a name that later steps read as `${stepId.name}`.
+
+| Rule | Example | Saves |
+|---|---|---|
+| Path | `body.ref`, `$.body.items[0].id`, `path:status` | The value at that path in the output data |
+| Pattern | `"regex:Ref[: ]+(\\w+)"` | The first capture group, or the whole match if there is none, from the output text |
+
+A step's output data is also readable by later steps, so `${verify_api.status}` works without extraction.
+Extraction makes the dependency explicit and is checked by validation.
+
+## Assertions
+
+`assert` maps a path in the output to what you expect there. Every entry is checked; the step fails if any does not pass.
+
+| Expected | Passes when |
+|---|---|
+| A plain value: `200`, `COMPLETED`, `"${amount}"` | The value matches. Numbers and numeric text compare as numbers (`500` equals `"500.00"`); objects and lists compare deeply. |
+| `exists` / `absent` | The path has a value / has none |
+| `contains:<text>` | The value, as text, contains `<text>` |
+| `matches:<pattern>` | The value matches the regular expression |
+| `not:<value>` | The value does not match `<value>` |
+| `eq:<value>` | The value matches `<value>` (use when the value itself starts with a keyword) |
+| `gt:<n>` `gte:<n>` `lt:<n>` `lte:<n>` | Numeric comparison |
+
+Failure messages say what was expected and what was found, for example
+`body.state: expected to be "COMPLETED", got "REVERSED"`.
+
+For USSD, `expect.finalScreen` is a shorthand for an assertion on the `finalScreen` output.
+
+## YAML tips
+
+- Quote values that contain `${`, `:`, `#`, `*`, `[`, `]`, `{` or `}`: `session: "*123#"`, `url: "${env.api}/x"`.
+- Inside inline maps `{ ... }`, paths with brackets must be quoted: `extract: { balance: "rows[0].balance" }`.
+- In double-quoted YAML, a regex backslash is written twice: `"regex:Ref (\\w+)"`.
+- Use `>` for long plain-English intents; line breaks are folded into spaces.
+
+## Secrets
+
+Never write a password, PIN or token directly in a flow. Use `${secrets.name}`.
+Validation warns when a key such as `password`, `pin`, `token`, `apiKey` or `Authorization` has a literal value.
+
+## Full example
+
+See [`examples/flows/payments/cash-out.flow.yaml`](../../examples/flows/payments/cash-out.flow.yaml)
+for a cross-channel flow and [`examples/flows/public-api-smoke.flow.yaml`](../../examples/flows/public-api-smoke.flow.yaml)
+for one you can run today.

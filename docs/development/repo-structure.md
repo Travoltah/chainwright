@@ -1,0 +1,49 @@
+# Repository structure
+
+```
+chainwright/
+├─ apps/
+│  └─ cli/                    The cw command
+│     └─ src/
+│        ├─ bin.ts            Entry point (process I/O only)
+│        ├─ main.ts           Commands: validate, run; argument parsing; exit codes
+│        └─ main.test.ts
+├─ packages/
+│  ├─ flow-schema/            Flow file format (shared by every other package)
+│  │  └─ src/
+│  │     ├─ schema.ts         Zod schema for flows and steps, per channel
+│  │     ├─ expression.ts     ${...} parser and evaluator
+│  │     ├─ validate.ts       Semantic checks: ids, references, plain-text secrets
+│  │     ├─ parse.ts          YAML to Flow, with line numbers for issues
+│  │     └─ duration.ts       "30s" to milliseconds
+│  └─ engine/                 Run engine
+│     └─ src/
+│        ├─ runner.ts         runFlow(): phases, steps, retries, timeouts, statuses
+│        ├─ context.ts        Values available to ${...}; interpolation
+│        ├─ extract.ts        Path and regex extraction
+│        ├─ assert.ts         Assertion matchers
+│        ├─ mask.ts           Secret masking
+│        ├─ path.ts           "body.items[0].id" lookups
+│        ├─ adapters/         Channel adapters (http.ts today) and the registry
+│        └─ report/junit.ts   JUnit XML
+├─ examples/
+│  ├─ flows/                  Example flows (validated in CI)
+│  └─ env/                    Example environment files
+├─ deploy/compose/            Docker Compose stack and .env.example
+├─ docs/                      Documentation (start at docs/README.md)
+├─ .github/workflows/ci.yml   CI: build, test, validate examples, check Compose
+├─ CLAUDE.md                  Instructions for AI assistants working in this repo
+└─ tsconfig.base.json         Shared TypeScript settings
+```
+
+## Conventions
+
+- npm workspaces (`packages/*`, `apps/*`); TypeScript project references build them in dependency order with `tsc -b`.
+- Each package compiles `src/` to `dist/`. Tests compile with the code and run from `dist/`.
+- Package names use the `@chainwright/` scope and are private until publishing is planned.
+
+## Planned additions
+
+Per the [architecture overview](../architecture/overview.md): `apps/api` (control plane), `apps/studio` (web UI),
+`services/orchestrator` (Temporal workers), `services/agents`, `runners/*` (one per channel),
+`packages/adapter-sdk`, `packages/connector-sdk`, `connectors/*` and `deploy/helm`.

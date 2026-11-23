@@ -1,0 +1,34 @@
+# Chainwright: instructions for AI assistants
+
+This file tells Claude Code (and other AI assistants) how to work in this repository.
+
+## Project
+
+AI-driven, cross-channel test automation platform. TypeScript monorepo using npm workspaces.
+Read `docs/architecture/overview.md` before larger changes and `docs/roadmap.md` to see what is built.
+
+## Commands
+
+- `npm install`: install dependencies
+- `npm test`: build (tsc -b) and run all tests with node:test
+- `npm run validate:examples`: validate the example flows with the CLI
+- `npm run compose:check`: validate the Docker Compose file
+- `node apps/cli/dist/bin.js <command>`: run the CLI after a build
+
+## Rules
+
+1. **Documentation ships with every change.** Any change to behaviour, the flow format, CLI options,
+   configuration or architecture updates the matching page under `docs/` in the same commit, plus an
+   entry under "Unreleased" in `CHANGELOG.md`. Significant decisions get a new ADR in `docs/adr/`.
+2. **Source and docs must agree.** These pairs must stay in sync:
+   - `packages/flow-schema/src/schema.ts` and `docs/reference/flow-format.md`
+   - `packages/engine/src/runner.ts` and `docs/architecture/engine.md`
+   - `apps/cli/src/main.ts` and `docs/guides/cli.md`
+3. **Tests ship with every change.** Add or update tests next to the code (`*.test.ts`). `npm test` must pass before committing.
+4. **Conventional Commits**: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:` with an optional scope, for example `feat(engine): add SMS adapter`.
+5. **No secrets in the repo.** Never commit `.env` files or real credentials. Write database settings as separate
+   fields (host, port, user, password), not as connection URLs with embedded credentials; the local secret
+   scanner blocks those.
+6. **ESM with NodeNext**: relative imports end in `.js`. Strict TypeScript; avoid `any`.
+7. **Plain user-facing messages.** Errors say what went wrong and how to fix it, in plain words.
+8. **Push after each completed change**: commit, then `git push` to `origin main`.

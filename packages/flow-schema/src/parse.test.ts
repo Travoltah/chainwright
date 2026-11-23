@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { parseFlow } from './parse.js';
+
+const VALID = `
+flow: Agent cash-out, end to end
+id: payments.cash-out
+tags: [smoke]
+context:
+  amount: 500
+  fee: 10
+setup:
+  - id: before
+    channel: db
+    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    params: { msisdn: "\${data.msisdn}" }
+    extract: { balance: "rows[0].balance" }
+steps:
+  - id: dial
+    channel: ussd
+    session: "*123#"
+    inputs: [2, "\${amount}", "\${secrets.pin}"]
+    extract: { txnRef: "regex:Ref (\\\\w+)" }
+  - id: verify_api
+    channel: api
+    request:
+      url: "\${env.coreApi}/transactions/\${dial.txnRef}"
+    assert:
+      status: 200
+      body.amount: "\${amount}"
+  - id: verify_db
+    channel: db
+    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    assert:
+      rows[0].balance: "\${before.balance - amount - fee}"
+  - id: portal
+    channel: web
+    intent: Confirm \${dial.txnRef} shows as Completed in the agent portal
+teardown:
+  - id: reverse
+    channel: api
+    request: { method: POST, url: "\${env.coreApi}/reversals", body: { ref: "\${dial.txnRef}" } }
+`;
+
+describe('parseFlow', () => {
+  it('accepts a valid cross-channel flow', () => {
+    const { flow, issues } = parseFlow(VALID);
+    assert.deepEqual(issues, []);
+    assert.ok(flow);
+    assert.equal(flow.steps.length, 4);
+    const dial = flow.steps[0];
+    assert.equal(dial?.channel, 'ussd');
+    if (dial?.channel === 'ussd') assert.deepEqual(dial.inputs, ['2', '${amount}', '${secrets.pin}']);
+    const api = flow.steps[1];
+    if (api?.channel === 'api') assert.equal(api.request?.method, 'GET');
+  });
+
+  it('reports YAML syntax errors with a line number', () => {
+    const { flow, issues } = parseFlow('flow: x\nsteps:\n  - id: a\n   channel: api\n');
+    assert.equal(flow, undefined);
+    assert.equal(issues[0]?.level, 'error');
+    assert.match(issues[0]?.message ?? '', /^YAML:/);
+    assert.ok(issues[0]?.line);
+  });
+
+  it('rejects an unknown channel and points at its line', () => {
+    const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: fax\n    intent: send a fax\n';
+    const { issues } = parseFlow(src);
+    const err = issues.find((i) => i.path === 'steps[0].channel' || i.path === 'steps[0]');
+    assert.ok(err, JSON.stringify(issues));
+    assert.match(err.message, /channel must be one of/);
+    assert.ok(err.line && err.line >= 4);
+  });
+
+  it('rejects unknown keys so typos are caught', () => {
+    const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: api\n    intnet: hello\n';
+    const { issues } = parseFlow(src);
+    assert.ok(issues.some((i) => /intnet/.test(i.message)), JSON.stringify(issues));
+  });
+
+  it('requires an intent or channel details', () => {
+    const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: db\n';
+    const { flow, issues } = parseFlow(src);
+    assert.equal(flow, undefined);
+    assert.match(issues[0]?.message ?? '', /needs an intent in plain English or a query/);
+    assert.equal(issues[0]?.line, 4);
+  });
+
+  it('rejects duplicate step ids', () => {
+    const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: web\n    intent: one\n  - id: a\n    channel: web\n    intent: two\n';
+    const { issues } = parseFlow(src);
+    assert.ok(issues.some((i) => /already used at steps\[0\]/.test(i.message)));
+  });
+
+  it('rejects references to later steps and unknown names', () => {
+    const src = [
+      'flow: X',
+      'id: x',
+      'steps:',
+      '  - id: first',
+      '    channel: web',
+      '    intent: use ${second.ref} and ${nobody.ref}',
+      '  - id: second',
+      '    channel: web',
+      '    intent: make a ref',
+    ].join('\n');
+    const { issues } = parseFlow(src);
+    assert.ok(issues.some((i) => /runs after this step/.test(i.message)), JSON.stringify(issues));
+    assert.ok(issues.some((i) => /Unknown name "nobody"/.test(i.message)));
+    assert.ok(issues.every((i) => i.line === 6));
+  });
+
+  it('warns when a referenced value is not extracted', () => {
+    const src = [
+      'flow: X',
+      'id: x',
+      'steps:',
+      '  - id: a',
+      '    channel: api',
+      '    request: { url: "https://example.test" }',
+      '    extract: { ref: body.ref }',
+      '  - id: b',
+      '    channel: web',
+      '    intent: open ${a.reference}',
+    ].join('\n');
+    const { flow, issues } = parseFlow(src);
+    assert.ok(flow, 'warnings do not block the flow');
+    assert.equal(issues[0]?.level, 'warning');
+    assert.match(issues[0]?.message ?? '', /does not extract "reference"/);
+  });
+
+  it('warns about secrets written in plain text', () => {
+    const src = [
+      'flow: X',
+      'id: x',
+      'steps:',
+      '  - id: login',
+      '    channel: api',
+      '    request:',
+      '      url: https://example.test/login',
+      '      headers: { Authorization: "Bearer abc123" }',
+      '      body: { username: qa, password: hunter2 }',
+    ].join('\n');
+    const { issues } = parseFlow(src);
+    const warned = issues.filter((i) => i.level === 'warning').map((i) => i.path);
+    assert.deepEqual(warned.sort(), ['steps[0].request.body.password', 'steps[0].request.headers.Authorization']);
+  });
+
+  it('rejects a step that uses its own values', () => {
+    const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: api\n    request: { url: "${a.url}" }\n';
+    const { issues } = parseFlow(src);
+    assert.match(issues[0]?.message ?? '', /cannot use its own values/);
+  });
+});

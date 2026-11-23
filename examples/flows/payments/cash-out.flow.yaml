@@ -1,0 +1,70 @@
+# Agent cash-out, end to end: the reference cross-channel flow.
+#
+# It validates today. The API steps can run today; the USSD, DB, SMS and web
+# steps need their channel runners, which arrive per docs/roadmap.md.
+flow: Agent cash-out, end to end
+id: payments.cash-out
+description: A customer withdraws cash at an agent over USSD. Checks the core API, wallet balance, SMS receipt and agent portal.
+tags: [smoke, payments, release-blocking]
+requirement: JIRA:PAY-412
+context:
+  amount: 500
+  fee: 10
+  agent: "40211"
+
+setup:
+  - id: before
+    name: Note the customer's wallet balance
+    channel: db
+    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    params: { msisdn: "${data.msisdn}" }
+    extract: { balance: "rows[0].balance" }
+
+steps:
+  - id: dial
+    name: Withdraw 500 at agent 40211 over USSD
+    channel: ussd
+    session: "*123#"
+    inputs: ["2", "${agent}", "${amount}", "${secrets.pin}"]
+    expect: { finalScreen: "contains:Transaction successful" }
+    extract: { txnRef: "regex:Ref[: ]+(\\w+)" }
+
+  - id: verify_api
+    name: Check the transactions API shows the withdrawal as completed
+    channel: api
+    request:
+      url: "${env.coreApi}/transactions/${dial.txnRef}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+    assert:
+      status: 200
+      body.state: COMPLETED
+      body.amount: "${amount}"
+
+  - id: verify_db
+    name: Check the wallet balance went down by the amount plus the fee
+    channel: db
+    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    params: { msisdn: "${data.msisdn}" }
+    assert:
+      rows[0].balance: "${before.balance - amount - fee}"
+
+  - id: receipt
+    name: Wait for the SMS receipt
+    channel: sms
+    waitFor: { to: "${data.msisdn}", contains: "${dial.txnRef}", timeout: 60s }
+
+  - id: portal
+    channel: web
+    intent: >
+      Log in to the agent portal as ${env.portalUser}, open Transaction history
+      and confirm ${dial.txnRef} shows status Completed and amount ${amount}.
+
+teardown:
+  - id: reverse
+    name: Reverse the transaction to clean up
+    channel: api
+    request:
+      method: POST
+      url: "${env.coreApi}/admin/reversals"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+      body: { ref: "${dial.txnRef}" }

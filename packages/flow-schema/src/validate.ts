@@ -1,0 +1,171 @@
+/**
+ * Semantic checks that the schema alone cannot express:
+ *  - step ids are unique across setup, steps and teardown
+ *  - every step has either a plain-English intent or the channel details
+ *  - every ${...} reference points at env, secrets, data, a context value or an earlier step
+ *  - secrets are not written in plain text
+ */
+import { collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
+import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, type Flow, type Phase, type Step } from './schema.js';
+
+export type IssueLevel = 'error' | 'warning';
+
+export interface Issue {
+  level: IssueLevel;
+  /** Readable location such as "steps[2].request.url". Empty for file-level problems. */
+  path: string;
+  message: string;
+  /** 1-based line number in the source file, when known. */
+  line?: number;
+  /** Location as segments, used to find the line number. */
+  at?: PathSegment[];
+}
+
+const RESERVED_ROOTS = new Set(['env', 'secrets', 'data']);
+const SENSITIVE_KEY = /(password|passwd|^pin$|secret|token|api[_-]?key|authorization)/i;
+
+export function formatPath(segments: readonly PathSegment[]): string {
+  let s = '';
+  for (const seg of segments) s += typeof seg === 'number' ? `[${seg}]` : s ? `.${seg}` : seg;
+  return s;
+}
+
+function issue(level: IssueLevel, at: PathSegment[], message: string): Issue {
+  return { level, path: formatPath(at), message, at };
+}
+
+interface FoundTemplate {
+  at: PathSegment[];
+  text: string;
+}
+
+/** Collects strings that contain ${...}, skipping `extract` (its values are patterns, not templates). */
+function collectTemplateStrings(value: unknown, at: PathSegment[], out: FoundTemplate[], skipExtract: boolean): void {
+  if (typeof value === 'string') {
+    if (value.includes('${')) out.push({ at, text: value });
+  } else if (Array.isArray(value)) {
+    value.forEach((v, i) => collectTemplateStrings(v, [...at, i], out, false));
+  } else if (value !== null && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      if (skipExtract && k === 'extract') continue;
+      collectTemplateStrings(v, [...at, k], out, false);
+    }
+  }
+}
+
+function findPlainSecrets(value: unknown, at: PathSegment[], out: Issue[]): void {
+  if (Array.isArray(value)) {
+    value.forEach((v, i) => findPlainSecrets(v, [...at, i], out));
+  } else if (value !== null && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      if (k === 'extract' || k === 'assert') continue;
+      if (SENSITIVE_KEY.test(k) && typeof v === 'string' && v.length > 0 && !v.includes('${')) {
+        out.push(
+          issue('warning', [...at, k], `"${k}" looks like a secret written in plain text. Use \${secrets.name} instead.`),
+        );
+      } else {
+        findPlainSecrets(v, [...at, k], out);
+      }
+    }
+  }
+}
+
+export function validateFlow(flow: Flow): Issue[] {
+  const issues: Issue[] = [];
+  const phases: [Phase, Step[]][] = [
+    ['setup', flow.setup],
+    ['steps', flow.steps],
+    ['teardown', flow.teardown],
+  ];
+
+  // Pass 1: unique ids and runnable content.
+  const firstSeen = new Map<string, string>();
+  for (const [phase, steps] of phases) {
+    steps.forEach((step, i) => {
+      const at: PathSegment[] = [phase, i];
+      const where = formatPath(at);
+      const earlier = firstSeen.get(step.id);
+      if (earlier !== undefined) {
+        issues.push(issue('error', [...at, 'id'], `Step id "${step.id}" is already used at ${earlier}`));
+      } else {
+        firstSeen.set(step.id, where);
+      }
+      if (!step.intent && !isCompiled(step)) {
+        issues.push(
+          issue(
+            'error',
+            at,
+            `Step "${step.id}" needs an intent in plain English or ${COMPILED_FIELDS[step.channel]} for the ${CHANNEL_LABELS[step.channel]} channel`,
+          ),
+        );
+      }
+    });
+  }
+
+  // Pass 2: references, in run order.
+  const defined = new Map<string, Step>();
+  for (const [phase, steps] of phases) {
+    steps.forEach((step, i) => {
+      const found: FoundTemplate[] = [];
+      collectTemplateStrings(step, [phase, i], found, true);
+      for (const { at, text } of found) {
+        let sources: string[];
+        try {
+          sources = findTemplates(text).map((t) => t.source);
+        } catch (e) {
+          issues.push(issue('error', at, (e as Error).message));
+          continue;
+        }
+        for (const source of sources) {
+          let paths: PathSegment[][];
+          try {
+            paths = collectPaths(parseExpression(source));
+          } catch (e) {
+            if (e instanceof ExpressionError) {
+              issues.push(issue('error', at, e.message));
+              continue;
+            }
+            throw e;
+          }
+          for (const segments of paths) {
+            const root = String(segments[0]);
+            if (RESERVED_ROOTS.has(root) || Object.hasOwn(flow.context, root)) continue;
+            if (root === step.id) {
+              issues.push(issue('error', at, `Step "${step.id}" cannot use its own values in \${${source}}`));
+              continue;
+            }
+            const target = defined.get(root);
+            if (target) {
+              const field = segments[1];
+              if (target.extract && typeof field === 'string' && !Object.hasOwn(target.extract, field)) {
+                issues.push(
+                  issue(
+                    'warning',
+                    at,
+                    `Step "${root}" does not extract "${field}". \${${source}} only works if the ${CHANNEL_LABELS[target.channel]} channel returns it`,
+                  ),
+                );
+              }
+            } else if (firstSeen.has(root)) {
+              issues.push(
+                issue('error', at, `Step "${root}" runs after this step, so \${${source}} has no value yet`),
+              );
+            } else {
+              issues.push(
+                issue(
+                  'error',
+                  at,
+                  `Unknown name "${root}" in \${${source}}. Use env., secrets., data., a context value or an earlier step id`,
+                ),
+              );
+            }
+          }
+        }
+      }
+      defined.set(step.id, step);
+      findPlainSecrets(step, [phase, i], issues);
+    });
+  }
+
+  return issues;
+}

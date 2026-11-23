@@ -1,0 +1,61 @@
+# Security model
+
+Chainwright handles credentials for the systems it tests and evidence that can contain personal data,
+and it uses AI models. This page lists each control and whether it is **built** or **planned**.
+
+## Secrets
+
+| Control | Status |
+|---|---|
+| Flow files reference secrets as `${secrets.name}`; values never live in flows or environment files | Built |
+| Validation warns when keys such as `password`, `pin`, `token`, `apiKey` or `Authorization` have literal values | Built |
+| Secret values (3+ characters) are masked as `••••` in messages, evidence, assertion details, JSON output and JUnit reports | Built |
+| The API adapter redacts `Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence | Built |
+| CLI reads secrets only from `CW_SECRET_<NAME>` environment variables | Built |
+| `.env` files are ignored by Git; Compose ports bind to `127.0.0.1` only | Built |
+| Secrets resolved inside runners from Vault or a cloud KMS; never sent to the control plane or an LLM | Planned |
+
+## Flow files cannot run code
+
+The `${...}` language supports paths, numbers, text and arithmetic only. It is parsed by a small
+hand-written parser and never passed to `eval` or `Function`. Unknown YAML keys are rejected.
+
+## Identity and access (planned)
+
+- SSO through OIDC or SAML (Keycloak locally), MFA, SCIM user provisioning.
+- Roles per project and environment: Owner, Admin, Author, Runner, Viewer.
+- Production-like environments require approval to run.
+- Scoped, expiring API tokens for CI.
+
+## AI safety (planned)
+
+- PII is redacted before any LLM call by the LLM gateway.
+- Agents act only through allow-listed tools; no raw shell or secrets access.
+- Text from the application under test is treated as untrusted data, never as instructions (prompt-injection defence).
+- Every AI change (generated test, repair) is reviewed before it is saved; prompts and outputs are audited.
+- Customer data is not used for model training. Self-hosted models are supported for air-gapped installs.
+
+## Runtime isolation (planned)
+
+- Ephemeral runner containers: non-root, read-only filesystem, all Linux capabilities dropped.
+- Egress allow-lists per environment.
+- Read-only database credentials by default for DB steps.
+- Tenant isolation by row and storage prefix.
+
+## Supply chain
+
+| Control | Status |
+|---|---|
+| Lockfile committed; CI installs with `npm ci` | Built |
+| CI runs with read-only repository permissions | Built |
+| Dependency and container scanning in CI, signed images (cosign), SBOMs | Planned |
+| Signed commits on `main` | In use by the maintainer |
+
+## Compliance targets
+
+Immutable audit log, data residency options, SOC 2 Type II and ISO 27001 controls, and an on-premises
+install are planned for the enterprise phase.
+
+## Reporting a vulnerability
+
+See [SECURITY.md](../../SECURITY.md).
