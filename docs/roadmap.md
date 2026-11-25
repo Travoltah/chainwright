@@ -12,7 +12,8 @@ This page tracks what is built. Update it in the same change that builds somethi
 - [x] `cw validate` and `cw run` with env files, secrets, JSON and JUnit output
 - [x] Docker Compose infrastructure stack
 - [x] Documentation set and ADRs
-- [ ] Database channel adapter (Postgres, MySQL, SQL Server, Oracle) with read-only connections
+- [x] Database channel: Postgres, read-only by default, real parameters, server-side timeouts
+- [ ] Database drivers for MySQL, SQL Server and Oracle
 - [ ] Data rows: run a flow once per row of a dataset (`data:`)
 - [ ] Suites and tags: `cw run --tags smoke`
 - [ ] Control-plane API service (NestJS) with projects, environments and runs

@@ -1,0 +1,13 @@
+# Environment for the local Docker Compose stack (deploy/compose).
+# The database password is a secret: set CW_SECRET_POSTGRES_PASSWORD to the
+# POSTGRES_PASSWORD value from deploy/compose/.env. Never write it here.
+env: {}
+
+databases:
+  default:
+    host: localhost
+    port: 5432
+    database: chainwright
+    user: chainwright
+    passwordSecret: postgres_password
+    # readOnly defaults to true: queries cannot change data.

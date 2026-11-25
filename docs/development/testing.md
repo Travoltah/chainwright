@@ -25,8 +25,26 @@ Next to the code, as `*.test.ts`:
 | `packages/flow-schema/src/expression.test.ts` | Template finding, expression parsing and arithmetic, numeric text, durations |
 | `packages/flow-schema/src/parse.test.ts` | Valid flows, YAML errors with lines, unknown channels and keys, duplicate ids, references, plain-text secrets |
 | `packages/engine/src/assert.test.ts` | Assertion matchers, extraction, paths, masking |
+| `packages/flow-schema/src/sql.test.ts` | Named SQL parameters: numbering, reuse, casts, quotes, comments, dollar quoting |
+| `packages/engine/src/adapters/db.test.ts` | Database adapter with a fake driver: connection settings, parameters, evidence, missing connection or secret, driver errors |
+| `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
 | `apps/cli/src/main.test.ts` | Help, validation of the repo examples, error output, runs with env files and secrets, exit codes |
+
+## Postgres integration tests
+
+These run only when `CW_TEST_PG_HOST` is set, and are reported as skipped otherwise. To run them
+locally with a throwaway container:
+
+```bash
+docker run -d --rm --name cw-test-pg -e POSTGRES_PASSWORD=cw-local-test -p 127.0.0.1:55432:5432 postgres:16-alpine
+export CW_TEST_PG_HOST=127.0.0.1 CW_TEST_PG_PORT=55432 CW_TEST_PG_USER=postgres \
+       CW_TEST_PG_DATABASE=postgres CW_TEST_PG_PASSWORD=cw-local-test
+npm test
+docker stop cw-test-pg
+```
+
+CI starts a Postgres service container and sets these variables, so the integration tests run on every push.
 
 ## Writing tests
 
@@ -37,5 +55,5 @@ Next to the code, as `*.test.ts`:
 
 ## CI
 
-`.github/workflows/ci.yml` runs `npm ci`, `npm test`, `npm run validate:examples` and `npm run compose:check`
-on every push to `main` and every pull request.
+`.github/workflows/ci.yml` runs `npm ci`, `npm test` (with a Postgres service for the integration tests),
+`npm run validate:examples` and `npm run compose:check` on every push to `main` and every pull request.

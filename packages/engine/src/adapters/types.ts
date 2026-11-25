@@ -22,6 +22,8 @@ export interface StepOutput {
 export interface AdapterContext {
   /** Aborted when the step times out. Adapters must stop work when it fires. */
   signal: AbortSignal;
+  /** Time budget for this attempt, for adapters that can enforce it remotely (e.g. a database statement timeout). */
+  timeoutMs: number;
   env: Record<string, unknown>;
   log(message: string): void;
 }
@@ -34,4 +36,6 @@ export interface AdapterContext {
 export interface ChannelAdapter {
   readonly channel: Channel;
   execute(step: Step, ctx: AdapterContext): Promise<StepOutput>;
+  /** Releases connections and other resources. Called once when the adapter is no longer needed. */
+  close?(): Promise<void>;
 }

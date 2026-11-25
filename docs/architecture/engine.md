@@ -16,7 +16,7 @@ flowchart LR
   ORCH["Temporal orchestrator (planned)"] --> E
   E --> R["Adapter registry"]
   R --> API["API adapter"]
-  R -.-> DB["DB adapter (planned)"]
+  R --> DB["DB adapter (Postgres)"]
   R -.-> USSD["USSD adapter (planned)"]
   R -.-> SMS["SMS adapter (planned)"]
   E --> REP["JUnit / JSON result"]
@@ -103,7 +103,15 @@ An adapter drives one channel and implements:
 ```ts
 interface ChannelAdapter {
   readonly channel: Channel;
-  execute(step: Step, ctx: { signal: AbortSignal; env: Record<string, unknown>; log(msg: string): void }): Promise<StepOutput>;
+  execute(step: Step, ctx: AdapterContext): Promise<StepOutput>;
+  close?(): Promise<void>;         // release connections when the adapter is no longer needed
+}
+
+interface AdapterContext {
+  signal: AbortSignal;             // fires when the attempt times out
+  timeoutMs: number;               // the attempt's time budget, for remote enforcement (e.g. statement_timeout)
+  env: Record<string, unknown>;
+  log(message: string): void;
 }
 
 interface StepOutput {
@@ -116,7 +124,12 @@ interface StepOutput {
 Adapters receive the step with values already filled in. They throw only for problems that stop the
 step (connection refused, invalid URL) and must stop work when `signal` fires. They never decide
 pass or fail; the engine does that from `assert`. Register adapters with `AdapterRegistry`;
-`createDefaultAdapters()` returns the adapters available in this build.
+`createDefaultAdapters({ databases, secrets })` returns the adapters available in this build (API and Database).
+
+**Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
+implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.
+When you pass `adapters`, you own them: call `registry.close()` when you are done, so database pools do
+not keep the process alive.
 
 ## Reports
 

@@ -66,9 +66,14 @@ cw --help
 node apps/cli/dist/bin.js run examples/flows/payments/cash-out.flow.yaml
 ```
 
-It stops at the first database step with "No runner is available for the Database channel in this
-build yet". That is expected: the Database, USSD, SMS and Web runners are on the
-[roadmap](../roadmap.md). Its cleanup step is skipped because the value it needs was never produced.
+It stops at the first database step with `No database connection named "default"`, because this
+example targets a real core-banking system you would describe in your own environment file. Its cleanup
+step is skipped because the value it needs was never produced. The USSD, SMS and Web runners it also
+needs are on the [roadmap](../roadmap.md).
+
+## 6. Try a database flow
+
+Start the local Postgres and run the database example. See [Database steps](databases.md#try-it-locally).
 
 ## Next steps
 

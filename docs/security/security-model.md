@@ -13,12 +13,25 @@ and it uses AI models. This page lists each control and whether it is **built** 
 | The API adapter redacts `Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence | Built |
 | CLI reads secrets only from `CW_SECRET_<NAME>` environment variables | Built |
 | `.env` files are ignored by Git; Compose ports bind to `127.0.0.1` only | Built |
+| Database passwords come only from secrets (`passwordSecret`); a `password:` key in an environment file is rejected | Built |
 | Secrets resolved inside runners from Vault or a cloud KMS; never sent to the control plane or an LLM | Planned |
 
 ## Flow files cannot run code
 
 The `${...}` language supports paths, numbers, text and arithmetic only. It is parsed by a small
 hand-written parser and never passed to `eval` or `Function`. Unknown YAML keys are rejected.
+
+## Database steps
+
+| Control | Status |
+|---|---|
+| Connections are read-only by default: each query runs in a `READ ONLY` transaction that is rolled back | Built |
+| `:name` values are sent as driver parameters, never pasted into SQL (no injection through values) | Built |
+| One statement per step (Postgres rejects several statements in a parameterised query) | Built |
+| Step timeout applied as `statement_timeout`, so the server cancels slow queries | Built |
+| TLS options per connection: `disable`, `require`, `verify-full` | Built |
+
+See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connections database users with only the rights they need.
 
 ## Identity and access (planned)
 
@@ -39,7 +52,6 @@ hand-written parser and never passed to `eval` or `Function`. Unknown YAML keys 
 
 - Ephemeral runner containers: non-root, read-only filesystem, all Linux capabilities dropped.
 - Egress allow-lists per environment.
-- Read-only database credentials by default for DB steps.
 - Tenant isolation by row and storage prefix.
 
 ## Supply chain

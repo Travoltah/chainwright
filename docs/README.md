@@ -5,6 +5,7 @@
 - [Getting started](guides/getting-started.md): install, run the tests, run your first flow
 - [Writing flows](guides/writing-flows.md): build a cross-channel flow step by step
 - [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion
+- [Database steps](guides/databases.md): connections, parameters, read-only safety
 - [CLI guide](guides/cli.md): `cw validate` and `cw run`
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
 

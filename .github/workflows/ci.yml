@@ -11,6 +11,19 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    services:
+      # Throwaway database for the Database-channel integration tests.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only-not-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,8 +31,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Build and test
+      - name: Build and test (including Postgres integration tests)
         run: npm test
+        env:
+          CW_TEST_PG_HOST: localhost
+          CW_TEST_PG_PORT: 5432
+          CW_TEST_PG_USER: postgres
+          CW_TEST_PG_DATABASE: postgres
+          CW_TEST_PG_PASSWORD: ci-only-not-secret
       - name: Validate example flows
         run: npm run validate:examples
 

@@ -7,6 +7,7 @@
  */
 import { collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
 import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, type Flow, type Phase, type Step } from './schema.js';
+import { findNamedParams } from './sql.js';
 
 export type IssueLevel = 'error' | 'warning';
 
@@ -89,6 +90,14 @@ export function validateFlow(flow: Flow): Issue[] {
         issues.push(issue('error', [...at, 'id'], `Step id "${step.id}" is already used at ${earlier}`));
       } else {
         firstSeen.set(step.id, where);
+      }
+      if (step.channel === 'db' && step.query) {
+        const params = step.params ?? {};
+        for (const name of findNamedParams(step.query)) {
+          if (!Object.hasOwn(params, name)) {
+            issues.push(issue('error', [...at, 'query'], `The query uses :${name} but params has no "${name}"`));
+          }
+        }
       }
       if (!step.intent && !isCompiled(step)) {
         issues.push(

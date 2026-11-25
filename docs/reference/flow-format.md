@@ -55,7 +55,7 @@ Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
 | Channel | Fields | Runner status |
 |---|---|---|
 | `api` | `request: { method, url, headers, query, body }`. `method` defaults to `GET`. An object `body` is sent as JSON. | Available |
-| `db` | `query`, `params` (named parameters), `connection` (named connection; default `default`) | Planned |
+| `db` | `query` (one SQL statement with `:name` placeholders), `params` (a value for each placeholder), `connection` (named connection from the environment file; default `default`). See [Database steps](../guides/databases.md). | Available (Postgres) |
 | `ussd` | `session` (the code to dial, such as `"*123#"`), `inputs` (list of replies), `expect: { finalScreen }` | Planned |
 | `sms` | `waitFor: { to, from, contains, timeout }` | Planned |
 | `web` | `actions` (list of compiled UI actions) | Planned |
@@ -67,6 +67,7 @@ What each channel returns as output (and so what `extract` and `assert` can read
 | Channel | Output data |
 |---|---|
 | `api` | `status` (number), `ok` (true for 2xx), `headers`, `body` (parsed JSON, else text), `durationMs`. Regex extraction reads the raw response body. |
+| `db` | `rows` (list of column → value maps), `rowCount`, `columns`, `durationMs`. Postgres `numeric`/`bigint` arrive as numeric text; timestamps as ISO 8601 UTC text. Regex extraction reads the rows as JSON. |
 
 Output for the planned channels is documented here as each runner ships.
 
@@ -100,6 +101,7 @@ Rules:
 - There are no function calls; flow files cannot run code.
 
 Validation catches references to unknown names, to steps that run later, and to the step itself.
+For database steps it also checks that every `:name` in the query has a value in `params`.
 It warns when you read a value that the referenced step does not list in `extract`.
 
 ## Extraction
@@ -136,7 +138,9 @@ For USSD, `expect.finalScreen` is a shorthand for an assertion on the `finalScre
 ## YAML tips
 
 - Quote values that contain `${`, `:`, `#`, `*`, `[`, `]`, `{` or `}`: `session: "*123#"`, `url: "${env.api}/x"`.
-- Inside inline maps `{ ... }`, paths with brackets must be quoted: `extract: { balance: "rows[0].balance" }`.
+- Inside inline maps `{ ... }`, keys and values with brackets must be quoted: `extract: { balance: "rows[0].balance" }`,
+  `assert: { "rows[0].total": 42 }`. Or write the map on separate lines, where no quotes are needed. Validation
+  explains this when it happens.
 - In double-quoted YAML, a regex backslash is written twice: `"regex:Ref (\\w+)"`.
 - Use `>` for long plain-English intents; line breaks are folded into spaces.
 

@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Database channel with a Postgres driver: named connections in the environment file's `databases:` section, passwords only through `passwordSecret`, read-only transactions by default, `:name` parameters sent as real query parameters, the step timeout applied as `statement_timeout`, TLS options, and query/result evidence. See `docs/guides/databases.md` and ADR 0011.
+- Validation error when a database query uses a `:name` that has no value in `params`.
+- A plain-English hint when YAML fails because of unquoted brackets inside an inline `{ }` map.
+- `cw run` rejects environment files with unknown sections or a database `password:` key.
+- Adapters receive the attempt's `timeoutMs` and may implement `close()`; `AdapterRegistry.close()` closes them.
+- Example `examples/flows/postgres-smoke.flow.yaml` and `examples/env/local.yaml` for the Compose Postgres.
+- Postgres integration tests, run in CI against a Postgres service container.
+
 ### Changed
 
 - CI uses `actions/checkout@v7` and `actions/setup-node@v7`, which run on a supported Node.js version (the v4 actions ran on deprecated Node.js 20). The CI guide examples match.

@@ -5,7 +5,15 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { CHANNEL_LABELS, parseFlow, type Issue } from '@chainwright/flow-schema';
-import { runFlow, toJUnitXml, type StepResult, type StepStatus } from '@chainwright/engine';
+import {
+  createDefaultAdapters,
+  parseDatabases,
+  runFlow,
+  toJUnitXml,
+  type DatabaseConfig,
+  type StepResult,
+  type StepStatus,
+} from '@chainwright/engine';
 
 export const VERSION = '0.1.0';
 
@@ -18,7 +26,7 @@ Usage
   cw run <file> [options]         Run one flow file
 
 Run options
-  --env-file <file>   YAML or JSON with "env" and "data" values for this environment
+  --env-file <file>   YAML or JSON with env:, data: and databases: sections for this environment
   --junit <file>      Also write a JUnit XML report (for Jenkins, GitHub Actions, GitLab)
   --json              Print the full result as JSON instead of the step list
 
@@ -158,6 +166,46 @@ function stepLine(s: StepResult, io: Io): string {
   return s.message && s.status !== 'passed' ? `${head}\n    ${paint(io, code, s.message)}` : head;
 }
 
+interface EnvFile {
+  env: Record<string, unknown>;
+  data: Record<string, unknown>;
+  databases: Record<string, DatabaseConfig>;
+}
+
+function emptyEnvFile(): EnvFile {
+  return { env: {}, data: {}, databases: {} };
+}
+
+const ENV_FILE_KEYS = new Set(['env', 'data', 'databases']);
+
+/** Reads an environment file: env:, data: and databases: sections. */
+export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
+  const text = await readFile(resolve(cwd, file), 'utf8').catch(() => {
+    throw new UsageError(`Environment file not found: ${file}`);
+  });
+  let loaded: unknown;
+  try {
+    loaded = parseYaml(text) ?? {};
+  } catch (e) {
+    throw new UsageError(`${file} is not valid YAML or JSON: ${(e as Error).message.split('\n')[0]}`);
+  }
+  if (typeof loaded !== 'object' || loaded === null || Array.isArray(loaded)) {
+    throw new UsageError(`${file} must contain env:, data: or databases: sections`);
+  }
+  const unknown = Object.keys(loaded).filter((k) => !ENV_FILE_KEYS.has(k));
+  if (unknown.length) {
+    throw new UsageError(`${file}: unknown section ${unknown.map((k) => `"${k}"`).join(', ')}. Use env:, data: or databases:`);
+  }
+  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown };
+  let databases: Record<string, DatabaseConfig>;
+  try {
+    databases = parseDatabases(sections.databases);
+  } catch (e) {
+    throw new UsageError(`${file}: ${(e as Error).message}`);
+  }
+  return { env: sections.env ?? {}, data: sections.data ?? {}, databases };
+}
+
 export async function runCommand(args: string[], io: Io): Promise<number> {
   const opts = parseRunArgs(args);
   const path = resolve(io.cwd, opts.file);
@@ -172,26 +220,20 @@ export async function runCommand(args: string[], io: Io): Promise<number> {
     return EXIT.failed;
   }
 
-  let env: Record<string, unknown> = {};
-  let data: Record<string, unknown> = {};
-  if (opts.envFile) {
-    const text = await readFile(resolve(io.cwd, opts.envFile), 'utf8').catch(() => {
-      throw new UsageError(`Environment file not found: ${opts.envFile}`);
-    });
-    const loaded = (parseYaml(text) ?? {}) as { env?: Record<string, unknown>; data?: Record<string, unknown> };
-    env = loaded.env ?? {};
-    data = loaded.data ?? {};
-  }
+  const { env, data, databases } = opts.envFile ? await loadEnvFile(opts.envFile, io.cwd) : emptyEnvFile();
+  const secrets = secretsFromEnv(io.env);
+  const adapters = createDefaultAdapters({ databases, secrets });
 
   if (!opts.json) io.out(`Running ${paint(io, 1, flow.flow)} (${rel})`);
   const result = await runFlow(flow, {
     env,
     data,
-    secrets: secretsFromEnv(io.env),
+    secrets,
+    adapters,
     onEvent: (e) => {
       if (!opts.json && e.type === 'step:end') io.out(stepLine(e.result, io));
     },
-  });
+  }).finally(() => adapters.close());
 
   if (opts.junit) {
     await writeFile(resolve(io.cwd, opts.junit), toJUnitXml(result), 'utf8');

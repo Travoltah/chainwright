@@ -1,0 +1,39 @@
+# A Database-channel flow you can run against the local Docker Compose Postgres:
+#   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d postgres
+#   export CW_SECRET_POSTGRES_PASSWORD=<POSTGRES_PASSWORD from deploy/compose/.env>
+#   node apps/cli/dist/bin.js run examples/flows/postgres-smoke.flow.yaml --env-file examples/env/local.yaml
+flow: Postgres smoke test
+id: examples.postgres-smoke
+description: Checks the database answers, passes values between queries and shows that connections are read-only.
+tags: [example, database]
+context:
+  a: 20
+  b: 22
+
+steps:
+  - id: server
+    name: Check the database answers
+    channel: db
+    query: SELECT current_database() AS db, current_setting('transaction_read_only') AS read_only
+    extract: { db: "rows[0].db" }
+    assert:
+      rowCount: 1
+      rows[0].read_only: "on"
+
+  - id: maths
+    name: Add two numbers with named parameters
+    channel: db
+    query: SELECT :a::int + :b::int AS total
+    params: { a: "${a}", b: "${b}" }
+    extract: { total: "rows[0].total" }
+    assert:
+      rows[0].total: 42
+
+  - id: chained
+    name: Use values saved by earlier steps
+    channel: db
+    query: SELECT :db AS db_name, :total::int * 2 AS doubled
+    params: { db: "${server.db}", total: "${maths.total}" }
+    assert:
+      rows[0].db_name: "${server.db}"
+      rows[0].doubled: 84

@@ -32,7 +32,7 @@ flowchart TB
   end
   subgraph GRID["Execution grid"]
     RW["Web: Playwright"]
-    RA["API (built) + DB"]
+    RA["API + DB (built)"]
     RT["Telco: USSD + SMS"]
     RM["Mobile: Appium / Maestro"]
     RP["Performance: k6"]
@@ -72,7 +72,7 @@ flowchart TB
 | Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | Planned |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: retries, long waits for SMS and callbacks, parallel branches | Temporal, NATS JetStream | Engine library built; Temporal planned |
-| Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API adapter built |
+| Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API and Database (Postgres) adapters built |
 | Evidence & analytics | Screenshots, traces, transcripts; trends and flakiness | MinIO, ClickHouse | Planned |
 
 ## Packages in this repository
@@ -114,7 +114,7 @@ sequenceDiagram
   E-->>CI: JUnit XML, exit code 0
 ```
 
-Today the engine runs the API calls in this sequence. The USSD, database, SMS and web steps and the
+Today the engine runs the API and database steps in this sequence. The USSD, SMS and web steps and the
 healer arrive with their runners and agents.
 
 ## Key decisions

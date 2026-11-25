@@ -1,0 +1,126 @@
+# Database steps
+
+Database steps (`channel: db`) run one SQL statement and let later steps check or reuse the result.
+They are how a flow confirms what really happened in the system, for example that a wallet balance went
+down by the amount plus the fee. Postgres is supported today; MySQL, SQL Server and Oracle are planned.
+
+## 1. Describe the connection
+
+Connections live in the environment file (`--env-file`), under `databases:`, so the same flow runs
+against dev, QA and staging databases.
+
+```yaml
+# env/staging.yaml
+env:
+  coreApi: https://core.staging.example.com
+
+databases:
+  default:                         # used when a step names no connection
+    driver: postgres               # optional; postgres is the only driver today
+    host: core-db.staging.internal
+    port: 5432                     # optional, default 5432
+    database: core
+    user: qa_reader
+    passwordSecret: core_db_password
+    ssl: verify-full               # disable (default) | require | verify-full
+  reporting:
+    host: reports-db.staging.internal
+    database: reports
+    user: qa_writer
+    passwordSecret: reports_db_password
+    readOnly: false                # allow changes, e.g. for test-data setup
+    maxConnections: 2              # optional, default 4, max 20
+```
+
+| Setting | Required | Meaning |
+|---|---|---|
+| `host`, `database`, `user` | yes | Where to connect and as whom |
+| `port` | no | Default 5432 |
+| `passwordSecret` | no | Name of the secret holding the password. `core_db_password` is read from `CW_SECRET_CORE_DB_PASSWORD` |
+| `readOnly` | no | Default `true`: queries cannot change data |
+| `ssl` | no | `disable`, `require` (TLS without certificate checks) or `verify-full` (TLS with certificate checks) |
+| `maxConnections` | no | Connections kept open per run, 1 to 20 |
+
+Passwords are never written in the file. An environment file that contains `password:` is rejected with a
+message that tells you to use `passwordSecret` instead.
+
+## 2. Write the step
+
+```yaml
+- id: before
+  name: Note the customer's wallet balance
+  channel: db
+  query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+  params: { msisdn: "${data.msisdn}" }
+  extract: { balance: "rows[0].balance" }
+  assert:
+    rowCount: 1
+```
+
+- `query`: one SQL statement. Use `:name` placeholders for values.
+- `params`: a value for every placeholder. Values can use `${...}`.
+- `connection`: the connection name; omit it to use `default`.
+
+### Parameters are never pasted into SQL
+
+`:msisdn` becomes a real query parameter (`$1`), so values cannot change the meaning of the query.
+A name used twice reuses the same parameter. The scanner ignores `::` casts (`:total::int` works),
+quoted text (`':not_a_param'`), comments and dollar-quoted text.
+
+Validation fails when a query uses a `:name` that has no entry in `params`.
+
+## 3. Check and reuse the result
+
+A database step's output is:
+
+| Field | Meaning |
+|---|---|
+| `rows` | List of rows; each row is a map of column name to value |
+| `rowCount` | Rows returned, or rows changed for `INSERT`, `UPDATE` and `DELETE` |
+| `columns` | Column names, in order |
+| `durationMs` | Time the query took |
+
+Read values with paths such as `rows[0].balance`. Postgres returns `numeric` and `bigint` values as text
+(`"12450.00"`), which compare as numbers in assertions and arithmetic. Dates and timestamps become ISO
+8601 text in UTC (`"2026-01-02T03:04:05.000Z"`).
+
+```yaml
+- id: verify_db
+  name: Check the wallet balance went down by the amount plus the fee
+  channel: db
+  query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+  params: { msisdn: "${data.msisdn}" }
+  assert:
+    rows[0].balance: "${before.balance - amount - fee}"
+```
+
+## Safety
+
+- **Read-only by default.** Each query runs in its own transaction: `BEGIN TRANSACTION READ ONLY`, the query,
+  then `ROLLBACK`. Writes fail with "This connection is read-only; set readOnly: false on it to allow changes".
+  Writable connections commit after each query. Use a database user with only the rights the tests need.
+- **One statement per step.** Postgres rejects several statements in one parameterised query.
+- **Timeouts are enforced by the database.** The step's timeout (default 30 s) is set as the transaction's
+  `statement_timeout`, so a slow query is cancelled on the server, not just abandoned.
+- **Evidence.** Each step records the query, its parameters and the first 50 result rows. Secret values are
+  masked as `••••`.
+
+## Try it locally
+
+```bash
+cp deploy/compose/.env.example deploy/compose/.env       # set POSTGRES_PASSWORD
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d postgres
+export CW_SECRET_POSTGRES_PASSWORD=<the POSTGRES_PASSWORD you set>
+node apps/cli/dist/bin.js run examples/flows/postgres-smoke.flow.yaml --env-file examples/env/local.yaml
+```
+
+## Common messages
+
+| Message | What to do |
+|---|---|
+| `No database connection named "x"` | Add `x` under `databases:` in the environment file, or fix the step's `connection` |
+| `needs the secret "core_db_password". Set CW_SECRET_CORE_DB_PASSWORD` | Set that environment variable |
+| `Could not connect to the database at host:port/db` | Check host, port, network access and that the database is running |
+| `The database refused the login for user ...` | Check the user and the password secret |
+| `... read-only transaction. This connection is read-only` | Use a connection with `readOnly: false` for steps that change data |
+| `The query took too long and was cancelled` | Raise the step's `timeout` or speed up the query |

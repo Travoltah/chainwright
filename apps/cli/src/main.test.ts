@@ -84,6 +84,26 @@ describe('cw', () => {
     assert.ok(!junit.includes('9876'));
   });
 
+  it('rejects environment files with unknown sections or passwords', async () => {
+    await writeFile(join(dir, 'typo.yaml'), 'envs:\n  api: x\n');
+    await writeFile(
+      join(dir, 'pw.yaml'),
+      'databases:\n  default: { host: h, database: d, user: u, password: hunter2 }\n',
+    );
+    const io = fakeIo(dir);
+    assert.equal(await main(['run', 'ok.flow.yaml', '--env-file', 'typo.yaml'], io), EXIT.usage);
+    assert.match(io.errors.at(-1) ?? '', /unknown section "envs"/);
+    assert.equal(await main(['run', 'ok.flow.yaml', '--env-file', 'pw.yaml'], io), EXIT.usage);
+    assert.match(io.errors.at(-1) ?? '', /do not put the password in the file/);
+  });
+
+  it('reports a database step without a configured connection', async () => {
+    await writeFile(join(dir, 'db.flow.yaml'), 'flow: D\nid: d\nsteps:\n  - { id: q, channel: db, query: SELECT 1 }\n');
+    const io = fakeIo(dir);
+    assert.equal(await main(['run', 'db.flow.yaml'], io), EXIT.failed);
+    assert.match(io.lines.join('\n'), /No database connection named "default"/);
+  });
+
   it('returns the incomplete code for plain-English steps', async () => {
     await writeFile(join(dir, 'intent.flow.yaml'), 'flow: I\nid: i\nsteps:\n  - id: a\n    channel: web\n    intent: Open the portal\n');
     const io = fakeIo(dir);

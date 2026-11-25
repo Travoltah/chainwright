@@ -58,6 +58,7 @@ export interface RunOptions {
   env?: Record<string, unknown>;
   secrets?: Record<string, string>;
   data?: Record<string, unknown>;
+  /** Channel adapters to use. When omitted, the default adapters are created and closed after the run. */
   adapters?: AdapterRegistry;
   /** Used when a step sets no timeout. Default 30 s. */
   defaultTimeoutMs?: number;
@@ -68,7 +69,17 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 const BLOCKING: ReadonlySet<StepStatus> = new Set(['failed', 'error', 'not_compiled']);
 
 export async function runFlow(flow: Flow, options: RunOptions = {}): Promise<RunResult> {
-  const adapters = options.adapters ?? createDefaultAdapters();
+  if (options.adapters) return runWithAdapters(flow, options, options.adapters);
+  // Adapters created here are closed here; callers that pass adapters close them themselves.
+  const adapters = createDefaultAdapters({ secrets: options.secrets });
+  try {
+    return await runWithAdapters(flow, options, adapters);
+  } finally {
+    await adapters.close();
+  }
+}
+
+async function runWithAdapters(flow: Flow, options: RunOptions, adapters: AdapterRegistry): Promise<RunResult> {
   const secrets = options.secrets ?? {};
   const ctx = new RunContext(options.env ?? {}, secrets, options.data ?? {}, flow.context);
   const masker = new Masker(Object.values(secrets));
@@ -204,7 +215,7 @@ async function attemptStep(
   let output: StepOutput;
   try {
     output = await raceAbort(
-      adapter.execute(resolved, { signal: controller.signal, env: ctx.env, log: (m) => logs.push(m) }),
+      adapter.execute(resolved, { signal: controller.signal, timeoutMs, env: ctx.env, log: (m) => logs.push(m) }),
       controller.signal,
     );
   } catch (e) {

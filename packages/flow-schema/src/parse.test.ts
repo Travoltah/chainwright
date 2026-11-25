@@ -31,6 +31,7 @@ steps:
   - id: verify_db
     channel: db
     query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    params: { msisdn: "\${data.msisdn}" }
     assert:
       rows[0].balance: "\${before.balance - amount - fee}"
   - id: portal
@@ -61,6 +62,13 @@ describe('parseFlow', () => {
     assert.equal(issues[0]?.level, 'error');
     assert.match(issues[0]?.message ?? '', /^YAML:/);
     assert.ok(issues[0]?.line);
+  });
+
+  it('explains how to fix unquoted brackets inside inline maps', () => {
+    const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: api\n    request: { url: "https://x.test" }\n    assert: { rows[0].n: 1, status: 200 }\n';
+    const { issues } = parseFlow(src);
+    assert.equal(issues[0]?.line, 7);
+    assert.match(issues[0]?.message ?? '', /quote keys and values that contain \[ \]/);
   });
 
   it('rejects an unknown channel and points at its line', () => {
@@ -144,6 +152,23 @@ describe('parseFlow', () => {
     const { issues } = parseFlow(src);
     const warned = issues.filter((i) => i.level === 'warning').map((i) => i.path);
     assert.deepEqual(warned.sort(), ['steps[0].request.body.password', 'steps[0].request.headers.Authorization']);
+  });
+
+  it('rejects query parameters that have no value', () => {
+    const src = [
+      'flow: X',
+      'id: x',
+      'steps:',
+      '  - id: q',
+      '    channel: db',
+      '    query: SELECT * FROM wallets WHERE msisdn = :msisdn AND kind = :kind',
+      '    params: { msisdn: "1" }',
+    ].join('\n');
+    const { issues } = parseFlow(src);
+    assert.equal(issues.length, 1, JSON.stringify(issues));
+    assert.equal(issues[0]?.path, 'steps[0].query');
+    assert.match(issues[0]?.message ?? '', /uses :kind but params has no "kind"/);
+    assert.equal(issues[0]?.line, 6);
   });
 
   it('rejects a step that uses its own values', () => {

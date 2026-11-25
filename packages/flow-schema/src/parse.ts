@@ -17,13 +17,17 @@ export function parseFlow(source: string): ParseResult {
   const doc = parseDocument(source, { lineCounter, prettyErrors: false });
   const issues: Issue[] = [];
 
+  const seenLines = new Set<number>();
   for (const err of doc.errors) {
-    issues.push({
-      level: 'error',
-      path: '',
-      message: `YAML: ${err.message.split('\n')[0] ?? err.message}`,
-      line: lineCounter.linePos(err.pos[0]).line,
-    });
+    const line = lineCounter.linePos(err.pos[0]).line;
+    let message = `YAML: ${err.message.split('\n')[0] ?? err.message}`;
+    // The most common mistake: an unquoted path such as rows[0].balance inside an inline { } map.
+    if (/flow (map|seq|collection)/i.test(message) && !seenLines.has(line)) {
+      message +=
+        '. Inside inline { } maps, quote keys and values that contain [ ] { } or commas, e.g. "rows[0].balance", or write the map on separate lines';
+    }
+    seenLines.add(line);
+    issues.push({ level: 'error', path: '', message, line });
   }
   if (issues.length > 0) return { flow: undefined, issues };
 

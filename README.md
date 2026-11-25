@@ -8,7 +8,7 @@ USSD *123#  →  API GET /transactions  →  DB wallet balance  →  SMS receipt
 
 Testers write steps in plain English or record them. AI agents turn them into runnable tests, keep them working when the app changes, and explain failures. A deterministic engine runs them, so runs are fast, cheap and repeatable.
 
-> **Status: early development (v0.1).** The flow format, validator, run engine, API channel and `cw` CLI work today. The other channels, the web studio, AI agents and integrations are on the [roadmap](docs/roadmap.md). "Chainwright" is a working title.
+> **Status: early development (v0.1).** The flow format, validator, run engine, API and Database (Postgres) channels and the `cw` CLI work today. The other channels, the web studio, AI agents and integrations are on the [roadmap](docs/roadmap.md). "Chainwright" is a working title.
 
 ## What works today
 
@@ -18,9 +18,11 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | `${...}` expressions: chaining values between steps, arithmetic | Working |
 | Run engine: setup/steps/teardown, extraction, assertions, retries, timeouts, secret masking | Working |
 | API channel (HTTP/JSON) | Working |
+| Database channel: Postgres, read-only by default, real query parameters, server-side timeouts | Working |
 | `cw validate` and `cw run` CLI, JUnit reports for CI | Working |
 | Docker Compose infrastructure (Postgres, Redis, NATS, Temporal, MinIO, Keycloak) | Defined |
-| Database, USSD, SMS, Web, Mobile, Performance channels | Planned |
+| MySQL, SQL Server and Oracle drivers | Planned |
+| USSD, SMS, Web, Mobile, Performance channels | Planned |
 | Web studio, AI agents, self-healing, integrations | Planned |
 
 ## Quick start
@@ -65,7 +67,7 @@ steps:
 Start at the [documentation index](docs/README.md). Key pages:
 
 - [Getting started](docs/guides/getting-started.md)
-- [Flow format reference](docs/reference/flow-format.md)
+- [Flow format reference](docs/reference/flow-format.md) and [database steps](docs/guides/databases.md)
 - [CLI guide](docs/guides/cli.md) and [CI integration](docs/guides/ci-integration.md)
 - [Architecture overview](docs/architecture/overview.md) and [engine behaviour](docs/architecture/engine.md)
 - [Architecture decisions](docs/adr/README.md)

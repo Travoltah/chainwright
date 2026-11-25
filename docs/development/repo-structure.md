@@ -15,6 +15,7 @@ chainwright/
 │  │     ├─ expression.ts     ${...} parser and evaluator
 │  │     ├─ validate.ts       Semantic checks: ids, references, plain-text secrets
 │  │     ├─ parse.ts          YAML to Flow, with line numbers for issues
+│  │     ├─ sql.ts            :name SQL parameters to $1, $2 (shared by validator and engine)
 │  │     └─ duration.ts       "30s" to milliseconds
 │  └─ engine/                 Run engine
 │     └─ src/
@@ -24,7 +25,9 @@ chainwright/
 │        ├─ assert.ts         Assertion matchers
 │        ├─ mask.ts           Secret masking
 │        ├─ path.ts           "body.items[0].id" lookups
-│        ├─ adapters/         Channel adapters (http.ts today) and the registry
+│        ├─ adapters/         Channel adapters and the registry:
+│        │                      http.ts (API), db.ts (Database channel + connection settings),
+│        │                      postgres.ts (Postgres driver), registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)

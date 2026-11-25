@@ -30,7 +30,7 @@ Runs one flow and prints each step as it finishes.
 
 | Option | Meaning |
 |---|---|
-| `--env-file <file>` | YAML or JSON with `env:` and `data:` maps for this environment |
+| `--env-file <file>` | YAML or JSON with `env:`, `data:` and `databases:` sections for this environment |
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |
 
@@ -51,9 +51,22 @@ env:
   portalUser: agent-qa
 data:
   msisdn: "254700000001"
+databases:
+  default:
+    host: core-db.staging.internal
+    database: core
+    user: qa_reader
+    passwordSecret: core_db_password    # read from CW_SECRET_CORE_DB_PASSWORD
 ```
 
-Never put secrets here.
+| Section | Meaning |
+|---|---|
+| `env` | Values read as `${env.name}` |
+| `data` | Values read as `${data.name}` |
+| `databases` | Named connections for database steps; see [Database steps](databases.md) |
+
+Any other top-level section is rejected, so typos such as `envs:` are caught. Never put secrets here;
+a database `password:` key is rejected.
 
 ### Secrets
 
@@ -73,7 +86,7 @@ Secret values are masked as `••••` in the step list, JSON output and JUn
 |---|---|
 | `0` | Passed |
 | `1` | Failed, or the flow file has errors |
-| `2` | Usage error: unknown command or option, missing file |
+| `2` | Usage error: unknown command or option, missing file, invalid environment file |
 | `3` | Incomplete: nothing failed, but some steps are plain-English only |
 
 Treat `3` as a warning or a failure in CI according to your policy.

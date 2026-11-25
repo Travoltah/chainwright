@@ -16,3 +16,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0008](0008-nats-job-queues.md) | NATS JetStream for runner job queues | Proposed |
 | [0009](0009-npm-workspaces.md) | npm workspaces instead of pnpm and Turborepo | Accepted |
 | [0010](0010-engine-as-library.md) | The run engine is a library shared by the CLI and the orchestrator | Accepted |
+| [0011](0011-read-only-database-steps.md) | Database steps are read-only by default and use real parameters | Accepted |
