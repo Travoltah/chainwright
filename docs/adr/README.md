@@ -21,3 +21,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0013](0013-suites-from-tags.md) | Suites are chosen by folders and tags, not suite files | Accepted |
 | [0014](0014-web-channel-playwright.md) | Web channel on Playwright, with people-style targets and one session per run | Accepted |
 | [0015](0015-ai-author.md) | The AI Author compiles one step per request, validated and reviewed before use | Accepted |
+| [0016](0016-control-plane-api.md) | Control-plane API on NestJS with Kysely, zod and secret names only | Accepted |

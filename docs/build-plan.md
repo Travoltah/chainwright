@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.1
-- **Last completed:** AI Author (`eb85c82`)
+- **Next slice:** 1.2
+- **Last completed:** 1.1 Control-plane design, ADR 0016 and [control plane](architecture/control-plane.md) page
 
 ### Waiting on you
 
@@ -86,7 +86,7 @@ Claude through the gateway from the start, not directly.
 Goal: a NestJS service that stores projects, environments and runs in Postgres and runs flows with the
 engine library. Runs happen inside the API process for now; M2 moves them to Temporal.
 
-- [ ] **1.1 Design and ADR.** ADR 0016: NestJS, the database access approach (recommended: Kysely with
+- [x] **1.1 Design and ADR.** ADR 0016: NestJS, the database access approach (recommended: Kysely with
   plain SQL migrations, so queries stay close to SQL like the engine's Postgres driver), API token auth
   for now and Keycloak in M4, the REST and SSE (server-sent events) shape, and how secrets stay out of the API.
   Update the architecture overview and repo structure.
@@ -106,11 +106,11 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [ ] **1.6 Flow sources.** A project points to a folder of flows (Git arrives in M5).
   `GET /projects/:id/flows` lists the flows with their tags and validation issues, using flow-schema.
   *Done when:* the listing matches `cw list --json` for `examples/flows`.
-- [ ] **1.7 Runs.** `POST /runs` (flow or suite selection, environment, tags, data rows) runs the
-  engine in the API process and stores run and step results with secrets masked. `GET /runs` and
-  `GET /runs/:id` return them, along with a JUnit download.
+- [ ] **1.7 Runs.** `POST /v1/projects/:projectId/runs` (flow or suite selection, environment, tags, data rows) runs the
+  engine in the API process and stores run and step results with secrets masked. `GET .../runs` and
+  `GET /v1/runs/:runId` return them, along with a JUnit download.
   *Done when:* an example API flow run through the API gives the same result as `cw run`.
-- [ ] **1.8 Live run events.** `GET /runs/:id/events` streams SSE (step started, step finished, run finished).
+- [ ] **1.8 Live run events.** `GET /v1/runs/:runId/events` streams SSE (step started, step finished, run finished).
   *Done when:* a test receives the events in order for a running flow.
 - [ ] **1.9 Secrets on the server.** A `SecretProvider` interface in the engine, plus a provider that
   reads from the mounted `deploy/compose/secrets/` folder in the process that runs flows (Vault comes in Phase 3).
@@ -138,16 +138,16 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
 - [ ] **2.4 One activity per step.** Step retries and timeouts map to Temporal activity options, and
   the `cleanup` phase always runs, even after cancellation.
   *Done when:* a test that kills the worker mid-run sees the run finish after a restart.
-- [ ] **2.5 API uses the orchestrator.** `POST /runs` starts a workflow. Progress is written to Postgres
+- [ ] **2.5 API uses the orchestrator.** Starting a run starts a workflow. Progress is written to Postgres
   and pushed to SSE. A feature flag keeps the in-process mode for tests.
   *Done when:* the M1 run tests pass in both modes.
-- [ ] **2.6 Cancel, durable waits, rows and suites.** `POST /runs/:id/cancel`, durable timers for
+- [ ] **2.6 Cancel, durable waits, rows and suites.** `POST /v1/runs/:runId/cancel`, durable timers for
   waits, and data rows and suites as child workflows.
   *Done when:* cancellation still runs cleanup, and a 10-minute wait uses no worker while it waits.
 - [ ] **2.7 Evidence in MinIO.** Screenshots and transcripts are uploaded to MinIO, and the API returns
   short-lived download links.
   *Done when:* a web flow run through the API shows its screenshots through those links.
-- [ ] **2.8 Schedules.** Temporal schedules managed through `POST /projects/:id/schedules` (cron, suite and environment).
+- [ ] **2.8 Schedules.** Temporal schedules managed through `POST /v1/projects/:projectId/schedules` (cron, suite and environment).
   *Done when:* a schedule triggers a run in the test environment.
 
 ### M3 LLM gateway (`services/llm-gateway`)
@@ -172,8 +172,8 @@ audit log ([ADR 0006](adr/0006-llm-gateway.md)).
 
 Goal: the no-code interface from the [prototype](design/README.md): Next.js, talking only to the API.
 
-- [ ] **4.1 Scaffold and login.** Next.js app, Keycloak OIDC login, API accepts Keycloak tokens, roles
-  admin / editor / viewer enforced by the API.
+- [ ] **4.1 Scaffold and login.** Next.js app, Keycloak OIDC login, API accepts Keycloak tokens mapped onto
+  the security model's roles (Owner, Admin, Author, Runner, Viewer), enforced by the API.
   *Done when:* a viewer cannot change an environment (API returns 403, UI hides the action).
 - [ ] **4.2 Projects and environments screens.**
 - [ ] **4.3 Tests list and flow view.** Flows grouped by folder and tag, YAML view with validation issues inline.

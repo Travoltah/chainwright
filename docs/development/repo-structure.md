@@ -65,6 +65,8 @@ chainwright/
 
 ## Planned additions
 
-Per the [architecture overview](../architecture/overview.md): `apps/api` (control plane), `apps/studio` (web UI),
+Per the [architecture overview](../architecture/overview.md): `apps/api` (control plane; layout in
+[control plane](../architecture/control-plane.md): `src/main.ts`, `src/app.ts` with `createApp()`, one Nest module
+per resource, `src/db/` with Kysely types and `migrations/`), `apps/studio` (web UI),
 `services/orchestrator` (Temporal workers), `services/agents`, `runners/*` (one per channel),
 `packages/adapter-sdk`, `packages/connector-sdk`, `connectors/*` and `deploy/helm`.

@@ -18,6 +18,7 @@
 - [Product vision](product/vision.md): what we are building and for whom
 - [Architecture overview](architecture/overview.md): layers, services and how a run flows through them
 - [Run engine](architecture/engine.md): exact execution behaviour, statuses and masking
+- [Control plane](architecture/control-plane.md): the API service's endpoints, tables and configuration (being built)
 - [Integrations](architecture/integrations.md): connector model, including Figma, Jira and CI tools
 - [Architecture decisions (ADRs)](adr/README.md)
 

@@ -69,7 +69,7 @@ flowchart TB
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
 | Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI | CLI built |
-| Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | Planned |
+| Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | Designed ([control plane](control-plane.md)); being built |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: retries, long waits for SMS and callbacks, parallel branches | Temporal, NATS JetStream | Engine library built; Temporal planned |
 | Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API and Database (Postgres) adapters built |
@@ -126,3 +126,4 @@ See the [ADR index](../adr/README.md). The most important:
 - [0002](../adr/0002-temporal-orchestration.md): Temporal for durable orchestration.
 - [0005](../adr/0005-flows-as-yaml-in-git.md): Flows are YAML stored in Git.
 - [0010](../adr/0010-engine-as-library.md): The run engine is a library shared by the CLI and the orchestrator.
+- [0016](../adr/0016-control-plane-api.md): The control-plane API stores secret names, never secret values.
