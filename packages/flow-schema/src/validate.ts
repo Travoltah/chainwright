@@ -8,6 +8,7 @@
 import { collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
 import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, type Flow, type Phase, type Step } from './schema.js';
 import { findNamedParams } from './sql.js';
+import { parseWebAction, WebActionError } from './web.js';
 import { describeMissingDataKey, findMissingDataKeys, referencedDataKeys } from './dataset.js';
 
 export type IssueLevel = 'error' | 'warning';
@@ -91,6 +92,25 @@ export function validateFlow(flow: Flow): Issue[] {
         issues.push(issue('error', [...at, 'id'], `Step id "${step.id}" is already used at ${earlier}`));
       } else {
         firstSeen.set(step.id, where);
+      }
+      if (step.channel === 'web') {
+        (step.actions ?? []).forEach((action, j) => {
+          try {
+            const parsed = parseWebAction(action);
+            // A literal value typed into a password or PIN field is a secret in plain text.
+            if (parsed.type === 'fill' && !parsed.value.includes('${') && typeof parsed.target === 'object') {
+              const described = [parsed.target.label, parsed.target.placeholder, parsed.target.name, parsed.target.testId].join(' ');
+              if (/password|passcode|\bpin\b|secret|token/i.test(described)) {
+                issues.push(
+                  issue('warning', [...at, 'actions', j, 'fill', 'value'], `Action ${j + 1} types a password or PIN in plain text. Use \${secrets.name} instead.`),
+                );
+              }
+            }
+          } catch (e) {
+            if (!(e instanceof WebActionError)) throw e;
+            issues.push(issue('error', [...at, 'actions', j, ...e.at], `Action ${j + 1}: ${e.message}`));
+          }
+        });
       }
       if (step.channel === 'db' && step.query) {
         const params = step.params ?? {};

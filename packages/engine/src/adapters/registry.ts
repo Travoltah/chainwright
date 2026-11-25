@@ -3,6 +3,7 @@ import { DbAdapter, type DatabaseConfig, type SqlDriverFactory } from './db.js';
 import { HttpAdapter } from './http.js';
 import { createPostgresDriver } from './postgres.js';
 import type { ChannelAdapter } from './types.js';
+import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
 /** Maps each channel to the adapter that drives it. */
 export class AdapterRegistry {
@@ -21,7 +22,12 @@ export class AdapterRegistry {
     return [...this.adapters.keys()];
   }
 
-  /** Closes every adapter (database pools and similar). Safe to call more than once. */
+  /** Ends one run's state in every adapter (e.g. closes its browser session). */
+  async endRun(runId: string): Promise<void> {
+    await Promise.allSettled([...this.adapters.values()].map((a) => a.endRun?.(runId)));
+  }
+
+  /** Closes every adapter (database pools, browsers and similar). Safe to call more than once. */
   async close(): Promise<void> {
     await Promise.allSettled([...this.adapters.values()].map((a) => a.close?.()));
   }
@@ -34,11 +40,17 @@ export interface DefaultAdapterOptions {
   secrets?: Record<string, string>;
   /** Override the SQL driver (tests). Defaults to Postgres. */
   sqlDriverFactory?: SqlDriverFactory;
+  /** Browser settings from the environment file's web: section. */
+  web?: WebConfig;
 }
 
-/** Adapters available in this build: API and Database. Others arrive per the roadmap (docs/roadmap.md). */
+/**
+ * Adapters available in this build: API, Database and Web. Others arrive per the roadmap (docs/roadmap.md).
+ * Nothing is opened until a step needs it: no database connection or browser starts for flows that do not use them.
+ */
 export function createDefaultAdapters(options: DefaultAdapterOptions = {}): AdapterRegistry {
   return new AdapterRegistry()
     .register(new HttpAdapter())
-    .register(new DbAdapter(options.databases ?? {}, options.secrets ?? {}, options.sqlDriverFactory ?? createPostgresDriver));
+    .register(new DbAdapter(options.databases ?? {}, options.secrets ?? {}, options.sqlDriverFactory ?? createPostgresDriver))
+    .register(new WebAdapter(options.web ?? parseWebConfig({})));
 }

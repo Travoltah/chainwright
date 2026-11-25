@@ -18,12 +18,14 @@ Usage
   cw run <files | folders> [options]  Run several flows as a suite with one summary and report
 
 Run options
-  --env-file <file>       YAML or JSON with env:, data: and databases: sections for this environment
+  --env-file <file>       YAML or JSON with env:, data:, databases: and web: sections for this environment
   --junit <file>          Also write a JUnit XML report (for Jenkins, GitHub Actions, GitLab)
   --json                  Print the full result as JSON instead of the step list
   --tags <a,b>            Only flows tagged a OR b; repeat the option to require several (AND)
   --exclude-tags <a,b>    Leave out flows tagged a or b
   --fail-fast             Suites: stop after the first flow that fails
+  --evidence <folder>     Save screenshots, browser transcripts, requests and queries as files
+  --headed                Show the browser while web steps run
   --data <file>           One flow: use this dataset instead of its data: (csv, yaml, json; file.yaml#set)
   --row <n>               One flow: run only row n of its dataset (1-based)
 

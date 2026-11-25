@@ -1,0 +1,36 @@
+# A Web-channel flow you can run against Playwright's public demo app (needs internet access and Chromium):
+#   npx playwright-core install chromium chromium-headless-shell     # once
+#   node apps/cli/dist/bin.js run examples/flows/web-smoke.flow.yaml --env-file examples/env/web.yaml --evidence reports/evidence
+# Add --headed to watch the browser.
+flow: Web smoke test
+id: examples.web-smoke
+description: Adds to-do items, completes one, filters the list and checks what the page shows.
+tags: [example, web]
+
+steps:
+  - id: add
+    name: Add two to-do items
+    channel: web
+    actions:
+      - goto: /todomvc/
+      - fill: { target: { placeholder: What needs to be done? }, value: Pay the agent float }
+      - press: { key: Enter, target: { placeholder: What needs to be done? } }
+      - fill: { target: { placeholder: What needs to be done? }, value: Check the SMS receipt }
+      - press: { key: Enter, target: { placeholder: What needs to be done? } }
+      - expect: { target: { testId: todo-item }, count: 2 }
+      - expect: { target: { testId: todo-count }, contains: 2 items left }
+    assert:
+      title: "contains:TodoMVC"
+
+  - id: complete
+    name: Complete the first item and show completed items only
+    channel: web
+    actions:
+      - check: { role: checkbox, name: Toggle Todo, within: { testId: todo-item, nth: 0 } }
+      - click: { role: link, name: Completed }
+      - expect: { target: { testId: todo-item }, count: 1 }
+      - read: { name: done, target: { testId: todo-title } }
+      - screenshot: completed filter
+    assert:
+      url: "contains:#/completed"
+      values.done: Pay the agent float

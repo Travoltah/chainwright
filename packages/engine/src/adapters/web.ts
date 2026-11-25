@@ -1,0 +1,374 @@
+/**
+ * The Web channel, driven by Playwright. One browser is shared by every run; each run (each flow run,
+ * so each data row) gets its own browser session (cookies, storage, one page), closed when the run ends.
+ * Behaviour is documented in docs/guides/web.md.
+ */
+import { z } from 'zod';
+import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
+import {
+  DURATION_PATTERN,
+  describeTarget,
+  parseDuration,
+  parseWebAction,
+  WebActionError,
+  type Step,
+  type Target,
+  type WebAction,
+} from '@chainwright/flow-schema';
+import { EngineError, StepError } from '../errors.js';
+import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
+
+export const WebConfigSchema = z.strictObject({
+  browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
+  /** Use a browser already installed on the machine instead of a downloaded one. */
+  channel: z.enum(['chrome', 'chrome-beta', 'msedge', 'msedge-beta']).optional(),
+  headless: z.boolean().default(true),
+  /** Relative goto paths (/login) are resolved against this. */
+  baseUrl: z.url('baseUrl must be a full URL such as https://portal.staging.example.com').optional(),
+  viewport: z
+    .strictObject({
+      width: z.number().int().min(320).max(3840),
+      height: z.number().int().min(320).max(2160),
+    })
+    .default({ width: 1280, height: 800 }),
+  /** How long each action waits for its element. Never longer than the step's timeout. */
+  actionTimeout: z.string().regex(DURATION_PATTERN, 'Use a duration such as 10s').default('10s'),
+  /** Pause between browser operations, in milliseconds (useful when watching with --headed). */
+  slowMo: z.number().int().min(0).max(5000).default(0),
+  ignoreHttpsErrors: z.boolean().default(false),
+  locale: z.string().optional(),
+  /** every-step: a screenshot after each web step and at failures. on-failure: only at failures. */
+  screenshots: z.enum(['every-step', 'on-failure', 'off']).default('every-step'),
+});
+
+export type WebConfig = z.output<typeof WebConfigSchema>;
+
+/** Validates the `web:` section of an environment file. */
+export function parseWebConfig(raw: unknown): WebConfig {
+  const parsed = WebConfigSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    const where = first?.path.length ? `.${first.path.map(String).join('.')}` : '';
+    throw new EngineError(`web${where}: ${first?.message ?? 'invalid settings'}`);
+  }
+  return parsed.data;
+}
+
+/** A check inside the page (expect) that did not pass: the step is "failed", not "error". */
+class CheckFailed extends Error {}
+
+interface Session {
+  context: BrowserContext;
+  page: Page;
+}
+
+type Root = Page | Locator;
+
+export function locate(root: Root, t: Target): Locator {
+  if (typeof t === 'string') return root.locator(t);
+  const base = t.within ? locate(root, t.within) : root;
+  const exact = t.exact;
+  let loc: Locator;
+  if (t.role) {
+    loc = base.getByRole(t.role as Parameters<Page['getByRole']>[0], t.name !== undefined ? { name: t.name, exact } : {});
+  } else if (t.label !== undefined) loc = base.getByLabel(t.label, { exact });
+  else if (t.text !== undefined) loc = base.getByText(t.text, { exact });
+  else if (t.testId !== undefined) loc = base.getByTestId(t.testId);
+  else if (t.placeholder !== undefined) loc = base.getByPlaceholder(t.placeholder, { exact });
+  else if (t.title !== undefined) loc = base.getByTitle(t.title, { exact });
+  else if (t.alt !== undefined) loc = base.getByAltText(t.alt, { exact });
+  else loc = base.locator(t.css ?? '');
+  return t.nth !== undefined ? loc.nth(t.nth) : loc;
+}
+
+export function describeAction(a: WebAction): string {
+  switch (a.type) {
+    case 'goto':
+      return `open ${a.url}`;
+    case 'fill':
+      return `type into ${describeTarget(a.target)}`;
+    case 'select':
+      return `choose "${a.option}" in ${describeTarget(a.target)}`;
+    case 'press':
+      return a.target ? `press ${a.key} in ${describeTarget(a.target)}` : `press ${a.key}`;
+    case 'waitFor':
+      return `wait until ${describeTarget(a.target)} is ${a.state}`;
+    case 'expect':
+      return `check ${describeTarget(a.target)}`;
+    case 'read':
+      return `read ${a.name} from ${describeTarget(a.target)}`;
+    case 'screenshot':
+      return `screenshot "${a.label}"`;
+    default:
+      return `${a.type} ${describeTarget(a.target)}`;
+  }
+}
+
+const normalise = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** Turns Playwright errors into plain messages. */
+function explain(e: unknown, a: WebAction, timeoutMs: number): string {
+  const err = e as Error;
+  const first = (err.message ?? String(e)).split('\n')[0] ?? '';
+  const what = 'target' in a && a.target !== undefined ? describeTarget(a.target) : '';
+  const strict = /strict mode violation: .* resolved to (\d+) elements/.exec(err.message ?? '');
+  if (strict) return `${what} matches ${strict[1]} elements. Add nth: 0 or within: to pick one`;
+  if (err.name === 'TimeoutError') {
+    const within = `within ${timeoutMs / 1000} s`;
+    const callLog = err.message ?? '';
+    if (a.type === 'goto') return `The page did not finish loading ${within}`;
+    // Playwright's call log says whether the element was found; the difference matters for fixing the test.
+    if (/navigat/i.test(callLog)) return `${what} was used, but the page it opened did not finish loading ${within}`;
+    if (/locator resolved to/.test(callLog)) return `Found ${what}, but it was not ready to use (hidden, disabled or still moving) ${within}`;
+    return `Could not find ${what} ${within}`;
+  }
+  if (/net::ERR_|NS_ERROR_|Could not connect/.test(first)) return `Could not open the page: ${first.replace(/^page\.goto: /, '')}`;
+  return first.replace(/^(locator|page|elementHandle)\.\w+: /, '');
+}
+
+async function poll<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeoutMs: number): Promise<{ pass: boolean; last: T | undefined }> {
+  const deadline = Date.now() + timeoutMs;
+  let last: T | undefined;
+  for (;;) {
+    try {
+      last = await read();
+      if (ok(last)) return { pass: true, last };
+    } catch {
+      // The element may not exist yet; keep waiting.
+    }
+    if (Date.now() >= deadline) return { pass: false, last };
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+export class WebAdapter implements ChannelAdapter {
+  readonly channel = 'web' as const;
+  private browser: Promise<Browser> | undefined;
+  private readonly sessions = new Map<string, Promise<Session>>();
+
+  constructor(private readonly config: WebConfig) {}
+
+  async execute(step: Step, ctx: AdapterContext): Promise<StepOutput> {
+    if (step.channel !== 'web' || !step.actions?.length) throw new EngineError('The Web channel needs actions');
+    const actions = step.actions.map((raw, i) => {
+      try {
+        return parseWebAction(raw);
+      } catch (e) {
+        throw new EngineError(`Action ${i + 1}: ${e instanceof WebActionError ? e.message : String(e)}`);
+      }
+    });
+
+    const session = await this.session(ctx.runId);
+    const { page } = session;
+    // A timed-out step leaves the page in an unknown state; end the session so later steps start clean.
+    const onAbort = (): void => {
+      this.sessions.delete(ctx.runId);
+      void session.context.close().catch(() => undefined);
+    };
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+
+    const actionTimeout = Math.max(100, Math.min(parseDuration(this.config.actionTimeout), ctx.timeoutMs));
+    // Page loads may take longer than finding an element, but never longer than the step allows.
+    const navigationTimeout = Math.max(actionTimeout, Math.min(ctx.timeoutMs, 30_000));
+    page.setDefaultTimeout(actionTimeout);
+    page.setDefaultNavigationTimeout(navigationTimeout);
+
+    const values: Record<string, unknown> = {};
+    const log: string[] = [];
+    const evidence: Evidence[] = [];
+    const transcript = (): Evidence => ({ kind: 'transcript', label: 'Browser actions', content: log.join('\n') });
+
+    try {
+      for (let i = 0; i < actions.length; i++) {
+        const a = actions[i] as WebAction;
+        const started = performance.now();
+        try {
+          const note = await this.perform(page, a, values, evidence, actionTimeout);
+          log.push(`✓ ${i + 1}. ${describeAction(a)}${note ? ` (${note})` : ''} ${Math.round(performance.now() - started)} ms`);
+        } catch (e) {
+          const message = e instanceof CheckFailed ? e.message : explain(e, a, a.type === 'goto' ? navigationTimeout : actionTimeout);
+          log.push(`✗ ${i + 1}. ${describeAction(a)}: ${message}`);
+          const shots = this.config.screenshots === 'off' || ctx.signal.aborted ? [] : await this.screenshot(page, 'At failure');
+          throw new StepError(`Action ${i + 1} (${describeAction(a)}): ${message}`, {
+            failed: e instanceof CheckFailed,
+            evidence: [transcript(), ...evidence, ...shots],
+          });
+        }
+      }
+
+      const shots = this.config.screenshots === 'every-step' ? await this.screenshot(page, 'After the step') : [];
+      return {
+        data: { url: page.url(), title: await page.title(), values },
+        text: await page.locator('body').innerText({ timeout: 2_000 }).catch(() => ''),
+        evidence: [transcript(), ...evidence, ...shots],
+      };
+    } finally {
+      ctx.signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  private async perform(page: Page, a: WebAction, values: Record<string, unknown>, evidence: Evidence[], timeoutMs: number): Promise<string | void> {
+    switch (a.type) {
+      case 'goto': {
+        if (!/^[a-z][a-z0-9+.-]*:/i.test(a.url) && !this.config.baseUrl) {
+          throw new Error(`"${a.url}" is a relative path. Set web.baseUrl in the environment file, or use a full URL`);
+        }
+        const res = await page.goto(a.url, { waitUntil: 'load' });
+        return res && res.status() >= 400 ? `HTTP ${res.status()}` : undefined;
+      }
+      case 'click':
+        await locate(page, a.target).click();
+        return;
+      case 'fill':
+        await locate(page, a.target).fill(a.value);
+        return;
+      case 'select':
+        await locate(page, a.target).selectOption(a.option);
+        return;
+      case 'check':
+        await locate(page, a.target).check();
+        return;
+      case 'uncheck':
+        await locate(page, a.target).uncheck();
+        return;
+      case 'press':
+        if (a.target) await locate(page, a.target).press(a.key);
+        else await page.keyboard.press(a.key);
+        return;
+      case 'waitFor':
+        await locate(page, a.target).waitFor({ state: a.state });
+        return;
+      case 'read': {
+        const loc = locate(page, a.target);
+        const value = a.attribute ? await loc.getAttribute(a.attribute) : normalise(await loc.innerText());
+        if (value === null) throw new Error(`${describeTarget(a.target)} has no "${a.attribute}" attribute`);
+        values[a.name] = value;
+        return `${a.name} = ${JSON.stringify(value)}`;
+      }
+      case 'screenshot':
+        evidence.push(...(await this.screenshot(page, a.label)));
+        return;
+      case 'expect':
+        return this.expect(page, a, timeoutMs);
+    }
+  }
+
+  private async expect(page: Page, a: Extract<WebAction, { type: 'expect' }>, timeoutMs: number): Promise<string> {
+    const loc = locate(page, a.target);
+    const what = describeTarget(a.target);
+    const checks: string[] = [];
+    if (a.count !== undefined) {
+      const want = a.count;
+      const r = await poll(() => loc.count(), (n) => n === want, timeoutMs);
+      if (!r.pass) throw new CheckFailed(`Expected ${want} element(s) matching ${what}, found ${r.last ?? 0}`);
+      checks.push(`${want} found`);
+    }
+    if (a.visible !== undefined) {
+      const want = a.visible;
+      const r = await poll(() => loc.isVisible(), (v) => v === want, timeoutMs);
+      if (!r.pass) throw new CheckFailed(`Expected ${what} to be ${want ? 'visible' : 'hidden'}`);
+      checks.push(want ? 'visible' : 'hidden');
+    }
+    for (const key of ['text', 'contains'] as const) {
+      const want = a[key];
+      if (want === undefined) continue;
+      const r = await poll(
+        async () => normalise(await loc.innerText({ timeout: 500 })),
+        (t) => (key === 'text' ? t === normalise(want) : t.includes(normalise(want))),
+        timeoutMs,
+      );
+      if (!r.pass) {
+        throw new CheckFailed(
+          r.last === undefined
+            ? `Could not find ${what} to check its text`
+            : `Expected ${what} ${key === 'text' ? 'to show' : 'to contain'} "${want}", but it shows "${r.last}"`,
+        );
+      }
+      checks.push(`${key === 'text' ? 'shows' : 'contains'} "${want}"`);
+    }
+    if (a.value !== undefined) {
+      const want = a.value;
+      const r = await poll(() => loc.inputValue({ timeout: 500 }), (v) => v === want, timeoutMs);
+      if (!r.pass) throw new CheckFailed(`Expected ${what} to have the value "${want}", but it has "${r.last ?? ''}"`);
+      checks.push(`value "${want}"`);
+    }
+    return checks.join(', ');
+  }
+
+  private async screenshot(page: Page, label: string): Promise<Evidence[]> {
+    try {
+      const png = await page.screenshot({ type: 'png', timeout: 5_000 });
+      return [{ kind: 'screenshot', label, content: png.toString('base64'), contentType: 'image/png' }];
+    } catch {
+      return [];
+    }
+  }
+
+  private session(runId: string): Promise<Session> {
+    let s = this.sessions.get(runId);
+    if (!s) {
+      s = this.openSession();
+      this.sessions.set(runId, s);
+      s.catch(() => this.sessions.delete(runId));
+    }
+    return s;
+  }
+
+  private async openSession(): Promise<Session> {
+    const browser = await this.launch();
+    const context = await browser.newContext({
+      viewport: this.config.viewport,
+      ignoreHTTPSErrors: this.config.ignoreHttpsErrors,
+      ...(this.config.baseUrl ? { baseURL: this.config.baseUrl } : {}),
+      ...(this.config.locale ? { locale: this.config.locale } : {}),
+    });
+    return { context, page: await context.newPage() };
+  }
+
+  private launch(): Promise<Browser> {
+    if (!this.browser) {
+      this.browser = this.startBrowser();
+      this.browser.catch(() => {
+        this.browser = undefined;
+      });
+    }
+    return this.browser;
+  }
+
+  private async startBrowser(): Promise<Browser> {
+    let pw: typeof import('playwright-core');
+    try {
+      pw = await import('playwright-core');
+    } catch {
+      throw new EngineError('The Web channel needs the playwright-core package. Run: npm install');
+    }
+    const { browser, channel, headless, slowMo } = this.config;
+    try {
+      return await pw[browser].launch({ headless, slowMo, ...(channel ? { channel } : {}) });
+    } catch (e) {
+      const msg = (e as Error).message ?? '';
+      if (/Executable doesn't exist|is not found at|not installed/i.test(msg)) {
+        throw new EngineError(
+          channel
+            ? `The installed ${channel} browser was not found on this machine`
+            : `The ${browser} browser is not installed. Run: npx playwright-core install ${browser === 'chromium' ? 'chromium chromium-headless-shell' : browser}` +
+                (browser === 'chromium' ? ', or set web.channel: msedge (or chrome) to use an installed browser' : ''),
+        );
+      }
+      throw new EngineError(`Could not start the ${channel ?? browser} browser: ${msg.split('\n')[0]}`);
+    }
+  }
+
+  async endRun(runId: string): Promise<void> {
+    const s = this.sessions.get(runId);
+    this.sessions.delete(runId);
+    if (s) await s.then((x) => x.context.close()).catch(() => undefined);
+  }
+
+  async close(): Promise<void> {
+    await Promise.allSettled([...this.sessions.keys()].map((id) => this.endRun(id)));
+    const b = this.browser;
+    this.browser = undefined;
+    if (b) await b.then((x) => x.close()).catch(() => undefined);
+  }
+}

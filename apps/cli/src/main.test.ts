@@ -277,6 +277,27 @@ describe('cw', () => {
     });
   });
 
+  it('reads the web: section of the environment file and rejects mistakes', async () => {
+    await writeFile(join(dir, 'web-bad.yaml'), 'web:\n  browser: safari\n');
+    const io = fakeIo(dir);
+    assert.equal(await main(['run', 'ok.flow.yaml', '--env-file', 'web-bad.yaml'], io), EXIT.usage);
+    assert.match(io.errors.at(-1) ?? '', /web-bad\.yaml: web\.browser:/);
+  });
+
+  it('writes evidence files with --evidence', async () => {
+    const io = fakeIo(dir, { CW_SECRET_PIN: '9876' });
+    const code = await main(['run', 'ok.flow.yaml', '--env-file', 'staging.yaml', '--evidence', 'evidence'], io);
+    assert.equal(code, EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+    assert.match(io.lines.join('\n'), /Evidence: 2 file\(s\) written to evidence/);
+    const { readdir } = await import('node:fs/promises');
+    const files = (await readdir(join(dir, 'evidence', 'cli-run'))).sort();
+    assert.equal(files.length, 2);
+    assert.match(files[0] ?? '', /^get-1-get-.*\.txt$/);
+    const request = await readFile(join(dir, 'evidence', 'cli-run', files[0] ?? ''), 'utf8');
+    assert.ok(request.includes('x-pin: ••••') || request.includes('••••'), request);
+    assert.ok(!request.includes('9876'));
+  });
+
   it('returns the incomplete code for plain-English steps', async () => {
     await writeFile(join(dir, 'intent.flow.yaml'), 'flow: I\nid: i\nsteps:\n  - id: a\n    channel: web\n    intent: Open the portal\n');
     const io = fakeIo(dir);

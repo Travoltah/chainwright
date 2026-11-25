@@ -12,4 +12,5 @@ export * from './adapters/http.js';
 export * from './adapters/registry.js';
 export * from './adapters/db.js';
 export * from './adapters/postgres.js';
+export * from './adapters/web.js';
 export * from './report/junit.js';

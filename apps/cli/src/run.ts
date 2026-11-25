@@ -33,6 +33,7 @@ import {
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
+import { writeEvidence } from './evidence.js';
 import { loadFlowFile, summariseErrors } from './flows.js';
 import {
   EXIT,
@@ -63,10 +64,12 @@ interface RunArgs {
   tags: string[];
   excludeTags: string[];
   failFast: boolean;
+  headed: boolean;
+  evidence?: string;
 }
 
 export function parseRunArgs(args: string[]): RunArgs {
-  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false };
+  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false, headed: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     const value = (what: string): string => {
@@ -86,6 +89,8 @@ export function parseRunArgs(args: string[]): RunArgs {
     else if (a === '--exclude-tags') out.excludeTags.push(value('a list of tags, e.g. --exclude-tags wip'));
     else if (a === '--json') out.json = true;
     else if (a === '--fail-fast') out.failFast = true;
+    else if (a === '--headed') out.headed = true;
+    else if (a === '--evidence') out.evidence = value('a folder, e.g. --evidence reports/evidence');
     else if (a.startsWith('--')) throw new UsageError(`Unknown option ${a}`);
     else out.paths.push(a);
   }
@@ -104,7 +109,8 @@ export async function runCommand(args: string[], io: Io): Promise<number> {
   }
   const envFile = opts.envFile ? await loadEnvFile(opts.envFile, io.cwd) : emptyEnvFile();
   const secrets = secretsFromEnv(io.env);
-  const adapters = createDefaultAdapters({ databases: envFile.databases, secrets });
+  const web = opts.headed ? { ...envFile.web, headless: false } : envFile.web;
+  const adapters = createDefaultAdapters({ databases: envFile.databases, secrets, web });
   try {
     return single
       ? await runSingle(opts, envFile, secrets, adapters, io)
@@ -147,6 +153,10 @@ async function finish(
   if (opts.junit) {
     await writeFile(resolve(io.cwd, opts.junit), toJUnitXml(report), 'utf8');
     if (!opts.json) io.out(`JUnit report written to ${opts.junit}`);
+  }
+  if (opts.evidence) {
+    const count = await writeEvidence(report, opts.evidence, io.cwd);
+    if (!opts.json) io.out(`Evidence: ${count} file(s) written to ${opts.evidence}`);
   }
   if (opts.json) io.out(JSON.stringify(report, null, 2));
   return exitFor(report.status);

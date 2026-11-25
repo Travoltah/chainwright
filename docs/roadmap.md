@@ -20,7 +20,8 @@ This page tracks what is built. Update it in the same change that builds somethi
 - [ ] Parallel flows in a suite (opt-in)
 - [ ] Control-plane API service (NestJS) with projects, environments and runs
 - [ ] Temporal orchestrator calling the engine
-- [ ] Web channel (Playwright) with compiled actions and evidence
+- [x] Web channel (Playwright): actions, people-style targets, page checks, session per run, screenshots and transcripts, `--evidence`, `--headed`
+- [ ] Video and trace recording for web steps
 - [ ] AI Author agent: compile plain-English intents into steps
 - [ ] Web studio: plain-English editor, visual builder, run viewer
 - [ ] Git sync (GitHub first), Jira defects

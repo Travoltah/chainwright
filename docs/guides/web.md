@@ -1,0 +1,145 @@
+# Web steps
+
+Web steps (`channel: web`) drive a real browser with [Playwright](https://playwright.dev): open pages,
+click, type, choose options, check what the page shows and read values for later steps. They let a flow
+confirm a process in a back-office portal after it happened over USSD, the API or the database.
+
+```yaml
+- id: portal
+  name: Confirm the transaction in the agent portal
+  channel: web
+  actions:
+    - goto: /login
+    - fill: { target: { label: Username }, value: "${env.portalUser}" }
+    - fill: { target: { label: Password }, value: "${secrets.portal_password}" }
+    - click: { role: button, name: Log in }
+    - fill: { target: { label: Search }, value: "${dial.txnRef}" }
+    - expect: { target: { role: cell, name: Completed, within: { role: row, name: "${dial.txnRef}" } }, visible: true }
+    - read: { name: amount, target: { testId: txn-amount } }
+  assert:
+    values.amount: "${amount}"
+```
+
+## 1. Set up the browser
+
+Install a browser once per machine (CI does this in `.github/workflows/ci.yml`):
+
+```bash
+npx playwright-core install chromium chromium-headless-shell
+```
+
+Or use a browser that is already installed by setting `channel: msedge` (or `chrome`) in the environment file.
+
+## 2. Configure it in the environment file
+
+```yaml
+web:
+  baseUrl: https://portal.staging.example.com   # relative goto paths (/login) resolve against this
+  browser: chromium          # chromium (default), firefox or webkit
+  channel: msedge            # optional: use installed Edge or Chrome instead
+  headless: true             # false shows the browser; or pass --headed
+  viewport: { width: 1280, height: 800 }
+  actionTimeout: 10s         # how long each action waits for its element (never longer than the step timeout)
+  slowMo: 0                  # pause between operations in ms, useful with --headed
+  ignoreHttpsErrors: false   # true for test sites with self-signed certificates
+  locale: en-KE              # optional browser language
+  screenshots: every-step    # every-step (default), on-failure or off
+```
+
+Every setting is optional. Unknown settings are rejected, so typos are caught.
+
+## 3. Find elements the way a person would
+
+A **target** says which element an action uses. Prefer the forms near the top: they follow what people see,
+so they survive redesigns better, and they are what self-healing (planned) builds on.
+
+| Target | Finds | Example |
+|---|---|---|
+| `{ role, name }` | An element by its role and accessible name | `{ role: button, name: Log in }` |
+| `{ label }` | A form field by its label | `{ label: Username }` |
+| `{ text }` | An element by its visible text | `{ text: Transaction successful }` |
+| `{ placeholder }` | A field by its placeholder | `{ placeholder: Search }` |
+| `{ testId }` | `data-testid="…"` | `{ testId: txn-amount }` |
+| `{ title }`, `{ alt }` | By `title` attribute, or an image by its alt text | `{ alt: Company logo }` |
+| `{ css }` | A CSS selector (fallback) | `{ css: "table.txns tr:first-child" }` |
+| text | A Playwright selector string | `"text=Completed"` |
+
+Extras on any target:
+
+- `exact: true`: match the name or text exactly (default: case-insensitive substring).
+- `nth: 0`: pick one of several matches, counting from 0.
+- `within: <target>`: look only inside another element, e.g. the row for a reference:
+  `{ role: cell, name: Completed, within: { role: row, name: TX9F2K } }`.
+
+Common roles: `button`, `link`, `textbox`, `checkbox`, `radio`, `combobox`, `heading`, `row`, `cell`,
+`dialog`, `alert`, `tab`, `menuitem`, `paragraph`.
+
+If a target matches more than one element when only one is expected, the step stops with
+`... matches 3 elements. Add nth: 0 or within: to pick one`, rather than guessing.
+
+## 4. Actions
+
+Each action is a map with exactly one key.
+
+| Action | Does |
+|---|---|
+| `goto: /login` | Opens a page; relative paths use `web.baseUrl`, full URLs work too |
+| `click: <target>` | Clicks |
+| `fill: { target, value }` | Clears a field and types the value |
+| `select: { target, option }` | Chooses an option in a drop-down, by its label or value |
+| `check: <target>` / `uncheck: <target>` | Ticks or unticks a checkbox or radio |
+| `press: Enter` or `press: { key, target }` | Presses a key (Enter, Tab, Escape, ArrowDown, Control+A …) |
+| `waitFor: <target>` or `waitFor: { target, state }` | Waits until the element is `visible` (default), `hidden`, `attached` or `detached` |
+| `expect: { target, … }` | Checks the page; see below |
+| `read: { name, target, attribute? }` | Saves the element's text (or an attribute such as `href`) as `values.<name>` |
+| `screenshot: label` | Adds a screenshot to the evidence |
+
+`expect` waits up to `actionTimeout` for the page to match, then fails the step if it does not:
+
+| Field | Passes when |
+|---|---|
+| `text: Completed` | The element's text is exactly this (spaces are normalised) |
+| `contains: Completed` | The element's text contains this |
+| `visible: true` / `false` | The element is visible / hidden |
+| `value: "500"` | A form field holds this value |
+| `count: 2` | This many elements match |
+
+Several fields can be combined in one `expect`.
+
+## 5. Use the result
+
+A web step's output, for `extract` and `assert`:
+
+| Field | Meaning |
+|---|---|
+| `url` | The page address after the last action |
+| `title` | The page title |
+| `values` | Everything saved with `read`, e.g. `values.amount` |
+
+Regex extraction reads the page's visible text: `extract: { ref: "regex:Ref (\\w+)" }`.
+
+## How browser sessions work
+
+- One browser is started the first time a web step runs, and shared by the whole run or suite.
+- **Each flow run gets its own session** (cookies, storage and one page). Steps in the same run share it,
+  so you log in once and later steps stay logged in. Each data row and each flow in a suite starts fresh.
+- The session closes after the run's teardown. If a web step times out, its session is closed and later web
+  steps (such as cleanup) open a new one.
+
+## Results and evidence
+
+- **Failed**: an `expect` did not match, e.g.
+  `Expected link in row "TX9E71" to show "Completed", but it shows "Pending"`.
+- **Error**: the step could not do what it was told, with the reason:
+  - `Could not find button "Export" within 10 s`: no such element.
+  - `Found button "Save", but it was not ready to use (hidden, disabled or still moving)`.
+  - `button "Log in" was used, but the page it opened did not finish loading`.
+- Every web step records a **transcript** of its actions with timings, and screenshots: one after the step and
+  one at a failure (see `screenshots`). Save them as files with `cw run ... --evidence reports/evidence`.
+
+## Secrets and screenshots
+
+Type passwords and PINs with `${secrets.name}`; they are masked as `••••` in transcripts and messages.
+Validation warns when a literal value is typed into a field labelled password, PIN, secret or token.
+Screenshots are images and cannot be masked: browsers hide password fields, but anything else on screen is
+visible in them. Use test accounts and test data.

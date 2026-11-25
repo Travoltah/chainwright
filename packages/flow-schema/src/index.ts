@@ -6,3 +6,4 @@ export * from './parse.js';
 export * from './sql.js';
 export * from './dataset.js';
 export * from './tags.js';
+export * from './web.js';

@@ -10,7 +10,15 @@ import {
   type DataRow,
   type Issue,
 } from '@chainwright/flow-schema';
-import { parseDatabases, type DatabaseConfig, type RunStatus, type StepResult, type StepStatus } from '@chainwright/engine';
+import {
+  parseDatabases,
+  parseWebConfig,
+  type DatabaseConfig,
+  type RunStatus,
+  type StepResult,
+  type StepStatus,
+  type WebConfig,
+} from '@chainwright/engine';
 
 export const VERSION = '0.1.0';
 
@@ -94,13 +102,15 @@ export interface EnvFile {
   env: Record<string, unknown>;
   data: Record<string, unknown>;
   databases: Record<string, DatabaseConfig>;
+  web: WebConfig;
 }
 
 export function emptyEnvFile(): EnvFile {
-  return { env: {}, data: {}, databases: {} };
+  return { env: {}, data: {}, databases: {}, web: parseWebConfig({}) };
 }
 
-const ENV_FILE_KEYS = new Set(['env', 'data', 'databases']);
+const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web']);
+const SECTIONS = 'env:, data:, databases: or web:';
 
 /** Reads an environment file: env:, data: and databases: sections. */
 export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
@@ -114,20 +124,23 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
     throw new UsageError(`${file} is not valid YAML or JSON: ${(e as Error).message.split('\n')[0]}`);
   }
   if (typeof loaded !== 'object' || loaded === null || Array.isArray(loaded)) {
-    throw new UsageError(`${file} must contain env:, data: or databases: sections`);
+    throw new UsageError(`${file} must contain ${SECTIONS} sections`);
   }
   const unknown = Object.keys(loaded).filter((k) => !ENV_FILE_KEYS.has(k));
   if (unknown.length) {
-    throw new UsageError(`${file}: unknown section ${unknown.map((k) => `"${k}"`).join(', ')}. Use env:, data: or databases:`);
+    throw new UsageError(`${file}: unknown section ${unknown.map((k) => `"${k}"`).join(', ')}. Use ${SECTIONS}`);
   }
-  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown };
-  let databases: Record<string, DatabaseConfig>;
+  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown };
   try {
-    databases = parseDatabases(sections.databases);
+    return {
+      env: sections.env ?? {},
+      data: sections.data ?? {},
+      databases: parseDatabases(sections.databases),
+      web: parseWebConfig(sections.web),
+    };
   } catch (e) {
     throw new UsageError(`${file}: ${(e as Error).message}`);
   }
-  return { env: sections.env ?? {}, data: sections.data ?? {}, databases };
 }
 
 /** Loads "datasets/subscribers.csv" or "datasets/subscribers.yaml#active_wallet" relative to baseDir. */

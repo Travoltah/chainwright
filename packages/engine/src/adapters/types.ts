@@ -24,6 +24,8 @@ export interface AdapterContext {
   signal: AbortSignal;
   /** Time budget for this attempt, for adapters that can enforce it remotely (e.g. a database statement timeout). */
   timeoutMs: number;
+  /** Identifies the flow run (one per runFlow call, so one per data row). Adapters keep per-run state, such as a browser session, under it. */
+  runId: string;
   env: Record<string, unknown>;
   log(message: string): void;
 }
@@ -36,6 +38,8 @@ export interface AdapterContext {
 export interface ChannelAdapter {
   readonly channel: Channel;
   execute(step: Step, ctx: AdapterContext): Promise<StepOutput>;
+  /** Releases state kept for one run (e.g. closes its browser session). Called after the run's teardown. */
+  endRun?(runId: string): Promise<void>;
   /** Releases connections and other resources. Called once when the adapter is no longer needed. */
   close?(): Promise<void>;
 }

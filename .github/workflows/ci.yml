@@ -31,7 +31,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Build and test (including Postgres integration tests)
+      - name: Install Chromium for the Web-channel tests
+        run: npx playwright-core install --with-deps chromium chromium-headless-shell
+      - name: Build and test (including Postgres and browser integration tests)
         run: npm test
         env:
           CW_TEST_PG_HOST: localhost

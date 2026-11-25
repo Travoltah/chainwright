@@ -18,7 +18,7 @@ import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import type { Evidence, StepOutput } from './adapters/types.js';
 import { RunContext } from './context.js';
-import { EngineError, errorMessage, StepTimeoutError } from './errors.js';
+import { EngineError, errorMessage, StepError, StepTimeoutError } from './errors.js';
 import { runExtract } from './extract.js';
 import { Masker } from './mask.js';
 
@@ -109,16 +109,21 @@ async function runWithAdapters(flow: Flow, options: RunOptions, adapters: Adapte
         continue;
       }
       emit({ type: 'step:start', phase, step });
-      const result = masker.maskDeep(await runStep(step, phase, ctx, adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS));
+      const result = maskResult(masker, await runStep(step, phase, ctx, adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS));
       results.push(result);
       emit({ type: 'step:end', result });
       if (phase !== 'teardown' && BLOCKING.has(result.status)) blocked = true;
     }
   };
 
-  await runPhase('setup', flow.setup, false);
-  await runPhase('steps', flow.steps, false);
-  await runPhase('teardown', flow.teardown, true);
+  try {
+    await runPhase('setup', flow.setup, false);
+    await runPhase('steps', flow.steps, false);
+    await runPhase('teardown', flow.teardown, true);
+  } finally {
+    // Per-run state such as a browser session ends with the run, so rows and flows never share it.
+    await adapters.endRun(ctx.runId);
+  }
 
   const status: RunStatus = results.some((r) => r.status === 'failed' || r.status === 'error')
     ? 'failed'
@@ -136,6 +141,20 @@ async function runWithAdapters(flow: Flow, options: RunOptions, adapters: Adapte
   };
   emit({ type: 'run:end', result });
   return result;
+}
+
+/** Masks secrets everywhere except screenshot data, which is binary (base64) and would be corrupted. */
+function maskResult(masker: Masker, result: StepResult): StepResult {
+  const screenshots = new Map<number, Evidence>();
+  result.evidence.forEach((e, i) => {
+    if (e.kind === 'screenshot') screenshots.set(i, e);
+  });
+  const masked = masker.maskDeep({ ...result, evidence: result.evidence.map((e) => (e.kind === 'screenshot' ? { ...e, content: '' } : e)) });
+  masked.evidence = masked.evidence.map((e, i) => {
+    const shot = screenshots.get(i);
+    return shot ? { ...e, content: shot.content } : e;
+  });
+  return masked;
 }
 
 function baseResult(step: Step, phase: Phase): StepResult {
@@ -215,12 +234,20 @@ async function attemptStep(
   let output: StepOutput;
   try {
     output = await raceAbort(
-      adapter.execute(resolved, { signal: controller.signal, timeoutMs, env: ctx.env, log: (m) => logs.push(m) }),
+      adapter.execute(resolved, {
+        signal: controller.signal,
+        timeoutMs,
+        runId: ctx.runId,
+        env: ctx.env,
+        log: (m) => logs.push(m),
+      }),
       controller.signal,
     );
   } catch (e) {
     const reason = controller.signal.aborted ? controller.signal.reason : e;
-    return { ...result, status: 'error', message: errorMessage(reason), evidence: logEvidence(logs) };
+    const evidence = [...(e instanceof StepError ? e.evidence : []), ...logEvidence(logs)];
+    const status = e instanceof StepError && e.failed && !controller.signal.aborted ? 'failed' : 'error';
+    return { ...result, status, message: errorMessage(reason), evidence };
   } finally {
     clearTimeout(timer);
   }

@@ -58,7 +58,7 @@ Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
 | `db` | `query` (one SQL statement with `:name` placeholders), `params` (a value for each placeholder), `connection` (named connection from the environment file; default `default`). See [Database steps](../guides/databases.md). | Available (Postgres) |
 | `ussd` | `session` (the code to dial, such as `"*123#"`), `inputs` (list of replies), `expect: { finalScreen }` | Planned |
 | `sms` | `waitFor: { to, from, contains, timeout }` | Planned |
-| `web` | `actions` (list of compiled UI actions) | Planned |
+| `web` | `actions`: list of single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`) with element targets. See [Web steps](../guides/web.md). | Available (Playwright) |
 | `mobile` | `actions` (list of compiled UI actions) | Planned |
 | `perf` | `profile: { users, duration, rampUp, thresholds }` and `request` | Planned |
 
@@ -67,6 +67,7 @@ What each channel returns as output (and so what `extract` and `assert` can read
 | Channel | Output data |
 |---|---|
 | `api` | `status` (number), `ok` (true for 2xx), `headers`, `body` (parsed JSON, else text), `durationMs`. Regex extraction reads the raw response body. |
+| `web` | `url`, `title`, `values` (everything saved with `read` actions). Regex extraction reads the page's visible text. |
 | `db` | `rows` (list of column → value maps), `rowCount`, `columns`, `durationMs`. Postgres `numeric`/`bigint` arrive as numeric text; timestamps as ISO 8601 UTC text. Regex extraction reads the rows as JSON. |
 
 Output for the planned channels is documented here as each runner ships.

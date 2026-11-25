@@ -1,0 +1,7 @@
+# Environment for examples/flows/web-smoke.flow.yaml (Playwright's public TodoMVC demo).
+web:
+  baseUrl: https://demo.playwright.dev
+  # browser: chromium        # chromium (default), firefox or webkit
+  # channel: msedge          # use an installed Edge or Chrome instead of the downloaded browser
+  # headless: false          # show the browser (or pass --headed)
+  # actionTimeout: 10s       # how long each action waits for its element

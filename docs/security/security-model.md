@@ -33,6 +33,16 @@ hand-written parser and never passed to `eval` or `Function`. Unknown YAML keys 
 
 See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connections database users with only the rights they need.
 
+## Web steps
+
+| Control | Status |
+|---|---|
+| Typed values from `${secrets.name}` are masked in transcripts, messages and reports | Built |
+| Validation warns when a literal value is typed into a field labelled password, PIN, secret or token | Built |
+| Each flow run (and data row) gets its own browser session; no cookies or storage are shared | Built |
+| `ignoreHttpsErrors` is off by default | Built |
+| Screenshots are not masked (image data). Browsers hide password fields; other on-screen data is visible, so use test accounts | Known limit |
+
 ## Identity and access (planned)
 
 - SSO through OIDC or SAML (Keycloak locally), MFA, SCIM user provisioning.

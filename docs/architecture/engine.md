@@ -17,6 +17,7 @@ flowchart LR
   E --> R["Adapter registry"]
   R --> API["API adapter"]
   R --> DB["DB adapter (Postgres)"]
+  R --> WEB["Web adapter (Playwright)"]
   R -.-> USSD["USSD adapter (planned)"]
   R -.-> SMS["SMS adapter (planned)"]
   E --> REP["JUnit / JSON result"]
@@ -89,7 +90,8 @@ flowchart TD
 Every secret value of 3 or more characters is replaced with `••••` in step messages, evidence,
 assertion details and reports before anything leaves the engine. The API adapter also redacts
 `Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence.
-Numbers are not masked, so keep secrets as text.
+Numbers are not masked, so keep secrets as text. Screenshot evidence is not masked, because it is image
+data; browsers hide password fields, but other on-screen data is visible.
 
 ## Data rows
 
@@ -136,12 +138,14 @@ An adapter drives one channel and implements:
 interface ChannelAdapter {
   readonly channel: Channel;
   execute(step: Step, ctx: AdapterContext): Promise<StepOutput>;
+  endRun?(runId: string): Promise<void>;  // release per-run state (e.g. a browser session) after teardown
   close?(): Promise<void>;         // release connections when the adapter is no longer needed
 }
 
 interface AdapterContext {
   signal: AbortSignal;             // fires when the attempt times out
   timeoutMs: number;               // the attempt's time budget, for remote enforcement (e.g. statement_timeout)
+  runId: string;                   // unique per runFlow call (so per data row); key per-run state by it
   env: Record<string, unknown>;
   log(message: string): void;
 }
@@ -157,6 +161,14 @@ Adapters receive the step with values already filled in. They throw only for pro
 step (connection refused, invalid URL) and must stop work when `signal` fires. They never decide
 pass or fail; the engine does that from `assert`. Register adapters with `AdapterRegistry`;
 `createDefaultAdapters({ databases, secrets })` returns the adapters available in this build (API and Database).
+
+**Errors with evidence.** An adapter that stops part-way can throw `StepError(message, { evidence, failed })`.
+Its evidence (for example a screenshot of the page) is kept on the step. With `failed: true` the step is
+`failed` (a check inside the channel did not match); otherwise it is `error`.
+
+**Per-run state.** Each `runFlow` call has a `runId`. After teardown, `runFlow` calls `registry.endRun(runId)`,
+which calls every adapter's `endRun`. The Web adapter uses this to close the run's browser session, so data
+rows and suite flows never share cookies or pages.
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

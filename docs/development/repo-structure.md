@@ -12,6 +12,7 @@ chainwright/
 │        ├─ run.ts            cw run: one flow, datasets, suites and tag filters
 │        ├─ flows.ts          Loading flow files with their datasets
 │        ├─ shared.ts         Io, colours, exit codes, env files, datasets, step lines
+│        ├─ evidence.ts       --evidence: writes screenshots and text evidence to files
 │        └─ main.test.ts
 ├─ packages/
 │  ├─ flow-schema/            Flow file format (shared by every other package)
@@ -23,6 +24,7 @@ chainwright/
 │  │     ├─ sql.ts            :name SQL parameters to $1, $2 (shared by validator and engine)
 │  │     ├─ dataset.ts        CSV/YAML/JSON datasets, row labels, data-column checks
 │  │     ├─ tags.ts           Tag filters for suites
+│  │     ├─ web.ts            Web actions and element targets (parsing, descriptions)
 │  │     └─ duration.ts       "30s" to milliseconds
 │  └─ engine/                 Run engine
 │     └─ src/
@@ -36,7 +38,8 @@ chainwright/
 │        ├─ path.ts           "body.items[0].id" lookups
 │        ├─ adapters/         Channel adapters and the registry:
 │        │                      http.ts (API), db.ts (Database channel + connection settings),
-│        │                      postgres.ts (Postgres driver), registry.ts, types.ts
+│        │                      postgres.ts (Postgres driver), web.ts (Web channel, Playwright),
+│        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)

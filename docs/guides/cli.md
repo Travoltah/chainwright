@@ -45,7 +45,9 @@ steps, channels and data rows. Files with errors are listed as "can't run" with 
 | `--tags <a,b>` | Only flows tagged `a` or `b`. Repeat the option to require several groups (AND) |
 | `--exclude-tags <a,b>` | Leave out flows tagged `a` or `b` |
 | `--fail-fast` | Suites: stop after the first failed flow; the rest are listed as not run |
-| `--env-file <file>` | YAML or JSON with `env:`, `data:` and `databases:` sections for this environment |
+| `--evidence <folder>` | Save each step's evidence as files: screenshots as `.png`, browser transcripts, requests, responses and queries as `.txt`, in `<folder>/<flow id>[/row-N]/<step>-<n>-<label>` |
+| `--headed` | Show the browser while web steps run (overrides `web.headless`) |
+| `--env-file <file>` | YAML or JSON with `env:`, `data:`, `databases:` and `web:` sections for this environment |
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |
 | `--data <file>` | One flow only: use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
@@ -99,6 +101,7 @@ databases:
 | `env` | Values read as `${env.name}` |
 | `data` | Values read as `${data.name}` |
 | `databases` | Named connections for database steps; see [Database steps](databases.md) |
+| `web` | Browser settings for web steps (base URL, browser, headless, timeouts, screenshots); see [Web steps](web.md) |
 
 Any other top-level section is rejected, so typos such as `envs:` are caught. Never put secrets here;
 a database `password:` key is rejected.

@@ -6,6 +6,7 @@
 - [Writing flows](guides/writing-flows.md): build a cross-channel flow step by step
 - [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion
 - [Database steps](guides/databases.md): connections, parameters, read-only safety
+- [Web steps](guides/web.md): browser actions, element targets, sessions, screenshots
 - [Test data](guides/test-data.md): run a flow once per row of a CSV, YAML or JSON dataset
 - [CLI guide](guides/cli.md): `cw validate`, `cw list` and `cw run`
 - [Suites and tags](guides/suites-and-tags.md): run many flows with one summary, report and exit code

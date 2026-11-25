@@ -32,8 +32,21 @@ Next to the code, as `*.test.ts`:
 | `packages/flow-schema/src/sql.test.ts` | Named SQL parameters: numbering, reuse, casts, quotes, comments, dollar quoting |
 | `packages/engine/src/adapters/db.test.ts` | Database adapter with a fake driver: connection settings, parameters, evidence, missing connection or secret, driver errors |
 | `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
+| `packages/flow-schema/src/web.test.ts` | Web actions and targets: every action type, nesting, plain-English mistakes, line numbers, typed-password warning |
+| `packages/engine/src/adapters/web.test.ts` | Real Chromium against a local test portal: login and checks across steps, values and regex extraction, masking, screenshots, session isolation per row, failed checks, missing / not-ready / ambiguous elements, base URL; web settings (skipped if Chromium is not installed) |
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
 | `apps/cli/src/main.test.ts` | Help, validation of the repo examples and dataset files, error output, runs with env files, secrets and datasets (`--data`, `--row`), suites with tags, `--fail-fast`, invalid files, `cw list`, duplicate ids, exit codes |
+
+## Browser tests
+
+The Web-channel tests drive a real headless Chromium against a small portal served by the test itself.
+Install the browser once; without it the tests are reported as skipped:
+
+```bash
+npx playwright-core install chromium chromium-headless-shell
+```
+
+CI installs it with `--with-deps` before running the tests.
 
 ## Postgres integration tests
 

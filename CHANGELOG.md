@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Web channel on Playwright: single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`), targets by role and name, label, text, placeholder, test id, title, alt text or CSS (with `nth`, `within`, `exact`), output `url`, `title` and `values`. See `docs/guides/web.md` and ADR 0014.
+- One browser session per flow run (and data row), closed after teardown; screenshots after each web step and at failures; a transcript of every action with timings.
+- Plain messages that say whether an element was missing, found but not ready, or its page did not load; ambiguous targets stop the step; failed page checks mark the step `failed` with a screenshot.
+- `web:` section in environment files (browser, installed Chrome/Edge via `channel`, headless, base URL, viewport, action timeout, slowMo, HTTPS errors, locale, screenshots).
+- `cw run --evidence <folder>` saves screenshots and text evidence as files; `cw run --headed` shows the browser.
+- Validation of web actions with line numbers, and a warning for literal values typed into password or PIN fields.
+- Engine: `StepError` for errors with evidence, `runId` and the `endRun` adapter hook; screenshots are excluded from masking.
+- Example `examples/flows/web-smoke.flow.yaml` against Playwright's public TodoMVC demo; CI installs Chromium and runs the browser tests.
 - Suites: `cw run` accepts several files and folders and runs every selected flow with one summary, one JUnit report and one exit code. `--tags` (comma = OR, repeated = AND), `--exclude-tags` and `--fail-fast`. Invalid flow files in the selection are reported and fail the suite without stopping other flows. See `docs/guides/suites-and-tags.md` and ADR 0013.
 - `cw list` shows the flows a path and tag filter select (tags, channels, steps, data rows), with `--json`.
 - `cw validate` reports duplicate flow ids across files.

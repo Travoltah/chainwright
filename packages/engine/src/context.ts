@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { findTemplates, evaluate, parseExpression, type PathSegment } from '@chainwright/flow-schema';
 import { EngineError } from './errors.js';
 
@@ -7,6 +8,8 @@ import { EngineError } from './errors.js';
  */
 export class RunContext {
   private readonly stepValues = new Map<string, Record<string, unknown>>();
+  /** Unique per run; adapters key per-run state (such as a browser session) by it. */
+  readonly runId = randomUUID();
 
   constructor(
     readonly env: Record<string, unknown> = {},
