@@ -23,13 +23,21 @@ chainwright/
 │        ├─ config.ts         CW_* environment variables, all problems reported at once
 │        ├─ errors.ts         ApiError and the standard error shape
 │        ├─ health.controller.ts  GET /health (with database check)
-│        ├─ tokens.ts         Nest injection tokens (API_CONFIG, DATABASE)
+│        ├─ injection.ts      Nest injection tokens (API_CONFIG, DATABASE)
+│        ├─ validation.ts     ZodPipe: request validation with every problem listed
+│        ├─ audit.ts          writeAudit(), inside the change's transaction
+│        ├─ test-support.ts   startTestApi(): fresh migrated Postgres database + API for tests
 │        ├─ app.test.ts
+│        ├─ auth/
+│        │  ├─ tokens.ts      Token generation, hashing, role order, header parsing
+│        │  ├─ principal.ts   Principal, @Public, @RequireRole, @CurrentPrincipal, scope rules
+│        │  ├─ auth.guard.ts  Global guard: bearer token, then role
+│        │  └─ tokens.controller.ts  POST/GET/DELETE /v1/tokens
 │        └─ db/
 │           ├─ database.ts    Pool, waitForDatabase, migrateToLatest, plain startup errors
 │           ├─ database.test.ts  Postgres integration tests
 │           ├─ types.ts       Kysely table types
-│           └─ migrations/    0001_initial.ts …, listed in index.ts
+│           └─ migrations/    0001_initial.ts, 0002_api_tokens.ts, listed in index.ts
 ├─ packages/
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/

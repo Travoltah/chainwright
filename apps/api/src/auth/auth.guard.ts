@@ -1,0 +1,105 @@
+import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { Response } from 'express';
+import { sql } from 'kysely';
+import type { ApiConfig } from '../config.js';
+import type { Db } from '../db/database.js';
+import type { Role } from '../db/types.js';
+import { ApiError } from '../errors.js';
+import { API_CONFIG, DATABASE } from '../injection.js';
+import { PUBLIC_ROUTE, REQUIRED_ROLE, type AuthenticatedRequest, type Principal } from './principal.js';
+import { hashToken, parseAuthorization, roleAtLeast, sameToken } from './tokens.js';
+
+/**
+ * Checks `Authorization: Bearer <token>` on every route not marked {@link Public}, then the route's
+ * {@link RequireRole}. Registered globally, so a new route is protected unless it opts out.
+ */
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(DATABASE) private readonly db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_ROUTE, targets)) return true;
+
+    const http = context.switchToHttp();
+    const req = http.getRequest<AuthenticatedRequest>();
+    const res = http.getResponse<Response>();
+    try {
+      req.principal = await this.authenticate(req.headers.authorization);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) res.setHeader('WWW-Authenticate', 'Bearer');
+      throw err;
+    }
+
+    const required = this.reflector.getAllAndOverride<Role>(REQUIRED_ROLE, targets) ?? 'viewer';
+    if (!roleAtLeast(req.principal.role, required)) {
+      throw new ApiError(
+        403,
+        'forbidden',
+        `This needs the ${required} role or higher; your token has the ${req.principal.role} role. Ask an admin for a token with more access.`,
+      );
+    }
+    return true;
+  }
+
+  private async authenticate(header: string | undefined): Promise<Principal> {
+    const parsed = parseAuthorization(header);
+    if (parsed.kind === 'missing') {
+      throw new ApiError(
+        401,
+        'unauthenticated',
+        'This request needs an API token. Send it in the header "Authorization: Bearer <token>". An admin can create one with POST /v1/tokens.',
+      );
+    }
+    if (parsed.kind === 'malformed') {
+      throw new ApiError(
+        401,
+        'unauthenticated',
+        'The Authorization header is not in the right form. Send "Authorization: Bearer <token>", with one space and no quotes.',
+      );
+    }
+
+    const bootstrap = this.config.bootstrapToken;
+    if (bootstrap !== undefined && sameToken(parsed.token, bootstrap)) {
+      return { kind: 'bootstrap', id: 'bootstrap', role: 'owner', projectId: null, actor: 'bootstrap' };
+    }
+
+    const row = await this.db
+      .selectFrom('api_tokens')
+      .select(['id', 'role', 'project_id', 'expires_at', 'revoked_at'])
+      .where('token_hash', '=', hashToken(parsed.token))
+      .executeTakeFirst();
+    if (!row) {
+      throw new ApiError(
+        401,
+        'invalid_token',
+        'This API token is not recognised. Check that it was copied in full, or ask an admin for a new one.',
+      );
+    }
+    if (row.revoked_at !== null) {
+      throw new ApiError(401, 'token_revoked', 'This API token has been revoked. Ask an admin for a new one.');
+    }
+    if (row.expires_at !== null && row.expires_at.getTime() <= Date.now()) {
+      throw new ApiError(
+        401,
+        'token_expired',
+        `This API token expired on ${row.expires_at.toISOString()}. Ask an admin for a new one.`,
+      );
+    }
+
+    // Record use at most once a minute per token, so busy CI jobs do not write on every request.
+    await this.db
+      .updateTable('api_tokens')
+      .set({ last_used_at: sql<Date>`now()` })
+      .where('id', '=', row.id)
+      .where((eb) => eb.or([eb('last_used_at', 'is', null), eb('last_used_at', '<', sql<Date>`now() - interval '1 minute'`)]))
+      .execute();
+
+    return { kind: 'token', id: row.id, role: row.role, projectId: row.project_id, actor: `token:${row.id}` };
+  }
+}

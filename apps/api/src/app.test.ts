@@ -38,6 +38,21 @@ describe('API app', () => {
     assert.doesNotMatch(body.message, /test-only/, 'the password never appears');
   });
 
+  it('refuses protected routes without a token before touching the database', async () => {
+    const res = await fetch(`${base}/v1/tokens`);
+    assert.equal(res.status, 401);
+    assert.equal(res.headers.get('www-authenticate'), 'Bearer');
+    const body = (await res.json()) as ErrorBody;
+    assert.equal(body.error.code, 'unauthenticated');
+  });
+
+  it('explains a malformed Authorization header', async () => {
+    const res = await fetch(`${base}/v1/tokens`, { headers: { authorization: 'Basic dXNlcjpwYXNz' } });
+    assert.equal(res.status, 401);
+    const body = (await res.json()) as ErrorBody;
+    assert.match(body.error.message, /not in the right form/);
+  });
+
   it('does not serve health under /v1', async () => {
     const res = await fetch(`${base}/v1/health`);
     assert.equal(res.status, 404);

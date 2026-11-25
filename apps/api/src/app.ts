@@ -9,18 +9,21 @@ import {
   type LogLevel,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { ApiConfig } from './config.js';
 import type { Db } from './db/database.js';
+import { AuthGuard } from './auth/auth.guard.js';
+import { TokensController } from './auth/tokens.controller.js';
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
-import { API_CONFIG, DATABASE } from './tokens.js';
+import { API_CONFIG, DATABASE } from './injection.js';
 
 export { ApiError, type ErrorBody } from './errors.js';
 export { ConfigError, loadConfig, type ApiConfig } from './config.js';
 export { createDatabase, migrateToLatest, waitForDatabase, DatabaseStartupError, type Db } from './db/database.js';
-export { API_CONFIG, DATABASE } from './tokens.js';
+export { API_CONFIG, DATABASE } from './injection.js';
+export type { Principal } from './auth/principal.js';
 
 const CLOSE_DATABASE = Symbol('CLOSE_DATABASE');
 
@@ -37,7 +40,7 @@ class DatabaseLifecycle implements OnApplicationShutdown {
   }
 }
 
-@Module({ controllers: [HealthController] })
+@Module({ controllers: [HealthController, TokensController] })
 class AppModule {
   static with(config: ApiConfig, db: Db, closeDatabase: boolean): DynamicModule {
     return {
@@ -47,6 +50,7 @@ class AppModule {
         { provide: DATABASE, useValue: db },
         { provide: CLOSE_DATABASE, useValue: closeDatabase },
         DatabaseLifecycle,
+        { provide: APP_GUARD, useClass: AuthGuard },
       ],
       exports: [API_CONFIG, DATABASE],
     };

@@ -42,6 +42,43 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
+## Authentication (built in slice 1.4)
+
+Every route except `/health` checks `Authorization: Bearer <token>`. The guard is registered for the whole app,
+so a new route is protected unless it is marked `@Public()`. Routes set their lowest role with `@RequireRole`.
+
+- **Tokens** look like `cwt_` plus 43 random characters. The full token is returned once, by `POST /v1/tokens`;
+  the database keeps only its SHA-256 hash and a short prefix (for example `cwt_4WXVNCb3`) for listings.
+- **Scope:** a token works for one project or for all projects. A project-limited token sees only its project's
+  tokens, and tokens it creates stay in that project.
+- **No escalation:** nobody can create or revoke a token with a higher role than their own, so only Owner tokens
+  can create Owner tokens.
+- **Expiry:** `expiresInDays` (1 to 3650) is optional. Use it for CI tokens.
+- **Revoking** (`DELETE /v1/tokens/:tokenId`) takes effect on the next request and can be repeated safely.
+  `GET /v1/tokens` hides revoked tokens unless `?includeRevoked=true`.
+- **Last use** is recorded at most once a minute per token.
+- Creating and revoking tokens is written to the audit log with the caller (`bootstrap` or `token:<id>`).
+
+**First token:** start the API with `CW_BOOTSTRAP_TOKEN` set to at least 32 random characters. It acts as an
+all-projects Owner. Use it once to create a real admin token, then remove it and restart:
+
+```bash
+curl -X POST 127.0.0.1:3000/v1/tokens -H "Authorization: Bearer $CW_BOOTSTRAP_TOKEN" \
+  -H 'content-type: application/json' -d '{"name": "first-admin", "role": "admin"}'
+```
+
+`POST /v1/tokens` body: `name` (required), `role` (`viewer`, `runner`, `author`, `admin`, `owner`), `project`
+(id or slug; omit for all projects, or for the caller's own project when the caller is project-limited),
+`expiresInDays`. Unknown fields are rejected.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `unauthenticated` | No `Authorization` header, or not in the form `Bearer <token>` |
+| 401 | `invalid_token`, `token_revoked`, `token_expired` | The token is unknown, revoked or past its expiry |
+| 403 | `forbidden` | The token's role is too low, or it would create or revoke a token above its own role |
+| 400 | `invalid_request` | The body or query is not valid; `details.issues` lists each field and problem |
+| 404 | `token_not_found`, `project_not_found` | Missing, or outside the caller's project |
+
 Errors always look like this, with a plain `message`. Bodies that are not valid JSON (`invalid_json`), larger than
 1 MB (`body_too_large`) and unknown paths (`not_found`) use the same shape:
 
@@ -94,5 +131,5 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_API_PORT` | Port to listen on (default `3000`) |
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`) |
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
-| `CW_BOOTSTRAP_TOKEN` | First admin token (at least 32 characters), used to create real tokens; remove it afterwards |
+| `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
 | `CW_SECRETS_DIR` | Folder the secret provider reads (one file per secret name) |

@@ -1,8 +1,9 @@
 import { Controller, Get, Inject, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { ApiConfig } from './config.js';
+import { Public } from './auth/principal.js';
 import { describeDatabase, isDatabaseReachable, type Db } from './db/database.js';
-import { API_CONFIG, DATABASE } from './tokens.js';
+import { API_CONFIG, DATABASE } from './injection.js';
 
 export type HealthBody =
   | { status: 'ok'; service: 'chainwright-api'; database: 'ok' }
@@ -10,6 +11,7 @@ export type HealthBody =
 
 /** Liveness and database reachability. Answers 503 when the database cannot be reached. */
 @Controller('health')
+@Public()
 export class HealthController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,

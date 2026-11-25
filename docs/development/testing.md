@@ -39,7 +39,9 @@ Next to the code, as `*.test.ts`:
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
 | `apps/cli/src/main.test.ts` | Help, validation of the repo examples and dataset files, error output, runs with env files, secrets and datasets (`--data`, `--row`), suites with tags, `--fail-fast`, invalid files, `cw list`, duplicate ids, `cw author` (proposal, `--write`, then the compiled flow runs; questions; option errors), exit codes |
 | `apps/api/src/db/database.test.ts` | Integration against real Postgres in a fresh throwaway database: migrations apply once and are a no-op the second time, tables, defaults, cascades, check constraints, healthy `/health`, plain message for an unreachable database (skipped unless `CW_TEST_PG_HOST` is set) |
-| `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
+| `apps/api/src/auth/tokens.test.ts` | Token format and hashing, prefixes, role order, `Authorization` parsing, grant and project-scope rules |
+| `apps/api/src/auth/tokens.integration.test.ts` | Real Postgres via `startTestApi()` (`apps/api/src/test-support.ts`): 401 for missing, unknown, revoked and expired tokens; bootstrap token; token shown once and never stored; 403 for low roles and escalation; validation issues; project-scoped tokens; revoke; audit entries (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests
 

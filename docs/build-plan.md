@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.4
-- **Last completed:** 1.3 Database schema (`0001_initial`), migrations at startup, `/health` checks Postgres
+- **Next slice:** 1.5
+- **Last completed:** 1.4 API tokens: global guard, roles, project scope, `/v1/tokens`, bootstrap token
 
 ### Waiting on you
 
@@ -97,7 +97,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [x] **1.3 Database schema and migrations.** Tables `projects`, `environments`, `runs`, `run_steps`
   and `audit_log`, migrations run at startup, and tests against the CI Postgres.
   *Done when:* migrations run from an empty database twice without errors.
-- [ ] **1.4 API tokens.** Hashed tokens with a project scope, a `Bearer` guard on every route except
+- [x] **1.4 API tokens.** Hashed tokens with a project scope, a `Bearer` guard on every route except
   `/health`, and a bootstrap admin token from an environment variable.
   *Done when:* requests without a token or with a wrong one get `401` with a plain message.
 - [ ] **1.5 Projects and environments.** Create, read, update and delete for both. Environments hold

@@ -13,6 +13,10 @@ export type StepStatusValue = (typeof STEP_STATUSES)[number];
 
 export const PHASES = ['setup', 'steps', 'teardown'] as const;
 
+/** Roles from the security model, lowest first; each role can do everything the roles before it can. */
+export const ROLES = ['viewer', 'runner', 'author', 'admin', 'owner'] as const;
+export type Role = (typeof ROLES)[number];
+
 export interface ProjectsTable {
   id: Generated<string>;
   slug: string;
@@ -72,6 +76,23 @@ export interface RunStepsTable {
   evidence: JSONColumnType<unknown[]>;
 }
 
+export interface ApiTokensTable {
+  id: Generated<string>;
+  name: string;
+  /** SHA-256 of the token, hex. The token itself is never stored. */
+  token_hash: string;
+  /** First characters of the token, shown so people can tell tokens apart. */
+  token_prefix: string;
+  role: Role;
+  /** Null means the token works for every project. */
+  project_id: string | null;
+  created_by: string;
+  created_at: CreatedAt;
+  expires_at: Timestamp | null;
+  last_used_at: Timestamp | null;
+  revoked_at: Timestamp | null;
+}
+
 export interface AuditLogTable {
   id: Generated<string>;
   at: CreatedAt;
@@ -89,6 +110,7 @@ export interface Database {
   runs: RunsTable;
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
+  api_tokens: ApiTokensTable;
 }
 
 export type Project = Selectable<ProjectsTable>;
@@ -98,3 +120,4 @@ export type Environment = Selectable<EnvironmentsTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;
+export type ApiToken = Selectable<ApiTokensTable>;

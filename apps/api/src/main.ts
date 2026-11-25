@@ -13,6 +13,11 @@ try {
       : `Database ${describeDatabase(config.db)}: schema is up to date`,
   );
   const app = await createApp(config, { db, closeDatabaseOnShutdown: true });
+  if (config.bootstrapToken !== undefined) {
+    console.warn(
+      'CW_BOOTSTRAP_TOKEN is set. Use it only to create real tokens with POST /v1/tokens, then remove it and restart the API.',
+    );
+  }
   await app.listen(config.port);
   console.log(`Chainwright API listening on port ${config.port}`);
 } catch (err) {

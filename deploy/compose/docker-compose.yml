@@ -103,6 +103,8 @@ services:
       CW_DB_NAME: chainwright
       CW_DB_USER: ${POSTGRES_USER}
       CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # Optional: set in .env to create the first API token, then remove it (docs/architecture/control-plane.md).
+      CW_BOOTSTRAP_TOKEN: ${CW_BOOTSTRAP_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy

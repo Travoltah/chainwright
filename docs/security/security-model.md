@@ -16,7 +16,7 @@ and it uses AI models. This page lists each control and whether it is **built** 
 | Database passwords come only from secrets (`passwordSecret`); a `password:` key in an environment file is rejected | Built |
 | Secrets resolved inside runners from Vault or a cloud KMS; never sent to the control plane or an LLM | Planned |
 | The control plane stores secret names only; environments with secret-like values are rejected ([ADR 0016](../adr/0016-control-plane-api.md)) | Planned |
-| API tokens stored only as SHA-256 hashes, shown once, scoped to a role and a project | Planned |
+| API tokens stored only as SHA-256 hashes, shown once, scoped to a role and a project, optionally expiring; no one can grant a role above their own ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) | Built |
 
 ## Flow files cannot run code
 
@@ -50,7 +50,7 @@ See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connecti
 - SSO through OIDC or SAML (Keycloak locally), MFA, SCIM user provisioning.
 - Roles per project and environment: Owner, Admin, Author, Runner, Viewer.
 - Production-like environments require approval to run.
-- Scoped, expiring API tokens for CI.
+- Scoped, expiring API tokens for CI: built for the control-plane API (see Secrets above).
 
 ## AI Author
 
