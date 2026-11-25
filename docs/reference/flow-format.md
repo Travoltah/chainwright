@@ -13,7 +13,7 @@ id: payments.cash-out                 # required: lowercase words separated by d
 description: Optional longer text
 tags: [smoke, payments]               # optional: used to pick suites
 requirement: JIRA:PAY-412             # optional: link to the requirement this flow covers
-data: datasets/subscribers.yaml       # optional: dataset reference (row iteration is planned)
+data: datasets/subscribers.yaml#active_wallet   # optional: run once per row (see Test data below)
 context:                              # optional: named values every step can use as ${name}
   amount: 500
   fee: 10
@@ -103,6 +103,21 @@ Rules:
 Validation catches references to unknown names, to steps that run later, and to the step itself.
 For database steps it also checks that every `:name` in the query has a value in `params`.
 It warns when you read a value that the referenced step does not list in `extract`.
+
+## Test data
+
+`data:` makes the flow run once per row; steps read the current row as `${data.name}`.
+
+| Form | Example |
+|---|---|
+| CSV file (header row + rows) | `data: datasets/users.csv` |
+| YAML or JSON file with one list of rows | `data: datasets/users.yaml` |
+| YAML or JSON file with named sets | `data: datasets/subscribers.yaml#active_wallet` |
+| Inline rows | `data: [ { msisdn: "254700000001" }, { msisdn: "254700000002" } ]` |
+
+File paths are relative to the flow file. A `_label` column names the row in output and reports.
+Rows run one after another and do not share saved values. Validation warns when a row lacks a column
+the steps read. Full guide: [Test data](../guides/test-data.md).
 
 ## Extraction
 

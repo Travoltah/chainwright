@@ -25,11 +25,13 @@ Next to the code, as `*.test.ts`:
 | `packages/flow-schema/src/expression.test.ts` | Template finding, expression parsing and arithmetic, numeric text, durations |
 | `packages/flow-schema/src/parse.test.ts` | Valid flows, YAML errors with lines, unknown channels and keys, duplicate ids, references, plain-text secrets |
 | `packages/engine/src/assert.test.ts` | Assertion matchers, extraction, paths, masking |
+| `packages/flow-schema/src/dataset.test.ts` | CSV parsing, YAML/JSON datasets and named sets, selector errors, row labels, data columns a flow reads, inline-dataset warnings |
+| `packages/engine/src/dataset-runner.test.ts` | Running per row: isolation, defaults, combined status, events, original row numbers, JUnit per row |
 | `packages/flow-schema/src/sql.test.ts` | Named SQL parameters: numbering, reuse, casts, quotes, comments, dollar quoting |
 | `packages/engine/src/adapters/db.test.ts` | Database adapter with a fake driver: connection settings, parameters, evidence, missing connection or secret, driver errors |
 | `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
-| `apps/cli/src/main.test.ts` | Help, validation of the repo examples, error output, runs with env files and secrets, exit codes |
+| `apps/cli/src/main.test.ts` | Help, validation of the repo examples and dataset files, error output, runs with env files, secrets and datasets (`--data`, `--row`), exit codes |
 
 ## Postgres integration tests
 

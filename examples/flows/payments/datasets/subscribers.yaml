@@ -1,0 +1,15 @@
+# Test subscribers for the payments flows. Each named set is a list of rows;
+# a flow picks one with data: datasets/subscribers.yaml#<set>.
+# These are sample values for illustration, not real customers.
+active_wallet:
+  - _label: Gold wallet, Nairobi agent
+    msisdn: "254700000001"
+    tier: gold
+  - _label: Basic wallet, Mombasa agent
+    msisdn: "254700000002"
+    tier: basic
+
+suspended_wallet:
+  - _label: Suspended after fraud check
+    msisdn: "254700000009"
+    tier: basic

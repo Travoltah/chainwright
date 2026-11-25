@@ -8,6 +8,7 @@
 import { collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
 import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, type Flow, type Phase, type Step } from './schema.js';
 import { findNamedParams } from './sql.js';
+import { describeMissingDataKey, findMissingDataKeys, referencedDataKeys } from './dataset.js';
 
 export type IssueLevel = 'error' | 'warning';
 
@@ -174,6 +175,13 @@ export function validateFlow(flow: Flow): Issue[] {
       defined.set(step.id, step);
       findPlainSecrets(step, [phase, i], issues);
     });
+  }
+
+  // Inline datasets: every row should have every column the steps read.
+  if (Array.isArray(flow.data)) {
+    for (const m of findMissingDataKeys(flow.data, referencedDataKeys(flow))) {
+      issues.push(issue('warning', ['data', m.row - 1], describeMissingDataKey(m)));
+    }
   }
 
   return issues;

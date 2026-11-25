@@ -148,8 +148,16 @@ export const FlowSchema = z.strictObject({
   tags: z.array(z.string().min(1)).default([]),
   /** Link to the requirement this flow covers, such as JIRA:PAY-412. */
   requirement: z.string().optional(),
-  /** Dataset reference; the flow runs once per row. */
-  data: z.string().optional(),
+  /**
+   * Test data; the flow runs once per row. Either a file next to the flow
+   * ("datasets/subscribers.csv", "datasets/subscribers.yaml#active_wallet") or an inline list of rows.
+   */
+  data: z
+    .union([
+      z.string().min(1),
+      z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name or a list of rows').min(1, 'data needs at least one row'),
+    ])
+    .optional(),
   /** Named values available to every step as ${name}. */
   context: z.record(z.string().regex(NAME_PATTERN, 'Context names must be identifiers'), z.unknown()).default({}),
   setup: z.array(StepSchema).default([]),

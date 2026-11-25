@@ -14,6 +14,8 @@ Checks flow files for mistakes without running them.
   (skipping `node_modules`, `.git` and `dist`). With no paths it searches the current folder.
 - Prints each file with ✓ (clean), ! (warnings only) or ✗ (errors), then each problem as
   `file:line  level  location: message`.
+- Loads dataset files named by `data:` and reports files that are missing or unreadable (errors) and rows
+  that lack a column the steps read (warnings). See [Test data](test-data.md).
 
 ```
 ✗ flows/bad.flow.yaml
@@ -33,6 +35,26 @@ Runs one flow and prints each step as it finishes.
 | `--env-file <file>` | YAML or JSON with `env:`, `data:` and `databases:` sections for this environment |
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |
+| `--data <file>` | Use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
+| `--row <n>` | Run only row `n` of the dataset (1-based); output and reports keep the row number |
+
+### Flows with a dataset
+
+When the flow has a `data:` section (or you pass `--data`), the flow runs once per row:
+
+```
+Running Public API user lookup (examples/flows/public-api-users.flow.yaml, 3 data row(s))
+
+Row 1: Leanne (Gwenborough)
+  ✓ get_user [API] Read the user 344 ms
+  ✓ get_todos [API] Read the user's to-do list 135 ms
+  → passed
+...
+Run passed: 3 of 3 row(s) passed, 0 failed, 0 incomplete in 1.1 s
+```
+
+When exactly one row does not pass, the summary suggests the `--row` option to rerun it. Missing columns
+are reported as warnings before the run starts. JUnit reports contain one suite per row.
 
 ```bash
 cw run flows/payments/cash-out.flow.yaml --env-file env/staging.yaml --junit reports/cash-out.xml
@@ -84,9 +106,9 @@ Secret values are masked as `••••` in the step list, JSON output and JUn
 
 | Code | Meaning |
 |---|---|
-| `0` | Passed |
-| `1` | Failed, or the flow file has errors |
-| `2` | Usage error: unknown command or option, missing file, invalid environment file |
+| `0` | Passed (every row, for a dataset) |
+| `1` | Failed (any row, for a dataset), or the flow file has errors |
+| `2` | Usage error: unknown command or option, missing file, invalid environment file, unreadable dataset, `--row` out of range |
 | `3` | Incomplete: nothing failed, but some steps are plain-English only |
 
 Treat `3` as a warning or a failure in CI according to your policy.

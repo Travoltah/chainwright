@@ -104,6 +104,77 @@ describe('cw', () => {
     assert.match(io.lines.join('\n'), /No database connection named "default"/);
   });
 
+  it('runs a flow once per row of a CSV dataset next to the flow file', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'flows', 'datasets'), { recursive: true });
+    await writeFile(
+      join(dir, 'flows', 'per-row.flow.yaml'),
+      [
+        'flow: Per row',
+        'id: cli.rows',
+        'data: datasets/users.csv',
+        'steps:',
+        '  - id: get',
+        '    channel: api',
+        '    request: { url: "${env.api}/users/${data.id}" }',
+        '    assert: { status: 200, body.id: "${data.expected}" }',
+      ].join('\n'),
+    );
+    await writeFile(join(dir, 'flows', 'datasets', 'users.csv'), '_label,id,expected\nFirst user,1,1\nWrong expectation,1,2\n');
+    await writeFile(join(dir, 'staging.yaml'), `env:\n  api: ${baseUrl}\n`);
+
+    const io = fakeIo(dir);
+    const code = await main(['run', 'flows/per-row.flow.yaml', '--env-file', 'staging.yaml', '--junit', 'rows.xml'], io);
+    const out = io.lines.join('\n');
+    assert.equal(code, EXIT.failed, out);
+    assert.match(out, /2 data row\(s\)/);
+    assert.match(out, /Row 1: First user\n  ✓ get/);
+    assert.match(out, /Row 2: Wrong expectation\n  ✗ get/);
+    assert.match(out, /Run failed: 1 of 2 row\(s\) passed, 1 failed/);
+    assert.match(out, /--row 2/);
+    assert.match(await readFile(join(dir, 'rows.xml'), 'utf8'), /<testsuite name="Per row \[Wrong expectation\]"/);
+
+    const one = fakeIo(dir);
+    assert.equal(await main(['run', 'flows/per-row.flow.yaml', '--env-file', 'staging.yaml', '--row', '1'], one), EXIT.ok);
+    assert.match(one.lines.join('\n'), /1 data row\(s\)[\s\S]*Row 1: First user/);
+
+    const outOfRange = fakeIo(dir);
+    assert.equal(await main(['run', 'flows/per-row.flow.yaml', '--row', '9'], outOfRange), EXIT.usage);
+    assert.match(outOfRange.errors.join('\n'), /--row 9 is out of range; the dataset has 2 row\(s\)/);
+  });
+
+  it('uses --data to swap the dataset and warns about missing columns', async () => {
+    await writeFile(join(dir, 'other.yaml'), 'qa:\n  - { id: 1 }\n');
+    const io = fakeIo(dir);
+    const code = await main(
+      ['run', 'flows/per-row.flow.yaml', '--env-file', 'staging.yaml', '--data', 'other.yaml#qa'],
+      io,
+    );
+    assert.equal(code, EXIT.failed);
+    assert.match(io.errors.join('\n'), /Row 1 has no "expected"/);
+  });
+
+  it('validates dataset files referenced by flows', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'vflows'), { recursive: true });
+    await writeFile(
+      join(dir, 'vflows', 'a.flow.yaml'),
+      'flow: A\nid: a\ndata: missing.csv\nsteps:\n  - { id: s, channel: web, intent: "use ${data.x}" }\n',
+    );
+    await writeFile(
+      join(dir, 'vflows', 'b.flow.yaml'),
+      'flow: B\nid: b\ndata: rows.csv\nsteps:\n  - { id: s, channel: web, intent: "use ${data.x}" }\n',
+    );
+    await writeFile(join(dir, 'vflows', 'rows.csv'), 'x,y\n1,2\n');
+    await writeFile(join(dir, 'vflows', 'c.flow.yaml'), 'flow: C\nid: c\ndata: rows.csv\nsteps:\n  - { id: s, channel: web, intent: "use ${data.z}" }\n');
+    const io = fakeIo(dir);
+    assert.equal(await main(['validate', 'vflows'], io), EXIT.failed);
+    const out = io.lines.join('\n');
+    assert.match(out, /a\.flow\.yaml:3 {2}error {4}data: Dataset file not found: missing\.csv/);
+    assert.match(out, /✓ vflows[\\/]b\.flow\.yaml/);
+    assert.match(out, /c\.flow\.yaml:3 {2}warning {2}data: Row 1 has no "z"/);
+  });
+
   it('returns the incomplete code for plain-English steps', async () => {
     await writeFile(join(dir, 'intent.flow.yaml'), 'flow: I\nid: i\nsteps:\n  - id: a\n    channel: web\n    intent: Open the portal\n');
     const io = fakeIo(dir);

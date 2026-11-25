@@ -1,4 +1,5 @@
 export * from './runner.js';
+export * from './dataset-runner.js';
 export * from './context.js';
 export * from './errors.js';
 export * from './assert.js';

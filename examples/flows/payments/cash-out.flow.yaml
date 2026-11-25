@@ -7,6 +7,7 @@ id: payments.cash-out
 description: A customer withdraws cash at an agent over USSD. Checks the core API, wallet balance, SMS receipt and agent portal.
 tags: [smoke, payments, release-blocking]
 requirement: JIRA:PAY-412
+data: datasets/subscribers.yaml#active_wallet   # runs once per subscriber
 context:
   amount: 500
   fee: 10

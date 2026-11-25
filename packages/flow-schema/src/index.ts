@@ -4,3 +4,4 @@ export * from './duration.js';
 export * from './validate.js';
 export * from './parse.js';
 export * from './sql.js';
+export * from './dataset.js';

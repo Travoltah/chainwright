@@ -91,6 +91,23 @@ assertion details and reports before anything leaves the engine. The API adapter
 `Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence.
 Numbers are not masked, so keep secrets as text.
 
+## Data rows
+
+`runFlowForRows(flow, rows, options)` runs the flow once per row and returns a `DatasetRunResult`
+with one `RowRun { row, label, result }` per row.
+
+- Rows run one after another, in order. Every row runs, even after one fails.
+- Each row is a separate `runFlow` call, so saved step values never leak between rows.
+- Adapters are shared across rows (one database pool per connection). If no adapters are passed,
+  they are created once and closed after the last row.
+- A row's data is `{ ...options.data, ...row }`: environment defaults, overridden by the row.
+- `label` is the row's `_label` value, else `row N`. `options.rowNumbers` keeps original numbers when running a subset.
+- Combined status: `failed` if any row failed, else `incomplete` if any row was incomplete, else `passed`.
+- `onRow` receives `row:start` and `row:end` events; `onEvent` still receives every step event.
+- `toJUnitXml` accepts a `DatasetRunResult` and writes one `<testsuite>` per row.
+
+See [ADR 0012](../adr/0012-datasets-beside-flows.md).
+
 ## Events
 
 `runFlow(flow, { onEvent })` emits `step:start`, `step:end` and `run:end`. The CLI uses these to
@@ -133,6 +150,6 @@ not keep the process alive.
 
 ## Reports
 
-- `toJUnitXml(result)`: one `<testcase>` per step; `failed` becomes `<failure>`, `error` becomes `<error>`,
+- `toJUnitXml(result)`: one `<testsuite>` per run (or per data row) and one `<testcase>` per step; `failed` becomes `<failure>`, `error` becomes `<error>`,
   `skipped` and `not_compiled` become `<skipped>`. Jenkins, GitHub Actions, GitLab and Azure DevOps read it.
 - The full `RunResult` is plain JSON (`cw run --json`).

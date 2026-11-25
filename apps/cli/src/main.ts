@@ -2,15 +2,32 @@
  * The `cw` command. Usage is documented in docs/guides/cli.md. Keep the two in sync.
  */
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { CHANNEL_LABELS, parseFlow, type Issue } from '@chainwright/flow-schema';
+import {
+  CHANNEL_LABELS,
+  DatasetError,
+  describeMissingDataKey,
+  findMissingDataKeys,
+  parseDatasetText,
+  parseFlow,
+  referencedDataKeys,
+  splitDataRef,
+  type DataRow,
+  type Flow,
+  type Issue,
+} from '@chainwright/flow-schema';
 import {
   createDefaultAdapters,
   parseDatabases,
   runFlow,
+  runFlowForRows,
   toJUnitXml,
   type DatabaseConfig,
+  type DatasetRunResult,
+  type RunEvent,
+  type RunResult,
+  type RunStatus,
   type StepResult,
   type StepStatus,
 } from '@chainwright/engine';
@@ -29,6 +46,8 @@ Run options
   --env-file <file>   YAML or JSON with env:, data: and databases: sections for this environment
   --junit <file>      Also write a JUnit XML report (for Jenkins, GitHub Actions, GitLab)
   --json              Print the full result as JSON instead of the step list
+  --data <file>       Use this dataset instead of the flow's data: (csv, yaml or json; file.yaml#set)
+  --row <n>           Run only row n of the dataset (1-based), e.g. to rerun a failed row
 
 Secrets
   Set CW_SECRET_<NAME> environment variables. CW_SECRET_PIN becomes \${secrets.pin}.
@@ -94,7 +113,19 @@ export async function validateCommand(paths: string[], io: Io): Promise<number> 
   let warnings = 0;
   for (const file of files) {
     const rel = relative(io.cwd, file) || file;
-    const { issues } = parseFlow(await readFile(file, 'utf8'));
+    const { flow, issues, lineOf } = parseFlow(await readFile(file, 'utf8'));
+    // Datasets in separate files are loaded and checked too.
+    if (flow && typeof flow.data === 'string') {
+      const line = lineOf(['data']);
+      try {
+        const rows = await loadDataset(flow.data, dirname(file));
+        for (const m of findMissingDataKeys(rows, referencedDataKeys(flow))) {
+          issues.push({ level: 'warning', path: 'data', message: describeMissingDataKey(m), line });
+        }
+      } catch (err) {
+        issues.push({ level: 'error', path: 'data', message: (err as Error).message, line });
+      }
+    }
     const e = issues.filter((i) => i.level === 'error').length;
     errors += e;
     warnings += issues.length - e;
@@ -118,34 +149,79 @@ export function secretsFromEnv(env: Record<string, string | undefined>): Record<
   return out;
 }
 
+/** Loads "datasets/subscribers.csv" or "datasets/subscribers.yaml#active_wallet" relative to baseDir. */
+export async function loadDataset(ref: string, baseDir: string): Promise<DataRow[]> {
+  const { file, selector } = splitDataRef(ref);
+  const text = await readFile(resolve(baseDir, file), 'utf8').catch(() => {
+    throw new DatasetError(`Dataset file not found: ${file} (looked in ${baseDir})`);
+  });
+  return parseDatasetText(text, file, selector);
+}
+
 interface RunArgs {
   file: string;
   envFile?: string;
   junit?: string;
   json: boolean;
+  data?: string;
+  row?: number;
 }
 
 function parseRunArgs(args: string[]): RunArgs {
   let file: string | undefined;
   let envFile: string | undefined;
   let junit: string | undefined;
+  let data: string | undefined;
+  let row: number | undefined;
   let json = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    const value = (): string => {
+    const value = (what = 'a file name'): string => {
       const v = args[++i];
-      if (v === undefined || v.startsWith('--')) throw new UsageError(`${a} needs a file name`);
+      if (v === undefined || v.startsWith('--')) throw new UsageError(`${a} needs ${what}`);
       return v;
     };
     if (a === '--env-file') envFile = value();
     else if (a === '--junit') junit = value();
-    else if (a === '--json') json = true;
+    else if (a === '--data') data = value('a dataset file, e.g. datasets/qa.csv');
+    else if (a === '--row') {
+      const v = value('a row number, e.g. --row 3');
+      row = Number(v);
+      if (!Number.isInteger(row) || row < 1) throw new UsageError(`--row needs a row number of 1 or more; got "${v}"`);
+    } else if (a === '--json') json = true;
     else if (a.startsWith('--')) throw new UsageError(`Unknown option ${a}`);
     else if (file === undefined) file = a;
     else throw new UsageError(`cw run takes one flow file; got "${file}" and "${a}"`);
   }
   if (!file) throw new UsageError('cw run needs a flow file, for example: cw run examples/flows/public-api-smoke.flow.yaml');
-  return { file, envFile, junit, json };
+  return { file, envFile, junit, json, data, row };
+}
+
+/** The rows to run: --data overrides the flow's data:, --row picks one. Undefined means a single run without a dataset. */
+async function resolveRows(
+  flow: Flow,
+  flowFile: string,
+  opts: RunArgs,
+  cwd: string,
+): Promise<{ rows: DataRow[]; numbers: number[] } | undefined> {
+  let rows: DataRow[] | undefined;
+  try {
+    if (opts.data) rows = await loadDataset(opts.data, cwd);
+    else if (typeof flow.data === 'string') rows = await loadDataset(flow.data, dirname(flowFile));
+    else if (Array.isArray(flow.data)) rows = flow.data;
+  } catch (e) {
+    throw new UsageError((e as Error).message);
+  }
+  if (!rows) {
+    if (opts.row !== undefined) throw new UsageError('--row needs a dataset: give the flow a data: section or use --data');
+    return undefined;
+  }
+  if (opts.row !== undefined) {
+    const picked = rows[opts.row - 1];
+    if (!picked) throw new UsageError(`--row ${opts.row} is out of range; the dataset has ${rows.length} row(s)`);
+    return { rows: [picked], numbers: [opts.row] };
+  }
+  return { rows, numbers: rows.map((_, i) => i + 1) };
 }
 
 const SYMBOL: Record<StepStatus, [number, string]> = {
@@ -221,35 +297,84 @@ export async function runCommand(args: string[], io: Io): Promise<number> {
   }
 
   const { env, data, databases } = opts.envFile ? await loadEnvFile(opts.envFile, io.cwd) : emptyEnvFile();
+  const dataset = await resolveRows(flow, path, opts, io.cwd);
+  if (dataset) {
+    const missing = findMissingDataKeys(dataset.rows, referencedDataKeys(flow), data).map((m) => {
+      const row = dataset.numbers[m.row - 1] ?? m.row;
+      return { ...m, row, label: m.label === `row ${m.row}` ? `row ${row}` : m.label };
+    });
+    for (const m of missing) {
+      io.err(`${paint(io, 33, 'warning')}  ${describeMissingDataKey(m)}`);
+    }
+  }
   const secrets = secretsFromEnv(io.env);
   const adapters = createDefaultAdapters({ databases, secrets });
+  const colourOf = (s: RunStatus): number => (s === 'passed' ? 32 : s === 'failed' ? 31 : 33);
+  const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
-  if (!opts.json) io.out(`Running ${paint(io, 1, flow.flow)} (${rel})`);
-  const result = await runFlow(flow, {
-    env,
-    data,
-    secrets,
-    adapters,
-    onEvent: (e) => {
-      if (!opts.json && e.type === 'step:end') io.out(stepLine(e.result, io));
-    },
-  }).finally(() => adapters.close());
+  if (!opts.json) {
+    const rowsNote = dataset ? `, ${dataset.rows.length} data row(s)` : '';
+    io.out(`Running ${paint(io, 1, flow.flow)} (${rel}${rowsNote})`);
+  }
+  const indent = dataset ? '  ' : '';
+  const onEvent = (e: RunEvent): void => {
+    if (!opts.json && e.type === 'step:end') io.out(indent + stepLine(e.result, io).replace(/\n/g, `\n${indent}`));
+  };
+
+  let status: RunStatus;
+  let report: RunResult | DatasetRunResult;
+  try {
+    if (dataset) {
+      const result = await runFlowForRows(flow, dataset.rows, {
+        env,
+        data,
+        secrets,
+        adapters,
+        rowNumbers: dataset.numbers,
+        onEvent,
+        onRow: (e) => {
+          if (opts.json) return;
+          if (e.type === 'row:start') {
+            io.out('');
+            io.out(paint(io, 1, `Row ${e.row}: ${e.label}`));
+          } else {
+            io.out(`${indent}${paint(io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
+          }
+        },
+      });
+      status = result.status;
+      report = result;
+      if (!opts.json) {
+        const by = (s: RunStatus): number => result.rows.filter((r) => r.result.status === s).length;
+        io.out('');
+        io.out(
+          `${paint(io, colourOf(status), `Run ${status}`)}: ${by('passed')} of ${result.rows.length} row(s) passed, ${by('failed')} failed, ${by('incomplete')} incomplete in ${seconds(result.durationMs)}`,
+        );
+        const failedRows = result.rows.filter((r) => r.result.status !== 'passed').map((r) => r.row);
+        if (failedRows.length === 1) io.out(`Rerun the row that did not pass with: --row ${failedRows[0]}`);
+      }
+    } else {
+      const result = await runFlow(flow, { env, data, secrets, adapters, onEvent });
+      status = result.status;
+      report = result;
+      if (!opts.json) {
+        const n = (s: StepStatus): number => result.steps.filter((r) => r.status === s).length;
+        io.out('');
+        io.out(
+          `${paint(io, colourOf(status), `Run ${status}`)}: ${n('passed')} passed, ${n('failed') + n('error')} failed, ${n('not_compiled')} not compiled, ${n('skipped')} skipped in ${seconds(result.durationMs)}`,
+        );
+      }
+    }
+  } finally {
+    await adapters.close();
+  }
 
   if (opts.junit) {
-    await writeFile(resolve(io.cwd, opts.junit), toJUnitXml(result), 'utf8');
+    await writeFile(resolve(io.cwd, opts.junit), toJUnitXml(report), 'utf8');
+    if (!opts.json) io.out(`JUnit report written to ${opts.junit}`);
   }
-  if (opts.json) {
-    io.out(JSON.stringify(result, null, 2));
-  } else {
-    const n = (s: StepStatus): number => result.steps.filter((r) => r.status === s).length;
-    const colour = result.status === 'passed' ? 32 : result.status === 'failed' ? 31 : 33;
-    io.out('');
-    io.out(
-      `${paint(io, colour, `Run ${result.status}`)}: ${n('passed')} passed, ${n('failed') + n('error')} failed, ${n('not_compiled')} not compiled, ${n('skipped')} skipped in ${(result.durationMs / 1000).toFixed(1)} s`,
-    );
-    if (opts.junit) io.out(`JUnit report written to ${opts.junit}`);
-  }
-  return result.status === 'passed' ? EXIT.ok : result.status === 'incomplete' ? EXIT.incomplete : EXIT.failed;
+  if (opts.json) io.out(JSON.stringify(report, null, 2));
+  return status === 'passed' ? EXIT.ok : status === 'incomplete' ? EXIT.incomplete : EXIT.failed;
 }
 
 export async function main(argv: string[], io: Io): Promise<number> {

@@ -19,6 +19,7 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | Run engine: setup/steps/teardown, extraction, assertions, retries, timeouts, secret masking | Working |
 | API channel (HTTP/JSON) | Working |
 | Database channel: Postgres, read-only by default, real query parameters, server-side timeouts | Working |
+| Data rows: run a flow once per row of a CSV, YAML or JSON dataset | Working |
 | `cw validate` and `cw run` CLI, JUnit reports for CI | Working |
 | Docker Compose infrastructure (Postgres, Redis, NATS, Temporal, MinIO, Keycloak) | Defined |
 | MySQL, SQL Server and Oracle drivers | Planned |
@@ -67,7 +68,7 @@ steps:
 Start at the [documentation index](docs/README.md). Key pages:
 
 - [Getting started](docs/guides/getting-started.md)
-- [Flow format reference](docs/reference/flow-format.md) and [database steps](docs/guides/databases.md)
+- [Flow format reference](docs/reference/flow-format.md), [database steps](docs/guides/databases.md) and [test data](docs/guides/test-data.md)
 - [CLI guide](docs/guides/cli.md) and [CI integration](docs/guides/ci-integration.md)
 - [Architecture overview](docs/architecture/overview.md) and [engine behaviour](docs/architecture/engine.md)
 - [Architecture decisions](docs/adr/README.md)

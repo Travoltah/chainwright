@@ -6,6 +6,7 @@
 - [Writing flows](guides/writing-flows.md): build a cross-channel flow step by step
 - [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion
 - [Database steps](guides/databases.md): connections, parameters, read-only safety
+- [Test data](guides/test-data.md): run a flow once per row of a CSV, YAML or JSON dataset
 - [CLI guide](guides/cli.md): `cw validate` and `cw run`
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
 

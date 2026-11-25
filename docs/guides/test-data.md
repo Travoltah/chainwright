@@ -1,0 +1,101 @@
+# Test data: running a flow once per row
+
+A dataset is a list of rows. When a flow has a dataset, it runs once per row, and each step reads the
+current row's values as `${data.name}`. Use it to cover different customers, products or amounts with
+one flow instead of many copies.
+
+```
+Row 1: Gold wallet, Nairobi agent      ✓ passed
+Row 2: Basic wallet, Mombasa agent     ✗ failed   ← rerun with --row 2
+```
+
+## 1. Choose where the rows live
+
+**A CSV file** (easiest to edit in Excel or Google Sheets). The first row names the columns:
+
+```csv
+_label,msisdn,tier,amount
+Gold wallet,254700000001,gold,500
+Basic wallet,254700000002,basic,50
+```
+
+**A YAML or JSON file**, either one list of rows, or several named sets in one file:
+
+```yaml
+# datasets/subscribers.yaml
+active_wallet:
+  - { _label: Gold wallet, msisdn: "254700000001", tier: gold }
+  - { _label: Basic wallet, msisdn: "254700000002", tier: basic }
+suspended_wallet:
+  - { _label: Suspended after fraud check, msisdn: "254700000009", tier: basic }
+```
+
+**Inline in the flow**, for a handful of rows:
+
+```yaml
+data:
+  - { msisdn: "254700000001", amount: 500 }
+  - { msisdn: "254700000002", amount: 50 }
+```
+
+## 2. Point the flow at it
+
+```yaml
+flow: Agent cash-out, end to end
+id: payments.cash-out
+data: datasets/subscribers.yaml#active_wallet    # or datasets/subscribers.csv
+steps:
+  - id: dial
+    channel: ussd
+    session: "*123#"
+    inputs: ["2", "${data.agent}", "${data.amount}", "${secrets.pin}"]
+```
+
+- File paths are relative to the flow file, so keep datasets next to the flows that use them
+  (for example `flows/payments/datasets/`).
+- `#name` picks a named set from a YAML or JSON file. CSV files have no named sets.
+
+## 3. Name your rows
+
+Add a `_label` column so results say which case failed ("Basic wallet") instead of "row 2".
+`_label` is an ordinary column; steps can read it as `${data._label}` too.
+
+## 4. Run it
+
+```bash
+cw run flows/payments/cash-out.flow.yaml --env-file env/staging.yaml
+cw run flows/payments/cash-out.flow.yaml --env-file env/staging.yaml --row 2      # one row only
+cw run flows/payments/cash-out.flow.yaml --env-file env/qa.yaml --data qa-subscribers.csv
+```
+
+- `--row N` runs only row N (counting from 1), keeping its number in the output and reports.
+- `--data <file>` replaces the flow's dataset for this run. Its path is relative to where you run `cw`.
+  Use it when QA and staging need different customers.
+
+## How rows run
+
+- **One after another**, in file order.
+- **Isolated.** Each row is a fresh run: values saved by steps (`${dial.txnRef}`) never carry over to the next row.
+  Database connections are shared, so rows run quickly.
+- **Every row runs**, even after one fails, and each row's cleanup (teardown) runs.
+- **Defaults.** Values in the environment file's `data:` section apply to every row; a row's own value wins.
+- **Result.** The run fails if any row fails; it is incomplete if no row failed but one was incomplete; otherwise it passes.
+- **Reports.** JUnit output has one test suite per row, named `<flow> [<row label>]`, so CI shows the failing case.
+
+## Checks before running
+
+`cw validate` loads each dataset file and reports:
+
+- an **error** when the file is missing, cannot be parsed, is empty, has a CSV row with the wrong number of
+  values, or the `#name` set does not exist (the message lists the sets that do);
+- a **warning** when a row has no value for a column the steps read, for example
+  `Row 2 (Basic wallet) has no "amount", which the steps read as ${data.amount}`.
+
+`cw run` repeats the column check, counting environment-file `data:` defaults.
+
+## Tips
+
+- CSV values are text. Numeric text such as `500` or `"12,450.00"` still works in arithmetic and comparisons.
+- Quote phone numbers and codes in YAML (`"254700000001"`) so they stay text and keep leading zeros.
+- Never put passwords, PINs or tokens in datasets; use `${secrets.name}`.
+- Datasets live in Git with the flows, so changes to test data are reviewed like any other change.

@@ -10,6 +10,8 @@ export interface ParseResult {
   /** Present when the file is valid enough to run (no errors). Warnings may still exist. */
   flow: Flow | undefined;
   issues: Issue[];
+  /** Line (1-based) of a location in the source, e.g. lineOf(['data']). Undefined when unknown. */
+  lineOf(at: readonly PathSegment[]): number | undefined;
 }
 
 export function parseFlow(source: string): ParseResult {
@@ -29,7 +31,7 @@ export function parseFlow(source: string): ParseResult {
     seenLines.add(line);
     issues.push({ level: 'error', path: '', message, line });
   }
-  if (issues.length > 0) return { flow: undefined, issues };
+  if (issues.length > 0) return { flow: undefined, issues, lineOf: () => undefined };
 
   const lineOf = (at: readonly PathSegment[]): number | undefined => {
     for (let n = at.length; n >= 0; n--) {
@@ -43,7 +45,7 @@ export function parseFlow(source: string): ParseResult {
 
   const raw: unknown = doc.toJS();
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { flow: undefined, issues: [{ level: 'error', path: '', message: 'A flow file must be a YAML mapping (key: value pairs)', line: 1 }] };
+    return { flow: undefined, issues: [{ level: 'error', path: '', message: 'A flow file must be a YAML mapping (key: value pairs)', line: 1 }], lineOf };
   }
 
   const parsed = FlowSchema.safeParse(raw);
@@ -52,14 +54,14 @@ export function parseFlow(source: string): ParseResult {
       const at = zi.path.filter((k): k is string | number => typeof k !== 'symbol');
       issues.push({ level: 'error', path: formatPath(at), message: zi.message, line: lineOf(at), at });
     }
-    return { flow: undefined, issues: sortIssues(issues) };
+    return { flow: undefined, issues: sortIssues(issues), lineOf };
   }
 
   for (const vi of validateFlow(parsed.data)) {
     issues.push({ ...vi, line: vi.line ?? (vi.at ? lineOf(vi.at) : undefined) });
   }
   const hasErrors = issues.some((i) => i.level === 'error');
-  return { flow: hasErrors ? undefined : parsed.data, issues: sortIssues(issues) };
+  return { flow: hasErrors ? undefined : parsed.data, issues: sortIssues(issues), lineOf };
 }
 
 function sortIssues(list: Issue[]): Issue[] {

@@ -14,7 +14,8 @@ This page tracks what is built. Update it in the same change that builds somethi
 - [x] Documentation set and ADRs
 - [x] Database channel: Postgres, read-only by default, real parameters, server-side timeouts
 - [ ] Database drivers for MySQL, SQL Server and Oracle
-- [ ] Data rows: run a flow once per row of a dataset (`data:`)
+- [x] Data rows: run a flow once per row of a CSV, YAML, JSON or inline dataset (`data:`, `--data`, `--row`)
+- [ ] Parallel rows (opt-in) and datasets generated from database queries
 - [ ] Suites and tags: `cw run --tags smoke`
 - [ ] Control-plane API service (NestJS) with projects, environments and runs
 - [ ] Temporal orchestrator calling the engine

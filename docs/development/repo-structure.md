@@ -16,10 +16,12 @@ chainwright/
 │  │     ├─ validate.ts       Semantic checks: ids, references, plain-text secrets
 │  │     ├─ parse.ts          YAML to Flow, with line numbers for issues
 │  │     ├─ sql.ts            :name SQL parameters to $1, $2 (shared by validator and engine)
+│  │     ├─ dataset.ts        CSV/YAML/JSON datasets, row labels, data-column checks
 │  │     └─ duration.ts       "30s" to milliseconds
 │  └─ engine/                 Run engine
 │     └─ src/
 │        ├─ runner.ts         runFlow(): phases, steps, retries, timeouts, statuses
+│        ├─ dataset-runner.ts runFlowForRows(): one isolated run per data row
 │        ├─ context.ts        Values available to ${...}; interpolation
 │        ├─ extract.ts        Path and regex extraction
 │        ├─ assert.ts         Assertion matchers

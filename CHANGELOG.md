@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Data rows: a flow's `data:` can name a CSV, YAML or JSON dataset next to the flow (with `#name` for named sets) or list rows inline; the flow runs once per row, rows are isolated and every row runs. See `docs/guides/test-data.md` and ADR 0012.
+- `cw run --data <file>` swaps the dataset and `cw run --row <n>` runs a single row; output is grouped per row and the summary suggests `--row` for a single failing row.
+- `cw validate` loads dataset files and reports missing or unreadable files (errors) and rows lacking a column the steps read (warnings); inline datasets get the same warnings from `parseFlow`.
+- Engine: `runFlowForRows` and `combineStatus`; `toJUnitXml` writes one test suite per row for dataset runs; `parseFlow` results expose `lineOf`.
+- Examples: `public-api-users.flow.yaml` with `datasets/users.csv`, and a subscriber dataset for the cash-out flow.
 - Database channel with a Postgres driver: named connections in the environment file's `databases:` section, passwords only through `passwordSecret`, read-only transactions by default, `:name` parameters sent as real query parameters, the step timeout applied as `statement_timeout`, TLS options, and query/result evidence. See `docs/guides/databases.md` and ADR 0011.
 - Validation error when a database query uses a `:name` that has no value in `params`.
 - A plain-English hint when YAML fails because of unquoted brackets inside an inline `{ }` map.

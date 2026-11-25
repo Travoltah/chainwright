@@ -1,0 +1,30 @@
+# Runs once per row of datasets/users.csv against a public test API (needs internet access):
+#   node apps/cli/dist/bin.js run examples/flows/public-api-users.flow.yaml --env-file examples/env/public.yaml
+# Rerun a single row with --row 2.
+flow: Public API user lookup
+id: examples.public-api-users
+description: Looks up each user from the dataset and checks their username and city.
+tags: [example, data-driven]
+data: datasets/users.csv
+
+steps:
+  - id: get_user
+    name: Read the user
+    channel: api
+    request:
+      url: "${env.baseUrl}/users/${data.userId}"
+    extract: { email: body.email }
+    assert:
+      status: 200
+      body.username: "${data.username}"
+      body.address.city: "${data.city}"
+
+  - id: get_todos
+    name: Read the user's to-do list
+    channel: api
+    request:
+      url: "${env.baseUrl}/todos"
+      query: { userId: "${data.userId}" }
+    assert:
+      status: 200
+      body[0].userId: "${data.userId}"
