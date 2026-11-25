@@ -5,3 +5,4 @@ export * from './validate.js';
 export * from './parse.js';
 export * from './sql.js';
 export * from './dataset.js';
+export * from './tags.js';

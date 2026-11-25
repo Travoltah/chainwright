@@ -1,7 +1,7 @@
 # CLI guide: `cw`
 
-The `cw` command validates and runs flow files from a terminal or a CI pipeline.
-Source: `apps/cli/src/main.ts`; this page must match it.
+The `cw` command validates, lists and runs flow files from a terminal or a CI pipeline.
+Source: `apps/cli/src/` (`main.ts` dispatches to `validate.ts`, `list.ts` and `run.ts`); this page must match it.
 
 After `npm run build`, run it as `node apps/cli/dist/bin.js`, or link it once with
 `npm link --workspace @chainwright/cli` and use `cw`.
@@ -24,19 +24,32 @@ Checks flow files for mistakes without running them.
 1 file(s) checked: 1 error(s), 0 warning(s)
 ```
 
+- Reports an error when two files use the same flow `id`.
+
 Exit code: `0` when there are no errors (warnings allowed), `1` with errors, `2` when no files are found.
 
-## `cw run <file> [options]`
+## `cw list [paths...] [--tags ...] [--exclude-tags ...] [--json]`
 
-Runs one flow and prints each step as it finishes.
+Shows the flows that paths and tag filters select, without running them: name, id, tags, file, number of
+steps, channels and data rows. Files with errors are listed as "can't run" with their first error.
+`--json` prints the same as JSON. Exit code `0`, or `2` when no files are found.
+
+## `cw run <file | folder>... [options]`
+
+- **One flow file, no tag options:** runs that flow and prints each step as it finishes.
+- **Several files, a folder, or tag options:** runs a **suite**: every selected flow one after another,
+  then a summary, one report and one exit code. See [Suites and tags](suites-and-tags.md).
 
 | Option | Meaning |
 |---|---|
+| `--tags <a,b>` | Only flows tagged `a` or `b`. Repeat the option to require several groups (AND) |
+| `--exclude-tags <a,b>` | Leave out flows tagged `a` or `b` |
+| `--fail-fast` | Suites: stop after the first failed flow; the rest are listed as not run |
 | `--env-file <file>` | YAML or JSON with `env:`, `data:` and `databases:` sections for this environment |
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |
-| `--data <file>` | Use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
-| `--row <n>` | Run only row `n` of the dataset (1-based); output and reports keep the row number |
+| `--data <file>` | One flow only: use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
+| `--row <n>` | One flow only: run only row `n` of the dataset (1-based); output and reports keep the row number |
 
 ### Flows with a dataset
 
@@ -106,15 +119,16 @@ Secret values are masked as `••••` in the step list, JSON output and JUn
 
 | Code | Meaning |
 |---|---|
-| `0` | Passed (every row, for a dataset) |
-| `1` | Failed (any row, for a dataset), or the flow file has errors |
-| `2` | Usage error: unknown command or option, missing file, invalid environment file, unreadable dataset, `--row` out of range |
+| `0` | Passed (every row and every flow) |
+| `1` | Failed: any step, row or flow failed, or a flow file has errors (suites: any invalid file) |
+| `2` | Usage error: unknown command or option, missing file, invalid environment file, unreadable dataset, `--row` out of range, no flows match the tags |
 | `3` | Incomplete: nothing failed, but some steps are plain-English only |
 
 Treat `3` as a warning or a failure in CI according to your policy.
 
 ## Other commands
 
+- `cw list`: see above
 - `cw help` (or no command): usage
 - `cw version`: version number
 - Set `NO_COLOR=1` to turn off coloured output; colour is also off when output is not a terminal.

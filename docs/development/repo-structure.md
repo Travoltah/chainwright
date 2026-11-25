@@ -6,7 +6,12 @@ chainwright/
 │  └─ cli/                    The cw command
 │     └─ src/
 │        ├─ bin.ts            Entry point (process I/O only)
-│        ├─ main.ts           Commands: validate, run; argument parsing; exit codes
+│        ├─ main.ts           Help text and command dispatch
+│        ├─ validate.ts       cw validate (incl. dataset files, duplicate flow ids)
+│        ├─ list.ts           cw list
+│        ├─ run.ts            cw run: one flow, datasets, suites and tag filters
+│        ├─ flows.ts          Loading flow files with their datasets
+│        ├─ shared.ts         Io, colours, exit codes, env files, datasets, step lines
 │        └─ main.test.ts
 ├─ packages/
 │  ├─ flow-schema/            Flow file format (shared by every other package)
@@ -17,11 +22,13 @@ chainwright/
 │  │     ├─ parse.ts          YAML to Flow, with line numbers for issues
 │  │     ├─ sql.ts            :name SQL parameters to $1, $2 (shared by validator and engine)
 │  │     ├─ dataset.ts        CSV/YAML/JSON datasets, row labels, data-column checks
+│  │     ├─ tags.ts           Tag filters for suites
 │  │     └─ duration.ts       "30s" to milliseconds
 │  └─ engine/                 Run engine
 │     └─ src/
 │        ├─ runner.ts         runFlow(): phases, steps, retries, timeouts, statuses
 │        ├─ dataset-runner.ts runFlowForRows(): one isolated run per data row
+│        ├─ suite-runner.ts   runSuite(): several flows, one result
 │        ├─ context.ts        Values available to ${...}; interpolation
 │        ├─ extract.ts        Path and regex extraction
 │        ├─ assert.ts         Assertion matchers

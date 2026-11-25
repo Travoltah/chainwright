@@ -1,5 +1,6 @@
 import type { DatasetRunResult } from '../dataset-runner.js';
 import type { RunResult, StepResult } from '../runner.js';
+import type { SuiteRunResult } from '../suite-runner.js';
 
 function xml(s: string): string {
   return s
@@ -12,6 +13,25 @@ function xml(s: string): string {
 
 function seconds(ms: number): string {
   return (ms / 1000).toFixed(3);
+}
+
+interface Counts {
+  tests: number;
+  failures: number;
+  errors: number;
+  skipped: number;
+}
+
+interface Block {
+  name: string;
+  counts: Counts;
+  ms: number;
+  timestamp?: string;
+  cases: string[];
+}
+
+function attrs(c: Counts, ms: number): string {
+  return `tests="${c.tests}" failures="${c.failures}" errors="${c.errors}" skipped="${c.skipped}" time="${seconds(ms)}"`;
 }
 
 function testcase(classPrefix: string, s: StepResult): string {
@@ -34,51 +54,88 @@ function testcase(classPrefix: string, s: StepResult): string {
   }
 }
 
-interface Counts {
-  tests: number;
-  failures: number;
-  errors: number;
-  skipped: number;
-}
-
-function count(steps: StepResult[]): Counts {
+function runBlock(name: string, classPrefix: string, result: RunResult): Block {
+  const steps = result.steps;
   return {
-    tests: steps.length,
-    failures: steps.filter((s) => s.status === 'failed').length,
-    errors: steps.filter((s) => s.status === 'error').length,
-    skipped: steps.filter((s) => s.status === 'skipped' || s.status === 'not_compiled').length,
+    name,
+    ms: result.durationMs,
+    timestamp: result.startedAt,
+    counts: {
+      tests: steps.length,
+      failures: steps.filter((s) => s.status === 'failed').length,
+      errors: steps.filter((s) => s.status === 'error').length,
+      skipped: steps.filter((s) => s.status === 'skipped' || s.status === 'not_compiled').length,
+    },
+    cases: steps.map((s) => testcase(classPrefix, s)),
   };
 }
 
-function attrs(c: Counts, ms: number): string {
-  return `tests="${c.tests}" failures="${c.failures}" errors="${c.errors}" skipped="${c.skipped}" time="${seconds(ms)}"`;
-}
-
-function suite(name: string, classPrefix: string, result: RunResult): string[] {
-  return [
-    `  <testsuite name="${xml(name)}" ${attrs(count(result.steps), result.durationMs)} timestamp="${xml(result.startedAt)}">`,
-    ...result.steps.map((s) => testcase(classPrefix, s)),
-    '  </testsuite>',
-  ];
-}
-
-function isDataset(input: RunResult | DatasetRunResult): input is DatasetRunResult {
+function isDataset(input: object): input is DatasetRunResult {
   return Array.isArray((input as DatasetRunResult).rows);
+}
+
+function isSuite(input: object): input is SuiteRunResult {
+  return Array.isArray((input as SuiteRunResult).flows);
+}
+
+function flowBlocks(input: RunResult | DatasetRunResult): Block[] {
+  return isDataset(input)
+    ? input.rows.map((r) => runBlock(`${input.flowName} [${r.label}]`, `${input.flowId}.row${r.row}`, r.result))
+    : [runBlock(input.flowName, input.flowId, input)];
+}
+
+function suiteBlocks(suite: SuiteRunResult): Block[] {
+  const blocks = suite.flows.flatMap((f) => flowBlocks(f.result));
+  if (suite.problems.length) {
+    blocks.push({
+      name: 'Flow files that could not run',
+      ms: 0,
+      counts: { tests: suite.problems.length, failures: 0, errors: suite.problems.length, skipped: 0 },
+      cases: suite.problems.map(
+        (p) =>
+          `    <testcase classname="chainwright.files" name="${xml(p.file)}" time="0.000">\n      <error message="${xml(p.message)}">${xml(p.message)}</error>\n    </testcase>`,
+      ),
+    });
+  }
+  if (suite.notRun.length) {
+    blocks.push({
+      name: 'Not run (stopped by --fail-fast)',
+      ms: 0,
+      counts: { tests: suite.notRun.length, failures: 0, errors: 0, skipped: suite.notRun.length },
+      cases: suite.notRun.map(
+        (f) =>
+          `    <testcase classname="chainwright.files" name="${xml(f)}" time="0.000">\n      <skipped message="Not run because an earlier flow failed"/>\n    </testcase>`,
+      ),
+    });
+  }
+  return blocks;
 }
 
 /**
  * JUnit XML that Jenkins, GitHub Actions, GitLab and Azure DevOps can display.
- * A dataset run becomes one <testsuite> per row, named "<flow> [<row label>]".
+ * One <testsuite> per flow run; a dataset run has one per row; a suite run has one per flow (and row),
+ * plus suites for flow files that could not run and flows skipped by --fail-fast.
  */
-export function toJUnitXml(input: RunResult | DatasetRunResult): string {
-  const suites = isDataset(input)
-    ? input.rows.map((r) => ({ name: `${input.flowName} [${r.label}]`, prefix: `${input.flowId}.row${r.row}`, result: r.result }))
-    : [{ name: input.flowName, prefix: input.flowId, result: input }];
-  const all = suites.flatMap((s) => s.result.steps);
+export function toJUnitXml(input: RunResult | DatasetRunResult | SuiteRunResult): string {
+  const blocks = isSuite(input) ? suiteBlocks(input) : flowBlocks(input);
+  const total = blocks.reduce<Counts>(
+    (t, b) => ({
+      tests: t.tests + b.counts.tests,
+      failures: t.failures + b.counts.failures,
+      errors: t.errors + b.counts.errors,
+      skipped: t.skipped + b.counts.skipped,
+    }),
+    { tests: 0, failures: 0, errors: 0, skipped: 0 },
+  );
+  const suiteName = isSuite(input) ? input.name : 'chainwright';
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<testsuites name="chainwright" ${attrs(count(all), input.durationMs)}>`,
-    ...suites.flatMap((s) => suite(s.name, s.prefix, s.result)),
+    `<testsuites name="${xml(suiteName)}" ${attrs(total, input.durationMs)}>`,
+    ...blocks.flatMap((b) => [
+      `  <testsuite name="${xml(b.name)}" ${attrs(b.counts, b.ms)}${b.timestamp ? ` timestamp="${xml(b.timestamp)}"` : ''}>`,
+      ...b.cases,
+      '  </testsuite>',
+    ]),
     '</testsuites>',
     '',
   ].join('\n');

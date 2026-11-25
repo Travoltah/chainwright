@@ -3,7 +3,11 @@
 Any CI system that can run Node.js can run Chainwright flows with the `cw` CLI and read its JUnit report.
 Store secrets in the CI system's secret store and expose them as `CW_SECRET_<NAME>` variables.
 
-These examples assume the flows live in the same repository as the Chainwright checkout. A published
+These examples run a **suite** chosen by tags: every flow under `flows/` tagged `smoke` on pull requests,
+and `release-blocking` (minus `wip`) before a release. The suite gives one JUnit report and one exit code.
+See [Suites and tags](suites-and-tags.md).
+
+They assume the flows live in the same repository as the Chainwright checkout. A published
 `@chainwright/cli` package and a container image are planned (see the [roadmap](../roadmap.md)).
 
 ## GitHub Actions
@@ -20,7 +24,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci && npm run build
       - run: node apps/cli/dist/bin.js validate flows/
-      - run: node apps/cli/dist/bin.js run flows/payments/cash-out.flow.yaml --env-file env/qa.yaml --junit reports/cash-out.xml
+      - run: node apps/cli/dist/bin.js run flows/ --tags smoke --env-file env/qa.yaml --junit reports/smoke.xml
         env:
           CW_SECRET_PIN: ${{ secrets.CW_SECRET_PIN }}
           CW_SECRET_CORE_API_TOKEN: ${{ secrets.CORE_API_TOKEN }}
@@ -43,7 +47,7 @@ pipeline {
       steps {
         sh 'npm ci && npm run build'
         sh 'node apps/cli/dist/bin.js validate flows/'
-        sh 'node apps/cli/dist/bin.js run flows/payments/cash-out.flow.yaml --env-file env/staging.yaml --junit reports/cash-out.xml'
+        sh 'node apps/cli/dist/bin.js run flows/ --tags release-blocking --exclude-tags wip --env-file env/staging.yaml --junit reports/release.xml'
       }
     }
   }
@@ -59,7 +63,7 @@ process-tests:
   script:
     - npm ci && npm run build
     - node apps/cli/dist/bin.js validate flows/
-    - node apps/cli/dist/bin.js run flows/payments/cash-out.flow.yaml --env-file env/qa.yaml --junit reports/cash-out.xml
+    - node apps/cli/dist/bin.js run flows/ --tags smoke --env-file env/qa.yaml --junit reports/smoke.xml
   artifacts:
     when: always
     reports:

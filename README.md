@@ -20,7 +20,8 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | API channel (HTTP/JSON) | Working |
 | Database channel: Postgres, read-only by default, real query parameters, server-side timeouts | Working |
 | Data rows: run a flow once per row of a CSV, YAML or JSON dataset | Working |
-| `cw validate` and `cw run` CLI, JUnit reports for CI | Working |
+| `cw validate`, `cw list` and `cw run` CLI, JUnit reports for CI | Working |
+| Suites chosen by folders and tags (`cw run flows/ --tags smoke`) | Working |
 | Docker Compose infrastructure (Postgres, Redis, NATS, Temporal, MinIO, Keycloak) | Defined |
 | MySQL, SQL Server and Oracle drivers | Planned |
 | USSD, SMS, Web, Mobile, Performance channels | Planned |
@@ -69,7 +70,7 @@ Start at the [documentation index](docs/README.md). Key pages:
 
 - [Getting started](docs/guides/getting-started.md)
 - [Flow format reference](docs/reference/flow-format.md), [database steps](docs/guides/databases.md) and [test data](docs/guides/test-data.md)
-- [CLI guide](docs/guides/cli.md) and [CI integration](docs/guides/ci-integration.md)
+- [CLI guide](docs/guides/cli.md), [suites and tags](docs/guides/suites-and-tags.md) and [CI integration](docs/guides/ci-integration.md)
 - [Architecture overview](docs/architecture/overview.md) and [engine behaviour](docs/architecture/engine.md)
 - [Architecture decisions](docs/adr/README.md)
 - [Security model](docs/security/security-model.md)

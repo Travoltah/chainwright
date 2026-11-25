@@ -175,6 +175,108 @@ describe('cw', () => {
     assert.match(out, /c\.flow\.yaml:3 {2}warning {2}data: Row 1 has no "z"/);
   });
 
+  describe('suites and tags', () => {
+    const suiteDir = (): string => join(dir, 'suite');
+    const flowFile = (id: string, tags: string, path: string): string =>
+      [
+        `flow: Flow ${id}`,
+        `id: suite.${id}`,
+        `tags: [${tags}]`,
+        'steps:',
+        '  - id: call',
+        '    channel: api',
+        `    request: { url: "\${env.api}${path}" }`,
+        '    assert: { status: 200, body.id: 1 }',
+      ].join('\n');
+
+    before(async () => {
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(join(suiteDir(), 'payments'), { recursive: true });
+      await writeFile(join(suiteDir(), 'payments', 'a.flow.yaml'), flowFile('a', 'smoke, payments', '/a'));
+      await writeFile(join(suiteDir(), 'payments', 'b.flow.yaml'), flowFile('b', 'payments, wip', '/b'));
+      await writeFile(join(suiteDir(), 'c.flow.yaml'), flowFile('c', 'smoke', '/c').replace('body.id: 1', 'body.id: 2'));
+      await writeFile(join(dir, 'suite-env.yaml'), `env:\n  api: ${baseUrl}\n`);
+    });
+
+    it('runs every flow matching the tags with one summary and report', async () => {
+      const io = fakeIo(dir);
+      const code = await main(['run', 'suite', '--tags', 'smoke', '--env-file', 'suite-env.yaml', '--junit', 'suite.xml'], io);
+      const out = io.lines.join('\n');
+      assert.equal(code, EXIT.failed, out);
+      assert.match(out, /Running 2 flow\(s\) matching smoke from suite/);
+      assert.match(out, /\[1\/2\] Flow c/);
+      assert.match(out, /\[2\/2\] Flow a/);
+      assert.match(out, /Suite failed: 1 of 2 flow\(s\) passed, 1 failed/);
+      const xml = await readFile(join(dir, 'suite.xml'), 'utf8');
+      assert.match(xml, /<testsuites name="smoke" tests="2" failures="1"/);
+    });
+
+    it('combines tag groups and exclusions', async () => {
+      const io = fakeIo(dir);
+      const code = await main(['run', 'suite', '--tags', 'payments', '--exclude-tags', 'wip', '--env-file', 'suite-env.yaml'], io);
+      assert.equal(code, EXIT.ok, io.lines.join('\n'));
+      assert.match(io.lines.join('\n'), /Running 1 flow\(s\) matching payments; not wip/);
+
+      const both = fakeIo(dir);
+      assert.equal(await main(['run', 'suite', '--tags', 'payments', '--tags', 'smoke', '--env-file', 'suite-env.yaml'], both), EXIT.ok);
+      assert.match(both.lines.join('\n'), /Suite passed: 1 of 1 flow\(s\) passed/);
+    });
+
+    it('stops early with --fail-fast', async () => {
+      const io = fakeIo(dir);
+      assert.equal(await main(['run', 'suite', '--fail-fast', '--env-file', 'suite-env.yaml'], io), EXIT.failed);
+      const out = io.lines.join('\n');
+      assert.match(out, /- not run\s+suite[\\/]payments[\\/]a\.flow\.yaml/);
+      assert.match(out, /2 not run/);
+    });
+
+    it('explains when nothing matches, and rejects --row for suites', async () => {
+      const none = fakeIo(dir);
+      assert.equal(await main(['run', 'suite', '--tags', 'nightly'], none), EXIT.usage);
+      assert.match(none.errors.join('\n'), /No flows match nightly \(3 flow file\(s\) checked\)/);
+      const row = fakeIo(dir);
+      assert.equal(await main(['run', 'suite', '--row', '1'], row), EXIT.usage);
+      assert.match(row.errors.join('\n'), /--data and --row work with one flow file/);
+    });
+
+    it('reports broken files and still runs the others', async () => {
+      await writeFile(join(suiteDir(), 'broken.flow.yaml'), 'flow: Broken\nid: suite.broken\nsteps:\n  - { id: x, channel: db }\n');
+      try {
+        const io = fakeIo(dir);
+        const code = await main(['run', 'suite', '--tags', 'payments', '--exclude-tags', 'wip', '--env-file', 'suite-env.yaml', '--junit', 'broken.xml'], io);
+        assert.equal(code, EXIT.failed);
+        assert.match(io.errors.join('\n'), /broken\.flow\.yaml can't run: 1 error\(s\); first: line 4: steps\[0\]/);
+        assert.match(io.lines.join('\n'), /Suite failed: 1 of 1 flow\(s\) passed, 0 failed, 0 incomplete, 1 invalid/);
+        assert.match(await readFile(join(dir, 'broken.xml'), 'utf8'), /Flow files that could not run/);
+      } finally {
+        await rm(join(suiteDir(), 'broken.flow.yaml'));
+      }
+    });
+
+    it('lists flows with their tags and channels', async () => {
+      const io = fakeIo(dir);
+      assert.equal(await main(['list', 'suite', '--tags', 'payments'], io), EXIT.ok);
+      const out = io.lines.join('\n');
+      assert.match(out, /Flow a {2}suite\.a {2}#smoke #payments/);
+      assert.match(out, /1 step\(s\) · API/);
+      assert.match(out, /2 flow\(s\) match payments/);
+      const json = fakeIo(dir);
+      await main(['list', 'suite', '--json'], json);
+      assert.equal(JSON.parse(json.lines.join('\n')).length, 3);
+    });
+
+    it('flags duplicate flow ids across files', async () => {
+      await writeFile(join(suiteDir(), 'dup.flow.yaml'), flowFile('a', 'smoke', '/a'));
+      try {
+        const io = fakeIo(dir);
+        assert.equal(await main(['validate', 'suite'], io), EXIT.failed);
+        assert.match(io.lines.join('\n'), /error {4}id: Flow id "suite\.a" is already used by suite[\\/]dup\.flow\.yaml/);
+      } finally {
+        await rm(join(suiteDir(), 'dup.flow.yaml'));
+      }
+    });
+  });
+
   it('returns the incomplete code for plain-English steps', async () => {
     await writeFile(join(dir, 'intent.flow.yaml'), 'flow: I\nid: i\nsteps:\n  - id: a\n    channel: web\n    intent: Open the portal\n');
     const io = fakeIo(dir);

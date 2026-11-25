@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Suites: `cw run` accepts several files and folders and runs every selected flow with one summary, one JUnit report and one exit code. `--tags` (comma = OR, repeated = AND), `--exclude-tags` and `--fail-fast`. Invalid flow files in the selection are reported and fail the suite without stopping other flows. See `docs/guides/suites-and-tags.md` and ADR 0013.
+- `cw list` shows the flows a path and tag filter select (tags, channels, steps, data rows), with `--json`.
+- `cw validate` reports duplicate flow ids across files.
+- Engine: `runSuite`; `toJUnitXml` accepts suite results. Flow schema: tag filters (`parseTagFilter`, `matchesTags`, `describeTagFilter`).
+
+### Changed
+
+- The CLI source is split into modules: `shared.ts`, `flows.ts`, `validate.ts`, `list.ts`, `run.ts` and `main.ts`.
+- CI guide examples run tag-based suites.
+
 - Data rows: a flow's `data:` can name a CSV, YAML or JSON dataset next to the flow (with `#name` for named sets) or list rows inline; the flow runs once per row, rows are isolated and every row runs. See `docs/guides/test-data.md` and ADR 0012.
 - `cw run --data <file>` swaps the dataset and `cw run --row <n>` runs a single row; output is grouped per row and the summary suggests `--row` for a single failing row.
 - `cw validate` loads dataset files and reports missing or unreadable files (errors) and rows lacking a column the steps read (warnings); inline datasets get the same warnings from `parseFlow`.

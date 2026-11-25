@@ -1,0 +1,291 @@
+/**
+ * cw run <file | folder>... [options]
+ * One flow file without tag filters runs as a single flow; anything else runs as a suite.
+ */
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import {
+  describeMissingDataKey,
+  describeTagFilter,
+  findMissingDataKeys,
+  isEmptyTagFilter,
+  matchesTags,
+  parseTagFilter,
+  referencedDataKeys,
+  type DataRow,
+  type Flow,
+  type TagFilter,
+} from '@chainwright/flow-schema';
+import {
+  createDefaultAdapters,
+  runFlow,
+  runFlowForRows,
+  runSuite,
+  toJUnitXml,
+  type AdapterRegistry,
+  type DatasetRunResult,
+  type RowEvent,
+  type RunEvent,
+  type RunResult,
+  type RunStatus,
+  type StepStatus,
+  type SuiteEntry,
+  type SuiteProblem,
+  type SuiteRunResult,
+} from '@chainwright/engine';
+import { loadFlowFile, summariseErrors } from './flows.js';
+import {
+  EXIT,
+  UsageError,
+  colourOf,
+  describeIssue,
+  emptyEnvFile,
+  exitFor,
+  findFlowFiles,
+  isFile,
+  loadDataset,
+  loadEnvFile,
+  paint,
+  seconds as secondsInWords,
+  secretsFromEnv,
+  stepLine,
+  type EnvFile,
+  type Io,
+} from './shared.js';
+
+interface RunArgs {
+  paths: string[];
+  envFile?: string;
+  junit?: string;
+  json: boolean;
+  data?: string;
+  row?: number;
+  tags: string[];
+  excludeTags: string[];
+  failFast: boolean;
+}
+
+export function parseRunArgs(args: string[]): RunArgs {
+  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    const value = (what: string): string => {
+      const v = args[++i];
+      if (v === undefined || v.startsWith('--')) throw new UsageError(`${a} needs ${what}`);
+      return v;
+    };
+    if (a === '--env-file') out.envFile = value('a file name');
+    else if (a === '--junit') out.junit = value('a file name');
+    else if (a === '--data') out.data = value('a dataset file, e.g. datasets/qa.csv');
+    else if (a === '--row') {
+      const v = value('a row number, e.g. --row 3');
+      const row = Number(v);
+      if (!Number.isInteger(row) || row < 1) throw new UsageError(`--row needs a row number of 1 or more; got "${v}"`);
+      out.row = row;
+    } else if (a === '--tags') out.tags.push(value('a list of tags, e.g. --tags smoke,payments'));
+    else if (a === '--exclude-tags') out.excludeTags.push(value('a list of tags, e.g. --exclude-tags wip'));
+    else if (a === '--json') out.json = true;
+    else if (a === '--fail-fast') out.failFast = true;
+    else if (a.startsWith('--')) throw new UsageError(`Unknown option ${a}`);
+    else out.paths.push(a);
+  }
+  if (out.paths.length === 0) {
+    throw new UsageError('cw run needs a flow file or folder, for example: cw run flows/ --tags smoke');
+  }
+  return out;
+}
+
+export async function runCommand(args: string[], io: Io): Promise<number> {
+  const opts = parseRunArgs(args);
+  const filter = parseTagFilter(opts.tags, opts.excludeTags);
+  const single = opts.paths.length === 1 && isEmptyTagFilter(filter) && (await isFile(opts.paths[0] ?? '', io.cwd));
+  if (!single && (opts.data || opts.row !== undefined)) {
+    throw new UsageError('--data and --row work with one flow file. Run that file on its own to use them');
+  }
+  const envFile = opts.envFile ? await loadEnvFile(opts.envFile, io.cwd) : emptyEnvFile();
+  const secrets = secretsFromEnv(io.env);
+  const adapters = createDefaultAdapters({ databases: envFile.databases, secrets });
+  try {
+    return single
+      ? await runSingle(opts, envFile, secrets, adapters, io)
+      : await runMany(opts, filter, envFile, secrets, adapters, io);
+  } finally {
+    await adapters.close();
+  }
+}
+
+function warnMissingColumns(flow: Flow, rows: DataRow[], numbers: number[], defaults: DataRow, io: Io, indent = ''): void {
+  for (const m of findMissingDataKeys(rows, referencedDataKeys(flow), defaults)) {
+    const row = numbers[m.row - 1] ?? m.row;
+    const label = m.label === `row ${m.row}` ? `row ${row}` : m.label;
+    io.err(`${indent}${paint(io, 33, 'warning')}  ${describeMissingDataKey({ ...m, row, label })}`);
+  }
+}
+
+function rowPrinter(io: Io, indent: string): (e: RowEvent) => void {
+  return (e) => {
+    if (e.type === 'row:start') io.out(`\n${indent}${paint(io, 1, `Row ${e.row}: ${e.label}`)}`);
+    else io.out(`${indent}  ${paint(io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
+  };
+}
+
+function rowSummary(result: DatasetRunResult): string {
+  const by = (s: RunStatus): number => result.rows.filter((r) => r.result.status === s).length;
+  return `${by('passed')} of ${result.rows.length} row(s) passed, ${by('failed')} failed, ${by('incomplete')} incomplete`;
+}
+
+function stepSummary(result: RunResult): string {
+  const n = (s: StepStatus): number => result.steps.filter((r) => r.status === s).length;
+  return `${n('passed')} passed, ${n('failed') + n('error')} failed, ${n('not_compiled')} not compiled, ${n('skipped')} skipped`;
+}
+
+async function finish(
+  report: RunResult | DatasetRunResult | SuiteRunResult,
+  opts: RunArgs,
+  io: Io,
+): Promise<number> {
+  if (opts.junit) {
+    await writeFile(resolve(io.cwd, opts.junit), toJUnitXml(report), 'utf8');
+    if (!opts.json) io.out(`JUnit report written to ${opts.junit}`);
+  }
+  if (opts.json) io.out(JSON.stringify(report, null, 2));
+  return exitFor(report.status);
+}
+
+/** One flow file: the step list (grouped per row when it has a dataset). */
+async function runSingle(
+  opts: RunArgs,
+  envFile: EnvFile,
+  secrets: Record<string, string>,
+  adapters: AdapterRegistry,
+  io: Io,
+): Promise<number> {
+  const loaded = await loadFlowFile(resolve(io.cwd, opts.paths[0] ?? ''), io);
+  for (const i of loaded.issues) io.err(describeIssue(loaded.rel, i, io));
+  if (!loaded.flow) {
+    io.err(`${loaded.rel} has errors; fix them before running (see cw validate).`);
+    return EXIT.failed;
+  }
+  const flow = loaded.flow;
+
+  let rows = loaded.rows;
+  if (opts.data) {
+    try {
+      rows = await loadDataset(opts.data, io.cwd);
+    } catch (e) {
+      throw new UsageError((e as Error).message);
+    }
+  }
+  let numbers = rows?.map((_, i) => i + 1) ?? [];
+  if (opts.row !== undefined) {
+    if (!rows) throw new UsageError('--row needs a dataset: give the flow a data: section or use --data');
+    const picked = rows[opts.row - 1];
+    if (!picked) throw new UsageError(`--row ${opts.row} is out of range; the dataset has ${rows.length} row(s)`);
+    rows = [picked];
+    numbers = [opts.row];
+  }
+  if (rows) warnMissingColumns(flow, rows, numbers, envFile.data, io);
+
+  const quiet = opts.json;
+  if (!quiet) io.out(`Running ${paint(io, 1, flow.flow)} (${loaded.rel}${rows ? `, ${rows.length} data row(s)` : ''})`);
+  const indent = rows ? '  ' : '';
+  const onEvent = (e: RunEvent): void => {
+    if (!quiet && e.type === 'step:end') io.out(stepLine(e.result, io, indent));
+  };
+  const common = { env: envFile.env, data: envFile.data, secrets, adapters, onEvent };
+
+  if (rows) {
+    const result = await runFlowForRows(flow, rows, { ...common, rowNumbers: numbers, onRow: quiet ? undefined : rowPrinter(io, '') });
+    if (!quiet) {
+      io.out(`\n${paint(io, colourOf(result.status), `Run ${result.status}`)}: ${rowSummary(result)} in ${secondsInWords(result.durationMs)}`);
+      const notPassed = result.rows.filter((r) => r.result.status !== 'passed');
+      if (notPassed.length === 1) io.out(`Rerun the row that did not pass with: --row ${notPassed[0]?.row}`);
+    }
+    return finish(result, opts, io);
+  }
+  const result = await runFlow(flow, common);
+  if (!quiet) io.out(`\n${paint(io, colourOf(result.status), `Run ${result.status}`)}: ${stepSummary(result)} in ${secondsInWords(result.durationMs)}`);
+  return finish(result, opts, io);
+}
+
+/** Several files, folders or a tag filter: a suite with one combined summary and report. */
+async function runMany(
+  opts: RunArgs,
+  filter: TagFilter,
+  envFile: EnvFile,
+  secrets: Record<string, string>,
+  adapters: AdapterRegistry,
+  io: Io,
+): Promise<number> {
+  const files = await findFlowFiles(opts.paths, io.cwd);
+  if (files.length === 0) {
+    io.err(`No *.flow.yaml files found in: ${opts.paths.join(', ')}`);
+    return EXIT.usage;
+  }
+  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io)));
+
+  // Broken files are reported and fail the suite; they cannot be filtered by tag because their tags are unknown.
+  const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
+  const entries: SuiteEntry[] = loaded
+    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
+    .map((l) => ({ file: l.rel, flow: l.flow as Flow, rows: l.rows, rowNumbers: l.rows?.map((_, i) => i + 1) }));
+
+  if (entries.length === 0 && problems.length === 0) {
+    io.err(`No flows match ${describeTagFilter(filter)} (${files.length} flow file(s) checked). See them with: cw list ${opts.paths.join(' ')}`);
+    return EXIT.usage;
+  }
+
+  const quiet = opts.json;
+  const name = isEmptyTagFilter(filter) ? 'chainwright' : describeTagFilter(filter);
+  if (!quiet) {
+    io.out(`Running ${entries.length} flow(s) matching ${describeTagFilter(filter)} from ${opts.paths.join(', ')}`);
+    for (const p of problems) io.err(`${paint(io, 31, '✗')} ${p.file} can't run: ${p.message}`);
+  }
+
+  // Step lines are indented under their flow, and one level deeper under a dataset row.
+  let indent = '  ';
+  const result = await runSuite(entries, {
+    name,
+    env: envFile.env,
+    data: envFile.data,
+    secrets,
+    adapters,
+    failFast: opts.failFast,
+    problems,
+    onFlow: (e) => {
+      if (quiet) return;
+      if (e.type === 'flow:start') {
+        indent = e.entry.rows ? '    ' : '  ';
+        io.out(`\n${paint(io, 1, `[${e.index + 1}/${e.total}] ${e.entry.flow.flow}`)} ${paint(io, 90, `(${e.entry.file})`)}`);
+        if (e.entry.rows) warnMissingColumns(e.entry.flow, e.entry.rows, e.entry.rowNumbers ?? [], envFile.data, io, '  ');
+      } else {
+        io.out(`  ${paint(io, colourOf(e.result.status), `→ ${e.result.status}`)} ${paint(io, 90, secondsInWords(e.result.durationMs))}`);
+      }
+    },
+    onRow: quiet ? undefined : rowPrinter(io, '  '),
+    onEvent: (e) => {
+      if (!quiet && e.type === 'step:end') io.out(stepLine(e.result, io, indent));
+    },
+  });
+
+  if (!quiet) printSuiteSummary(result, io);
+  return finish(result, opts, io);
+}
+
+function printSuiteSummary(result: SuiteRunResult, io: Io): void {
+  const SYM: Record<RunStatus, string> = { passed: '✓', failed: '✗', incomplete: '?' };
+  io.out(`\n${paint(io, 1, 'Summary')}`);
+  for (const f of result.flows) {
+    io.out(`  ${paint(io, colourOf(f.status), `${SYM[f.status]} ${f.status.padEnd(10)}`)} ${f.flowName}  ${paint(io, 90, `${secondsInWords(f.durationMs)} · ${f.file}`)}`);
+  }
+  for (const p of result.problems) io.out(`  ${paint(io, 31, `! ${'invalid'.padEnd(10)}`)} ${p.file}  ${paint(io, 90, p.message)}`);
+  for (const f of result.notRun) io.out(`  ${paint(io, 90, `- ${'not run'.padEnd(10)}`)} ${f}`);
+  const by = (s: RunStatus): number => result.flows.filter((f) => f.status === s).length;
+  const extra = [
+    result.problems.length ? `${result.problems.length} invalid` : '',
+    result.notRun.length ? `${result.notRun.length} not run` : '',
+  ].filter(Boolean);
+  io.out(
+    `\n${paint(io, colourOf(result.status), `Suite ${result.status}`)}: ${by('passed')} of ${result.flows.length} flow(s) passed, ${by('failed')} failed, ${by('incomplete')} incomplete${extra.length ? `, ${extra.join(', ')}` : ''} in ${secondsInWords(result.durationMs)}`,
+  );
+}

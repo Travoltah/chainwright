@@ -108,6 +108,21 @@ with one `RowRun { row, label, result }` per row.
 
 See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 
+## Suites
+
+`runSuite(entries, options)` runs several flows and returns a `SuiteRunResult` with one
+`SuiteFlowResult { file, flowId, flowName, status, durationMs, result }` per flow.
+
+- Entries run one after another. An entry with `rows` runs through `runFlowForRows`; others through `runFlow`.
+- Adapters are shared by every flow; when none are passed they are created once and closed at the end.
+- `failFast: true` stops after the first `failed` flow; remaining files are listed in `notRun`.
+- `problems` (files that could not be prepared, such as invalid flows) are carried into the result and make it `failed`.
+- Combined status: `failed` if there are problems or any flow failed, else `incomplete` if any flow was incomplete, else `passed`.
+- `onFlow` receives `flow:start` and `flow:end`; `onRow` and `onEvent` still receive row and step events.
+- `toJUnitXml(suite)` writes one `<testsuite>` per flow (or per row), plus suites for problems and flows not run.
+
+Choosing which flows form a suite (paths and tags) is the caller's job; see [ADR 0013](../adr/0013-suites-from-tags.md).
+
 ## Events
 
 `runFlow(flow, { onEvent })` emits `step:start`, `step:end` and `run:end`. The CLI uses these to
