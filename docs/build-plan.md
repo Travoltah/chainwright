@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.2
-- **Last completed:** 1.1 Control-plane design, ADR 0016 and [control plane](architecture/control-plane.md) page
+- **Next slice:** 1.3
+- **Last completed:** 1.2 `apps/api` scaffold: `/health`, configuration, error shape, Dockerfile, Compose `api` service
 
 ### Waiting on you
 
@@ -91,7 +91,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
   for now and Keycloak in M4, the REST and SSE (server-sent events) shape, and how secrets stay out of the API.
   Update the architecture overview and repo structure.
   *Done when:* the ADR is accepted and the docs list the first endpoints and tables.
-- [ ] **1.2 Scaffold.** `apps/api` workspace, `GET /health`, configuration from environment variables
+- [x] **1.2 Scaffold.** `apps/api` workspace, `GET /health`, configuration from environment variables
   with separate database fields, plain error messages, a Dockerfile, and an `api` service in Compose.
   *Done when:* `npm test` starts the app in a test and gets `200` from `/health`, and `compose:check` passes.
 - [ ] **1.3 Database schema and migrations.** Tables `projects`, `environments`, `runs`, `run_steps`

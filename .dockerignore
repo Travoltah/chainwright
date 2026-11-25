@@ -1,0 +1,15 @@
+# Keep build contexts small and free of secrets.
+.git
+.github
+.wip
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.env
+.env.*
+**/.env
+deploy/compose/secrets
+reports
+coverage
+docs
+examples

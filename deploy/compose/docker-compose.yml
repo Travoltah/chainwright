@@ -89,6 +89,26 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
 
+  # ---------- Application services ----------
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: chainwright/api:dev
+    restart: unless-stopped
+    environment:
+      CW_API_PORT: 3000
+      CW_DB_HOST: postgres
+      CW_DB_PORT: 5432
+      CW_DB_NAME: chainwright
+      CW_DB_USER: ${POSTGRES_USER}
+      CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
   # ---------- Optional: local test doubles (profile "telco") ----------
   mailpit:
     profiles: [telco]

@@ -3,18 +3,27 @@
 ```
 chainwright/
 ├─ apps/
-│  └─ cli/                    The cw command
+│  ├─ cli/                    The cw command
+│  │  └─ src/
+│  │     ├─ bin.ts            Entry point (process I/O only)
+│  │     ├─ main.ts           Help text and command dispatch
+│  │     ├─ validate.ts       cw validate (incl. dataset files, duplicate flow ids)
+│  │     ├─ list.ts           cw list
+│  │     ├─ run.ts            cw run: one flow, datasets, suites and tag filters
+│  │     ├─ author.ts         cw author: AI Author command (proposal, --write, grounding)
+│  │     ├─ flows.ts          Loading flow files with their datasets
+│  │     ├─ shared.ts         Io, colours, exit codes, env files, datasets, step lines
+│  │     ├─ evidence.ts       --evidence: writes screenshots and text evidence to files
+│  │     └─ main.test.ts
+│  └─ api/                    Control-plane API (NestJS); see docs/architecture/control-plane.md
+│     ├─ Dockerfile           Image for Compose (build from the repo root)
 │     └─ src/
-│        ├─ bin.ts            Entry point (process I/O only)
-│        ├─ main.ts           Help text and command dispatch
-│        ├─ validate.ts       cw validate (incl. dataset files, duplicate flow ids)
-│        ├─ list.ts           cw list
-│        ├─ run.ts            cw run: one flow, datasets, suites and tag filters
-│        ├─ author.ts         cw author: AI Author command (proposal, --write, grounding)
-│        ├─ flows.ts          Loading flow files with their datasets
-│        ├─ shared.ts         Io, colours, exit codes, env files, datasets, step lines
-│        ├─ evidence.ts       --evidence: writes screenshots and text evidence to files
-│        └─ main.test.ts
+│        ├─ main.ts           Entry point: reads configuration, listens
+│        ├─ app.ts            createApp(): Nest app with /v1 prefix and error filter (used by tests)
+│        ├─ config.ts         CW_* environment variables, all problems reported at once
+│        ├─ errors.ts         ApiError and the standard error shape
+│        ├─ health.controller.ts  GET /health
+│        └─ app.test.ts
 ├─ packages/
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/
@@ -61,12 +70,12 @@ chainwright/
 
 - npm workspaces (`packages/*`, `apps/*`); TypeScript project references build them in dependency order with `tsc -b`.
 - Each package compiles `src/` to `dist/`. Tests compile with the code and run from `dist/`.
+- `apps/api` alone compiles with `experimentalDecorators` and `emitDecoratorMetadata` (NestJS needs them; ADR 0016).
 - Package names use the `@chainwright/` scope and are private until publishing is planned.
 
 ## Planned additions
 
-Per the [architecture overview](../architecture/overview.md): `apps/api` (control plane; layout in
-[control plane](../architecture/control-plane.md): `src/main.ts`, `src/app.ts` with `createApp()`, one Nest module
-per resource, `src/db/` with Kysely types and `migrations/`), `apps/studio` (web UI),
+Per the [architecture overview](../architecture/overview.md): in `apps/api`, one Nest module per resource and
+`src/db/` with Kysely types and `migrations/`; `apps/studio` (web UI),
 `services/orchestrator` (Temporal workers), `services/agents`, `runners/*` (one per channel),
 `packages/adapter-sdk`, `packages/connector-sdk`, `connectors/*` and `deploy/helm`.

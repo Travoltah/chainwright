@@ -4,6 +4,7 @@
     { "path": "packages/flow-schema" },
     { "path": "packages/engine" },
     { "path": "packages/author" },
-    { "path": "apps/cli" }
+    { "path": "apps/cli" },
+    { "path": "apps/api" }
   ]
 }

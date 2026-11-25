@@ -1,5 +1,8 @@
 # 0016: Control-plane API on NestJS with Kysely, zod and secret names only
 
+> Amended 2026-11-25 (slice 1.2): NestJS **12**, not 11. Version 12 ships as ES modules, which matches the
+> rest of the monorepo; nothing else in this decision changed.
+
 - Status: Accepted
 - Date: 2026-11-25
 
@@ -18,7 +21,7 @@ choices must be fixed before building it, so sessions do not decide them differe
 
 ## Decision
 
-1. **NestJS 11 on its default Express adapter**, in a new workspace `apps/api` (`@chainwright/api`).
+1. **NestJS 12 on its default Express adapter**, in a new workspace `apps/api` (`@chainwright/api`).
    The package compiles with `experimentalDecorators` and `emitDecoratorMetadata`; the rest of the
    monorepo keeps its current settings. The app is built by a `createApp()` function so tests start it
    in-process without a port.

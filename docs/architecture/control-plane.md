@@ -24,7 +24,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 
 | Method and path | Purpose | Minimum role | Slice |
 |---|---|---|---|
-| `GET /health` | Liveness and database reachability | none | 1.2 |
+| `GET /health` | Liveness (built); database reachability is added in 1.3 | none | 1.2 |
 | `GET /openapi.json` | OpenAPI document | none | 1.10 |
 | `POST /tokens` | Create a token (returned once) | Admin | 1.4 |
 | `GET /tokens` | List tokens (no secrets) | Admin | 1.4 |
@@ -42,7 +42,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
-Errors always look like this, with a plain `message`:
+Errors always look like this, with a plain `message`. Bodies that are not valid JSON (`invalid_json`), larger than
+1 MB (`body_too_large`) and unknown paths (`not_found`) use the same shape:
 
 ```json
 { "error": { "code": "environment_not_found", "message": "Environment \"staging\" does not exist in project \"payments\". Create it with POST /v1/projects/payments/environments or pick one of: dev, uat." } }
@@ -62,11 +63,23 @@ Errors always look like this, with a plain `message`:
 Run status `error` means the platform could not finish the run (for example, the server restarted
 mid-run). It is different from `failed`, which means the system under test did not behave as expected.
 
+## Running it
+
+```bash
+npm run build
+CW_DB_USER=chainwright CW_DB_PASSWORD=... node apps/api/dist/main.js
+curl 127.0.0.1:3000/health
+```
+
+Or with Docker Compose: the `api` service builds `apps/api/Dockerfile` (see [Docker Compose stack](../operations/docker-compose.md)).
+If a setting is missing or invalid, the API lists every problem and exits with code 1 instead of starting.
+
 ## Configuration
 
 | Variable | Meaning |
 |---|---|
 | `CW_API_PORT` | Port to listen on (default `3000`) |
-| `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_USER`, `CW_DB_PASSWORD`, `CW_DB_NAME` | Postgres connection, as separate fields |
-| `CW_BOOTSTRAP_TOKEN` | First admin token, used to create real tokens; remove it afterwards |
+| `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`) |
+| `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
+| `CW_BOOTSTRAP_TOKEN` | First admin token (at least 32 characters), used to create real tokens; remove it afterwards |
 | `CW_SECRETS_DIR` | Folder the secret provider reads (one file per secret name) |

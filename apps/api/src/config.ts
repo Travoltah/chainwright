@@ -1,0 +1,81 @@
+/** Settings for the API service, read from environment variables (ADR 0016). */
+export interface ApiConfig {
+  port: number;
+  db: {
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    database: string;
+  };
+  /** First admin token, used to create real tokens. */
+  bootstrapToken?: string;
+  /** Folder the secret provider reads, one file per secret name. */
+  secretsDir?: string;
+}
+
+/** Thrown when environment variables are missing or invalid; lists every problem at once. */
+export class ConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`The API cannot start because of its configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+type Env = Record<string, string | undefined>;
+
+function readPort(env: Env, name: string, fallback: number, problems: string[]): number {
+  const raw = env[name]?.trim();
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value > 65535) {
+    problems.push(`${name} is "${raw}"; set it to a port number between 0 and 65535.`);
+    return fallback;
+  }
+  return value;
+}
+
+function readRequired(env: Env, name: string, hint: string, problems: string[]): string {
+  const value = env[name];
+  if (value === undefined || value.trim() === '') {
+    problems.push(`${name} is not set. ${hint}`);
+    return '';
+  }
+  return value;
+}
+
+function readOptional(env: Env, name: string): string | undefined {
+  const value = env[name]?.trim();
+  return value === undefined || value === '' ? undefined : value;
+}
+
+/** Reads the API configuration. Database settings are separate fields, never a connection URL. */
+export function loadConfig(env: Env): ApiConfig {
+  const problems: string[] = [];
+  const config: ApiConfig = {
+    port: readPort(env, 'CW_API_PORT', 3000, problems),
+    db: {
+      host: readOptional(env, 'CW_DB_HOST') ?? 'localhost',
+      port: readPort(env, 'CW_DB_PORT', 5432, problems),
+      user: readRequired(env, 'CW_DB_USER', 'Set it to the Postgres user the API connects as.', problems),
+      password: readRequired(
+        env,
+        'CW_DB_PASSWORD',
+        "Set it to that user's password (in Compose it comes from POSTGRES_PASSWORD in deploy/compose/.env).",
+        problems,
+      ),
+      database: readOptional(env, 'CW_DB_NAME') ?? 'chainwright',
+    },
+  };
+  const bootstrapToken = readOptional(env, 'CW_BOOTSTRAP_TOKEN');
+  if (bootstrapToken !== undefined) {
+    if (bootstrapToken.length < 32) {
+      problems.push('CW_BOOTSTRAP_TOKEN is too short; use at least 32 random characters, or leave it unset.');
+    }
+    config.bootstrapToken = bootstrapToken;
+  }
+  const secretsDir = readOptional(env, 'CW_SECRETS_DIR');
+  if (secretsDir !== undefined) config.secretsDir = secretsDir;
+  if (problems.length > 0) throw new ConfigError(problems);
+  return config;
+}

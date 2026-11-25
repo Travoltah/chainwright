@@ -1,0 +1,35 @@
+# Chainwright control-plane API. Build from the repository root:
+#   docker build -f apps/api/Dockerfile -t chainwright/api .
+
+# ---------- build ----------
+FROM node:24-alpine AS build
+WORKDIR /repo
+# Workspace manifests first, so dependency installs are cached until a manifest changes.
+COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
+COPY packages/flow-schema/package.json packages/flow-schema/
+COPY packages/engine/package.json packages/engine/
+COPY packages/author/package.json packages/author/
+COPY apps/cli/package.json apps/cli/
+COPY apps/api/package.json apps/api/
+RUN npm ci --ignore-scripts
+COPY packages packages
+COPY apps apps
+RUN npx tsc -b apps/api
+
+# ---------- runtime ----------
+FROM node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /repo/package.json /repo/package-lock.json ./
+COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
+COPY --from=build /repo/packages/engine/package.json packages/engine/
+COPY --from=build /repo/packages/author/package.json packages/author/
+COPY --from=build /repo/apps/cli/package.json apps/cli/
+COPY --from=build /repo/apps/api/package.json apps/api/
+RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache clean --force
+COPY --from=build /repo/apps/api/dist apps/api/dist
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.CW_API_PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+CMD ["node", "apps/api/dist/main.js"]

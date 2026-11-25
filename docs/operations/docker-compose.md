@@ -28,6 +28,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | temporal-ui | `temporalio/ui:2.31.2` | 8233 | Workflow inspection UI |
 | minio | `minio/minio` | 9000 (S3 API), 9001 (console) | Evidence storage |
 | keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode) |
+| api | built from `apps/api/Dockerfile` | 3000 | Control-plane API ([control plane](../architecture/control-plane.md)); `curl 127.0.0.1:3000/health` |
 
 Optional profiles:
 
@@ -41,7 +42,7 @@ Optional profiles:
 
 | Variable | Used by | Notes |
 |---|---|---|
-| `POSTGRES_USER`, `POSTGRES_PASSWORD` | postgres, temporal | Temporal stores its data in the same Postgres |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | postgres, temporal, api | Temporal stores its data in the same Postgres; the API receives them as `CW_DB_USER` and `CW_DB_PASSWORD` |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | minio | Password must be at least 8 characters |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin` |
 
@@ -52,6 +53,8 @@ Optional profiles:
 docker compose -f deploy/compose/docker-compose.yml stop
 # Stop and delete all data volumes
 docker compose -f deploy/compose/docker-compose.yml down -v
+# Rebuild the API image after code changes
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build api
 # Follow logs for one service
 docker compose -f deploy/compose/docker-compose.yml logs -f temporal
 # Check the file without starting anything (also run in CI)
