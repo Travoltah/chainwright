@@ -81,9 +81,10 @@ flowchart TB
 |---|---|
 | `packages/flow-schema` | Flow format: schema, parser, semantic validator, `${...}` expression language. No runtime dependencies beyond `zod` and `yaml`, so the studio, CLI and agents can all share it. |
 | `packages/engine` | Runs a flow: interpolation, adapters, extraction, assertions, retries, timeouts, masking, reports. See [engine.md](engine.md). |
+| `packages/author` | The AI Author: compiles plain-English intents into validated steps with Claude. See [AI Author](../guides/ai-author.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 
-Dependencies point one way: `cli → engine → flow-schema`.
+Dependencies point one way: `cli → author, engine → flow-schema`.
 
 ## How a cross-channel run works
 

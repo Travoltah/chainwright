@@ -359,6 +359,26 @@ export class WebAdapter implements ChannelAdapter {
     }
   }
 
+  /**
+   * Opens a page in a fresh session and returns its accessibility snapshot (roles and accessible names),
+   * used to ground the AI Author in the real page. Relative paths use web.baseUrl.
+   */
+  async snapshot(url: string, timeoutMs = 30_000): Promise<{ url: string; title: string; snapshot: string }> {
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !this.config.baseUrl) {
+      throw new EngineError(`"${url}" is a relative path. Set web.baseUrl in the environment file, or use a full URL`);
+    }
+    const { context, page } = await this.openSession();
+    try {
+      page.setDefaultTimeout(timeoutMs);
+      await page.goto(url, { waitUntil: 'load' });
+      return { url: page.url(), title: await page.title(), snapshot: await page.locator('body').ariaSnapshot() };
+    } catch (e) {
+      throw new EngineError(`Could not read the page ${url}: ${((e as Error).message ?? String(e)).split('\n')[0]}`);
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+
   async endRun(runId: string): Promise<void> {
     const s = this.sessions.get(runId);
     this.sessions.delete(runId);

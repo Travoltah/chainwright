@@ -34,8 +34,10 @@ Next to the code, as `*.test.ts`:
 | `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
 | `packages/flow-schema/src/web.test.ts` | Web actions and targets: every action type, nesting, plain-English mistakes, line numbers, typed-password warning |
 | `packages/engine/src/adapters/web.test.ts` | Real Chromium against a local test portal: login and checks across steps, values and regex extraction, masking, screenshots, session isolation per row, failed checks, missing / not-ready / ambiguous elements, base URL; web settings (skipped if Chromium is not installed) |
+| `packages/author/src/author.test.ts` | Author with a scripted model: step selection, prompt contents (available values, untrusted page data), validation feedback and correction, giving up without changing the file, questions, errors, comments and kept fields |
+| `packages/author/src/compiler.test.ts` | Claude request shape (model, structured output, caching, refusal fallback, effort), retries continuing the conversation, refusals, truncation, malformed answers, API error messages. Uses a fake client; never calls the API |
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
-| `apps/cli/src/main.test.ts` | Help, validation of the repo examples and dataset files, error output, runs with env files, secrets and datasets (`--data`, `--row`), suites with tags, `--fail-fast`, invalid files, `cw list`, duplicate ids, exit codes |
+| `apps/cli/src/main.test.ts` | Help, validation of the repo examples and dataset files, error output, runs with env files, secrets and datasets (`--data`, `--row`), suites with tags, `--fail-fast`, invalid files, `cw list`, duplicate ids, `cw author` (proposal, `--write`, then the compiled flow runs; questions; option errors), exit codes |
 
 ## Browser tests
 
@@ -66,7 +68,7 @@ CI starts a Postgres service container and sets these variables, so the integrat
 ## Writing tests
 
 - Prefer real behaviour over mocks: engine tests start a local HTTP server on a random port.
-- Never call the internet from tests. `examples/flows/public-api-smoke.flow.yaml` is for manual demos only.
+- Never call the internet or the Claude API from tests; inject a scripted `StepCompiler` or a fake client. `examples/flows/public-api-smoke.flow.yaml` is for manual demos only.
 - Cover the user-facing message, not just the status, because messages are part of the product.
 - Every bug fix gets a test that fails without the fix.
 

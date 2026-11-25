@@ -4,6 +4,7 @@
 
 - [Getting started](guides/getting-started.md): install, run the tests, run your first flow
 - [Writing flows](guides/writing-flows.md): build a cross-channel flow step by step
+- [AI Author](guides/ai-author.md): turn plain-English steps into runnable steps with Claude
 - [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion
 - [Database steps](guides/databases.md): connections, parameters, read-only safety
 - [Web steps](guides/web.md): browser actions, element targets, sessions, screenshots

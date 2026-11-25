@@ -2,6 +2,7 @@
  * The `cw` command. Usage is documented in docs/guides/cli.md. Keep the two in sync.
  * Commands live in validate.ts, list.ts and run.ts; shared helpers in shared.ts and flows.ts.
  */
+import { authorCommand } from './author.js';
 import { listCommand } from './list.js';
 import { runCommand } from './run.js';
 import { EXIT, UsageError, VERSION, type Io } from './shared.js';
@@ -16,6 +17,16 @@ Usage
   cw list [paths...] [tag options]    Show the flows a path and tag filter select, without running them
   cw run <file> [options]             Run one flow
   cw run <files | folders> [options]  Run several flows as a suite with one summary and report
+  cw author <file> [author options]   Turn plain-English steps into runnable steps with AI (Claude)
+
+Author options
+  --write                 Save the compiled steps into the file (default: show the proposal only)
+  --step <id>             Compile only this step (repeatable); also recompiles a step
+  --page <url | /path>    Ground web steps in the real page (uses web: settings from --env-file)
+  --spec <file>           Ground API steps in an API definition, e.g. openapi.yaml
+  --model <id>            Claude model (default claude-opus-5-5)
+  --effort <level>        low, medium, high (default), xhigh or max
+  Needs ANTHROPIC_API_KEY (or \`ant auth login\`).
 
 Run options
   --env-file <file>       YAML or JSON with env:, data:, databases: and web: sections for this environment
@@ -60,6 +71,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await listCommand(rest, io);
       case 'run':
         return await runCommand(rest, io);
+      case 'author':
+        return await authorCommand(rest, io);
       default:
         io.err(`Unknown command "${command}". Run "cw help" to see the commands.`);
         return EXIT.usage;

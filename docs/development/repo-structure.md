@@ -10,6 +10,7 @@ chainwright/
 │        ├─ validate.ts       cw validate (incl. dataset files, duplicate flow ids)
 │        ├─ list.ts           cw list
 │        ├─ run.ts            cw run: one flow, datasets, suites and tag filters
+│        ├─ author.ts         cw author: AI Author command (proposal, --write, grounding)
 │        ├─ flows.ts          Loading flow files with their datasets
 │        ├─ shared.ts         Io, colours, exit codes, env files, datasets, step lines
 │        ├─ evidence.ts       --evidence: writes screenshots and text evidence to files
@@ -26,6 +27,11 @@ chainwright/
 │  │     ├─ tags.ts           Tag filters for suites
 │  │     ├─ web.ts            Web actions and element targets (parsing, descriptions)
 │  │     └─ duration.ts       "30s" to milliseconds
+│  ├─ author/                 AI Author: plain-English intents to runnable steps
+│  │  └─ src/
+│  │     ├─ author.ts         Choose steps, validate proposals, retry, write back into the YAML
+│  │     ├─ compiler.ts       StepCompiler interface and ClaudeCompiler (Messages API)
+│  │     └─ prompt.ts         System prompt, format reference, per-step prompt, output schema
 │  └─ engine/                 Run engine
 │     └─ src/
 │        ├─ runner.ts         runFlow(): phases, steps, retries, timeouts, statuses

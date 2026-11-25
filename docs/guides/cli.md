@@ -1,7 +1,7 @@
 # CLI guide: `cw`
 
-The `cw` command validates, lists and runs flow files from a terminal or a CI pipeline.
-Source: `apps/cli/src/` (`main.ts` dispatches to `validate.ts`, `list.ts` and `run.ts`); this page must match it.
+The `cw` command validates, lists, runs and compiles flow files from a terminal or a CI pipeline.
+Source: `apps/cli/src/` (`main.ts` dispatches to `validate.ts`, `list.ts`, `run.ts` and `author.ts`); this page must match it.
 
 After `npm run build`, run it as `node apps/cli/dist/bin.js`, or link it once with
 `npm link --workspace @chainwright/cli` and use `cw`.
@@ -117,6 +117,14 @@ $env:CW_SECRET_PIN = "1234"               # PowerShell
 ```
 
 Secret values are masked as `••••` in the step list, JSON output and JUnit reports.
+
+## `cw author <file> [options]`
+
+Turns plain-English steps (`intent` without channel details) into runnable steps with Claude. Shows a proposal
+by default; `--write` saves it. Options: `--write`, `--step <id>` (repeatable), `--env-file`, `--page <url or /path>`,
+`--spec <file>`, `--model <id>` (default `claude-opus-5-5`), `--effort <level>` (default `high`), `--json`.
+Needs `ANTHROPIC_API_KEY` or an `ant auth login` profile. Exit codes: `0` compiled or nothing to do, `1` a step
+failed, `2` usage error, `3` a step needs information. Full guide: [AI Author](ai-author.md).
 
 ## Exit codes
 

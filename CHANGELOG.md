@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- AI Author (`@chainwright/author`, `cw author`): compiles plain-English step intents into runnable channel details with Claude (`claude-opus-5-5` by default). One structured request per step; proposals are validated like hand-written steps, corrected once on errors, and never written when invalid. Ambiguous intents return questions. Proposals are shown by default; `--write` saves them with a review comment. See `docs/guides/ai-author.md` and ADR 0015.
+- Grounding for the Author: `--page` captures the page's accessibility snapshot (new `WebAdapter.snapshot`), `--spec` sends an API definition, `--env-file` lists env names and data columns. Secret values are never sent.
+- Claude requests use structured JSON output, a cached system prompt and server-side refusal fallback; API errors are explained in plain words, including missing credentials.
 - Web channel on Playwright: single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`), targets by role and name, label, text, placeholder, test id, title, alt text or CSS (with `nth`, `within`, `exact`), output `url`, `title` and `values`. See `docs/guides/web.md` and ADR 0014.
 - One browser session per flow run (and data row), closed after teardown; screenshots after each web step and at failures; a transcript of every action with timings.
 - Plain messages that say whether an element was missing, found but not ready, or its page did not load; ambiguous targets stop the step; failed page checks mark the step `failed` with a screenshot.

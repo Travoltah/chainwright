@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { CompileResult } from '@chainwright/author';
 import { EXIT, main, secretsFromEnv, type Io } from './main.js';
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
@@ -296,6 +297,80 @@ describe('cw', () => {
     const request = await readFile(join(dir, 'evidence', 'cli-run', files[0] ?? ''), 'utf8');
     assert.ok(request.includes('x-pin: ••••') || request.includes('••••'), request);
     assert.ok(!request.includes('9876'));
+  });
+
+  describe('cw author', () => {
+    const FLOW = [
+      'flow: Author demo',
+      'id: cli.author',
+      'steps:',
+      '  - id: fetch',
+      '    channel: api',
+      '    intent: Read user 1 and check the request succeeded',
+    ].join('\n');
+
+    function scripted(answers: Partial<CompileResult>[]): { factory: NonNullable<Io['makeCompiler']>; asked: string[] } {
+      const asked: string[] = [];
+      const factory: NonNullable<Io['makeCompiler']> = (options) => ({
+        model: options.model ?? 'scripted',
+        compile: async (req) => {
+          asked.push(req.retry ? req.retry.feedback : req.userText);
+          const next = answers.shift() ?? {};
+          return { status: 'compiled', stepYaml: '', questions: [], notes: '', confidence: 0.9, model: options.model ?? 'scripted', ...next };
+        },
+      });
+      return { factory, asked };
+    }
+
+    it('shows a proposal without changing the file, then saves it with --write', async () => {
+      await writeFile(join(dir, 'author.flow.yaml'), FLOW);
+      await writeFile(join(dir, 'author-env.yaml'), `env:\n  api: ${baseUrl}\n`);
+      const answer = { stepYaml: 'request: { url: "${env.api}/users/1" }\nassert: { status: 200 }', notes: 'Assumed GET.' };
+
+      const preview = scripted([answer]);
+      const io1 = { ...fakeIo(dir), makeCompiler: preview.factory };
+      assert.equal(await main(['author', 'author.flow.yaml', '--env-file', 'author-env.yaml'], io1), EXIT.ok, io1.lines.join('\n'));
+      const out1 = io1.lines.join('\n');
+      assert.match(out1, /✓ fetch \[API\] compiled confidence 0\.90/);
+      assert.match(out1, /url: \$\{env\.api\}\/users\/1/);
+      assert.match(out1, /Note: Assumed GET\./);
+      assert.match(out1, /This is a proposal\. Run again with --write/);
+      assert.equal(await readFile(join(dir, 'author.flow.yaml'), 'utf8'), FLOW, 'the file is not changed without --write');
+      assert.match(preview.asked[0] ?? '', /env: env\.api/);
+
+      const save = scripted([answer]);
+      const io2 = { ...fakeIo(dir), makeCompiler: save.factory };
+      assert.equal(await main(['author', 'author.flow.yaml', '--env-file', 'author-env.yaml', '--write', '--model', 'claude-sonnet-5-5'], io2), EXIT.ok);
+      const saved = await readFile(join(dir, 'author.flow.yaml'), 'utf8');
+      assert.match(saved, /# Compiled from the intent by Chainwright Author \(claude-sonnet-5-5\)/);
+      assert.match(io2.lines.join('\n'), /Saved to author\.flow\.yaml/);
+
+      // The saved flow now runs.
+      const run = fakeIo(dir);
+      assert.equal(await main(['run', 'author.flow.yaml', '--env-file', 'author-env.yaml'], run), EXIT.ok, run.lines.join('\n'));
+
+      // Nothing left to compile.
+      const again = { ...fakeIo(dir), makeCompiler: scripted([]).factory };
+      assert.equal(await main(['author', 'author.flow.yaml'], again), EXIT.ok);
+      assert.match(again.lines.join('\n'), /Nothing to compile/);
+    });
+
+    it('returns the incomplete code when the Author asks a question', async () => {
+      await writeFile(join(dir, 'author-q.flow.yaml'), FLOW.replace('cli.author', 'cli.author-q'));
+      const io = { ...fakeIo(dir), makeCompiler: scripted([{ status: 'needs_info', questions: ['Which API base URL?'] }]).factory };
+      assert.equal(await main(['author', 'author-q.flow.yaml'], io), EXIT.incomplete);
+      assert.match(io.lines.join('\n'), /\? fetch \[API\] needs information[\s\S]*- Which API base URL\?/);
+    });
+
+    it('rejects bad options and oversized API definitions', async () => {
+      const io = { ...fakeIo(dir), makeCompiler: scripted([]).factory };
+      assert.equal(await main(['author'], io), EXIT.usage);
+      assert.equal(await main(['author', 'author-q.flow.yaml', '--effort', 'extreme'], io), EXIT.usage);
+      assert.match(io.errors.at(-1) ?? '', /--effort must be one of low, medium, high, xhigh, max/);
+      await writeFile(join(dir, 'huge.yaml'), 'x'.repeat(400_001));
+      assert.equal(await main(['author', 'author-q.flow.yaml', '--spec', 'huge.yaml'], io), EXIT.usage);
+      assert.match(io.errors.at(-1) ?? '', /too large to send/);
+    });
   });
 
   it('returns the incomplete code for plain-English steps', async () => {

@@ -50,12 +50,31 @@ See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connecti
 - Production-like environments require approval to run.
 - Scoped, expiring API tokens for CI.
 
+## AI Author
+
+**Sent to Claude** for each step it compiles: the flow's name, description, context values, every step's id,
+channel, name and intent, the names of values earlier steps save, `env.` key names (not values), dataset column
+names (not rows), names of secrets already used (never values), and, when you ask for them, the page's
+accessibility snapshot (`--page`) and the API definition (`--spec`).
+
+**Never sent:** secret values, environment values, dataset rows, database credentials, run results.
+
+| Control | Status |
+|---|---|
+| Secret values never leave the machine; the model may only write `${secrets.name}` | Built |
+| Page snapshots and API definitions are wrapped as untrusted data; the model is told to ignore instructions inside them | Built |
+| Every proposal is validated like a hand-written step; invalid proposals are never written | Built |
+| Proposals are shown for review by default; `--write` saves them with a comment naming the model, date and confidence | Built |
+| Server-side refusal fallback; declined requests are reported, not hidden | Built |
+| Credentials only from `ANTHROPIC_API_KEY` or an `ant auth login` profile; never stored by Chainwright | Built |
+
+Page snapshots contain whatever text the page shows. Point `--page` at test environments with test data.
+
 ## AI safety (planned)
 
 - PII is redacted before any LLM call by the LLM gateway.
 - Agents act only through allow-listed tools; no raw shell or secrets access.
-- Text from the application under test is treated as untrusted data, never as instructions (prompt-injection defence).
-- Every AI change (generated test, repair) is reviewed before it is saved; prompts and outputs are audited.
+- Prompts and outputs are audited in the platform.
 - Customer data is not used for model training. Self-hosted models are supported for air-gapped installs.
 
 ## Runtime isolation (planned)

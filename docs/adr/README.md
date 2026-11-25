@@ -20,3 +20,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0012](0012-datasets-beside-flows.md) | Datasets live beside flows; rows run isolated and one after another | Accepted |
 | [0013](0013-suites-from-tags.md) | Suites are chosen by folders and tags, not suite files | Accepted |
 | [0014](0014-web-channel-playwright.md) | Web channel on Playwright, with people-style targets and one session per run | Accepted |
+| [0015](0015-ai-author.md) | The AI Author compiles one step per request, validated and reviewed before use | Accepted |

@@ -2,6 +2,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import type { ClaudeCompilerOptions, StepCompiler } from '@chainwright/author';
 import {
   CHANNEL_LABELS,
   DatasetError,
@@ -30,6 +31,8 @@ export interface Io {
   env: Record<string, string | undefined>;
   cwd: string;
   color: boolean;
+  /** Creates the AI Author's model client. Tests inject a scripted one; the default is Claude. */
+  makeCompiler?: (options: ClaudeCompilerOptions) => StepCompiler;
 }
 
 /** A mistake in how cw was called; reported without a stack trace, exit code 2. */

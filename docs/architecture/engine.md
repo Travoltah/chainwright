@@ -170,6 +170,9 @@ Its evidence (for example a screenshot of the page) is kept on the step. With `f
 which calls every adapter's `endRun`. The Web adapter uses this to close the run's browser session, so data
 rows and suite flows never share cookies or pages.
 
+**Page snapshots.** `WebAdapter.snapshot(url)` opens a page in a fresh session and returns its title and
+accessibility snapshot (roles and accessible names). The AI Author uses it to ground web steps (`cw author --page`).
+
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.
 When you pass `adapters`, you own them: call `registry.close()` when you are done, so database pools do

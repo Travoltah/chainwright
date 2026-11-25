@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { parseFlow } from '@chainwright/flow-schema';
+import { authorFlow, mergeProposal } from './author.js';
+import type { CompileRequest, CompileResult, StepCompiler } from './compiler.js';
+
+/** A compiler that answers from a script and records what it was asked. */
+class ScriptedCompiler implements StepCompiler {
+  readonly model = 'scripted-model';
+  readonly requests: CompileRequest[] = [];
+  constructor(private readonly answers: Partial<CompileResult>[]) {}
+  async compile(request: CompileRequest): Promise<CompileResult> {
+    this.requests.push(request);
+    const next = this.answers.shift();
+    if (!next) throw new Error('No scripted answer left');
+    return { status: 'compiled', stepYaml: '', questions: [], notes: '', confidence: 0.8, model: this.model, ...next };
+  }
+}
+
+const FLOW = `# Cash-out check, owned by the payments QA team
+flow: Agent cash-out
+id: payments.cash-out
+context:
+  amount: 500
+steps:
+  - id: create
+    channel: api
+    request: { method: POST, url: "\${env.api}/cashout", body: { amount: "\${amount}" } }
+    extract: { txnRef: body.ref }
+
+  # Portal check: agent ops asked for this
+  - id: portal
+    channel: web
+    intent: >
+      Log in to the agent portal as \${env.portalUser} and confirm \${create.txnRef}
+      shows as Completed.
+    assert:
+      title: "contains:Portal"
+
+  - id: receipt
+    channel: sms
+    intent: Wait for the SMS receipt with the reference
+`;
+
+const PORTAL_YAML = `actions:
+  - goto: /login
+  - fill: { target: { label: Username }, value: "\${env.portalUser}" }
+  - fill: { target: { label: Password }, value: "\${secrets.portal_password}" }
+  - click: { role: button, name: Log in }
+  - expect: { target: { role: cell, name: Completed, within: { role: row, name: "\${create.txnRef}" } }, visible: true }
+`;
+
+describe('authorFlow', () => {
+  it('compiles intent-only steps, keeps comments and writes a review note', async () => {
+    const compiler = new ScriptedCompiler([
+      { stepYaml: PORTAL_YAML, notes: 'Introduced secrets.portal_password.', confidence: 0.55 },
+      { stepYaml: 'waitFor: { to: "${data.msisdn}", contains: "${create.txnRef}", timeout: 60s }', confidence: 0.9 },
+    ]);
+    const out = await authorFlow(FLOW, {
+      compiler,
+      available: { envKeys: ['portalUser', 'api'], dataColumns: ['msisdn'] },
+      now: () => new Date('2026-11-25T10:00:00Z'),
+    });
+
+    assert.deepEqual(
+      out.results.map((r) => [r.id, r.status]),
+      [
+        ['portal', 'compiled'],
+        ['receipt', 'compiled'],
+      ],
+    );
+    assert.ok(out.changed);
+    assert.match(out.source, /^# Cash-out check, owned by the payments QA team/);
+    assert.match(out.source, /# Portal check: agent ops asked for this\n\s+# Compiled from the intent by Chainwright Author \(scripted-model\) on 2026-11-25, confidence 0\.55\.\n\s+# Review it before relying on it\.\n\s+- id: portal/);
+    // The tester's intent and existing assert are kept, actions are added.
+    const { flow, issues } = parseFlow(out.source);
+    assert.ok(flow, JSON.stringify(issues));
+    const portal = flow.steps[1];
+    assert.equal(portal?.channel === 'web' && portal.actions?.length, 5);
+    assert.match(portal?.intent ?? '', /Log in to the agent portal/);
+    assert.deepEqual(portal?.assert, { title: 'contains:Portal' });
+    assert.equal(out.results[0]?.notes, 'Introduced secrets.portal_password.');
+  });
+
+  it('tells the model which values exist, and marks page content as untrusted data', async () => {
+    const compiler = new ScriptedCompiler([{ stepYaml: PORTAL_YAML }]);
+    await authorFlow(FLOW, {
+      compiler,
+      stepIds: ['portal'],
+      available: { envKeys: ['portalUser'], secretNames: ['core_token'] },
+      grounding: { portal: { page: { url: 'https://portal.test/login', title: 'Sign in', snapshot: '- textbox "Username"\n- button "Log in"' } } },
+    });
+    const prompt = compiler.requests[0]?.userText ?? '';
+    assert.match(prompt, /env: env\.portalUser/);
+    assert.match(prompt, /secrets: secrets\.core_token/);
+    assert.match(prompt, /context: amount = 500/);
+    assert.match(prompt, /- create \[API\] "".*saves: txnRef/);
+    assert.match(prompt, /Later steps \(context only/);
+    assert.match(prompt, /<page_snapshot url="https:\/\/portal\.test\/login" title="Sign in">\n- textbox "Username"/);
+    assert.match(prompt, /existing assert \(kept\): \{"title":"contains:Portal"\}/);
+  });
+
+  it('sends validation errors back and accepts the corrected step', async () => {
+    const compiler = new ScriptedCompiler([
+      { stepYaml: 'actions:\n  - click: { role: buton, name: Log in }\n' },
+      { stepYaml: 'actions:\n  - click: { role: button, name: Log in }\n' },
+    ]);
+    const out = await authorFlow(FLOW, { compiler, stepIds: ['portal'] });
+    assert.equal(out.results[0]?.status, 'compiled');
+    assert.equal(out.results[0]?.attempts, 2);
+    const retry = compiler.requests[1]?.retry;
+    assert.ok(retry);
+    assert.match(retry.feedback, /"buton" is not a known role/);
+    assert.equal(retry.previous.stepYaml, 'actions:\n  - click: { role: buton, name: Log in }\n');
+  });
+
+  it('gives up after the allowed attempts and leaves the file unchanged', async () => {
+    const compiler = new ScriptedCompiler([
+      { stepYaml: 'actions:\n  - goto: "${receipt.message}"\n' },
+      { stepYaml: 'actions:\n  - goto: "${nobody.url}"\n' },
+    ]);
+    const out = await authorFlow(FLOW, { compiler, stepIds: ['portal'] });
+    assert.equal(out.results[0]?.status, 'failed');
+    assert.equal(out.changed, false);
+    assert.equal(out.source, FLOW);
+    assert.match(out.results[0]?.errors.join(' ') ?? '', /Unknown name "nobody"/);
+    assert.match(compiler.requests[1]?.retry?.feedback ?? '', /runs after this step/);
+  });
+
+  it('passes questions through instead of guessing', async () => {
+    const compiler = new ScriptedCompiler([
+      { status: 'needs_info', questions: ['Which portal user should log in?'], notes: 'portalUser is not listed.' },
+    ]);
+    const out = await authorFlow(FLOW, { compiler, stepIds: ['portal'] });
+    assert.equal(out.results[0]?.status, 'needs_info');
+    assert.deepEqual(out.results[0]?.questions, ['Which portal user should log in?']);
+    assert.equal(out.changed, false);
+  });
+
+  it('reports a model error as a failed step', async () => {
+    const compiler: StepCompiler = {
+      model: 'broken',
+      compile: async () => {
+        throw new Error('No Claude API credentials found. Set ANTHROPIC_API_KEY, or run `ant auth login`.');
+      },
+    };
+    const out = await authorFlow(FLOW, { compiler, stepIds: ['portal'] });
+    assert.equal(out.results[0]?.status, 'failed');
+    assert.match(out.results[0]?.errors[0] ?? '', /ANTHROPIC_API_KEY/);
+  });
+
+  it('refuses unknown step ids and broken flows', async () => {
+    const compiler = new ScriptedCompiler([]);
+    await assert.rejects(authorFlow(FLOW, { compiler, stepIds: ['nope'] }), /No step with id "nope"/);
+    await assert.rejects(authorFlow('flow: X\nid: x\nsteps: []\n', { compiler }), /fix them first/);
+  });
+});
+
+describe('mergeProposal', () => {
+  const original = parseFlow(FLOW).flow?.steps[1];
+  it('keeps identity, intent and existing checks; inherits timing settings', () => {
+    assert.ok(original);
+    const merged = mergeProposal(
+      { ...original, timeout: '20s' },
+      'id: hacked\nchannel: api\nintent: changed\nactions:\n  - goto: /\nassert:\n  url: "contains:/"\n  title: other\n',
+    );
+    assert.equal(merged['id'], 'portal');
+    assert.equal(merged['channel'], 'web');
+    assert.match(String(merged['intent']), /Log in/);
+    assert.equal(merged['timeout'], '20s');
+    assert.deepEqual(merged['assert'], { url: 'contains:/', title: 'contains:Portal' });
+  });
+  it('rejects answers that are not a mapping', () => {
+    assert.ok(original);
+    assert.throws(() => mergeProposal(original, '- just\n- a list\n'), /must be a YAML mapping/);
+    assert.throws(() => mergeProposal(original, 'a: [1'), /not valid YAML/);
+  });
+});

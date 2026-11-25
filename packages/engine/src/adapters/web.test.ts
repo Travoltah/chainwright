@@ -13,7 +13,7 @@ import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow } from '../runner.js';
 import { runFlowForRows } from '../dataset-runner.js';
 import { createDefaultAdapters, type AdapterRegistry } from './registry.js';
-import { parseWebConfig } from './web.js';
+import { parseWebConfig, WebAdapter } from './web.js';
 
 const browserInstalled = (() => {
   try {
@@ -231,6 +231,19 @@ steps:
       assert.deepEqual(byId('missing')?.evidence.filter((e) => e.kind === 'screenshot'), []);
     } finally {
       await quick.close();
+    }
+  });
+
+  it('captures an accessibility snapshot of a page for the AI Author', async () => {
+    const web = new WebAdapter(parseWebConfig({ baseUrl }));
+    try {
+      const snap = await web.snapshot('/login');
+      assert.equal(snap.title, 'Agent portal: sign in');
+      assert.match(snap.snapshot, /heading "Sign in"/);
+      assert.match(snap.snapshot, /textbox "Username"/);
+      assert.match(snap.snapshot, /button "Log in"/);
+    } finally {
+      await web.close();
     }
   });
 

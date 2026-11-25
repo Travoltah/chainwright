@@ -21,12 +21,13 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | Database channel: Postgres, read-only by default, real query parameters, server-side timeouts | Working |
 | Data rows: run a flow once per row of a CSV, YAML or JSON dataset | Working |
 | Web channel (Playwright): browser actions, page checks, screenshots, session per run | Working |
+| AI Author: plain-English steps compiled into runnable steps with Claude (`cw author`) | Working (needs a Claude API key) |
 | `cw validate`, `cw list` and `cw run` CLI, JUnit reports for CI | Working |
 | Suites chosen by folders and tags (`cw run flows/ --tags smoke`) | Working |
 | Docker Compose infrastructure (Postgres, Redis, NATS, Temporal, MinIO, Keycloak) | Defined |
 | MySQL, SQL Server and Oracle drivers | Planned |
 | USSD, SMS, Mobile, Performance channels | Planned |
-| Web studio, AI agents, self-healing, integrations | Planned |
+| Web studio, self-healing, triage and other agents, integrations | Planned |
 
 ## Quick start
 
@@ -69,7 +70,7 @@ steps:
 
 Start at the [documentation index](docs/README.md). Key pages:
 
-- [Getting started](docs/guides/getting-started.md)
+- [Getting started](docs/guides/getting-started.md) and the [AI Author](docs/guides/ai-author.md)
 - [Flow format reference](docs/reference/flow-format.md), [web steps](docs/guides/web.md), [database steps](docs/guides/databases.md) and [test data](docs/guides/test-data.md)
 - [CLI guide](docs/guides/cli.md), [suites and tags](docs/guides/suites-and-tags.md) and [CI integration](docs/guides/ci-integration.md)
 - [Architecture overview](docs/architecture/overview.md) and [engine behaviour](docs/architecture/engine.md)

@@ -22,7 +22,9 @@ This page tracks what is built. Update it in the same change that builds somethi
 - [ ] Temporal orchestrator calling the engine
 - [x] Web channel (Playwright): actions, people-style targets, page checks, session per run, screenshots and transcripts, `--evidence`, `--headed`
 - [ ] Video and trace recording for web steps
-- [ ] AI Author agent: compile plain-English intents into steps
+- [x] AI Author: compile plain-English intents into validated steps with Claude (`cw author`), grounded by page snapshots and API definitions
+- [ ] Author explorer: replay earlier steps to ground multi-page web flows on every page
+- [ ] LLM gateway with PII redaction, budgets and pluggable providers
 - [ ] Web studio: plain-English editor, visual builder, run viewer
 - [ ] Git sync (GitHub first), Jira defects
 
