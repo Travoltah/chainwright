@@ -1,15 +1,32 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Inject, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import type { ApiConfig } from './config.js';
+import { describeDatabase, isDatabaseReachable, type Db } from './db/database.js';
+import { API_CONFIG, DATABASE } from './tokens.js';
 
-export interface HealthBody {
-  status: 'ok';
-  service: 'chainwright-api';
-}
+export type HealthBody =
+  | { status: 'ok'; service: 'chainwright-api'; database: 'ok' }
+  | { status: 'unavailable'; service: 'chainwright-api'; database: 'unreachable'; message: string };
 
-/** Liveness check. Database reachability is added with the database module (build plan slice 1.3). */
+/** Liveness and database reachability. Answers 503 when the database cannot be reached. */
 @Controller('health')
 export class HealthController {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
+
   @Get()
-  health(): HealthBody {
-    return { status: 'ok', service: 'chainwright-api' };
+  async health(@Res({ passthrough: true }) res: Response): Promise<HealthBody> {
+    if (await isDatabaseReachable(this.db)) {
+      return { status: 'ok', service: 'chainwright-api', database: 'ok' };
+    }
+    res.status(503);
+    return {
+      status: 'unavailable',
+      service: 'chainwright-api',
+      database: 'unreachable',
+      message: `The API cannot reach its database at ${describeDatabase(this.config.db)}. Check that Postgres is running and the CW_DB_* settings are right.`,
+    };
   }
 }

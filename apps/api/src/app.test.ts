@@ -4,15 +4,21 @@ import { after, before, describe, it } from 'node:test';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createApp, type ErrorBody } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
+import { createDatabase, type Db } from './db/database.js';
 
 const baseEnv = { CW_DB_USER: 'chainwright', CW_DB_PASSWORD: 'test-only' };
+// Nothing listens on port 1, so the database is unreachable. Tests with a real database are in db/database.test.ts.
+const unreachableEnv = { ...baseEnv, CW_DB_HOST: '127.0.0.1', CW_DB_PORT: '1' };
 
 describe('API app', () => {
   let app: NestExpressApplication;
+  let db: Db;
   let base: string;
 
   before(async () => {
-    app = await createApp(loadConfig(baseEnv), { logger: false });
+    const config = loadConfig(unreachableEnv);
+    db = createDatabase(config.db);
+    app = await createApp(config, { db, closeDatabaseOnShutdown: true, logger: false });
     await app.listen(0, '127.0.0.1');
     const { port } = app.getHttpServer().address() as AddressInfo;
     base = `http://127.0.0.1:${port}`;
@@ -22,10 +28,14 @@ describe('API app', () => {
     await app.close();
   });
 
-  it('answers GET /health without a version prefix', async () => {
+  it('answers GET /health with 503 and a plain message when the database is unreachable', async () => {
     const res = await fetch(`${base}/health`);
-    assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { status: 'ok', service: 'chainwright-api' });
+    assert.equal(res.status, 503);
+    const body = (await res.json()) as { status: string; database: string; message: string };
+    assert.equal(body.status, 'unavailable');
+    assert.equal(body.database, 'unreachable');
+    assert.match(body.message, /cannot reach its database at chainwright@127\.0\.0\.1:1\/chainwright/);
+    assert.doesNotMatch(body.message, /test-only/, 'the password never appears');
   });
 
   it('does not serve health under /v1', async () => {

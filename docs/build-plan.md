@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.3
-- **Last completed:** 1.2 `apps/api` scaffold: `/health`, configuration, error shape, Dockerfile, Compose `api` service
+- **Next slice:** 1.4
+- **Last completed:** 1.3 Database schema (`0001_initial`), migrations at startup, `/health` checks Postgres
 
 ### Waiting on you
 
@@ -94,7 +94,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [x] **1.2 Scaffold.** `apps/api` workspace, `GET /health`, configuration from environment variables
   with separate database fields, plain error messages, a Dockerfile, and an `api` service in Compose.
   *Done when:* `npm test` starts the app in a test and gets `200` from `/health`, and `compose:check` passes.
-- [ ] **1.3 Database schema and migrations.** Tables `projects`, `environments`, `runs`, `run_steps`
+- [x] **1.3 Database schema and migrations.** Tables `projects`, `environments`, `runs`, `run_steps`
   and `audit_log`, migrations run at startup, and tests against the CI Postgres.
   *Done when:* migrations run from an empty database twice without errors.
 - [ ] **1.4 API tokens.** Hashed tokens with a project scope, a `Bearer` guard on every route except

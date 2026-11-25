@@ -22,8 +22,14 @@ chainwright/
 │        ├─ app.ts            createApp(): Nest app with /v1 prefix and error filter (used by tests)
 │        ├─ config.ts         CW_* environment variables, all problems reported at once
 │        ├─ errors.ts         ApiError and the standard error shape
-│        ├─ health.controller.ts  GET /health
-│        └─ app.test.ts
+│        ├─ health.controller.ts  GET /health (with database check)
+│        ├─ tokens.ts         Nest injection tokens (API_CONFIG, DATABASE)
+│        ├─ app.test.ts
+│        └─ db/
+│           ├─ database.ts    Pool, waitForDatabase, migrateToLatest, plain startup errors
+│           ├─ database.test.ts  Postgres integration tests
+│           ├─ types.ts       Kysely table types
+│           └─ migrations/    0001_initial.ts …, listed in index.ts
 ├─ packages/
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/
@@ -76,6 +82,6 @@ chainwright/
 ## Planned additions
 
 Per the [architecture overview](../architecture/overview.md): in `apps/api`, one Nest module per resource and
-`src/db/` with Kysely types and `migrations/`; `apps/studio` (web UI),
+later migrations in `src/db/migrations/`; `apps/studio` (web UI),
 `services/orchestrator` (Temporal workers), `services/agents`, `runners/*` (one per channel),
 `packages/adapter-sdk`, `packages/connector-sdk`, `connectors/*` and `deploy/helm`.

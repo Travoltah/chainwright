@@ -1,13 +1,22 @@
 import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
+import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from './db/database.js';
 
 try {
   const config = loadConfig(process.env);
-  const app = await createApp(config);
+  const db = createDatabase(config.db);
+  await waitForDatabase(db, config.db);
+  const applied = await migrateToLatest(db);
+  console.log(
+    applied.length > 0
+      ? `Database ${describeDatabase(config.db)}: applied ${applied.join(', ')}`
+      : `Database ${describeDatabase(config.db)}: schema is up to date`,
+  );
+  const app = await createApp(config, { db, closeDatabaseOnShutdown: true });
   await app.listen(config.port);
   console.log(`Chainwright API listening on port ${config.port}`);
 } catch (err) {
-  if (err instanceof ConfigError) {
+  if (err instanceof ConfigError || err instanceof DatabaseStartupError) {
     console.error(err.message);
     process.exit(1);
   }

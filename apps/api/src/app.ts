@@ -1,36 +1,70 @@
 import 'reflect-metadata';
-import { Module, RequestMethod, type DynamicModule, type LoggerService, type LogLevel } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Module,
+  RequestMethod,
+  type DynamicModule,
+  type LoggerService,
+  type LogLevel,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { ApiConfig } from './config.js';
+import type { Db } from './db/database.js';
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
+import { API_CONFIG, DATABASE } from './tokens.js';
 
 export { ApiError, type ErrorBody } from './errors.js';
 export { ConfigError, loadConfig, type ApiConfig } from './config.js';
+export { createDatabase, migrateToLatest, waitForDatabase, DatabaseStartupError, type Db } from './db/database.js';
+export { API_CONFIG, DATABASE } from './tokens.js';
 
-/** Injection token for the loaded {@link ApiConfig}. */
-export const API_CONFIG = Symbol('API_CONFIG');
+const CLOSE_DATABASE = Symbol('CLOSE_DATABASE');
+
+/** Closes the connection pool after Nest stops taking requests, when the app owns the pool. */
+@Injectable()
+class DatabaseLifecycle implements OnApplicationShutdown {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Inject(CLOSE_DATABASE) private readonly close: boolean,
+  ) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    if (this.close) await this.db.destroy();
+  }
+}
 
 @Module({ controllers: [HealthController] })
 class AppModule {
-  static with(config: ApiConfig): DynamicModule {
+  static with(config: ApiConfig, db: Db, closeDatabase: boolean): DynamicModule {
     return {
       module: AppModule,
-      providers: [{ provide: API_CONFIG, useValue: config }],
-      exports: [API_CONFIG],
+      providers: [
+        { provide: API_CONFIG, useValue: config },
+        { provide: DATABASE, useValue: db },
+        { provide: CLOSE_DATABASE, useValue: closeDatabase },
+        DatabaseLifecycle,
+      ],
+      exports: [API_CONFIG, DATABASE],
     };
   }
 }
 
 export interface CreateAppOptions {
+  /** The database handle. The caller creates it and runs migrations before creating the app. */
+  db: Db;
+  /** Destroy the pool when the app closes. Tests that share one pool across apps leave this off. */
+  closeDatabaseOnShutdown?: boolean;
   /** Nest logger setting; tests pass `false`. */
   logger?: LoggerService | LogLevel[] | false;
 }
 
 /** Builds the API application without listening, so tests can start it on any port. */
-export async function createApp(config: ApiConfig, options: CreateAppOptions = {}): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config), {
+export async function createApp(config: ApiConfig, options: CreateAppOptions): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false), {
     logger: options.logger ?? ['log', 'warn', 'error'],
     bodyParser: false,
   });

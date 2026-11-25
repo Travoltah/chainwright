@@ -24,7 +24,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 
 | Method and path | Purpose | Minimum role | Slice |
 |---|---|---|---|
-| `GET /health` | Liveness (built); database reachability is added in 1.3 | none | 1.2 |
+| `GET /health` | `200` with `"database": "ok"`, or `503` with a plain message when Postgres cannot be reached (built) | none | 1.2, 1.3 |
 | `GET /openapi.json` | OpenAPI document | none | 1.10 |
 | `POST /tokens` | Create a token (returned once) | Admin | 1.4 |
 | `GET /tokens` | List tokens (no secrets) | Admin | 1.4 |
@@ -51,6 +51,11 @@ Errors always look like this, with a plain `message`. Bodies that are not valid 
 
 ## Tables (M1)
 
+Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrives in `0002` with slice 1.4.
+Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, runs and steps; the audit
+log is kept. Deleting an environment keeps its runs, which still show the environment's name.
+Check constraints enforce the slug and environment name formats and the run, step and phase values.
+
 | Table | Key columns | Notes |
 |---|---|---|
 | `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at` | `flows_path` is a folder until Git sync (M5) |
@@ -62,6 +67,14 @@ Errors always look like this, with a plain `message`. Bodies that are not valid 
 
 Run status `error` means the platform could not finish the run (for example, the server restarted
 mid-run). It is different from `failed`, which means the system under test did not behave as expected.
+
+## Schema changes
+
+Migrations are TypeScript files in `apps/api/src/db/migrations/`, listed in order in `migrations/index.ts`.
+On every start the API waits up to 30 seconds for Postgres, then applies pending migrations in one transaction
+(Kysely's migrator, with a lock so several instances can start at once). If a migration fails, nothing is kept,
+the API prints which migration failed and why, and exits with code 1. A released migration is never edited;
+add a new one.
 
 ## Running it
 

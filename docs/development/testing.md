@@ -38,7 +38,8 @@ Next to the code, as `*.test.ts`:
 | `packages/author/src/compiler.test.ts` | Claude request shape (model, structured output, caching, refusal fallback, effort), retries continuing the conversation, refusals, truncation, malformed answers, API error messages. Uses a fake client; never calls the API |
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
 | `apps/cli/src/main.test.ts` | Help, validation of the repo examples and dataset files, error output, runs with env files, secrets and datasets (`--data`, `--row`), suites with tags, `--fail-fast`, invalid files, `cw list`, duplicate ids, `cw author` (proposal, `--write`, then the compiled flow runs; questions; option errors), exit codes |
-| `apps/api/src/app.test.ts` | API starts in-process on a free port: `/health`, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
+| `apps/api/src/db/database.test.ts` | Integration against real Postgres in a fresh throwaway database: migrations apply once and are a no-op the second time, tables, defaults, cascades, check constraints, healthy `/health`, plain message for an unreachable database (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests
 
