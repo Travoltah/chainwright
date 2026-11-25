@@ -1,0 +1,262 @@
+# Build plan
+
+This is the ordered plan for building all of Chainwright. The [roadmap](roadmap.md) says *what* exists;
+this page says *in what order* the rest gets built and *what "done" means* for each piece.
+
+The plan is written so work can stop at any moment (a session ends, a machine restarts) and the next
+session picks up exactly where the last one stopped. Read the session protocol first.
+
+## Session protocol
+
+Every working session, human or AI, follows these steps.
+
+### Starting a session
+
+1. Read this page down to **Current position**.
+2. Run `git status` and `git log -5 --oneline`.
+3. Find the **first unticked slice** in the milestone named in Current position. That is the slice to work on.
+4. If the working tree has uncommitted changes, they are a previous session's unfinished work on that
+   slice. Read `.wip/notes.md` if it exists, review the changes with `git diff`, run `npm test`, then
+   finish the slice. Do not start over unless the changes are clearly broken.
+5. If the working tree is clean, start the slice.
+
+### While working
+
+- Keep short running notes in `.wip/notes.md` (ignored by Git): what is done, what is next, any
+  decision made. Update it after each meaningful step, so a session that ends suddenly loses nothing.
+- Stay inside the slice. If you find something else that needs doing, add it to **Found along the way**
+  at the bottom of this page instead of doing it.
+
+### Finishing a slice
+
+A slice is finished only when all of these are true, in one commit:
+
+1. Its "Done when" checks pass.
+2. `npm test` passes (and `npm run validate:examples` and `npm run compose:check` where relevant).
+3. Matching docs are updated (CLAUDE.md rules 1 and 2), with an "Unreleased" entry in `CHANGELOG.md`.
+4. The slice is ticked here, **Current position** is updated, and the roadmap is ticked when a roadmap item completes.
+5. Committed with a Conventional Commit message and pushed to `origin main`.
+6. `.wip/notes.md` is deleted.
+
+### Rules for slices
+
+- A slice fits in one session (roughly an hour of work or less). If one turns out bigger, split it
+  here, commit the split, then continue with the first part.
+- Each slice leaves `main` working. Nothing half-built is committed; features that are not ready yet
+  stay switched off or unused.
+- Before starting a milestone, check its slices against what is now in the code and adjust them.
+  Milestones in Phases 2 to 4 are listed coarsely and get broken into slices at that point.
+
+## Current position
+
+- **Milestone:** M1 Control-plane API
+- **Next slice:** 1.1
+- **Last completed:** AI Author (`eb85c82`)
+
+### Waiting on you
+
+- [ ] **Live Author check.** Add a Claude API key (`$env:ANTHROPIC_API_KEY = "sk-ant-..."` or
+  `ant auth login`), then ask a session to run `cw author` on
+  `examples/flows/payments/cash-out.flow.yaml` and review the real output. This can happen at any time; it does not block other work.
+
+## Order of milestones
+
+```mermaid
+flowchart LR
+  M1["M1 Control-plane API"] --> M2["M2 Temporal orchestrator"]
+  M2 --> M3["M3 LLM gateway"]
+  M3 --> M4["M4 Web studio"]
+  M1 --> M5["M5 Git sync + Jira"]
+  M4 --> M6["M6 Phase 1 completions"]
+  M5 --> M6
+  M6 --> M7["M7 MVP release 0.1"]
+  M7 --> P2["Phase 2"] --> P3["Phase 3"] --> P4["Phase 4"]
+```
+
+Why this order: everything that runs tests centrally (studio, schedules, Git and Jira) needs the API
+and the orchestrator. The gateway comes before the studio so the studio's plain-English editor calls
+Claude through the gateway from the start, not directly.
+
+---
+
+## Phase 1: MVP foundation
+
+### M1 Control-plane API (`apps/api`)
+
+Goal: a NestJS service that stores projects, environments and runs in Postgres and runs flows with the
+engine library. Runs happen inside the API process for now; M2 moves them to Temporal.
+
+- [ ] **1.1 Design and ADR.** ADR 0016: NestJS, the database access approach (recommended: Kysely with
+  plain SQL migrations, so queries stay close to SQL like the engine's Postgres driver), API token auth
+  for now and Keycloak in M4, the REST and SSE (server-sent events) shape, and how secrets stay out of the API.
+  Update the architecture overview and repo structure.
+  *Done when:* the ADR is accepted and the docs list the first endpoints and tables.
+- [ ] **1.2 Scaffold.** `apps/api` workspace, `GET /health`, configuration from environment variables
+  with separate database fields, plain error messages, a Dockerfile, and an `api` service in Compose.
+  *Done when:* `npm test` starts the app in a test and gets `200` from `/health`, and `compose:check` passes.
+- [ ] **1.3 Database schema and migrations.** Tables `projects`, `environments`, `runs`, `run_steps`
+  and `audit_log`, migrations run at startup, and tests against the CI Postgres.
+  *Done when:* migrations run from an empty database twice without errors.
+- [ ] **1.4 API tokens.** Hashed tokens with a project scope, a `Bearer` guard on every route except
+  `/health`, and a bootstrap admin token from an environment variable.
+  *Done when:* requests without a token or with a wrong one get `401` with a plain message.
+- [ ] **1.5 Projects and environments.** Create, read, update and delete for both. Environments hold
+  the same content as `--env-file` files; secrets appear only as names, never as values. Every change is written to the audit log.
+  *Done when:* an environment that contains a secret value is rejected with a message saying how to reference it.
+- [ ] **1.6 Flow sources.** A project points to a folder of flows (Git arrives in M5).
+  `GET /projects/:id/flows` lists the flows with their tags and validation issues, using flow-schema.
+  *Done when:* the listing matches `cw list --json` for `examples/flows`.
+- [ ] **1.7 Runs.** `POST /runs` (flow or suite selection, environment, tags, data rows) runs the
+  engine in the API process and stores run and step results with secrets masked. `GET /runs` and
+  `GET /runs/:id` return them, along with a JUnit download.
+  *Done when:* an example API flow run through the API gives the same result as `cw run`.
+- [ ] **1.8 Live run events.** `GET /runs/:id/events` streams SSE (step started, step finished, run finished).
+  *Done when:* a test receives the events in order for a running flow.
+- [ ] **1.9 Secrets on the server.** A `SecretProvider` interface in the engine, plus a provider that
+  reads from the mounted `deploy/compose/secrets/` folder in the process that runs flows (Vault comes in Phase 3).
+  *Done when:* a flow using `${secrets.x}` runs through the API, and no secret value appears in the database or the events.
+- [ ] **1.10 OpenAPI and guide.** A generated OpenAPI document at `/openapi.json`, a new `docs/guides/api.md`, and a Postgres-backed API test in CI.
+  *Done when:* the guide's curl examples work against the Compose stack.
+
+### M2 Temporal orchestrator (`services/orchestrator`)
+
+Goal: runs are durable. They survive restarts, wait for slow systems without holding a process, and
+always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md) and
+[0010](adr/0010-engine-as-library.md).
+
+- [ ] **2.1 Engine step API.** Expose a step-level runner with a serialisable run context (values,
+  status, evidence references), so each step can be a Temporal activity. `runFlow` keeps working
+  unchanged on top of it.
+  *Done when:* all current engine tests pass, plus new tests that run a flow one step at a time with the same results.
+- [ ] **2.2 Design note and ADR 0017.** Workflow and activity boundaries, task queues per channel,
+  where web browser sessions live (one worker owns a run's browser), versioning rules, and a decision on
+  NATS ([0008](adr/0008-nats-job-queues.md)): confirm it or replace it with Temporal task queues.
+  *Done when:* the ADR is accepted and `docs/architecture/engine.md` and the overview describe the orchestrated path.
+- [ ] **2.3 Walking skeleton.** A worker workspace and a `runFlow` workflow that runs the whole flow
+  as one activity, plus a Compose service.
+  *Done when:* a test against Temporal's test server runs an example flow.
+- [ ] **2.4 One activity per step.** Step retries and timeouts map to Temporal activity options, and
+  the `cleanup` phase always runs, even after cancellation.
+  *Done when:* a test that kills the worker mid-run sees the run finish after a restart.
+- [ ] **2.5 API uses the orchestrator.** `POST /runs` starts a workflow. Progress is written to Postgres
+  and pushed to SSE. A feature flag keeps the in-process mode for tests.
+  *Done when:* the M1 run tests pass in both modes.
+- [ ] **2.6 Cancel, durable waits, rows and suites.** `POST /runs/:id/cancel`, durable timers for
+  waits, and data rows and suites as child workflows.
+  *Done when:* cancellation still runs cleanup, and a 10-minute wait uses no worker while it waits.
+- [ ] **2.7 Evidence in MinIO.** Screenshots and transcripts are uploaded to MinIO, and the API returns
+  short-lived download links.
+  *Done when:* a web flow run through the API shows its screenshots through those links.
+- [ ] **2.8 Schedules.** Temporal schedules managed through `POST /projects/:id/schedules` (cron, suite and environment).
+  *Done when:* a schedule triggers a run in the test environment.
+
+### M3 LLM gateway (`services/llm-gateway`)
+
+Goal: every AI call goes through one place that redacts personal data, enforces budgets and keeps an
+audit log ([ADR 0006](adr/0006-llm-gateway.md)).
+
+- [ ] **3.1 Design and provider interface.** A `packages/llm` client interface. A Claude provider
+  moved out of `packages/author`, plus an OpenAI-compatible provider.
+  *Done when:* the Author runs through the interface with no change in behaviour, and its tests still pass.
+- [ ] **3.2 Gateway service.** HTTP service with routing by task (author, heal, triage), provider
+  credentials held only by the gateway, and Compose wiring.
+  *Done when:* `cw author --gateway <url>` works against a test gateway with a scripted provider.
+- [ ] **3.3 PII redaction.** Detectors for phone numbers (MSISDN), national IDs, account numbers,
+  emails and names in free text. Values are replaced with placeholders that are restored in the reply where safe.
+  *Done when:* table-driven tests show no detectable PII in any outgoing request.
+- [ ] **3.4 Budgets and audit.** Per-project token budgets with plain "budget reached" errors, an audit log of
+  requests and replies (redacted), and response caching.
+  *Done when:* a project over its budget is refused with a message that says how to raise the limit.
+
+### M4 Web studio (`apps/studio`)
+
+Goal: the no-code interface from the [prototype](design/README.md): Next.js, talking only to the API.
+
+- [ ] **4.1 Scaffold and login.** Next.js app, Keycloak OIDC login, API accepts Keycloak tokens, roles
+  admin / editor / viewer enforced by the API.
+  *Done when:* a viewer cannot change an environment (API returns 403, UI hides the action).
+- [ ] **4.2 Projects and environments screens.**
+- [ ] **4.3 Tests list and flow view.** Flows grouped by folder and tag, YAML view with validation issues inline.
+- [ ] **4.4 Run viewer.** Start a run, live step timeline over SSE, evidence (screenshots, transcripts, responses).
+- [ ] **4.5 Plain-English editor.** Write steps as sentences; the API calls the Author through the gateway;
+  answer its questions; accept proposals into the flow.
+- [ ] **4.6 Visual builder.** React Flow view of a flow, two-way with the YAML (edits in either show in the other).
+- [ ] **4.7 Dashboard.** Recent runs, pass rate by business process, failing flows.
+  *Done when (whole milestone):* a business tester can create, run and read a cash-out test without touching YAML; an end-to-end Playwright test covers it in CI.
+
+### M5 Git sync and Jira
+
+Goal: flows live in the team's Git repository ([ADR 0005](adr/0005-flows-as-yaml-in-git.md)) and
+failures reach Jira. Built on the connector model in [integrations](architecture/integrations.md).
+
+- [ ] **5.1 Connector SDK and ADR.** `packages/connector-sdk`: the connector interface, HMAC webhook
+  verification, an outbox with retries and idempotency keys, and health checks.
+- [ ] **5.2 GitHub source.** A project links a repository (GitHub App). The API clones and pulls it, and flows come from Git instead of a folder.
+- [ ] **5.3 Studio edits as pull requests.** Saving in the studio commits to a branch and opens a PR; AI changes are labelled.
+- [ ] **5.4 GitHub trigger.** A pull request webhook runs the selected suite and reports a commit status check.
+- [ ] **5.5 Jira defects.** On a failed run, create or update a Jira issue with the failing step,
+  plain-English cause and evidence links, with no duplicates (outbox idempotency); link it back to the run.
+  *Done when (whole milestone):* changing a flow in the studio opens a PR, the PR check runs it, and a failure creates exactly one Jira issue.
+
+### M6 Phase 1 completions
+
+Smaller roadmap items. Each is one or two slices; order is flexible.
+
+- [ ] **6.1** Database drivers: MySQL.
+- [ ] **6.2** Database drivers: SQL Server.
+- [ ] **6.3** Database drivers: Oracle.
+- [ ] **6.4** Parallel data rows (opt-in, with a concurrency limit).
+- [ ] **6.5** Datasets generated from database queries.
+- [ ] **6.6** Parallel flows in a suite (opt-in).
+- [ ] **6.7** Video and Playwright trace recording for web steps.
+- [ ] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow.
+
+### M7 MVP release 0.1
+
+- [ ] **7.1** End-to-end demo: cash-out flow written in the studio, run through Temporal with evidence in MinIO, failure filed in Jira.
+- [ ] **7.2** Getting-started guide for the full stack; `docker compose up` brings up everything with sample data.
+- [ ] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.
+- [ ] **7.4** Tag `v0.1.0`, release notes from the changelog.
+
+---
+
+## Phase 2: Process power
+
+Broken into slices when Phase 1 is done. Rough order:
+
+1. **USSD channel** with a session simulator (menus, timeouts, session ids) and a USSD runner.
+2. **SMS channel** with an SMPP simulator; "wait for an SMS containing …" using durable waits from M2.
+3. **MCP server** so AI assistants can list, run and read tests through the API (from the architecture overview).
+4. **Test data manager:** reusable data sets, generators and reservation of accounts across parallel runs.
+5. **Self-healing** with a review queue (element fingerprints in pgvector, [ADR 0007](adr/0007-pgvector-first.md)), then the **Triage agent**.
+6. **Process template library:** cash-out, P2P transfer, airtime, loan disbursement, SIM swap, KYC.
+7. **Notifications:** Slack and Microsoft Teams.
+8. **Test management:** Excel import and export, TestRail, Zephyr, Xray.
+9. **Figma:** tests from prototypes, visual checks.
+10. **Web recorder.**
+
+## Phase 3: Scale
+
+1. Mobile channel (Appium or Maestro: decide in an ADR) and mobile recorder.
+2. Flows as load tests (k6) with results in ClickHouse.
+3. ClickHouse dashboards: trends and flakiness.
+4. Kubernetes: Helm chart, KEDA runner autoscaling.
+5. Vault and cloud KMS secret providers; SSO, RBAC and audit hardening; SCIM.
+6. GitLab, Bitbucket and Azure DevOps connectors.
+
+## Phase 4: Enterprise
+
+1. On-premises and air-gapped Helm install.
+2. Self-hosted LLM support through the gateway.
+3. Explorer agent.
+4. Selenium, Postman and JMeter importers.
+5. Connector marketplace.
+6. SOC 2 Type II audit preparation.
+
+---
+
+## Found along the way
+
+Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
+
+- (none yet)

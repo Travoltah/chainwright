@@ -31,5 +31,6 @@
 - [Contributing](../CONTRIBUTING.md)
 - [Repository structure](development/repo-structure.md)
 - [Testing](development/testing.md)
+- [Build plan](build-plan.md): the order of work, slice by slice, and how sessions pick up where the last stopped
 - [Roadmap](roadmap.md) and [changelog](../CHANGELOG.md)
 - [Design references](design/README.md): blueprint, wireframes and clickable prototype

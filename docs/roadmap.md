@@ -1,6 +1,7 @@
 # Roadmap
 
 This page tracks what is built. Update it in the same change that builds something.
+The order of work and the definition of done for each piece are in the [build plan](build-plan.md).
 
 ## Phase 1: MVP foundation (in progress)
 
@@ -31,6 +32,7 @@ This page tracks what is built. Update it in the same change that builds somethi
 ## Phase 2: Process power
 
 - [ ] USSD channel with session simulator, SMS channel with SMPP simulator
+- [ ] MCP server for AI assistants
 - [ ] Test data manager
 - [ ] Self-healing with a review queue; Triage agent
 - [ ] Process template library

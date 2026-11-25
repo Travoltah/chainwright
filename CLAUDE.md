@@ -7,6 +7,14 @@ This file tells Claude Code (and other AI assistants) how to work in this reposi
 AI-driven, cross-channel test automation platform. TypeScript monorepo using npm workspaces.
 Read `docs/architecture/overview.md` before larger changes and `docs/roadmap.md` to see what is built.
 
+## Build plan (read first, every session)
+
+`docs/build-plan.md` is the ordered plan for the whole project. At the start of every session, follow its
+**Session protocol**: check **Current position**, run `git status`, and continue the first unticked slice.
+Uncommitted changes are a previous session's unfinished slice: review and finish them, don't start over.
+Keep running notes in `.wip/notes.md` (git-ignored) while working. Finish each slice in one commit that
+ticks it and updates Current position.
+
 ## Commands
 
 - `npm install`: install dependencies

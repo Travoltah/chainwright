@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Build plan (`docs/build-plan.md`): the ordered plan for every remaining milestone, split into one-commit slices with "done when" checks, and a session protocol so work resumes cleanly after a session ends unexpectedly. Linked from CLAUDE.md, the roadmap and the docs index; MCP server added to the Phase 2 roadmap.
 - AI Author (`@chainwright/author`, `cw author`): compiles plain-English step intents into runnable channel details with Claude (`claude-opus-5-5` by default). One structured request per step; proposals are validated like hand-written steps, corrected once on errors, and never written when invalid. Ambiguous intents return questions. Proposals are shown by default; `--write` saves them with a review comment. See `docs/guides/ai-author.md` and ADR 0015.
 - Grounding for the Author: `--page` captures the page's accessibility snapshot (new `WebAdapter.snapshot`), `--spec` sends an API definition, `--env-file` lists env names and data columns. Secret values are never sent.
 - Claude requests use structured JSON output, a cached system prompt and server-side refusal fallback; API errors are explained in plain words, including missing credentials.

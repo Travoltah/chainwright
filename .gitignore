@@ -11,6 +11,9 @@ coverage/
 deploy/compose/secrets/*
 !deploy/compose/secrets/.gitkeep
 
+# Session working notes (see docs/build-plan.md)
+.wip/
+
 # Test and run output
 reports/
 *.junit.xml
