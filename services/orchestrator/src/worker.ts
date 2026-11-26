@@ -1,27 +1,75 @@
 /** Creating and connecting workers (ADR 0017). */
+import { randomBytes } from 'node:crypto';
+import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { NativeConnection, Worker } from '@temporalio/worker';
-import type { FlowActivities } from './types.js';
-import { FLOWS_QUEUE } from './types.js';
+import type { SecretProvider } from '@chainwright/engine';
+import type { Db } from '@chainwright/store';
+import { createActivities } from './activities.js';
+import { AdapterPool } from './pool.js';
+import { QUEUE_NAMES, QUEUES, type QueueName } from './types.js';
 
 export const WORKFLOWS_PATH = fileURLToPath(new URL('./workflows.js', import.meta.url));
 
-export interface WorkerOptions {
+export interface WorkersOptions {
   connection: NativeConnection;
   namespace?: string;
-  taskQueue?: string;
-  activities: FlowActivities;
+  db: Db;
+  secrets?: SecretProvider;
+  /** Queues to serve. Default: all of them. */
+  queues?: QueueName[];
+  /** A name for this worker, used in its own queue. Default: host name, process id and random letters. */
+  workerId?: string;
 }
 
-/** A worker that runs the flow workflows and the activities on one task queue. */
-export async function createWorker(options: WorkerOptions): Promise<Worker> {
-  return await Worker.create({
-    connection: options.connection,
-    namespace: options.namespace ?? 'default',
-    taskQueue: options.taskQueue ?? FLOWS_QUEUE,
-    workflowsPath: WORKFLOWS_PATH,
-    activities: options.activities,
+export interface RunningWorkers {
+  /** This worker's own queue (web steps of runs whose browser it holds), when it serves the web queue. */
+  workerQueue: string | undefined;
+  /** Runs until shutdown() and then closes every browser this worker held. */
+  run(): Promise<void>;
+  shutdown(): void;
+}
+
+/** Creates one Temporal worker per queue served, all sharing one set of activities and one browser pool. */
+export async function createWorkers(options: WorkersOptions): Promise<RunningWorkers> {
+  const queues = options.queues ?? QUEUE_NAMES;
+  const namespace = options.namespace ?? 'default';
+  const workerId = options.workerId ?? `${hostname()}-${process.pid}-${randomBytes(3).toString('hex')}`;
+  const workerQueue = queues.includes('web') ? `${QUEUES.web}/${workerId}` : undefined;
+  const pool = new AdapterPool();
+  const activities = createActivities({
+    db: options.db,
+    pool,
+    ...(options.secrets ? { secrets: options.secrets } : {}),
+    ...(workerQueue !== undefined ? { workerQueue } : {}),
   });
+
+  const taskQueues = [...queues.map((q) => QUEUES[q]), ...(workerQueue !== undefined ? [workerQueue] : [])];
+  const workers = await Promise.all(
+    taskQueues.map((taskQueue) =>
+      Worker.create({
+        connection: options.connection,
+        namespace,
+        taskQueue,
+        activities,
+        ...(taskQueue === QUEUES.flows ? { workflowsPath: WORKFLOWS_PATH } : {}),
+      }),
+    ),
+  );
+
+  return {
+    workerQueue,
+    run: async () => {
+      try {
+        await Promise.all(workers.map((w) => w.run()));
+      } finally {
+        await pool.closeAll();
+      }
+    },
+    shutdown: () => {
+      for (const w of workers) if (w.getState() === 'RUNNING') w.shutdown();
+    },
+  };
 }
 
 /** Thrown when the worker cannot reach Temporal; the message says what to check. */

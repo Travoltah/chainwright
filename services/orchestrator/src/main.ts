@@ -1,25 +1,37 @@
 /** The orchestrator worker process: `node dist/main.js` (ADR 0017). */
 import { FolderSecretProvider } from '@chainwright/engine';
-import { createActivities } from './activities.js';
-import { loadConfig } from './config.js';
-import { connectToTemporal, createWorker, TemporalUnreachableError } from './worker.js';
+import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from '@chainwright/store';
+import { loadConfig, OrchestratorConfigError } from './config.js';
+import { QUEUES } from './types.js';
+import { connectToTemporal, createWorkers, TemporalUnreachableError } from './worker.js';
 
 try {
   const config = loadConfig(process.env);
+  const db = createDatabase(config.db, { applicationName: 'chainwright-orchestrator' });
+  await waitForDatabase(db, config.db, { service: 'orchestrator' });
+  // The API applies migrations too; the migrator's lock makes running it from both safe.
+  await migrateToLatest(db, 'orchestrator');
   const connection = await connectToTemporal(config.temporalAddress);
   if (config.secretsDir === undefined) console.warn('CW_SECRETS_DIR is not set, so flows get no secret values.');
   else console.log(`Reading secrets from ${config.secretsDir}`);
-  const worker = await createWorker({
+
+  const workers = await createWorkers({
     connection,
     namespace: config.namespace,
-    taskQueue: config.taskQueue,
-    activities: createActivities(config.secretsDir !== undefined ? { secrets: new FolderSecretProvider(config.secretsDir) } : {}),
+    db,
+    queues: config.queues,
+    ...(config.secretsDir !== undefined ? { secrets: new FolderSecretProvider(config.secretsDir) } : {}),
   });
-  console.log(`Chainwright orchestrator connected to ${config.temporalAddress} (namespace ${config.namespace}), serving task queue ${config.taskQueue}`);
-  await worker.run();
+  const served = config.queues.map((q) => QUEUES[q]).join(', ');
+  console.log(
+    `Chainwright orchestrator connected to ${config.temporalAddress} (namespace ${config.namespace}) and ${describeDatabase(config.db)}, ` +
+      `serving ${served}${workers.workerQueue ? ` and ${workers.workerQueue}` : ''}`,
+  );
+  await workers.run();
   await connection.close();
+  await db.destroy();
 } catch (err) {
-  if (err instanceof TemporalUnreachableError) {
+  if (err instanceof OrchestratorConfigError || err instanceof TemporalUnreachableError || err instanceof DatabaseStartupError) {
     console.error(err.message);
     process.exit(1);
   }

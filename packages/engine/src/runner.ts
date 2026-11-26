@@ -124,7 +124,16 @@ export interface RunState {
 /** Options for one step. Adapters are required: the caller creates them and closes them with `endRun`. */
 export interface StepRunOptions extends Omit<RunOptions, 'adapters'> {
   adapters: AdapterRegistry;
+  /** Aborting it stops the step at once: it ends in `error` with "The run was cancelled during this step". */
+  signal?: AbortSignal;
+  /**
+   * The run was cancelled: setup and main steps (including `runAlways` ones) are skipped as cancelled, and
+   * teardown steps still run.
+   */
+  cancelled?: boolean;
 }
+
+export const CANCELLED_MESSAGE = 'The run was cancelled during this step';
 
 /** Every step of a flow in run order, with its phase. */
 export function stepsInOrder(flow: Flow): { phase: Phase; step: Step }[] {
@@ -168,20 +177,24 @@ export async function runNextStep(
     runId: state.runId,
     stepValues: state.stepValues,
   });
-  const after = (result: StepResult): { state: RunState; result: StepResult } => {
+  const after = (result: StepResult, block = false): { state: RunState; result: StepResult } => {
     emit({ type: 'step:end', result });
     return {
       result,
       state: {
         ...state,
         next: state.next + 1,
-        blocked: state.blocked || (phase !== 'teardown' && BLOCKING.has(result.status)),
+        blocked: state.blocked || block || (phase !== 'teardown' && BLOCKING.has(result.status)),
         stepValues: ctx.savedValues(),
       },
     };
   };
-  const skip = (message: string): { state: RunState; result: StepResult } => after({ ...baseResult(step, phase), message });
+  const skip = (message: string, block = false): { state: RunState; result: StepResult } =>
+    after({ ...baseResult(step, phase), message }, block);
 
+  if (options.cancelled && phase !== 'teardown') {
+    return skip('Skipped because the run was cancelled', true);
+  }
   if (state.blocked && phase !== 'teardown' && !step.runAlways) {
     return skip('Skipped because an earlier step did not pass');
   }
@@ -193,7 +206,8 @@ export async function runNextStep(
   }
   emit({ type: 'step:start', phase, step });
   const masker = new Masker(Object.values(secrets));
-  return after(maskResult(masker, await runStep(step, phase, ctx, options.adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS)));
+  const result = maskResult(masker, await runStep(step, phase, ctx, options.adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS, options.signal));
+  return after(result, options.signal?.aborted === true && phase !== 'teardown');
 }
 
 /** The run's result from its step results: failed if any step failed or errored, else incomplete or passed. */
@@ -253,6 +267,7 @@ async function runStep(
   ctx: RunContext,
   adapters: AdapterRegistry,
   defaultTimeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<StepResult> {
   const started = Date.now();
   const finish = (r: StepResult): StepResult => ({ ...r, durationMs: Date.now() - started });
@@ -277,9 +292,9 @@ async function runStep(
   const delayMs = step.retry?.delay ? parseDuration(step.retry.delay) : 0;
   let last: StepResult = baseResult(step, phase);
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    last = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs);
+    last = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs, signal);
     last.attempts = attempt;
-    if (last.status === 'passed') break;
+    if (last.status === 'passed' || signal?.aborted) break;
     if (attempt < attempts && delayMs > 0) await sleep(delayMs);
   }
   return finish(last);
@@ -291,6 +306,7 @@ async function attemptStep(
   ctx: RunContext,
   adapter: NonNullable<ReturnType<AdapterRegistry['get']>>,
   defaultTimeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<StepResult> {
   const result = baseResult(step, phase);
 
@@ -305,6 +321,9 @@ async function attemptStep(
   const timeoutMs = stepTimeout(resolved, defaultTimeoutMs);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new StepTimeoutError(`Timed out after ${timeoutMs} ms`)), timeoutMs);
+  const cancel = (): void => controller.abort(new EngineError(CANCELLED_MESSAGE));
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
   const logs: string[] = [];
   let output: StepOutput;
   try {
@@ -325,6 +344,7 @@ async function attemptStep(
     return { ...result, status, message: errorMessage(reason), evidence };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 
   result.evidence = [...(output.evidence ?? []), ...logEvidence(logs)];
@@ -384,6 +404,22 @@ function referencedStepIds(step: Step, stepIds: ReadonlySet<string>): string[] {
 function implicitAssertions(step: Step): Record<string, unknown> {
   if (step.channel === 'ussd' && step.expect?.finalScreen) return { finalScreen: step.expect.finalScreen };
   return {};
+}
+
+/**
+ * The longest a step can take, in milliseconds, before the engine gives up on it: every attempt's timeout plus
+ * the delays between attempts. Orchestrators add a margin to this for their own timeouts.
+ */
+export function stepTimeBudget(step: Step, defaultTimeoutMs = DEFAULT_TIMEOUT_MS): number {
+  const attempts = step.retry?.attempts ?? 1;
+  const delayMs = step.retry?.delay ? parseDuration(step.retry.delay) : 0;
+  let perAttempt = defaultTimeoutMs;
+  try {
+    perAttempt = stepTimeout(step, defaultTimeoutMs);
+  } catch {
+    // A timeout written with ${...} is only known when the step runs; use the default.
+  }
+  return attempts * perAttempt + (attempts - 1) * delayMs;
 }
 
 function stepTimeout(step: Step, fallback: number): number {

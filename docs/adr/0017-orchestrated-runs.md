@@ -1,5 +1,10 @@
 # 0017: Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues instead of NATS
 
+> Amended 2026-11-26 (slice 2.4): the run state is a `state` column on `run_flows`, not a separate
+> `run_states` table (one row per flow run either way). Saved step values are masked before they are stored, so
+> a secret echoed by the system under test never reaches the database; a later step that reads it from an
+> earlier response gets `••••`.
+
 - Status: Accepted
 - Date: 2026-11-26
 

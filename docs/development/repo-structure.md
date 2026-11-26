@@ -51,11 +51,15 @@ chainwright/
 │        │  ├─ lookup.ts      findEnvironment(), with the names that exist when it is missing
 │        │  └─ environments.controller.ts  /v1/projects/:projectId/environments
 │        └─ db/
-│           ├─ database.ts    Pool, waitForDatabase, migrateToLatest, plain startup errors
-│           ├─ database.test.ts  Postgres integration tests
-│           ├─ types.ts       Kysely table types
-│           └─ migrations/    0001_initial.ts, 0002_api_tokens.ts, 0003_run_results.ts, listed in index.ts
+│           ├─ database.ts    Re-exports @chainwright/store
+│           ├─ database.test.ts  Postgres integration tests (migrations, tables, constraints)
+│           └─ types.ts       Re-exports @chainwright/store
 ├─ packages/
+│  ├─ store/                  Control-plane Postgres schema (@chainwright/store), shared by the API and the orchestrator
+│  │  └─ src/
+│  │     ├─ database.ts       Pool, waitForDatabase, migrateToLatest, plain startup errors
+│  │     ├─ types.ts          Kysely table types
+│  │     └─ migrations/       0001_initial … 0004_orchestration, listed in index.ts
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/
 │  │     ├─ schema.ts         Zod schema for flows and steps, per channel
@@ -93,12 +97,14 @@ chainwright/
 │  └─ orchestrator/           Temporal workflows and worker (@chainwright/orchestrator, ADR 0017)
 │     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)
 │     └─ src/
-│        ├─ types.ts          Workflow and activity inputs and outputs; no Node imports (workflow-safe)
-│        ├─ workflows.ts      flowRun: deterministic, calls activities only
-│        ├─ activities.ts     runWholeFlow: runs the flow with the engine, secrets from the worker
-│        ├─ worker.ts         createWorker(), connectToTemporal() with retries
-│        ├─ client.ts         startFlowRun(): workflow id = run id
-│        ├─ config.ts         CW_TEMPORAL_ADDRESS, CW_TEMPORAL_NAMESPACE, CW_TASK_QUEUE, CW_SECRETS_DIR
+│        ├─ types.ts          Queues, workflow and activity inputs and outputs; no Node imports (workflow-safe)
+│        ├─ workflows.ts      flowRun: one activity per step, browser routing, cleanup after cancellation
+│        ├─ activities.ts     planFlow, runStep (idempotent, heartbeats), endRun, finishFlow
+│        ├─ snapshot.ts       snapshotFlows(): run_flows rows with their starting RunState
+│        ├─ pool.ts           AdapterPool: keeps a run's browser between web steps
+│        ├─ worker.ts         createWorkers() (one per queue + this worker's own), connectToTemporal()
+│        ├─ client.ts         startFlowRun()
+│        ├─ config.ts         CW_TEMPORAL_*, CW_WORKER_QUEUES, CW_DB_*, CW_SECRETS_DIR
 │        └─ main.ts           Worker process
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)
@@ -113,14 +119,13 @@ chainwright/
 
 ## Conventions
 
-- npm workspaces (`packages/*`, `apps/*`); TypeScript project references build them in dependency order with `tsc -b`.
+- npm workspaces (`packages/*`, `apps/*`, `services/*`); TypeScript project references build them in dependency order with `tsc -b`.
 - Each package compiles `src/` to `dist/`. Tests compile with the code and run from `dist/`.
 - `apps/api` alone compiles with `experimentalDecorators` and `emitDecoratorMetadata` (NestJS needs them; ADR 0016).
 - Package names use the `@chainwright/` scope and are private until publishing is planned.
 
 ## Planned additions
 
-Per the [architecture overview](../architecture/overview.md): in `apps/api`, one Nest module per resource and
-later migrations in `src/db/migrations/`; `apps/studio` (web UI),
-`services/orchestrator` (Temporal workers), `services/agents`, `runners/*` (one per channel),
+Per the [architecture overview](../architecture/overview.md): in `apps/api`, one Nest module per resource; later
+migrations in `packages/store/src/migrations/`; `apps/studio` (web UI), `services/agents`, `runners/*` (one per channel),
 `packages/adapter-sdk`, `packages/connector-sdk`, `connectors/*` and `deploy/helm`.

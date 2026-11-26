@@ -1,10 +1,23 @@
 /** Settings for the orchestrator worker, read from environment variables. */
+import type { DatabaseSettings } from '@chainwright/store';
+import { QUEUE_NAMES, type QueueName } from './types.js';
+
 export interface OrchestratorConfig {
   /** host:port of the Temporal frontend. */
   temporalAddress: string;
   namespace: string;
-  taskQueue: string;
+  /** Queues this worker serves. */
+  queues: QueueName[];
+  db: DatabaseSettings;
   secretsDir?: string;
+}
+
+/** Thrown when settings are missing or invalid; lists every problem at once. */
+export class OrchestratorConfigError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`The orchestrator cannot start because of its configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    this.name = 'OrchestratorConfigError';
+  }
 }
 
 type Env = Record<string, string | undefined>;
@@ -15,10 +28,34 @@ const read = (env: Env, name: string): string | undefined => {
 };
 
 export function loadConfig(env: Env): OrchestratorConfig {
+  const problems: string[] = [];
+  const queues = (read(env, 'CW_WORKER_QUEUES') ?? QUEUE_NAMES.join(','))
+    .split(',')
+    .map((q) => q.trim())
+    .filter(Boolean);
+  const unknown = queues.filter((q) => !(QUEUE_NAMES as string[]).includes(q));
+  if (unknown.length > 0) {
+    problems.push(`CW_WORKER_QUEUES has unknown queue(s): ${unknown.join(', ')}. Use any of: ${QUEUE_NAMES.join(', ')}.`);
+  }
+  const port = Number(read(env, 'CW_DB_PORT') ?? '5432');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push(`CW_DB_PORT is "${read(env, 'CW_DB_PORT')}"; set it to a port number.`);
+  const user = read(env, 'CW_DB_USER');
+  const password = env['CW_DB_PASSWORD'];
+  if (user === undefined) problems.push('CW_DB_USER is not set. Set it to the Postgres user the orchestrator connects as.');
+  if (password === undefined || password === '') problems.push("CW_DB_PASSWORD is not set. Set it to that user's password.");
+  if (problems.length > 0) throw new OrchestratorConfigError(problems);
+
   const config: OrchestratorConfig = {
     temporalAddress: read(env, 'CW_TEMPORAL_ADDRESS') ?? 'localhost:7233',
     namespace: read(env, 'CW_TEMPORAL_NAMESPACE') ?? 'default',
-    taskQueue: read(env, 'CW_TASK_QUEUE') ?? 'chainwright-flows',
+    queues: queues as QueueName[],
+    db: {
+      host: read(env, 'CW_DB_HOST') ?? 'localhost',
+      port,
+      user: user ?? '',
+      password: password ?? '',
+      database: read(env, 'CW_DB_NAME') ?? 'chainwright',
+    },
   };
   const secretsDir = read(env, 'CW_SECRETS_DIR');
   if (secretsDir !== undefined) config.secretsDir = secretsDir;

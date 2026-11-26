@@ -249,6 +249,9 @@ The [API guide](../guides/api.md) walks through the API with `curl`; CI runs its
 
 Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrives in `0002` with slice 1.4.
 `0003_run_results` (slice 1.7) adds `runs.message`, `runs.junit_xml` and `run_steps.row_number`.
+`0004_orchestration` (slice 2.4) adds `run_flows`, `runs.environment_config`, `runs.secret_names`,
+`run_steps.run_flow_id` and `run_steps.flow_step` for orchestrated runs ([ADR 0017](../adr/0017-orchestrated-runs.md)).
+The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
 Check constraints enforce the slug and environment name formats and the run, step and phase values.
@@ -259,7 +262,8 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error` |
-| `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb) | Step statuses match the engine's; everything is masked before it is written |
+| `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
+| `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
 | `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |
 
 Run status `error` means the platform could not finish the run (for example, the server restarted
@@ -267,7 +271,8 @@ mid-run). It is different from `failed`, which means the system under test did n
 
 ## Schema changes
 
-Migrations are TypeScript files in `apps/api/src/db/migrations/`, listed in order in `migrations/index.ts`.
+Migrations are TypeScript files in `packages/store/src/migrations/`, listed in order in `migrations/index.ts`.
+The API and the orchestrator both apply them at start; the migrator's lock makes that safe.
 On every start the API waits up to 30 seconds for Postgres, then applies pending migrations in one transaction
 (Kysely's migrator, with a lock so several instances can start at once). If a migration fails, nothing is kept,
 the API prints which migration failed and why, and exits with code 1. A released migration is never edited;

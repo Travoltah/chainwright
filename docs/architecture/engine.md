@@ -61,6 +61,12 @@ const result = finishRun(flow, state, results);
   store the state as carefully as results.
 - `runNextStep` returns `null` after the last step and refuses a state that belongs to another flow. It emits
   `step:start` and `step:end` through `onEvent`, as `runFlow` does.
+- **`signal`** (an `AbortSignal`) stops the running step at once: it ends in `error` with "The run was cancelled
+  during this step" (`CANCELLED_MESSAGE`), without further retries, and later main steps are skipped.
+- **`cancelled: true`** skips setup and main steps, `runAlways` ones included, with "Skipped because the run was
+  cancelled"; teardown steps still run.
+- **`stepTimeBudget(step)`** is the longest a step can take: every attempt's timeout plus the delays between
+  attempts. Orchestrators set their own timeouts from it.
 - Skips, `runAlways`, cleanup and the final status follow the rules above exactly: tests run flows both ways,
   passing the state through JSON with new adapters for every step, and compare the results.
 - API and database steps can run with new adapters for each step. **Web steps keep a browser session per run
@@ -93,18 +99,40 @@ built in milestone M2. The engine's part is the step API above; everything else 
   timers between short checking activities, so they hold no worker.
 - The in-process executor (`RunExecutor`) stays for tests and single-machine installs.
 
-**Built so far (slice 2.3, walking skeleton).** `services/orchestrator` has a `flowRun` workflow that runs a
-whole flow as one `runWholeFlow` activity on the `chainwright-flows` queue, and a worker (`node
-services/orchestrator/dist/main.js`, the `orchestrator` Compose service). For now the flow travels as YAML text in
-the workflow input and flows with a `data:` section are refused; the activity returns statuses and messages
-only, never evidence or extracted values. Slice 2.4 moves to one activity per step with the flow and state in
-Postgres.
+**Built (slice 2.4).** `services/orchestrator` runs a flow one activity per step:
+
+1. The caller stores a snapshot of the flow (and data row) in `run_flows` with its starting `RunState`
+   (`snapshotFlows()`), then starts the `flowRun` workflow with the flow run's id.
+2. `planFlow` (on `chainwright-flows`) returns each step's channel and time budget (`stepTimeBudget`).
+3. For each step, `runStep` runs on the queue of the step's channel. It loads the snapshot and state, resolves
+   secrets, calls `runNextStep`, and in one transaction stores the masked step result in `run_steps`, the new
+   state in `run_flows.state`, and marks the run `running`. It heartbeats while the step runs.
+4. `finishFlow` stores the flow run's status (`passed`, `failed`, `incomplete` or `cancelled`).
+
+- **Activity timeouts** are the step's time budget (every attempt's timeout plus retry delays) plus one minute.
+  Temporal retries an activity only when a worker is lost or a heartbeat is missed (30 seconds by default), up
+  to 5 times. A repeated step gets a log entry in its evidence: "This step ran again (attempt 2) because the
+  worker running it before stopped or lost contact".
+- **`runStep` is idempotent:** asked again for a step whose result is stored, it returns the stored outcome
+  without calling the system under test again; asked for a step out of order, it fails without retrying.
+- **Saved values are stored masked.** A secret that the system under test echoed back is stored as `••••` in
+  `run_flows.state`, so a later step that reads it from an earlier response gets `••••`. Read secrets with
+  `${secrets.name}` instead. This is the one difference from `cw run`.
+- **Cancellation:** the running step is stopped through the engine's `signal` (it ends in `error` with "The run
+  was cancelled during this step"), the remaining setup and main steps are skipped as cancelled (`cancelled`
+  option), teardown runs, and the workflow ends cancelled.
+- **Web steps:** the worker that runs a flow run's first web step keeps its browser in an adapter pool and
+  reports its own queue (`chainwright-web/<worker id>`); later web steps and `endRun` go there. If no worker
+  takes them within a minute, the browser counts as lost and those web steps end in `error`. Workers close
+  browsers idle for 30 minutes. Other channels create adapters per step.
+- Data rows and suites (child workflows) arrive in slice 2.6; the API starts workflows from slice 2.5.
 
 | Variable | Meaning |
 |---|---|
 | `CW_TEMPORAL_ADDRESS` | Temporal frontend, `host:port` (default `localhost:7233`; `temporal:7233` in Compose). The worker retries for about a minute while Temporal starts, then exits with a plain message |
 | `CW_TEMPORAL_NAMESPACE` | Temporal namespace (default `default`) |
-| `CW_TASK_QUEUE` | Task queue to serve (default `chainwright-flows`) |
+| `CW_WORKER_QUEUES` | Queues to serve, comma-separated: `flows`, `api`, `web`, `telco`, `mobile`, `perf` (default all). A queue that no worker serves leaves its steps waiting |
+| `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME`, `CW_DB_USER`, `CW_DB_PASSWORD` | The control-plane Postgres, as for the API. The worker applies pending migrations at start, like the API |
 | `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |
 
 ## One step, in detail

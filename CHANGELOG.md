@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- The control-plane schema, migrations and connection helpers moved from `apps/api/src/db` to a new shared package, `packages/store` (`@chainwright/store`). The orchestrator now needs the `CW_DB_*` settings and serves the queues in `CW_WORKER_QUEUES`.
 - NATS left the Docker Compose stack: Temporal task queues route steps to workers ([ADR 0017](docs/adr/0017-orchestrated-runs.md), which supersedes ADR 0008).
 - A missing secret now says how to provide it, for example `Secret "pin" is not set. Set the CW_SECRET_PIN environment variable.` (was `"secrets.pin" has no value`).
 - `cw list --json` entries now include `issues` (every validation error and warning with its line), and file paths use `/` on every system. Flow finding and loading moved from the CLI into the engine (`flow-source.ts`) so the CLI and the API share it.
@@ -14,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- One activity per step in the orchestrator (ADR 0017): `planFlow`, `runStep`, `endRun` and `finishFlow` activities on queues per channel; flow snapshots and run state in Postgres (`run_flows`, migration `0004_orchestration`); `runStep` is idempotent, heartbeats, and notes in the evidence when a step ran again after a lost worker; cancellation skips the remaining main steps and still runs cleanup; web steps go back to the worker that holds the run's browser. The engine gains `signal`, `cancelled` and `stepTimeBudget()`. Tested by killing a worker process mid-step and seeing a new worker finish the run.
 - Orchestrator walking skeleton (`services/orchestrator`, Temporal TypeScript SDK 1.26): a `flowRun` workflow that runs a whole flow as one activity, a worker that connects with retries and reads secrets from `CW_SECRETS_DIR`, `startFlowRun()` for clients, and an `orchestrator` service in Docker Compose. CI runs the workflow tests against Temporal's local development server.
 - ADR 0017 and the orchestrated-run design: a `suiteRun` workflow with `flowRun` children, one `runStep` activity per step calling the engine, flows and run state in Postgres (never in Temporal history), task queues per channel, one worker owning a run's browser, cleanup after cancellation, versioning rules.
 - Engine step API: `startRun`, `runNextStep`, `finishRun` and `endRun` run a flow one step at a time with a plain-JSON `RunState` (no secret values), so each step can run as a separate activity. `runFlow` now runs on top of it with unchanged behaviour.

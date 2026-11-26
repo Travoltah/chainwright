@@ -1,65 +1,165 @@
 /**
- * The walking skeleton against Temporal's local development server (build plan slice 2.3). Runs when
- * CW_TEST_TEMPORAL=1 (CI sets it); the first run downloads the Temporal CLI.
+ * Orchestrated runs against Temporal's local development server and a real Postgres (build plan slice 2.4).
+ * Runs when CW_TEST_PG_HOST is set and CW_TEST_TEMPORAL=1 (CI sets both); the first run downloads the Temporal CLI.
  */
 import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { WorkflowFailedError } from '@temporalio/client';
+import { CancelledFailure, WorkflowFailedError } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import type { Worker } from '@temporalio/worker';
-import { createActivities } from './activities.js';
+import { CANCELLED_MESSAGE } from '@chainwright/engine';
 import { startFlowRun } from './client.js';
-import { EXAMPLE_FILE, exampleFlowSource, startFakePublicApi } from './test-support.js';
-import { FLOWS_QUEUE } from './types.js';
-import { createWorker } from './worker.js';
+import { createTestDb, createTestRun, EXAMPLE_FILE, exampleFlowSource, flowFrom, startFakeApi, temporalSkip, type FakeApi, type TestDb } from './test-support.js';
+import { createWorkers, type RunningWorkers } from './worker.js';
 
-const enabled = process.env['CW_TEST_TEMPORAL'] === '1';
+const flow = (id: string, lines: string[]): ReturnType<typeof flowFrom> => flowFrom([`flow: ${id}`, `id: ${id}`, ...lines, ''].join('\n'));
+const api = (id: string, path: string, extra: string[] = []): string[] => [`  - id: ${id}`, '    channel: api', `    request: { url: "\${env.baseUrl}${path}" }`, ...extra];
 
-describe('flowRun workflow (integration)', { skip: enabled ? false : 'set CW_TEST_TEMPORAL=1 to run' }, () => {
+async function stepsOf(t: TestDb, runFlowId: string): Promise<{ step_id: string; status: string; message: string | null; evidence: unknown }[]> {
+  return await t.db.selectFrom('run_steps').select(['step_id', 'status', 'message', 'evidence']).where('run_flow_id', '=', runFlowId).orderBy('flow_step').execute();
+}
+
+describe('orchestrated runs with in-process workers (integration)', { skip: temporalSkip }, () => {
   let env: TestWorkflowEnvironment;
-  let worker: Worker;
+  let t: TestDb;
+  let fake: FakeApi;
+  let workers: RunningWorkers;
   let running: Promise<void>;
-  let api: Awaited<ReturnType<typeof startFakePublicApi>>;
 
   before(async () => {
-    api = await startFakePublicApi();
+    t = await createTestDb();
+    fake = await startFakeApi();
     env = await TestWorkflowEnvironment.createLocal();
-    worker = await createWorker({ connection: env.nativeConnection, taskQueue: FLOWS_QUEUE, activities: createActivities() });
-    running = worker.run();
+    workers = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId: 'test-worker' });
+    running = workers.run();
   });
 
   after(async () => {
-    worker?.shutdown();
+    workers?.shutdown();
     await running;
     await env?.teardown();
-    await api?.close();
+    await fake?.close();
+    await t?.close();
   });
 
-  it('runs the example flow through Temporal', async () => {
-    const handle = await startFlowRun(env.client, {
-      runId: 'test-run-example',
-      file: EXAMPLE_FILE,
-      flowSource: await exampleFlowSource(),
-      env: { baseUrl: api.baseUrl },
-    });
-    assert.equal(handle.workflowId, 'test-run-example');
-    const result = await handle.result();
-    assert.equal(result.status, 'passed');
+  it('runs the example flow one activity per step and stores every step', async () => {
+    const { runFlowIds } = await createTestRun(t.db, [{ file: EXAMPLE_FILE, flow: flowFrom(await exampleFlowSource()) }], { env: { baseUrl: fake.baseUrl } });
+    const id = runFlowIds[0] ?? '';
+    const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id })).result();
+    assert.deepEqual(result, { runFlowId: id, flowId: 'examples.public-api-smoke', status: 'passed', steps: 3 });
     assert.deepEqual(
-      result.steps.map((s) => `${s.id}:${s.status}`),
+      (await stepsOf(t, id)).map((s) => `${s.step_id}:${s.status}`),
       ['create_post:passed', 'get_author:passed', 'list_posts:passed'],
     );
   });
 
-  it('fails the workflow at once for an invalid flow, with the reason', async () => {
-    const handle = await startFlowRun(env.client, { runId: 'test-run-invalid', file: 'bad.flow.yaml', flowSource: 'flow: Bad\nsteps: 3\n' });
-    await assert.rejects(handle.result(), (e: unknown) => {
-      assert.ok(e instanceof WorkflowFailedError);
-      // Temporal wraps it: workflow failed -> activity failed -> our InvalidFlow failure with the plain message.
-      const messages: string[] = [];
-      for (let c: unknown = e; c instanceof Error; c = c.cause) messages.push(c.message);
-      assert.ok(messages.some((m) => /bad\.flow\.yaml cannot run/.test(m)), messages.join(' / '));
-      return true;
+  it('keeps one browser for a run across web steps, on the worker that holds it', async () => {
+    const web = flow('t.web', [
+      'steps:',
+      '  - id: open',
+      '    channel: web',
+      '    actions: [{ goto: /page }, { click: { role: button, name: Press } }]',
+      '  - id: check',
+      '    channel: web',
+      '    actions: [{ expect: { target: { text: Clicked }, visible: true } }]',
+    ]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'web.flow.yaml', flow: web }], { web: { baseUrl: fake.baseUrl, screenshots: 'off' } });
+    const id = runFlowIds[0] ?? '';
+    const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id })).result();
+    const steps = await stepsOf(t, id);
+    assert.equal(result.status, 'passed', JSON.stringify(steps.map((s) => s.message)));
+    assert.equal(workers.workerQueue, 'chainwright-web/test-worker');
+  });
+
+  it('runs cleanup after a cancellation and marks the flow run cancelled', async () => {
+    const f = flow('t.cancel', ['steps:', ...api('first', '/fast'), ...api('stuck', '/hang'), ...api('after', '/fast'), 'teardown:', ...api('tidy', '/fast')]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'cancel.flow.yaml', flow: f }], { env: { baseUrl: fake.baseUrl } });
+    const id = runFlowIds[0] ?? '';
+    const handle = await startFlowRun(env.client, `flow-${id}`, { runFlowId: id, heartbeatTimeoutMs: 3_000 });
+    await fake.reached('/hang');
+    await handle.cancel();
+    await assert.rejects(handle.result(), (e: unknown) => e instanceof WorkflowFailedError && e.cause instanceof CancelledFailure);
+
+    const steps = await stepsOf(t, id);
+    assert.deepEqual(
+      steps.map((s) => `${s.step_id}:${s.status}`),
+      ['first:passed', 'stuck:error', 'after:skipped', 'tidy:passed'],
+    );
+    assert.equal(steps[1]?.message, CANCELLED_MESSAGE);
+    assert.equal(steps[2]?.message, 'Skipped because the run was cancelled');
+    const rf = await t.db.selectFrom('run_flows').select('status').where('id', '=', id).executeTakeFirstOrThrow();
+    assert.equal(rf.status, 'cancelled');
+  });
+});
+
+describe('a worker killed mid-run (integration)', { skip: temporalSkip }, () => {
+  let env: TestWorkflowEnvironment;
+  let t: TestDb;
+  let fake: FakeApi;
+  const children: ChildProcess[] = [];
+
+  /** Starts the real worker process (dist/main.js) and resolves when it serves its queues. */
+  const startWorkerProcess = (): Promise<ChildProcess> =>
+    new Promise((resolveStarted, reject) => {
+      const child = spawn(process.execPath, [resolve(process.cwd(), 'services/orchestrator/dist/main.js')], {
+        env: {
+          ...process.env,
+          CW_TEMPORAL_ADDRESS: env.address,
+          CW_DB_HOST: t.settings.host,
+          CW_DB_PORT: String(t.settings.port),
+          CW_DB_USER: t.settings.user,
+          CW_DB_PASSWORD: t.settings.password,
+          CW_DB_NAME: t.settings.database,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      children.push(child);
+      let output = '';
+      const onData = (chunk: Buffer): void => {
+        output += chunk.toString();
+        if (output.includes('serving chainwright-flows')) resolveStarted(child);
+      };
+      child.stdout?.on('data', onData);
+      child.stderr?.on('data', (c: Buffer) => (output += c.toString()));
+      child.on('exit', (code) => reject(new Error(`The worker exited early (code ${code}): ${output}`)));
     });
+
+  before(async () => {
+    t = await createTestDb();
+    fake = await startFakeApi();
+    env = await TestWorkflowEnvironment.createLocal();
+  });
+
+  after(async () => {
+    for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
+    await env?.teardown();
+    await fake?.close();
+    await t?.close();
+  });
+
+  it('finishes the run on a new worker after the first one is killed mid-step', async () => {
+    const f = flow('t.crash', ['steps:', ...api('first', '/fast'), ...api('slow', '/slow-once'), ...api('last', '/fast')]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'crash.flow.yaml', flow: f }], { env: { baseUrl: fake.baseUrl } });
+    const id = runFlowIds[0] ?? '';
+
+    const first = await startWorkerProcess();
+    const handle = await startFlowRun(env.client, `flow-${id}`, { runFlowId: id, heartbeatTimeoutMs: 3_000 });
+    await fake.reached('/slow-once');
+    first.kill('SIGKILL');
+    await new Promise((r) => first.once('exit', r));
+
+    await startWorkerProcess();
+    const result = await handle.result();
+    assert.equal(result.status, 'passed');
+
+    const steps = await stepsOf(t, id);
+    assert.deepEqual(
+      steps.map((s) => `${s.step_id}:${s.status}`),
+      ['first:passed', 'slow:passed', 'last:passed'],
+      'each step is stored once, in order',
+    );
+    assert.equal(fake.hits.get('/slow-once'), 2, 'the slow step reached the system under test twice');
+    assert.match(JSON.stringify(steps[1]?.evidence), /ran again \(attempt 2\)/);
   });
 });

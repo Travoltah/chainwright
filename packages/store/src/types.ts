@@ -1,0 +1,161 @@
+import type { ColumnType, Generated, Insertable, JSONColumnType, Selectable, Updateable } from 'kysely';
+
+/** Timestamps are written as Date or ISO text and read back as Date. */
+type Timestamp = ColumnType<Date, Date | string, Date | string>;
+type CreatedAt = ColumnType<Date, Date | string | undefined, never>;
+type UpdatedAt = ColumnType<Date, Date | string | undefined, Date | string>;
+
+export const RUN_STATUSES = ['queued', 'running', 'passed', 'failed', 'incomplete', 'cancelled', 'error'] as const;
+export type RunStatusValue = (typeof RUN_STATUSES)[number];
+
+export const STEP_STATUSES = ['passed', 'failed', 'error', 'skipped', 'not_compiled'] as const;
+export type StepStatusValue = (typeof STEP_STATUSES)[number];
+
+export const PHASES = ['setup', 'steps', 'teardown'] as const;
+
+/** Roles from the security model, lowest first; each role can do everything the roles before it can. */
+export const ROLES = ['viewer', 'runner', 'author', 'admin', 'owner'] as const;
+export type Role = (typeof ROLES)[number];
+
+export interface ProjectsTable {
+  id: Generated<string>;
+  slug: string;
+  name: string;
+  flows_path: string;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+export interface EnvironmentsTable {
+  id: Generated<string>;
+  project_id: string;
+  name: string;
+  /** The env, data, databases and web sections of an environment file. Never secret values. */
+  config: JSONColumnType<Record<string, unknown>>;
+  secret_names: ColumnType<string[], string[] | undefined, string[]>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+export interface RunsTable {
+  id: Generated<string>;
+  project_id: string;
+  environment_id: string | null;
+  /** Kept so history still says which environment ran after the environment is deleted. */
+  environment_name: string | null;
+  status: ColumnType<RunStatusValue, RunStatusValue | undefined, RunStatusValue>;
+  selection: JSONColumnType<Record<string, unknown>>;
+  trigger: string;
+  created_by: string;
+  queued_at: CreatedAt;
+  started_at: Timestamp | null;
+  finished_at: Timestamp | null;
+  summary: JSONColumnType<Record<string, unknown>> | null;
+  /** Why a run ended in `error`, in plain words. */
+  message: string | null;
+  /** JUnit XML for the finished run (secrets masked). */
+  junit_xml: string | null;
+  /** The environment's sections when the run started, for orchestrated runs. Never secret values. */
+  environment_config: JSONColumnType<Record<string, unknown>> | null;
+  /** Secret names the environment listed when the run started. */
+  secret_names: ColumnType<string[], string[] | undefined, string[]>;
+}
+
+export const FLOW_RUN_STATUSES = ['passed', 'failed', 'incomplete', 'cancelled'] as const;
+export type FlowRunStatus = (typeof FLOW_RUN_STATUSES)[number];
+
+/** One flow (or one data row of a flow) in a run: its snapshot and its state between steps (ADR 0017). */
+export interface RunFlowsTable {
+  id: Generated<string>;
+  run_id: string;
+  /** Order within the run. */
+  position: number;
+  file: string;
+  /** The parsed flow as it was when the run started. */
+  flow: JSONColumnType<Record<string, unknown>>;
+  row_number: number | null;
+  row_label: string | null;
+  row_data: JSONColumnType<Record<string, unknown>> | null;
+  /** The engine's RunState: plain JSON, no secret values. */
+  state: JSONColumnType<Record<string, unknown>>;
+  status: FlowRunStatus | null;
+  updated_at: UpdatedAt;
+  finished_at: Timestamp | null;
+}
+
+export interface RunStepsTable {
+  id: Generated<string>;
+  run_id: string;
+  /** Order of the step within the run (across flows and rows). */
+  position: number;
+  flow_id: string;
+  flow_file: string | null;
+  row_label: string | null;
+  /** 1-based dataset row number, when the flow ran once per row. */
+  row_number: number | null;
+  phase: (typeof PHASES)[number];
+  step_id: string;
+  label: string | null;
+  channel: string;
+  status: StepStatusValue;
+  attempts: number;
+  started_at: Timestamp | null;
+  duration_ms: number;
+  message: string | null;
+  /** Assertions and extracted values, masked before writing. */
+  outputs: JSONColumnType<Record<string, unknown>>;
+  /** Evidence references, masked before writing. */
+  evidence: JSONColumnType<unknown[]>;
+  /** The flow run that produced the step (orchestrated runs). */
+  run_flow_id: string | null;
+  /** Position of the step within its flow run (orchestrated runs). */
+  flow_step: number | null;
+}
+
+export interface ApiTokensTable {
+  id: Generated<string>;
+  name: string;
+  /** SHA-256 of the token, hex. The token itself is never stored. */
+  token_hash: string;
+  /** First characters of the token, shown so people can tell tokens apart. */
+  token_prefix: string;
+  role: Role;
+  /** Null means the token works for every project. */
+  project_id: string | null;
+  created_by: string;
+  created_at: CreatedAt;
+  expires_at: Timestamp | null;
+  last_used_at: Timestamp | null;
+  revoked_at: Timestamp | null;
+}
+
+export interface AuditLogTable {
+  id: Generated<string>;
+  at: CreatedAt;
+  actor: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  details: JSONColumnType<Record<string, unknown>>;
+}
+
+/** Every table the API owns. */
+export interface Database {
+  projects: ProjectsTable;
+  environments: EnvironmentsTable;
+  runs: RunsTable;
+  run_steps: RunStepsTable;
+  audit_log: AuditLogTable;
+  api_tokens: ApiTokensTable;
+  run_flows: RunFlowsTable;
+}
+
+export type Project = Selectable<ProjectsTable>;
+export type NewProject = Insertable<ProjectsTable>;
+export type ProjectUpdate = Updateable<ProjectsTable>;
+export type Environment = Selectable<EnvironmentsTable>;
+export type Run = Selectable<RunsTable>;
+export type RunStep = Selectable<RunStepsTable>;
+export type AuditEntry = Selectable<AuditLogTable>;
+export type ApiToken = Selectable<ApiTokensTable>;
+export type RunFlow = Selectable<RunFlowsTable>;

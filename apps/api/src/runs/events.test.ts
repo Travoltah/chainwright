@@ -21,6 +21,8 @@ function run(overrides: Partial<Run> = {}): Run {
     summary: { status: 'passed' },
     message: null,
     junit_xml: '<testsuites/>',
+    environment_config: null,
+    secret_names: [],
     ...overrides,
   };
 }
@@ -45,6 +47,8 @@ function step(position: number): RunStep {
     message: null,
     outputs: { assertions: [], extracted: {} },
     evidence: [{ kind: 'response', label: 'Response', content: 'large' }],
+    run_flow_id: null,
+    flow_step: null,
   };
 }
 

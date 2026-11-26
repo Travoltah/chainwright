@@ -10,7 +10,7 @@ import { sql } from 'kysely';
 import { createApp } from '../app.js';
 import { loadConfig, type ApiConfig } from '../config.js';
 import { createDatabase, DatabaseStartupError, migrateToLatest, waitForDatabase, type Db } from './database.js';
-import { MIGRATIONS } from './migrations/index.js';
+import { MIGRATIONS } from '@chainwright/store';
 
 const env = process.env;
 const enabled = Boolean(env['CW_TEST_PG_HOST']);
@@ -56,7 +56,7 @@ describe('API database (integration)', { skip: enabled ? false : 'set CW_TEST_PG
       order by table_name`.execute(db);
     assert.deepEqual(
       rows.rows.map((r) => r.table_name),
-      ['api_tokens', 'audit_log', 'environments', 'projects', 'run_steps', 'runs'],
+      ['api_tokens', 'audit_log', 'environments', 'projects', 'run_flows', 'run_steps', 'runs'],
     );
   });
 

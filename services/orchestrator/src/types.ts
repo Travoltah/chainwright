@@ -1,51 +1,103 @@
 /**
- * Inputs and outputs of the orchestrator's workflows and activities. Imported by workflow code, so it must
- * not import Node modules or the engine at run time (type imports only).
+ * Inputs and outputs of the orchestrator's workflows and activities (ADR 0017). Imported by workflow code, so
+ * it must not import Node modules or the engine at run time (type imports only). Payloads carry ids, positions
+ * and statuses only: flows, run state and results live in Postgres.
  */
-import type { RunStatus, StepStatus } from '@chainwright/engine';
+import type { StepStatus } from '@chainwright/engine';
+import type { FlowRunStatus } from '@chainwright/store';
 
-/** Task queue for workflows and, in the walking skeleton, for the whole-flow activity (ADR 0017). */
-export const FLOWS_QUEUE = 'chainwright-flows';
+/** Task queues. Workflows and flow-level activities use `flows`; steps go to the queue of their channel. */
+export const QUEUES = {
+  flows: 'chainwright-flows',
+  api: 'chainwright-api',
+  web: 'chainwright-web',
+  telco: 'chainwright-telco',
+  mobile: 'chainwright-mobile',
+  perf: 'chainwright-perf',
+} as const;
+export type QueueName = keyof typeof QUEUES;
+export const QUEUE_NAMES = Object.keys(QUEUES) as QueueName[];
 
-/**
- * One flow to run. Walking skeleton (slice 2.3): the flow travels as YAML text. Slice 2.4 replaces this with
- * ids that point at the flow snapshot and run state in Postgres, so history holds only ids and statuses.
- * Never put secret values here; list secret names and the worker resolves them.
- */
-export interface FlowRunInput {
-  /** The run id; also the workflow id. */
-  runId: string;
-  /** Where the flow came from, for messages. */
-  file: string;
-  /** The flow file's YAML text. */
-  flowSource: string;
-  env?: Record<string, unknown>;
-  data?: Record<string, unknown>;
-  databases?: unknown;
-  web?: unknown;
-  /** Secrets the environment lists; the worker adds every ${secrets.x} the flow uses. */
-  secretNames?: string[];
+/** The task queue a step of this channel runs on. */
+export function queueForChannel(channel: string): string {
+  switch (channel) {
+    case 'api':
+    case 'db':
+      return QUEUES.api;
+    case 'web':
+      return QUEUES.web;
+    case 'ussd':
+    case 'sms':
+      return QUEUES.telco;
+    case 'mobile':
+      return QUEUES.mobile;
+    case 'perf':
+      return QUEUES.perf;
+    default:
+      return QUEUES.api;
+  }
 }
 
-/** A step's outcome without evidence or extracted values, which stay out of Temporal history. */
-export interface StepOutcome {
-  id: string;
-  phase: string;
+/** Input of the flowRun workflow: one flow (or one data row of a flow) stored in run_flows. */
+export interface FlowRunInput {
+  runFlowId: string;
+  /** How long a step may go without a heartbeat before Temporal gives it to another worker. Default 30 s. */
+  heartbeatTimeoutMs?: number;
+}
+
+export interface PlannedStep {
+  stepId: string;
+  channel: string;
+  /** The engine's time budget for the step (timeouts and retries), in milliseconds. */
+  budgetMs: number;
+}
+
+export interface FlowPlan {
+  runFlowId: string;
+  flowId: string;
+  steps: PlannedStep[];
+}
+
+export interface StepInput {
+  runFlowId: string;
+  /** The step's position in setup, steps, teardown. */
+  position: number;
+  /** The run was cancelled: skip main steps, still run teardown. */
+  cancelled?: boolean;
+  /** The worker that held this run's browser is gone: web steps end in error without running. */
+  browserLost?: boolean;
+}
+
+export interface StepReport {
+  position: number;
+  stepId: string;
   status: StepStatus;
-  attempts: number;
-  durationMs: number;
-  message?: string;
+  /** Later main steps will be skipped. */
+  blocked: boolean;
+  /** For web steps: the queue of the worker that now holds this run's browser. */
+  workerQueue?: string;
+  /** The step ran again because an earlier attempt's worker was lost. */
+  repeated?: boolean;
 }
 
 export interface FlowRunOutput {
-  runId: string;
+  runFlowId: string;
   flowId: string;
-  status: RunStatus;
-  durationMs: number;
-  steps: StepOutcome[];
+  status: FlowRunStatus;
+  steps: number;
 }
 
-/** The activities workflows call. */
+/** Activities on the flows queue. */
 export interface FlowActivities {
-  runWholeFlow(input: FlowRunInput): Promise<FlowRunOutput>;
+  planFlow(runFlowId: string): Promise<FlowPlan>;
+  finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput>;
 }
+
+/** Activities on the channel queues (and the flows queue, for steps whose browser was lost). */
+export interface StepActivities {
+  runStep(input: StepInput): Promise<StepReport>;
+  /** Closes the run's browser on the worker that holds it. */
+  endRun(runFlowId: string): Promise<void>;
+}
+
+export type Activities = FlowActivities & StepActivities;

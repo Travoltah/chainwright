@@ -112,7 +112,7 @@ services:
       - "127.0.0.1:3000:3000"
 
   orchestrator:
-    # Temporal worker that runs flows (ADR 0017). Walking skeleton: workflows and activities on one queue.
+    # Temporal worker that runs flows one activity per step (ADR 0017).
     build:
       context: ../..
       dockerfile: services/orchestrator/Dockerfile
@@ -120,10 +120,21 @@ services:
     restart: unless-stopped
     environment:
       CW_TEMPORAL_ADDRESS: temporal:7233
+      CW_DB_HOST: postgres
+      CW_DB_PORT: 5432
+      CW_DB_NAME: chainwright
+      CW_DB_USER: ${POSTGRES_USER}
+      CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
       CW_SECRETS_DIR: /run/chainwright/secrets
+      # Queues this worker serves; default all: flows,api,web,telco,mobile,perf
+      CW_WORKER_QUEUES: ${CW_WORKER_QUEUES:-}
     volumes:
       - ./secrets:/run/chainwright/secrets:ro
-    depends_on: [temporal]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      temporal:
+        condition: service_started
 
   # ---------- Optional: local test doubles (profile "telco") ----------
   mailpit:

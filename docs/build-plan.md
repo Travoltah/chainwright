@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.4
-- **Last completed:** 2.3 Walking skeleton: `services/orchestrator`, `flowRun` workflow, worker, Compose service
+- **Next slice:** 2.5
+- **Last completed:** 2.4 One activity per step: `packages/store`, `run_flows`, idempotent `runStep`, cleanup after cancellation, browser owner routing
 
 ### Waiting on you
 
@@ -135,7 +135,7 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
 - [x] **2.3 Walking skeleton.** A worker workspace (`services/orchestrator`, Temporal TypeScript SDK) and a
   `flowRun` workflow that runs the whole flow as one activity, plus an `orchestrator` Compose service.
   *Done when:* a test against Temporal's test server runs an example flow.
-- [ ] **2.4 One activity per step.** `runStep` activities on per-channel queues, with the flow snapshot and
+- [x] **2.4 One activity per step.** `runStep` activities on per-channel queues, with the flow snapshot and
   `RunState` in Postgres (`run_flows`, `run_states`) as ADR 0017 sets out. Step retries and timeouts stay in the
   engine; activity timeouts are worked out from them, and Temporal retries only lost workers. The cleanup phase
   always runs, even after cancellation.
@@ -265,4 +265,9 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   linux-x64 and linux-arm64 in the image (found in 2.3).
 - **Postgres host port in Compose:** `127.0.0.1:5432` clashes with a locally installed Postgres. Consider making the host
   port configurable (`CW_PG_PORT`, default 5432) (found in 2.3).
+- **A queue no worker serves leaves steps waiting** (for example `chainwright-telco` when a worker runs with
+  `CW_WORKER_QUEUES=flows,api`). Add a schedule-to-start timeout that ends such a step in `error` with a message naming
+  the queue (found in 2.4).
+- **The API's in-process executor writes `run_steps` its own way.** Share the step-row code with the orchestrator's
+  `runStep` when the API moves to the orchestrator in 2.5 (found in 2.4).
 - (The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are decided in ADR 0017.)

@@ -9,12 +9,14 @@ import { after, before, describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters } from './adapters/registry.js';
 import {
+  CANCELLED_MESSAGE,
   endRun,
   finishRun,
   runFlow,
   runNextStep,
   startRun,
   stepsInOrder,
+  stepTimeBudget,
   type RunEvent,
   type RunResult,
   type RunState,
@@ -185,6 +187,67 @@ describe('step-level runner', () => {
     } finally {
       await adapters.close();
     }
+  });
+
+  it('after a cancellation, skips main steps (even runAlways) as cancelled and still runs teardown', async () => {
+    const flow = flowFrom(failing);
+    const adapters = createDefaultAdapters({});
+    try {
+      let state = startRun(flow);
+      const results: StepResult[] = [];
+      for (let next; (next = await runNextStep(flow, state, { env: { baseUrl }, adapters, cancelled: true })) !== null; ) {
+        state = next.state;
+        results.push(next.result);
+      }
+      assert.deepEqual(
+        results.map((r) => `${r.id}:${r.status}:${r.message ?? ''}`),
+        [
+          'broken:skipped:Skipped because the run was cancelled',
+          'cashout:skipped:Skipped because the run was cancelled',
+          'always:skipped:Skipped because the run was cancelled',
+          'plain:skipped:Skipped because the run was cancelled',
+          'reverse:skipped:Skipped because it needs values from steps that did not run: cashout',
+        ],
+      );
+      assert.equal(state.blocked, true);
+    } finally {
+      await adapters.close();
+    }
+  });
+
+  it('stops a running step when its signal is aborted, and blocks the rest', async () => {
+    const hang = createServer(() => undefined);
+    await new Promise<void>((r) => hang.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(hang.address() as AddressInfo).port}/`;
+    const flow = flowFrom(`flow: Hang\nid: t.hang\nsteps:\n  - id: stuck\n    channel: api\n    retry: { attempts: 3 }\n    request: { url: "${url}" }\n`);
+    const adapters = createDefaultAdapters({});
+    const controller = new AbortController();
+    try {
+      setTimeout(() => controller.abort(), 100);
+      const started = Date.now();
+      const next = await runNextStep(flow, startRun(flow), { adapters, signal: controller.signal });
+      assert.ok(next);
+      assert.equal(next.result.status, 'error');
+      assert.equal(next.result.message, CANCELLED_MESSAGE);
+      assert.equal(next.result.attempts, 1, 'no retry after a cancellation');
+      assert.equal(next.state.blocked, true);
+      assert.ok(Date.now() - started < 5_000);
+    } finally {
+      await adapters.close();
+      hang.closeAllConnections();
+      hang.close();
+    }
+  });
+
+  it('works out each step time budget from its timeout, retries and delays', () => {
+    const flow = flowFrom(
+      'flow: B\nid: t.b\nsteps:\n  - id: a\n    channel: api\n    request: { url: "http://x" }\n' +
+        '  - id: b\n    channel: api\n    timeout: 5s\n    retry: { attempts: 3, delay: 2s }\n    request: { url: "http://x" }\n',
+    );
+    assert.deepEqual(
+      stepsInOrder(flow).map(({ step }) => stepTimeBudget(step)),
+      [30_000, 3 * 5_000 + 2 * 2_000],
+    );
   });
 
   it('returns null after the last step and refuses a state from another flow', async () => {

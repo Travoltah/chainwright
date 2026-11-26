@@ -85,12 +85,13 @@ flowchart TB
 |---|---|
 | `packages/flow-schema` | Flow format: schema, parser, semantic validator, `${...}` expression language. No runtime dependencies beyond `zod` and `yaml`, so the studio, CLI and agents can all share it. |
 | `packages/engine` | Runs a flow: interpolation, adapters, extraction, assertions, retries, timeouts, masking, reports. See [engine.md](engine.md). |
+| `packages/store` | The control-plane Postgres schema, migrations and connection helpers, shared by the API and the orchestrator. |
 | `packages/author` | The AI Author: compiles plain-English intents into validated steps with Claude. See [AI Author](../guides/ai-author.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
-| `services/orchestrator` | Temporal workflows and the worker (walking skeleton built; milestone M2). See [Orchestrated runs](engine.md#orchestrated-runs). |
+| `services/orchestrator` | Temporal workflows and the worker: one activity per step, cleanup after cancellation, one browser owner per run (milestone M2). See [Orchestrated runs](engine.md#orchestrated-runs). |
 
-Dependencies point one way: `cli → author, engine → flow-schema`, `api → engine → flow-schema` and `orchestrator → engine → flow-schema`.
+Dependencies point one way: `cli → author, engine → flow-schema`, `api → engine, store` and `orchestrator → engine, store`.
 
 ## How a cross-channel run works
 
