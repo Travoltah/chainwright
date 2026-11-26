@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.3
-- **Last completed:** 2.2 ADR 0017: one activity per step, run state in Postgres, task queues per channel, NATS removed
+- **Next slice:** 2.4
+- **Last completed:** 2.3 Walking skeleton: `services/orchestrator`, `flowRun` workflow, worker, Compose service
 
 ### Waiting on you
 
@@ -132,7 +132,7 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
   where web browser sessions live (one worker owns a run's browser), versioning rules, and a decision on
   NATS ([0008](adr/0008-nats-job-queues.md)): confirm it or replace it with Temporal task queues.
   *Done when:* the ADR is accepted and `docs/architecture/engine.md` and the overview describe the orchestrated path.
-- [ ] **2.3 Walking skeleton.** A worker workspace (`services/orchestrator`, Temporal TypeScript SDK) and a
+- [x] **2.3 Walking skeleton.** A worker workspace (`services/orchestrator`, Temporal TypeScript SDK) and a
   `flowRun` workflow that runs the whole flow as one activity, plus an `orchestrator` Compose service.
   *Done when:* a test against Temporal's test server runs an example flow.
 - [ ] **2.4 One activity per step.** `runStep` activities on per-channel queues, with the flow snapshot and
@@ -261,5 +261,8 @@ Broken into slices when Phase 1 is done. Rough order:
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
-- (none open. The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are
-  decided in ADR 0017.)
+- **Slim the orchestrator image** (735 MB): Temporal's native package ships binaries for every platform; keep only
+  linux-x64 and linux-arm64 in the image (found in 2.3).
+- **Postgres host port in Compose:** `127.0.0.1:5432` clashes with a locally installed Postgres. Consider making the host
+  port configurable (`CW_PG_PORT`, default 5432) (found in 2.3).
+- (The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are decided in ADR 0017.)

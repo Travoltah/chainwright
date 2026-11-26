@@ -93,6 +93,20 @@ built in milestone M2. The engine's part is the step API above; everything else 
   timers between short checking activities, so they hold no worker.
 - The in-process executor (`RunExecutor`) stays for tests and single-machine installs.
 
+**Built so far (slice 2.3, walking skeleton).** `services/orchestrator` has a `flowRun` workflow that runs a
+whole flow as one `runWholeFlow` activity on the `chainwright-flows` queue, and a worker (`node
+services/orchestrator/dist/main.js`, the `orchestrator` Compose service). For now the flow travels as YAML text in
+the workflow input and flows with a `data:` section are refused; the activity returns statuses and messages
+only, never evidence or extracted values. Slice 2.4 moves to one activity per step with the flow and state in
+Postgres.
+
+| Variable | Meaning |
+|---|---|
+| `CW_TEMPORAL_ADDRESS` | Temporal frontend, `host:port` (default `localhost:7233`; `temporal:7233` in Compose). The worker retries for about a minute while Temporal starts, then exits with a plain message |
+| `CW_TEMPORAL_NAMESPACE` | Temporal namespace (default `default`) |
+| `CW_TASK_QUEUE` | Task queue to serve (default `chainwright-flows`) |
+| `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |
+
 ## One step, in detail
 
 ```mermaid

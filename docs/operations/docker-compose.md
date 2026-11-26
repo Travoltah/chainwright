@@ -28,6 +28,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | minio | `minio/minio` | 9000 (S3 API), 9001 (console) | Evidence storage |
 | keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode) |
 | api | built from `apps/api/Dockerfile` | 3000 | Control-plane API ([control plane](../architecture/control-plane.md)); `curl 127.0.0.1:3000/health` |
+| orchestrator | built from `services/orchestrator/Dockerfile` | none | Temporal worker that runs flows ([orchestrated runs](../architecture/engine.md#orchestrated-runs)); reads `deploy/compose/secrets/` |
 
 Optional profiles:
 

@@ -1,0 +1,36 @@
+# Chainwright orchestrator worker (Temporal). Build from the repository root:
+#   docker build -f services/orchestrator/Dockerfile -t chainwright/orchestrator .
+# Debian slim, not Alpine: Temporal's native core is built for glibc.
+
+# ---------- build ----------
+FROM node:24-bookworm-slim AS build
+WORKDIR /repo
+COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
+COPY packages/flow-schema/package.json packages/flow-schema/
+COPY packages/engine/package.json packages/engine/
+COPY packages/author/package.json packages/author/
+COPY apps/cli/package.json apps/cli/
+COPY apps/api/package.json apps/api/
+COPY services/orchestrator/package.json services/orchestrator/
+RUN npm ci --ignore-scripts
+COPY packages packages
+COPY services services
+RUN npx tsc -b services/orchestrator
+
+# ---------- runtime ----------
+FROM node:24-bookworm-slim
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /repo/package.json /repo/package-lock.json ./
+COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
+COPY --from=build /repo/packages/engine/package.json packages/engine/
+COPY --from=build /repo/packages/author/package.json packages/author/
+COPY --from=build /repo/apps/cli/package.json apps/cli/
+COPY --from=build /repo/apps/api/package.json apps/api/
+COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
+RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/orchestrator && npm cache clean --force
+COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
+COPY --from=build /repo/packages/engine/dist packages/engine/dist
+COPY --from=build /repo/services/orchestrator/dist services/orchestrator/dist
+USER node
+CMD ["node", "services/orchestrator/dist/main.js"]

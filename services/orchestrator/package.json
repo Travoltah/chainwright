@@ -1,0 +1,27 @@
+{
+  "name": "@chainwright/orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Temporal workflows and workers that run flows durably (ADR 0017).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@chainwright/engine": "0.1.0",
+    "@chainwright/flow-schema": "0.1.0",
+    "@temporalio/activity": "1.26.0",
+    "@temporalio/client": "1.26.0",
+    "@temporalio/worker": "1.26.0",
+    "@temporalio/workflow": "1.26.0"
+  },
+  "devDependencies": {
+    "@temporalio/testing": "1.26.0"
+  }
+}

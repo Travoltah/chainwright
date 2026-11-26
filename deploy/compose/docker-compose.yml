@@ -111,6 +111,20 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
 
+  orchestrator:
+    # Temporal worker that runs flows (ADR 0017). Walking skeleton: workflows and activities on one queue.
+    build:
+      context: ../..
+      dockerfile: services/orchestrator/Dockerfile
+    image: chainwright/orchestrator:dev
+    restart: unless-stopped
+    environment:
+      CW_TEMPORAL_ADDRESS: temporal:7233
+      CW_SECRETS_DIR: /run/chainwright/secrets
+    volumes:
+      - ./secrets:/run/chainwright/secrets:ro
+    depends_on: [temporal]
+
   # ---------- Optional: local test doubles (profile "telco") ----------
   mailpit:
     profiles: [telco]

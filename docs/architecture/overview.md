@@ -88,9 +88,9 @@ flowchart TB
 | `packages/author` | The AI Author: compiles plain-English intents into validated steps with Claude. See [AI Author](../guides/ai-author.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
-| `services/orchestrator` | Temporal workflows and workers (being built, milestone M2). See [Orchestrated runs](engine.md#orchestrated-runs). |
+| `services/orchestrator` | Temporal workflows and the worker (walking skeleton built; milestone M2). See [Orchestrated runs](engine.md#orchestrated-runs). |
 
-Dependencies point one way: `cli → author, engine → flow-schema`.
+Dependencies point one way: `cli → author, engine → flow-schema`, `api → engine → flow-schema` and `orchestrator → engine → flow-schema`.
 
 ## How a cross-channel run works
 

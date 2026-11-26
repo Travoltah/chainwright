@@ -89,6 +89,17 @@ chainwright/
 │        │                      postgres.ts (Postgres driver), web.ts (Web channel, Playwright),
 │        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
+├─ services/
+│  └─ orchestrator/           Temporal workflows and worker (@chainwright/orchestrator, ADR 0017)
+│     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)
+│     └─ src/
+│        ├─ types.ts          Workflow and activity inputs and outputs; no Node imports (workflow-safe)
+│        ├─ workflows.ts      flowRun: deterministic, calls activities only
+│        ├─ activities.ts     runWholeFlow: runs the flow with the engine, secrets from the worker
+│        ├─ worker.ts         createWorker(), connectToTemporal() with retries
+│        ├─ client.ts         startFlowRun(): workflow id = run id
+│        ├─ config.ts         CW_TEMPORAL_ADDRESS, CW_TEMPORAL_NAMESPACE, CW_TASK_QUEUE, CW_SECRETS_DIR
+│        └─ main.ts           Worker process
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)
 │  └─ env/                    Example environment files

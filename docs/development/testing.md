@@ -53,6 +53,8 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/runs/secrets.integration.test.ts` | Real Postgres and a secrets folder: a flow using `${secrets.x}` passes, and the value is in no table, event stream or JUnit report; missing secrets and a missing `CW_SECRETS_DIR` explained (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/openapi/openapi.test.ts` | The OpenAPI document lists exactly the routes Nest serves; every `$ref` resolves; unique operation ids; public routes marked |
 | `apps/api/src/openapi/openapi.integration.test.ts` | Real Postgres: calls every documented route and checks each answer against its published response schema (skipped unless `CW_TEST_PG_HOST` is set) |
+| `services/orchestrator/src/activities.test.ts` | The whole-flow activity runs the example flow with the same step results as `runFlow`, resolves and masks secrets, explains a missing secrets folder, refuses invalid flows and data rows as non-retryable |
+| `services/orchestrator/src/workflows.integration.test.ts` | Temporal's local development server: the `flowRun` workflow runs `examples/flows/public-api-smoke.flow.yaml` (against a local stand-in for the public API) and fails at once for an invalid flow (skipped unless `CW_TEST_TEMPORAL=1`; the first run downloads the Temporal CLI) |
 | `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests

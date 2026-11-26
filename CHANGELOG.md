@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Orchestrator walking skeleton (`services/orchestrator`, Temporal TypeScript SDK 1.26): a `flowRun` workflow that runs a whole flow as one activity, a worker that connects with retries and reads secrets from `CW_SECRETS_DIR`, `startFlowRun()` for clients, and an `orchestrator` service in Docker Compose. CI runs the workflow tests against Temporal's local development server.
 - ADR 0017 and the orchestrated-run design: a `suiteRun` workflow with `flowRun` children, one `runStep` activity per step calling the engine, flows and run state in Postgres (never in Temporal history), task queues per channel, one worker owning a run's browser, cleanup after cancellation, versioning rules.
 - Engine step API: `startRun`, `runNextStep`, `finishRun` and `endRun` run a flow one step at a time with a plain-JSON `RunState` (no secret values), so each step can run as a separate activity. `runFlow` now runs on top of it with unchanged behaviour.
 - `GET /openapi.json`: an OpenAPI 3.1 document for the control-plane API, built from the zod schemas that validate requests plus response schemas checked against real responses in tests. New [API guide](docs/guides/api.md) (`docs/guides/api.md`) from an empty stack to a finished run with `curl`; a new CI job (`api-guide`) starts Postgres and the API with Docker Compose and runs every example (`npm run check:api-guide`).

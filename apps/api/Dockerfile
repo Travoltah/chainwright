@@ -11,6 +11,7 @@ COPY packages/engine/package.json packages/engine/
 COPY packages/author/package.json packages/author/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
+COPY services/orchestrator/package.json services/orchestrator/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY apps apps
@@ -26,6 +27,7 @@ COPY --from=build /repo/packages/engine/package.json packages/engine/
 COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
+COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache clean --force
 # The API validates environments with the engine, which uses flow-schema.
 COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
