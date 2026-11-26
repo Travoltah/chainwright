@@ -5,17 +5,9 @@
  */
 import type { StepStatus } from '@chainwright/engine';
 import type { FlowRunStatus } from '@chainwright/store';
+import { QUEUES, type QueueName, type RunProblem, type SuiteRunOutput } from '@chainwright/runs/workflow-api';
 
-/** Task queues. Workflows and flow-level activities use `flows`; steps go to the queue of their channel. */
-export const QUEUES = {
-  flows: 'chainwright-flows',
-  api: 'chainwright-api',
-  web: 'chainwright-web',
-  telco: 'chainwright-telco',
-  mobile: 'chainwright-mobile',
-  perf: 'chainwright-perf',
-} as const;
-export type QueueName = keyof typeof QUEUES;
+export { QUEUES, WORKFLOWS, type QueueName, type RunProblem, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs/workflow-api';
 export const QUEUE_NAMES = Object.keys(QUEUES) as QueueName[];
 
 /** The task queue a step of this channel runs on. */
@@ -91,6 +83,8 @@ export interface FlowRunOutput {
 export interface FlowActivities {
   planFlow(runFlowId: string): Promise<FlowPlan>;
   finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput>;
+  /** Stores the run's status, summary and JUnit report from its stored steps. */
+  finishRun(input: { runId: string; name: string; problems: RunProblem[]; cancelled: boolean }): Promise<SuiteRunOutput>;
 }
 
 /** Activities on the channel queues (and the flows queue, for steps whose browser was lost). */

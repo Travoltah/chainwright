@@ -4,7 +4,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { startRun } from '@chainwright/engine';
-import type { DataRow, Flow } from '@chainwright/flow-schema';
+import { rowLabel, type DataRow, type Flow } from '@chainwright/flow-schema';
+import type { SuiteEntry } from '@chainwright/engine';
 import type { Db } from '@chainwright/store';
 
 export interface FlowSnapshot {
@@ -34,4 +35,33 @@ export async function snapshotFlows(db: Db, runId: string, snapshots: FlowSnapsh
   });
   if (rows.length > 0) await db.insertInto('run_flows').values(rows).execute();
   return rows.map((r) => r.id);
+}
+
+/**
+ * Snapshots for a suite: one per flow, or one per data row for flows with a dataset, in run order. Returns the
+ * flow run ids grouped by flow, as the suiteRun workflow takes them.
+ */
+export async function snapshotSuite(db: Db, runId: string, entries: SuiteEntry[]): Promise<string[][]> {
+  const snapshots: FlowSnapshot[] = [];
+  const sizes: number[] = [];
+  for (const entry of entries) {
+    if (entry.rows) {
+      entry.rows.forEach((data, i) => {
+        const number = entry.rowNumbers?.[i] ?? i + 1;
+        snapshots.push({ position: snapshots.length, file: entry.file, flow: entry.flow, row: { number, label: rowLabel(data, number - 1), data } });
+      });
+      sizes.push(entry.rows.length);
+    } else {
+      snapshots.push({ position: snapshots.length, file: entry.file, flow: entry.flow });
+      sizes.push(1);
+    }
+  }
+  const ids = await snapshotFlows(db, runId, snapshots);
+  const groups: string[][] = [];
+  let at = 0;
+  for (const size of sizes) {
+    groups.push(ids.slice(at, at + size));
+    at += size;
+  }
+  return groups;
 }

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { ErrorBody } from '../errors.js';
-import { pgSkip, startTestApi, type TestApi } from '../test-support.js';
+import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import type { RunDetail, RunView } from './runs.controller.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
@@ -53,7 +53,7 @@ async function readEvents(base: string, runId: string, headers: Record<string, s
   return { status: res.status, type: res.headers.get('content-type'), events, raw };
 }
 
-describe('run events (integration)', { skip: pgSkip }, () => {
+for (const mode of RUN_MODES) describe(`run events (integration, ${mode})`, { skip: pgSkip }, () => {
   let api: TestApi;
   let server: Server;
   let root: string;
@@ -78,6 +78,7 @@ describe('run events (integration)', { skip: pgSkip }, () => {
     await mkdir(join(root, 'team'));
     await writeFile(join(root, 'team', 'slow.flow.yaml'), slowFlow);
     api = await startTestApi({
+      executor: mode,
       bootstrapToken: OWNER,
       flowsRoot: root,
       secretProvider: { resolve: async () => ({ api_token: SECRET }), missingHint: () => 'test hint' },

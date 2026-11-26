@@ -14,6 +14,7 @@ import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
 import { RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
 import { RunEventHub, storedEvents, type RunStreamEvent } from './events.js';
+import { RunWatcher } from './watcher.js';
 import { prepareRun, StartRunBody } from './selection.js';
 
 export interface RunView {
@@ -137,6 +138,8 @@ export class ProjectRunsController {
         selection: JSON.stringify(prepared.selection),
         trigger: 'api',
         created_by: principal.actor,
+        environment_config: JSON.stringify(environment?.config ?? {}),
+        secret_names: environment?.secret_names ?? [],
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -194,6 +197,7 @@ export class RunsController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly hub: RunEventHub,
+    private readonly watcher: RunWatcher,
   ) {}
 
   /**
@@ -219,8 +223,11 @@ export class RunsController {
     res.flushHeaders();
     res.write('retry: 2000\n\n');
 
+    let lastSent = after;
     const send = (e: RunStreamEvent): void => {
-      if (e.id > after) res.write(`id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e.data)}\n\n`);
+      if (e.id <= lastSent || res.writableEnded) return;
+      lastSent = e.id;
+      res.write(`id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e.data)}\n\n`);
     };
 
     let stop = (): void => undefined;
@@ -243,11 +250,34 @@ export class RunsController {
       return;
     }
 
-    // Not running in this process: replay what the database has.
-    const fresh = await this.db.selectFrom('runs').selectAll().where('id', '=', run.id).executeTakeFirstOrThrow();
-    const steps = await this.db.selectFrom('run_steps').selectAll().where('run_id', '=', run.id).orderBy('position').execute();
-    storedEvents(fresh, steps).forEach(send);
-    end();
+    // Not running in this process: send what the database has, and follow it until the run finishes
+    // (Temporal workers or another API instance store each step and notify).
+    let checking = false;
+    let again = false;
+    const check = async (): Promise<void> => {
+      if (checking) {
+        again = true;
+        return;
+      }
+      checking = true;
+      try {
+        do {
+          again = false;
+          const fresh = await this.db.selectFrom('runs').selectAll().where('id', '=', run.id).executeTakeFirst();
+          if (!fresh) return end();
+          const steps = await this.db.selectFrom('run_steps').selectAll().where('run_id', '=', run.id).orderBy('position').execute();
+          storedEvents(fresh, steps).forEach(send);
+          if (fresh.finished_at !== null) return end();
+        } while (again);
+      } catch {
+        end();
+      } finally {
+        checking = false;
+      }
+    };
+    stop = this.watcher.watch(run.id, () => void check());
+    keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
+    await check();
   }
 
   @Get(':runId')

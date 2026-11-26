@@ -7,6 +7,9 @@ import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { SecretProvider } from '@chainwright/engine';
+import { TestWorkflowEnvironment } from '@temporalio/testing';
+import { FolderSecretProvider } from '@chainwright/engine';
+import { createWorkers, type RunningWorkers } from '@chainwright/orchestrator';
 import { createApp } from './app.js';
 import type { ApiConfig } from './config.js';
 import { createDatabase, migrateToLatest, type Db } from './db/database.js';
@@ -15,6 +18,10 @@ const env = process.env;
 
 export const pgEnabled = Boolean(env['CW_TEST_PG_HOST']);
 export const pgSkip = pgEnabled ? false : 'set CW_TEST_PG_HOST to run';
+
+/** Where runs execute in tests. `temporal` needs Postgres and CW_TEST_TEMPORAL=1 (the first run downloads the Temporal CLI). */
+export type RunMode = 'in-process' | 'temporal';
+export const RUN_MODES: RunMode[] = ['in-process', ...(pgEnabled && env['CW_TEST_TEMPORAL'] === '1' ? (['temporal'] as const) : [])];
 
 export const pgServer: ApiConfig['db'] = {
   host: env['CW_TEST_PG_HOST'] ?? 'localhost',
@@ -39,7 +46,7 @@ export interface TestApi {
 
 /** Creates a fresh, migrated database and an API listening on a free port. */
 export async function startTestApi(
-  options: { bootstrapToken?: string; flowsRoot?: string; secretsDir?: string; secretProvider?: SecretProvider } = {},
+  options: { bootstrapToken?: string; flowsRoot?: string; secretsDir?: string; secretProvider?: SecretProvider; executor?: RunMode } = {},
 ): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
   const admin = createDatabase(pgServer);
@@ -47,10 +54,32 @@ export async function startTestApi(
   const settings = { ...pgServer, database: name };
   const db = createDatabase(settings);
   await migrateToLatest(db);
-  const config: ApiConfig = { port: 0, db: settings, flowsRoot: options.flowsRoot ?? process.cwd() };
+  const executor = options.executor ?? 'in-process';
+  const config: ApiConfig = {
+    port: 0,
+    db: settings,
+    flowsRoot: options.flowsRoot ?? process.cwd(),
+    runExecutor: executor,
+    temporal: { address: 'unused', namespace: 'default' },
+  };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
   if (options.secretsDir !== undefined) config.secretsDir = options.secretsDir;
-  const app = await createApp(config, { db, logger: false, ...(options.secretProvider ? { secretProvider: options.secretProvider } : {}) });
+
+  // Temporal mode: a local Temporal server and orchestrator workers in this process, sharing the database
+  // and the secrets the API would use.
+  let temporal: { env: TestWorkflowEnvironment; workers: RunningWorkers; running: Promise<void> } | undefined;
+  if (executor === 'temporal') {
+    const env = await TestWorkflowEnvironment.createLocal();
+    const secrets = options.secretProvider ?? (options.secretsDir !== undefined ? new FolderSecretProvider(options.secretsDir) : undefined);
+    const workers = await createWorkers({ connection: env.nativeConnection, db, ...(secrets ? { secrets } : {}) });
+    temporal = { env, workers, running: workers.run() };
+  }
+  const app = await createApp(config, {
+    db,
+    logger: false,
+    ...(options.secretProvider ? { secretProvider: options.secretProvider } : {}),
+    ...(temporal ? { temporalClient: temporal.env.client } : {}),
+  });
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
   const base = `http://127.0.0.1:${port}`;
@@ -72,6 +101,11 @@ export async function startTestApi(
     },
     close: async () => {
       await app.close();
+      if (temporal) {
+        temporal.workers.shutdown();
+        await temporal.running;
+        await temporal.env.teardown();
+      }
       await db.destroy();
       await sql`drop database if exists ${sql.id(name)} with (force)`.execute(admin);
       await admin.destroy();

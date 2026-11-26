@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.5
-- **Last completed:** 2.4 One activity per step: `packages/store`, `run_flows`, idempotent `runStep`, cleanup after cancellation, browser owner routing
+- **Next slice:** 2.6
+- **Last completed:** 2.5 API uses the orchestrator: `CW_RUN_EXECUTOR=temporal`, `suiteRun` with row and flow children, events through Postgres NOTIFY
 
 ### Waiting on you
 
@@ -140,7 +140,7 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
   engine; activity timeouts are worked out from them, and Temporal retries only lost workers. The cleanup phase
   always runs, even after cancellation.
   *Done when:* a test that kills the worker mid-run sees the run finish after a restart.
-- [ ] **2.5 API uses the orchestrator.** Starting a run starts a workflow. Progress is written to Postgres
+- [x] **2.5 API uses the orchestrator.** Starting a run starts a workflow. Progress is written to Postgres
   and pushed to SSE. A feature flag keeps the in-process mode for tests.
   *Done when:* the M1 run tests pass in both modes.
 - [ ] **2.6 Cancel, durable waits, rows and suites.** `POST /v1/runs/:runId/cancel`, durable timers for
@@ -268,6 +268,6 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
 - **A queue no worker serves leaves steps waiting** (for example `chainwright-telco` when a worker runs with
   `CW_WORKER_QUEUES=flows,api`). Add a schedule-to-start timeout that ends such a step in `error` with a message naming
   the queue (found in 2.4).
-- **The API's in-process executor writes `run_steps` its own way.** Share the step-row code with the orchestrator's
-  `runStep` when the API moves to the orchestrator in 2.5 (found in 2.4).
+- **Live `step:start` in Temporal mode:** events for runs in workers come from stored rows, so `step:start` arrives with
+  `step:end`. Have `runStep` notify (without storing) when a step begins, if the studio needs it (found in 2.5).
 - (The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are decided in ADR 0017.)

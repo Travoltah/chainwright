@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { sql } from 'kysely';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { createDatabase, migrateToLatest, type DatabaseSettings, type Db } from '@chainwright/store';
-import { snapshotFlows } from './snapshot.js';
+import { snapshotFlows } from '@chainwright/runs';
 
 const env = process.env;
 export const pgEnabled = Boolean(env['CW_TEST_PG_HOST']);

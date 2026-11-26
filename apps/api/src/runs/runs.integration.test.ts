@@ -10,7 +10,7 @@ import { after, before, describe, it } from 'node:test';
 import { sql } from 'kysely';
 import type { CreatedToken } from '../auth/tokens.controller.js';
 import type { ErrorBody } from '../errors.js';
-import { pgSkip, startTestApi, type TestApi } from '../test-support.js';
+import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { markInterruptedRuns } from './executor.js';
 import type { RunDetail, RunView } from './runs.controller.js';
 
@@ -75,7 +75,7 @@ function runCli(cwd: string, args: string[]): Promise<{ code: number; stdout: st
   });
 }
 
-describe('runs (integration)', { skip: pgSkip }, () => {
+for (const mode of RUN_MODES) describe(`runs (integration, ${mode})`, { skip: pgSkip }, () => {
   let api: TestApi;
   let server: Server;
   let root: string;
@@ -113,6 +113,7 @@ describe('runs (integration)', { skip: pgSkip }, () => {
     await writeFile(join(root, 'env.json'), JSON.stringify({ env: { baseUrl } }));
 
     api = await startTestApi({
+      executor: mode,
       bootstrapToken: OWNER,
       flowsRoot: root,
       secretProvider: {

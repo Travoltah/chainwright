@@ -44,6 +44,8 @@ chainwright/
 │        ├─ runs/
 │        │  ├─ selection.ts   Run request body; paths, tags and row to suite entries
 │        │  ├─ executor.ts    RunExecutor, InProcessRunExecutor, markInterruptedRuns()
+│        │  ├─ temporal-executor.ts  TemporalRunExecutor: snapshot, start suiteRun, wait
+│        │  ├─ watcher.ts     RunWatcher: LISTEN for run events, with polling
 │        │  ├─ events.ts      Run events, their ids, replay from the database, RunEventHub
 │        │  └─ runs.controller.ts  /v1/projects/:projectId/runs, /v1/runs/:runId[/junit|/events]
 │        ├─ environments/
@@ -55,6 +57,11 @@ chainwright/
 │           ├─ database.test.ts  Postgres integration tests (migrations, tables, constraints)
 │           └─ types.ts       Re-exports @chainwright/store
 ├─ packages/
+│  ├─ runs/                   Run records (@chainwright/runs), shared by the API and the orchestrator
+│  │  └─ src/
+│  │     ├─ workflow-api.ts   Queue and workflow names, suiteRun input; no imports (workflow-safe)
+│  │     ├─ snapshot.ts       snapshotFlows(), snapshotSuite(): run_flows rows per flow and data row
+│  │     └─ results.ts        stepRow(), summarise(), storedSuite(), finishStoredRun(), notifyRun()
 │  ├─ store/                  Control-plane Postgres schema (@chainwright/store), shared by the API and the orchestrator
 │  │  └─ src/
 │  │     ├─ database.ts       Pool, waitForDatabase, migrateToLatest, plain startup errors
@@ -98,9 +105,8 @@ chainwright/
 │     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)
 │     └─ src/
 │        ├─ types.ts          Queues, workflow and activity inputs and outputs; no Node imports (workflow-safe)
-│        ├─ workflows.ts      flowRun: one activity per step, browser routing, cleanup after cancellation
-│        ├─ activities.ts     planFlow, runStep (idempotent, heartbeats), endRun, finishFlow
-│        ├─ snapshot.ts       snapshotFlows(): run_flows rows with their starting RunState
+│        ├─ workflows.ts      suiteRun (flowRun children, failFast, finishRun); flowRun: one activity per step
+│        ├─ activities.ts     planFlow, runStep (idempotent, heartbeats), endRun, finishFlow, finishRun
 │        ├─ pool.ts           AdapterPool: keeps a run's browser between web steps
 │        ├─ worker.ts         createWorkers() (one per queue + this worker's own), connectToTemporal()
 │        ├─ client.ts         startFlowRun()

@@ -6,11 +6,23 @@ import {
   ActivityCancellationType,
   ActivityFailure,
   CancellationScope,
+  ChildWorkflowCancellationType,
+  executeChild,
   isCancellation,
   proxyActivities,
   TimeoutFailure,
+  workflowInfo,
 } from '@temporalio/workflow';
-import { QUEUES, queueForChannel, type FlowActivities, type FlowRunInput, type FlowRunOutput, type StepActivities } from './types.js';
+import {
+  QUEUES,
+  queueForChannel,
+  type FlowActivities,
+  type FlowRunInput,
+  type FlowRunOutput,
+  type StepActivities,
+  type SuiteRunInput,
+  type SuiteRunOutput,
+} from './types.js';
 
 /** Added to a step's own time budget for the activity's start-to-close timeout (loading state, writing results). */
 const MARGIN_MS = 60_000;
@@ -94,6 +106,40 @@ export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
     }
     return await flows.finishFlow({ runFlowId, cancelled });
   });
+  if (cancelled) throw cancellation;
+  return output;
+}
+
+/**
+ * Runs a whole run: one flowRun child per flow, and per data row for flows with a dataset, one after another
+ * (ADR 0012, ADR 0013). With failFast it stops after the first flow that fails. A cancellation reaches the
+ * running child, which still runs its cleanup; the run is then finished as cancelled.
+ */
+export async function suiteRun(input: SuiteRunInput): Promise<SuiteRunOutput> {
+  const parentId = workflowInfo().workflowId;
+  let cancelled = false;
+  let cancellation: unknown;
+  try {
+    for (let g = 0; g < input.groups.length; g++) {
+      const statuses: string[] = [];
+      for (const [r, runFlowId] of (input.groups[g] ?? []).entries()) {
+        const out = await executeChild(flowRun, {
+          workflowId: `${parentId}/flow-${g + 1}${(input.groups[g]?.length ?? 1) > 1 ? `-row-${r + 1}` : ''}`,
+          args: [{ runFlowId, ...(input.heartbeatTimeoutMs !== undefined ? { heartbeatTimeoutMs: input.heartbeatTimeoutMs } : {}) }],
+          cancellationType: ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED,
+        });
+        statuses.push(out.status);
+      }
+      if (input.failFast && statuses.includes('failed')) break;
+    }
+  } catch (e) {
+    if (!isCancellation(e)) throw e;
+    cancelled = true;
+    cancellation = e;
+  }
+  const output = await CancellationScope.nonCancellable(() =>
+    flows.finishRun({ runId: input.runId, name: input.name, problems: input.problems, cancelled }),
+  );
   if (cancelled) throw cancellation;
   return output;
 }

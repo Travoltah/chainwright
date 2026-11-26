@@ -9,14 +9,15 @@ The full reference is the OpenAPI document at `/openapi.json`. How the API works
 
 ## 1. Start the API
 
-From the repository root, create `deploy/compose/.env`, add a bootstrap token, and start Postgres and the API:
+From the repository root, create `deploy/compose/.env`, add a bootstrap token, and start Postgres, Temporal, the
+orchestrator (which runs the flows) and the API:
 
 <!-- not checked -->
 ```bash
 cp deploy/compose/.env.example deploy/compose/.env
 # Edit deploy/compose/.env and replace every CHANGE_ME value, then:
 echo "CW_BOOTSTRAP_TOKEN=$(openssl rand -hex 24)" >> deploy/compose/.env
-docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres api
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres temporal orchestrator api
 ```
 
 The API listens on `127.0.0.1:3000`. Compose mounts the repository's `examples` folder as the flows folder

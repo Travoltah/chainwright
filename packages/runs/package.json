@@ -1,0 +1,31 @@
+{
+  "name": "@chainwright/runs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run records shared by the API and the orchestrator: flow snapshots, stored step results, summaries, JUnit from stored results, and the workflow names both sides use.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./workflow-api": {
+      "types": "./dist/workflow-api.d.ts",
+      "default": "./dist/workflow-api.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@chainwright/engine": "0.1.0",
+    "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/store": "0.1.0",
+    "kysely": "^0.29.9"
+  }
+}

@@ -16,10 +16,12 @@
   "dependencies": {
     "@chainwright/engine": "0.1.0",
     "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/runs": "0.1.0",
     "@chainwright/store": "0.1.0",
     "@nestjs/common": "12.6.0",
     "@nestjs/core": "12.6.0",
     "@nestjs/platform-express": "12.6.0",
+    "@temporalio/client": "1.26.0",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",

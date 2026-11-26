@@ -89,9 +89,10 @@ flowchart TB
 | `packages/author` | The AI Author: compiles plain-English intents into validated steps with Claude. See [AI Author](../guides/ai-author.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
-| `services/orchestrator` | Temporal workflows and the worker: one activity per step, cleanup after cancellation, one browser owner per run (milestone M2). See [Orchestrated runs](engine.md#orchestrated-runs). |
+| `packages/runs` | Run records shared by the API and the orchestrator: flow snapshots, step rows, summaries, JUnit from stored steps, workflow names. |
+| `services/orchestrator` | Temporal workflows and the worker: suites and rows as child workflows, one activity per step, cleanup after cancellation, one browser owner per run. The API starts runs here when `CW_RUN_EXECUTOR=temporal`. See [Orchestrated runs](engine.md#orchestrated-runs). |
 
-Dependencies point one way: `cli → author, engine → flow-schema`, `api → engine, store` and `orchestrator → engine, store`.
+Dependencies point one way: `cli → author, engine → flow-schema`, `api → runs, engine, store` and `orchestrator → runs, engine, store`.
 
 ## How a cross-channel run works
 

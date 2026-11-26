@@ -47,10 +47,10 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/environments/content.test.ts` | Secret-looking keys and credential-shaped values, the advice in each message, database passwords, `${secrets.x}` as a value, `databases`/`web` checks matching `--env-file` |
 | `apps/api/src/projects/projects.integration.test.ts` | Real Postgres: project create, duplicate slug, validation, update, owner-only delete; environment create and replace, secret values refused without echoing them, invalid settings, viewer read-only, project-limited tokens, audit entries (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/projects/flows.integration.test.ts` | Real Postgres: the flows listing equals `cw list --json` for `examples/flows`, with and without tag filters; missing folder, absolute and escaping `flowsPath` (skipped unless `CW_TEST_PG_HOST` is set) |
-| `apps/api/src/runs/runs.integration.test.ts` | Real Postgres and a local HTTP server: a dataset flow run through the API gives the same steps and status as `cw run --json`; background runs store every step and a summary; no secret value in `runs` or `run_steps`; tag and row selection; selections refused before a run is created; JUnit download; paging; roles and scope; unfinished runs marked `error` after a restart (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/runs/runs.integration.test.ts` | Runs in both modes (in-process, and Temporal when `CW_TEST_TEMPORAL=1`). Real Postgres and a local HTTP server: a dataset flow run through the API gives the same steps and status as `cw run --json`; background runs store every step and a summary; no secret value in `runs` or `run_steps`; tag and row selection; selections refused before a run is created; JUnit download; paging; roles and scope; unfinished runs marked `error` after a restart (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/runs/events.test.ts` | Event ids, replaying stored runs without evidence, the in-process event hub |
-| `apps/api/src/runs/events.integration.test.ts` | Real Postgres: a client that connects mid-run gets every event in order and the stream ends after `run:finished`; no secret value in the stream; replay after the run equals the live stream; `Last-Event-ID`; 404 and 401 (skipped unless `CW_TEST_PG_HOST` is set) |
-| `apps/api/src/runs/secrets.integration.test.ts` | Real Postgres and a secrets folder: a flow using `${secrets.x}` passes, and the value is in no table, event stream or JUnit report; missing secrets and a missing `CW_SECRETS_DIR` explained (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/runs/events.integration.test.ts` | Both modes. Real Postgres: a client that connects mid-run gets every event in order and the stream ends after `run:finished`; no secret value in the stream; replay after the run equals the live stream; `Last-Event-ID`; 404 and 401 (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/runs/secrets.integration.test.ts` | Both modes. Real Postgres and a secrets folder: a flow using `${secrets.x}` passes, and the value is in no table, event stream or JUnit report; missing secrets and a missing `CW_SECRETS_DIR` explained (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/openapi/openapi.test.ts` | The OpenAPI document lists exactly the routes Nest serves; every `$ref` resolves; unique operation ids; public routes marked |
 | `apps/api/src/openapi/openapi.integration.test.ts` | Real Postgres: calls every documented route and checks each answer against its published response schema (skipped unless `CW_TEST_PG_HOST` is set) |
 | `services/orchestrator/src/activities.test.ts` | Real Postgres: step plans with time budgets; the example flow run step by step stores the same results as `runFlow`; a repeated call returns the stored outcome without calling the system again; out-of-order steps refused; cancelled and lost-browser steps; the re-run note in evidence; secrets masked in results and in the stored state (skipped unless `CW_TEST_PG_HOST` is set) |
@@ -90,11 +90,16 @@ CI starts a Postgres service container and sets these variables, so the integrat
 - Cover the user-facing message, not just the status, because messages are part of the product.
 - Every bug fix gets a test that fails without the fix.
 
+`startTestApi({ executor: 'temporal' })` (`apps/api/src/test-support.ts`) starts Temporal's local development server
+and orchestrator workers in the test process, sharing the test database and secrets; `RUN_MODES` lists the modes
+to test (`temporal` only when Postgres and `CW_TEST_TEMPORAL=1` are set).
+
 ## CI
 
 `.github/workflows/ci.yml` runs `npm ci`, `npm test` (with a Postgres service for the integration tests),
 `npm run validate:examples` and `npm run compose:check` on every push to `main` and every pull request.
 
-The `api-guide` job starts Postgres and the API with Docker Compose and runs every `bash` example in
+The `api-guide` job starts Postgres, Temporal, the orchestrator and the API with Docker Compose (runs go through
+Temporal) and runs every `bash` example in
 [the API guide](../guides/api.md) with `scripts/check-api-guide.mjs` (`npm run check:api-guide` locally, with
 the stack running and `curl` and `jq` installed). Blocks after a `<!-- not checked -->` line are skipped.

@@ -14,12 +14,12 @@ import {
   stepsInOrder,
   stepTimeBudget,
   type AdapterRegistry,
-  type Evidence,
   type RunState,
   type SecretProvider,
   type StepResult,
 } from '@chainwright/engine';
 import type { Flow } from '@chainwright/flow-schema';
+import { finishStoredRun, notifyRun, stepRow } from '@chainwright/runs';
 import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
 import { AdapterPool } from './pool.js';
@@ -45,15 +45,6 @@ const BROWSER_LOST = 'The browser for this run was lost when its worker stopped,
 
 function invalidState(message: string): ApplicationFailure {
   return ApplicationFailure.create({ type: 'InvalidRunState', message, nonRetryable: true });
-}
-
-/** Evidence as stored: screenshots are left out until artifact storage exists (slice 2.7). */
-function storedEvidence(evidence: Evidence[]): Record<string, unknown>[] {
-  return evidence.map((e) =>
-    e.kind === 'screenshot'
-      ? { kind: e.kind, label: e.label, contentType: e.contentType ?? 'image/png', content: '', omitted: 'Screenshots are not stored yet.' }
-      : { ...e },
-  );
 }
 
 interface LoadedFlowRun {
@@ -217,27 +208,19 @@ export function createActivities(deps: ActivityDeps): Activities {
           .executeTakeFirstOrThrow();
         await trx
           .insertInto('run_steps')
-          .values({
-            run_id: loaded.runId,
-            run_flow_id: input.runFlowId,
-            flow_step: input.position,
-            position: count.n,
-            flow_id: flow.id,
-            flow_file: loaded.file,
-            row_number: loaded.rowNumber,
-            row_label: loaded.rowLabel,
-            phase: result.phase,
-            step_id: result.id,
-            label: result.label ?? null,
-            channel: result.channel,
-            status: result.status,
-            attempts: result.attempts,
-            started_at: startedAt,
-            duration_ms: Math.round(result.durationMs),
-            message: result.message ?? null,
-            outputs: JSON.stringify({ assertions: result.assertions, extracted: result.extracted }),
-            evidence: JSON.stringify(storedEvidence(result.evidence)),
-          })
+          .values(
+            stepRow(result, {
+              runId: loaded.runId,
+              position: count.n,
+              flowId: flow.id,
+              file: loaded.file,
+              rowNumber: loaded.rowNumber,
+              rowLabel: loaded.rowLabel,
+              startedAt,
+              runFlowId: input.runFlowId,
+              flowStep: input.position,
+            }),
+          )
           .execute();
         await trx
           .updateTable('run_flows')
@@ -250,6 +233,7 @@ export function createActivities(deps: ActivityDeps): Activities {
           .where('id', '=', loaded.runId)
           .where('status', '=', 'queued')
           .execute();
+        await notifyRun(trx, loaded.runId);
       });
 
       return {
@@ -264,6 +248,10 @@ export function createActivities(deps: ActivityDeps): Activities {
 
     async endRun(runFlowId: string): Promise<void> {
       await pool.end(runFlowId);
+    },
+
+    async finishRun(input) {
+      return await finishStoredRun(db, input);
     },
 
     async finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput> {

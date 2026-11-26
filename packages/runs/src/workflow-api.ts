@@ -1,0 +1,46 @@
+/**
+ * What the API and the orchestrator agree on to start and run workflows (ADR 0017). No imports, so workflow code
+ * can use it (import from '@chainwright/runs/workflow-api').
+ */
+
+/** Task queues. Workflows and run-level activities use `flows`; steps go to the queue of their channel. */
+export const QUEUES = {
+  flows: 'chainwright-flows',
+  api: 'chainwright-api',
+  web: 'chainwright-web',
+  telco: 'chainwright-telco',
+  mobile: 'chainwright-mobile',
+  perf: 'chainwright-perf',
+} as const;
+export type QueueName = keyof typeof QUEUES;
+
+/** Workflow type names. */
+export const WORKFLOWS = { suiteRun: 'suiteRun', flowRun: 'flowRun' } as const;
+
+/** A file that could not run (invalid flow, unreadable dataset); it makes the run fail. */
+export interface RunProblem {
+  file: string;
+  message: string;
+}
+
+/** Input of the suiteRun workflow, whose id is the run id. Ids and names only: everything else is in Postgres. */
+export interface SuiteRunInput {
+  runId: string;
+  /** Suite name, as `cw run` names it, for the summary and JUnit report. */
+  name: string;
+  /** One group per flow, in run order; each group lists the flow runs of its data rows (or just one). */
+  groups: string[][];
+  /** Stop after the first flow that fails; the rest are listed as not run. */
+  failFast: boolean;
+  problems: RunProblem[];
+  /** How long a step may go without a heartbeat before Temporal gives it to another worker. Default 30 s. */
+  heartbeatTimeoutMs?: number;
+}
+
+export interface SuiteRunOutput {
+  runId: string;
+  status: 'passed' | 'failed' | 'incomplete' | 'cancelled';
+}
+
+/** Postgres NOTIFY channel; the payload is a run id whose stored events changed. */
+export const RUN_EVENTS_CHANNEL = 'chainwright_run_events';

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { sql } from 'kysely';
-import { pgSkip, startTestApi, type TestApi } from '../test-support.js';
+import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import type { RunDetail, RunView } from './runs.controller.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
@@ -31,7 +31,7 @@ steps:
       body.echo: "\${secrets.${secret}}"
 `;
 
-describe('secrets on the server (integration)', { skip: pgSkip }, () => {
+for (const mode of RUN_MODES) describe(`secrets on the server (integration, ${mode})`, { skip: pgSkip }, () => {
   let api: TestApi;
   let server: Server;
   let root: string;
@@ -59,7 +59,7 @@ describe('secrets on the server (integration)', { skip: pgSkip }, () => {
     await writeFile(join(root, 'flows', 'login.flow.yaml'), flow('test.login', 'login_pin'));
     await writeFile(join(root, 'flows', 'missing.flow.yaml'), flow('test.missing', 'not_in_folder'));
 
-    api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root, secretsDir });
+    api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root, secretsDir });
     await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'bank', name: 'Bank', flowsPath: 'flows' } });
     // The environment does not list login_pin: secrets the flows use are found automatically.
     await api.call('PUT', '/v1/projects/bank/environments/staging', { token: OWNER, body: { env: { baseUrl } } });
@@ -111,18 +111,18 @@ describe('secrets on the server (integration)', { skip: pgSkip }, () => {
   });
 });
 
-describe('secrets without a secrets folder (integration)', { skip: pgSkip }, () => {
+for (const mode of RUN_MODES) describe(`secrets without a secrets folder (integration, ${mode})`, { skip: pgSkip }, () => {
   it('explains that CW_SECRETS_DIR is not set', async () => {
     const root = await mkdtemp(join(tmpdir(), 'cw-api-nosecrets-'));
     await mkdir(join(root, 'flows'));
     await writeFile(join(root, 'flows', 'login.flow.yaml'), flow('test.login', 'login_pin'));
-    const api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root });
+    const api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root });
     try {
       await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'bank', name: 'Bank', flowsPath: 'flows' } });
       await api.call('PUT', '/v1/projects/bank/environments/staging', { token: OWNER, body: { env: { baseUrl: 'http://127.0.0.1:1' } } });
       const run = (await api.call('POST', '/v1/projects/bank/runs', { token: OWNER, body: { environment: 'staging', wait: true } })).body as RunView;
       const detail = (await api.call('GET', `/v1/runs/${run.id}`, { token: OWNER })).body as RunDetail;
-      assert.match(detail.steps[0]?.message ?? '', /This API has no secrets folder\. Set CW_SECRETS_DIR/);
+      assert.match(detail.steps[0]?.message ?? '', /This (API|worker) has no secrets folder\. Set CW_SECRETS_DIR/);
     } finally {
       await api.close();
       await rm(root, { recursive: true, force: true });

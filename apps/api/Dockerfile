@@ -9,6 +9,7 @@ COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
 COPY packages/flow-schema/package.json packages/flow-schema/
 COPY packages/engine/package.json packages/engine/
 COPY packages/store/package.json packages/store/
+COPY packages/runs/package.json packages/runs/
 COPY packages/author/package.json packages/author/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
@@ -16,6 +17,8 @@ COPY services/orchestrator/package.json services/orchestrator/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY apps apps
+# The API's tests use the orchestrator, so the build compiles it; the runtime image does not include it.
+COPY services services
 RUN npx tsc -b apps/api
 
 # ---------- runtime ----------
@@ -26,6 +29,7 @@ COPY --from=build /repo/package.json /repo/package-lock.json ./
 COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
 COPY --from=build /repo/packages/engine/package.json packages/engine/
 COPY --from=build /repo/packages/store/package.json packages/store/
+COPY --from=build /repo/packages/runs/package.json packages/runs/
 COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
@@ -35,6 +39,7 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache
 COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
 COPY --from=build /repo/packages/engine/dist packages/engine/dist
 COPY --from=build /repo/packages/store/dist packages/store/dist
+COPY --from=build /repo/packages/runs/dist packages/runs/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
 # Projects' flowsPath values are folders inside CW_FLOWS_ROOT; mount your flows here.
 ENV CW_FLOWS_ROOT=/flows

@@ -18,6 +18,12 @@
     },
     {
       "path": "../../packages/store"
+    },
+    {
+      "path": "../../packages/runs"
+    },
+    {
+      "path": "../../services/orchestrator"
     }
   ]
 }

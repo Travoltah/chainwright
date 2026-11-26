@@ -24,7 +24,10 @@ import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
+import type { Client } from '@temporalio/client';
 import { InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, SECRET_PROVIDER } from './runs/executor.js';
+import { TEMPORAL_CLIENT, TemporalRunExecutor } from './runs/temporal-executor.js';
+import { RunWatcher } from './runs/watcher.js';
 import { ProjectRunsController, RunsController } from './runs/runs.controller.js';
 
 export { ApiError, type ErrorBody } from './errors.js';
@@ -63,7 +66,7 @@ export const CONTROLLERS = [
 
 @Module({ controllers: CONTROLLERS })
 class AppModule {
-  static with(config: ApiConfig, db: Db, closeDatabase: boolean, secrets: SecretProvider): DynamicModule {
+  static with(config: ApiConfig, db: Db, closeDatabase: boolean, secrets: SecretProvider, temporal: Client | undefined): DynamicModule {
     return {
       module: AppModule,
       providers: [
@@ -73,8 +76,10 @@ class AppModule {
         DatabaseLifecycle,
         { provide: SECRET_PROVIDER, useValue: secrets },
         RunEventHub,
-        InProcessRunExecutor,
-        { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor },
+        RunWatcher,
+        ...(temporal !== undefined
+          ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]
+          : [InProcessRunExecutor, { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor }]),
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
       exports: [API_CONFIG, DATABASE],
@@ -94,13 +99,19 @@ export interface CreateAppOptions {
   closeDatabaseOnShutdown?: boolean;
   /** Where runs get secret values. Default: the CW_SECRETS_DIR folder, or none when it is not set. */
   secretProvider?: SecretProvider;
+  /** The Temporal client; required when config.runExecutor is `temporal`. */
+  temporalClient?: Client;
   /** Nest logger setting; tests pass `false`. */
   logger?: LoggerService | LogLevel[] | false;
 }
 
 /** Builds the API application without listening, so tests can start it on any port. */
 export async function createApp(config: ApiConfig, options: CreateAppOptions): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false, options.secretProvider ?? secretProviderFor(config)), {
+  if (config.runExecutor === 'temporal' && options.temporalClient === undefined) {
+    throw new Error('CW_RUN_EXECUTOR is temporal, but no Temporal client was given to createApp.');
+  }
+  const temporal = config.runExecutor === 'temporal' ? options.temporalClient : undefined;
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false, options.secretProvider ?? secretProviderFor(config), temporal), {
     logger: options.logger ?? ['log', 'warn', 'error'],
     bodyParser: false,
   });

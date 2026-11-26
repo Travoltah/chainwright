@@ -125,7 +125,13 @@ built in milestone M2. The engine's part is the step API above; everything else 
   reports its own queue (`chainwright-web/<worker id>`); later web steps and `endRun` go there. If no worker
   takes them within a minute, the browser counts as lost and those web steps end in `error`. Workers close
   browsers idle for 30 minutes. Other channels create adapters per step.
-- Data rows and suites (child workflows) arrive in slice 2.6; the API starts workflows from slice 2.5.
+- **Runs (slice 2.5).** The API stores one `run_flows` row per flow, or per data row for flows with a dataset
+  (`snapshotSuite()` in `packages/runs`), and starts `suiteRun` with the run id as its workflow id. `suiteRun`
+  runs one `flowRun` child per flow and row, one after another (`<run id>/flow-1-row-2`), stops after the first
+  failed flow with `failFast`, and then calls `finishRun`, which rebuilds the suite result from the stored steps
+  and stores the run's status, summary and JUnit report. A cancellation reaches the running child, which still
+  runs its cleanup; the run ends `cancelled`.
+- Cancelling through the API and durable waits arrive in slice 2.6.
 
 | Variable | Meaning |
 |---|---|

@@ -168,9 +168,17 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   `400` or `404`, and nothing is stored.
 - A run is always a suite, like `cw run` with several files: files that cannot run are listed in
   `summary.problems` and make the run `failed`.
-- Runs execute in the API process (`InProcessRunExecutor`, behind the `RunExecutor` interface that Temporal
-  replaces in M2). Each step is written to `run_steps` as soon as it finishes, so `GET /v1/runs/:runId` shows
-  progress. At the end the run gets its status, `summary` (counts, flows, rows, problems, not run) and JUnit report.
+- **Where runs execute** is set by `CW_RUN_EXECUTOR` (built in slice 2.5), behind one `RunExecutor` interface:
+  - `temporal` (the default in Docker Compose): the API stores a snapshot of the selected flows and rows
+    (`run_flows`) and starts the `suiteRun` workflow, whose id is the run id. Orchestrator workers run one
+    activity per step and store every result ([orchestrated runs](engine.md#orchestrated-runs)). Runs survive
+    API and worker restarts. The API's own `CW_SECRETS_DIR` is not used; workers read their own.
+  - `in-process` (the default outside Compose, and in most tests): the API runs the engine itself. A restart
+    marks unfinished runs `error`.
+
+  Both store each step in `run_steps` as soon as it finishes, so `GET /v1/runs/:runId` shows progress, and give
+  the run the same status, `summary` (counts, flows, rows, problems, not run) and JUnit report. The run, event
+  and secrets tests run against both.
 - Results are masked by the engine before they are stored, and the summary and report are masked again.
   Screenshot evidence is not stored yet (it is listed with `omitted`); artifact storage comes later.
 - Run status `error` means Chainwright, not the system under test, stopped the run; `message` says why. When
@@ -208,8 +216,10 @@ data: {"position":0,"file":"public-api-smoke.flow.yaml","flowId":"examples.publi
 - A comment line is sent every 15 seconds so proxies keep the connection open.
 - The stream needs the usual `Authorization` header. The browser's built-in `EventSource` cannot send headers,
   so use a fetch-based event-stream client.
-- Live events come from the API process that runs the flow. Until M2, that is the only process; a client that
-  reaches another instance gets what is stored so far, and the stream ends.
+- **Runs executing elsewhere** (Temporal workers, or another API instance) are followed through Postgres: every
+  stored step and the final result send `NOTIFY chainwright_run_events`, and the API also checks every 2 seconds.
+  The stream ends when the run finishes. Events come from stored rows here, so a step's `step:start` arrives
+  together with its `step:end`. In-process runs stream `step:start` as the step begins.
 
 ## Secrets (built in slice 1.9)
 
@@ -298,4 +308,6 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
 | `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing |
-| `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, runs get no secret values |
+| `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values |
+| `CW_RUN_EXECUTOR` | `in-process` (default) or `temporal` (default in Compose): where runs execute |
+| `CW_TEMPORAL_ADDRESS`, `CW_TEMPORAL_NAMESPACE` | Temporal frontend (`host:port`, default `localhost:7233`; `temporal:7233` in Compose) and namespace (default `default`), in `temporal` mode. The API retries for about a minute at start, then exits with a plain message |

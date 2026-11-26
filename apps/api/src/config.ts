@@ -16,6 +16,10 @@ export interface ApiConfig {
   bootstrapToken?: string;
   /** Folder the secret provider reads, one file per secret name. */
   secretsDir?: string;
+  /** Where runs execute: in this process, or in Temporal workers (ADR 0017). */
+  runExecutor: 'in-process' | 'temporal';
+  /** Temporal frontend, host:port, and namespace (temporal mode). */
+  temporal: { address: string; namespace: string };
 }
 
 /** Thrown when environment variables are missing or invalid; lists every problem at once. */
@@ -71,6 +75,11 @@ export function loadConfig(env: Env): ApiConfig {
       database: readOptional(env, 'CW_DB_NAME') ?? 'chainwright',
     },
     flowsRoot: resolve(readOptional(env, 'CW_FLOWS_ROOT') ?? '.'),
+    runExecutor: 'in-process',
+    temporal: {
+      address: readOptional(env, 'CW_TEMPORAL_ADDRESS') ?? 'localhost:7233',
+      namespace: readOptional(env, 'CW_TEMPORAL_NAMESPACE') ?? 'default',
+    },
   };
   const bootstrapToken = readOptional(env, 'CW_BOOTSTRAP_TOKEN');
   if (bootstrapToken !== undefined) {
@@ -81,6 +90,9 @@ export function loadConfig(env: Env): ApiConfig {
   }
   const secretsDir = readOptional(env, 'CW_SECRETS_DIR');
   if (secretsDir !== undefined) config.secretsDir = secretsDir;
+  const executor = readOptional(env, 'CW_RUN_EXECUTOR') ?? 'in-process';
+  if (executor === 'in-process' || executor === 'temporal') config.runExecutor = executor;
+  else problems.push(`CW_RUN_EXECUTOR is "${executor}"; set it to in-process or temporal.`);
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
 }

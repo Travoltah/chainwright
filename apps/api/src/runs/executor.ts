@@ -11,13 +11,12 @@ import {
   runSuite,
   secretNamesIn,
   toJUnitXml,
-  type Evidence,
   type SecretProvider,
-  type StepResult,
   type SuiteEntry,
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
+import { stepRow, summarise } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -39,6 +38,8 @@ export interface RunJob {
 export interface RunExecutor {
   /** Starts the run. The promise settles when the run has finished and its results are stored; it never rejects. */
   start(job: RunJob): Promise<void>;
+  /** True when runs execute in this process (live events come from the in-process hub). */
+  readonly inProcess: boolean;
 }
 
 
@@ -52,40 +53,11 @@ export const noSecretProvider: SecretProvider = {
     'This API has no secrets folder. Set CW_SECRETS_DIR to a folder with one file per secret, named after the secret, and restart the API.',
 };
 
-/** Evidence as stored: screenshots are left out until artifact storage exists. */
-function storedEvidence(evidence: Evidence[]): Record<string, unknown>[] {
-  return evidence.map((e) =>
-    e.kind === 'screenshot'
-      ? { kind: e.kind, label: e.label, contentType: e.contentType ?? 'image/png', content: '', omitted: 'Screenshots are not stored yet.' }
-      : { ...e },
-  );
-}
-
-/** A compact, masked overview of the run, kept in `runs.summary`. */
-export function summarise(suite: SuiteRunResult): Record<string, unknown> {
-  const steps: StepResult[] = suite.flows.flatMap((f) => ('rows' in f.result ? f.result.rows.flatMap((r) => r.result.steps) : f.result.steps));
-  const count = (s: StepResult['status']): number => steps.filter((x) => x.status === s).length;
-  return {
-    name: suite.name,
-    status: suite.status,
-    startedAt: suite.startedAt,
-    durationMs: suite.durationMs,
-    steps: { total: steps.length, passed: count('passed'), failed: count('failed'), error: count('error'), skipped: count('skipped'), notCompiled: count('not_compiled') },
-    flows: suite.flows.map((f) => ({
-      file: f.file,
-      flowId: f.flowId,
-      flowName: f.flowName,
-      status: f.status,
-      durationMs: f.durationMs,
-      ...('rows' in f.result ? { rows: f.result.rows.map((r) => ({ row: r.row, label: r.label, status: r.result.status })) } : {}),
-    })),
-    problems: suite.problems,
-    notRun: suite.notRun,
-  };
-}
+export { summarise } from '@chainwright/runs';
 
 @Injectable()
 export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutdown {
+  readonly inProcess = true;
   private readonly logger = new Logger('Runs');
   private readonly active = new Set<Promise<void>>();
 
@@ -223,25 +195,15 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
               extracted: r.extracted,
             }),
           );
-          const values = {
-            run_id: job.runId,
+          const values = stepRow(r, {
+            runId: job.runId,
             position: position++,
-            flow_id: flow.flowId,
-            flow_file: flow.file,
-            row_number: row?.number ?? null,
-            row_label: row?.label ?? null,
-            phase: r.phase,
-            step_id: r.id,
-            label: r.label ?? null,
-            channel: r.channel,
-            status: r.status,
-            attempts: r.attempts,
-            started_at: stepStarted,
-            duration_ms: Math.round(r.durationMs),
-            message: r.message ?? null,
-            outputs: JSON.stringify({ assertions: r.assertions, extracted: r.extracted }),
-            evidence: JSON.stringify(storedEvidence(r.evidence)),
-          };
+            flowId: flow.flowId,
+            file: flow.file,
+            rowNumber: row?.number ?? null,
+            rowLabel: row?.label ?? null,
+            startedAt: stepStarted,
+          });
           queue(() => this.db.insertInto('run_steps').values(values).execute());
         },
       });

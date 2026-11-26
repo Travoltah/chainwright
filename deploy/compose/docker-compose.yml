@@ -98,6 +98,9 @@ services:
       CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
       # Optional: set in .env to create the first API token, then remove it (docs/architecture/control-plane.md).
       CW_BOOTSTRAP_TOKEN: ${CW_BOOTSTRAP_TOKEN:-}
+      # Runs execute in the orchestrator's Temporal workers; set CW_RUN_EXECUTOR=in-process in .env to run them in the API.
+      CW_RUN_EXECUTOR: ${CW_RUN_EXECUTOR:-temporal}
+      CW_TEMPORAL_ADDRESS: temporal:7233
       # Projects' flowsPath values are folders inside this one. CW_FLOWS_DIR picks the folder to mount.
       CW_FLOWS_ROOT: /flows
       # One file per secret, named after it (for example secrets/login_pin). See docs/operations/docker-compose.md.
@@ -108,6 +111,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      temporal:
+        condition: service_started
     ports:
       - "127.0.0.1:3000:3000"
 
