@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.2
-- **Last completed:** 2.1 Engine step API: `startRun`, `runNextStep`, `finishRun`, `endRun` and a JSON `RunState`
+- **Next slice:** 2.3
+- **Last completed:** 2.2 ADR 0017: one activity per step, run state in Postgres, task queues per channel, NATS removed
 
 ### Waiting on you
 
@@ -128,15 +128,17 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
   status, evidence references), so each step can be a Temporal activity. `runFlow` keeps working
   unchanged on top of it.
   *Done when:* all current engine tests pass, plus new tests that run a flow one step at a time with the same results.
-- [ ] **2.2 Design note and ADR 0017.** Workflow and activity boundaries, task queues per channel,
+- [x] **2.2 Design note and ADR 0017.** Workflow and activity boundaries, task queues per channel,
   where web browser sessions live (one worker owns a run's browser), versioning rules, and a decision on
   NATS ([0008](adr/0008-nats-job-queues.md)): confirm it or replace it with Temporal task queues.
   *Done when:* the ADR is accepted and `docs/architecture/engine.md` and the overview describe the orchestrated path.
-- [ ] **2.3 Walking skeleton.** A worker workspace and a `runFlow` workflow that runs the whole flow
-  as one activity, plus a Compose service.
+- [ ] **2.3 Walking skeleton.** A worker workspace (`services/orchestrator`, Temporal TypeScript SDK) and a
+  `flowRun` workflow that runs the whole flow as one activity, plus an `orchestrator` Compose service.
   *Done when:* a test against Temporal's test server runs an example flow.
-- [ ] **2.4 One activity per step.** Step retries and timeouts map to Temporal activity options, and
-  the `cleanup` phase always runs, even after cancellation.
+- [ ] **2.4 One activity per step.** `runStep` activities on per-channel queues, with the flow snapshot and
+  `RunState` in Postgres (`run_flows`, `run_states`) as ADR 0017 sets out. Step retries and timeouts stay in the
+  engine; activity timeouts are worked out from them, and Temporal retries only lost workers. The cleanup phase
+  always runs, even after cancellation.
   *Done when:* a test that kills the worker mid-run sees the run finish after a restart.
 - [ ] **2.5 API uses the orchestrator.** Starting a run starts a workflow. Progress is written to Postgres
   and pushed to SSE. A feature flag keeps the in-process mode for tests.
@@ -259,8 +261,5 @@ Broken into slices when Phase 1 is done. Rough order:
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
-- **For 2.2 (ADR 0017): protect `RunState` in Temporal history.** `stepValues` holds what the system under test returned,
-  which can include personal data or an echoed secret. Decide on a payload codec that encrypts activity inputs and
-  outputs, or keep large values out of the history (found in 2.1).
-- **For 2.2: web steps need one owner per run.** The browser session lives in the adapters, so all steps of a run with
-  web steps must run on the same worker (found in 2.1).
+- (none open. The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are
+  decided in ADR 0017.)

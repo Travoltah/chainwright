@@ -23,7 +23,6 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 |---|---|---|---|
 | postgres | `pgvector/pgvector:pg16` | 5432 | Control-plane database and vector search |
 | redis | `redis:7.4-alpine` | 6379 | Cache, locks, live run state |
-| nats | `nats:2.10-alpine` (JetStream) | 4222 | Job queues to runners |
 | temporal | `temporalio/auto-setup:1.25.2` | 7233 | Durable flow orchestration |
 | temporal-ui | `temporalio/ui:2.31.2` | 8233 | Workflow inspection UI |
 | minio | `minio/minio` | 9000 (S3 API), 9001 (console) | Evidence storage |

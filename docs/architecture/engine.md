@@ -6,14 +6,15 @@ it does the same thing every time and makes no AI calls. This page must match `s
 
 ## Where it fits
 
-The engine is a library. Today the `cw` CLI calls it directly. In phase 1 the Temporal flow
-orchestrator will call the same library inside durable workflow activities, so the behaviour
-described here is the behaviour everywhere ([ADR 0010](../adr/0010-engine-as-library.md)).
+The engine is a library. The `cw` CLI and the control-plane API call `runFlow` directly. The Temporal
+orchestrator (milestone M2) calls the same library one step at a time inside workflow activities
+([Orchestrated runs](#orchestrated-runs)), so the behaviour described here is the behaviour everywhere
+([ADR 0010](../adr/0010-engine-as-library.md)).
 
 ```mermaid
 flowchart LR
   CLI["cw run"] --> E["runFlow()"]
-  ORCH["Temporal orchestrator (planned)"] --> E
+  ORCH["Temporal activities (M2)"] --> S["runNextStep()"]
   E --> R["Adapter registry"]
   R --> API["API adapter"]
   R --> DB["DB adapter (Postgres)"]
@@ -65,6 +66,32 @@ const result = finishRun(flow, state, results);
 - API and database steps can run with new adapters for each step. **Web steps keep a browser session per run
   inside the adapters**, so every step of a run with web steps must use the same adapter registry (one worker
   owns the run's browser).
+
+## Orchestrated runs
+
+Runs started through the API will run as Temporal workflows ([ADR 0017](../adr/0017-orchestrated-runs.md)),
+built in milestone M2. The engine's part is the step API above; everything else belongs to the orchestrator.
+
+| Piece | Where | Holds |
+|---|---|---|
+| `suiteRun` workflow (id = run id) | Temporal, `chainwright-flows` queue | The list of flows and rows; starts one `flowRun` child per flow and per row, one after another |
+| `flowRun` workflow | Temporal, `chainwright-flows` | Loops: `runStep` until done, then `endRun`. No execution logic; handles cancellation and durable waits |
+| `runStep` activity | Worker on the step's channel queue | Loads the flow snapshot and `RunState` from Postgres, resolves secrets, calls `runNextStep`, writes the masked result and new state in one transaction, returns only the status |
+| `endRun` activity | The worker that owns the run's browser, or any | Calls `endRun` to close per-run adapter state |
+
+- **Same behaviour as the CLI.** Skips, `runAlways`, cleanup, step retries and step timeouts all run inside
+  `runNextStep`. Temporal retries an activity only when the infrastructure fails (a lost worker, a database
+  error), which can make a step reach the system under test twice; its evidence says so.
+- **Nothing sensitive in Temporal history.** Activity inputs and outputs are ids, positions and statuses.
+  Flows, `RunState` and results stay in Postgres; secrets stay in the worker's secrets folder.
+- **Queues per channel:** `chainwright-api` (API and database), `chainwright-web`, `chainwright-telco`,
+  `chainwright-mobile`, `chainwright-perf`. A step goes to the queue of its channel.
+- **One worker owns a run's browser.** After the first web step, every later web step and `endRun` of that flow
+  run go to that worker's own queue. If the worker is lost, the remaining web steps end in `error`; cleanup
+  still runs.
+- **Cancellation** skips the remaining main steps and still runs teardown. **Long waits** become durable
+  timers between short checking activities, so they hold no worker.
+- The in-process executor (`RunExecutor`) stays for tests and single-machine installs.
 
 ## One step, in detail
 

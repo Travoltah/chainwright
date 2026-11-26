@@ -1,6 +1,6 @@
 # 0008: NATS JetStream for runner job queues
 
-- Status: Proposed
+- Status: Superseded by [0017](0017-orchestrated-runs.md): Temporal task queues route steps to workers, and NATS left the Compose stack
 - Date: 2026-11-22
 
 ## Context

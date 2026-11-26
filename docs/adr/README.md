@@ -13,7 +13,7 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0005](0005-flows-as-yaml-in-git.md) | Flows are YAML files stored in the customer's Git repository | Accepted |
 | [0006](0006-llm-gateway.md) | One LLM gateway with redaction and pluggable providers | Accepted |
 | [0007](0007-pgvector-first.md) | pgvector before a dedicated vector database | Accepted |
-| [0008](0008-nats-job-queues.md) | NATS JetStream for runner job queues | Proposed |
+| [0008](0008-nats-job-queues.md) | NATS JetStream for runner job queues | Superseded by 0017 |
 | [0009](0009-npm-workspaces.md) | npm workspaces instead of pnpm and Turborepo | Accepted |
 | [0010](0010-engine-as-library.md) | The run engine is a library shared by the CLI and the orchestrator | Accepted |
 | [0011](0011-read-only-database-steps.md) | Database steps are read-only by default and use real parameters | Accepted |
@@ -22,3 +22,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0014](0014-web-channel-playwright.md) | Web channel on Playwright, with people-style targets and one session per run | Accepted |
 | [0015](0015-ai-author.md) | The AI Author compiles one step per request, validated and reviewed before use | Accepted |
 | [0016](0016-control-plane-api.md) | Control-plane API on NestJS with Kysely, zod and secret names only | Accepted |
+| [0017](0017-orchestrated-runs.md) | Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues instead of NATS | Accepted |

@@ -31,13 +31,6 @@ services:
     ports:
       - "127.0.0.1:6379:6379"
 
-  nats:
-    image: nats:2.10-alpine
-    restart: unless-stopped
-    command: ["-js"]
-    ports:
-      - "127.0.0.1:4222:4222"
-
   temporal:
     image: temporalio/auto-setup:1.25.2
     restart: unless-stopped

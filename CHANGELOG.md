@@ -7,12 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- NATS left the Docker Compose stack: Temporal task queues route steps to workers ([ADR 0017](docs/adr/0017-orchestrated-runs.md), which supersedes ADR 0008).
 - A missing secret now says how to provide it, for example `Secret "pin" is not set. Set the CW_SECRET_PIN environment variable.` (was `"secrets.pin" has no value`).
 - `cw list --json` entries now include `issues` (every validation error and warning with its line), and file paths use `/` on every system. Flow finding and loading moved from the CLI into the engine (`flow-source.ts`) so the CLI and the API share it.
 - A project's `flowsPath` must be relative (no leading `/` or drive letter).
 
 ### Added
 
+- ADR 0017 and the orchestrated-run design: a `suiteRun` workflow with `flowRun` children, one `runStep` activity per step calling the engine, flows and run state in Postgres (never in Temporal history), task queues per channel, one worker owning a run's browser, cleanup after cancellation, versioning rules.
 - Engine step API: `startRun`, `runNextStep`, `finishRun` and `endRun` run a flow one step at a time with a plain-JSON `RunState` (no secret values), so each step can run as a separate activity. `runFlow` now runs on top of it with unchanged behaviour.
 - `GET /openapi.json`: an OpenAPI 3.1 document for the control-plane API, built from the zod schemas that validate requests plus response schemas checked against real responses in tests. New [API guide](docs/guides/api.md) (`docs/guides/api.md`) from an empty stack to a finished run with `curl`; a new CI job (`api-guide`) starts Postgres and the API with Docker Compose and runs every example (`npm run check:api-guide`).
 - Secrets on the server: a `SecretProvider` interface in the engine with folder and `CW_SECRET_` providers. The API reads secrets from `CW_SECRETS_DIR` (Compose mounts `deploy/compose/secrets/`), only the names a run needs (environment secrets plus `${secrets.x}` in the selected flows), and never stores or streams the values.

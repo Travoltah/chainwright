@@ -26,12 +26,12 @@ flowchart TB
     GW["LLM gateway: routing, PII redaction, budgets"]
   end
   subgraph ORCH["Orchestration"]
-    TMP["Temporal workflows"]
+    TMP["Temporal workflows: suite, flow, row"]
     ENG["Run engine library (built)"]
-    Q[["NATS job queues"]]
+    Q[["Temporal task queues, one per channel"]]
   end
   subgraph GRID["Execution grid"]
-    RW["Web: Playwright"]
+    RW["Web: Playwright (built)"]
     RA["API + DB (built)"]
     RT["Telco: USSD + SMS"]
     RM["Mobile: Appium / Maestro"]
@@ -49,13 +49,17 @@ flowchart TB
   API --> KC
   API --> TMP
   API <--> HUB
-  TMP --> ENG
-  ENG --> Q
+  TMP --> Q
   Q --> RW
   Q --> RA
   Q --> RT
   Q --> RM
   Q --> RP
+  RW --> ENG
+  RA --> ENG
+  RT --> ENG
+  RM --> ENG
+  RP --> ENG
   TMP <--> AG
   AG --> GW
   RW --> S3
@@ -69,10 +73,10 @@ flowchart TB
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
 | Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI | CLI built |
-| Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | Designed ([control plane](control-plane.md)); being built |
+| Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API built ([control plane](control-plane.md)); SSO, schedules and Git sync planned |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
-| Orchestration | Durable execution: retries, long waits for SMS and callbacks, parallel branches | Temporal, NATS JetStream | Engine library built; Temporal planned |
-| Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API and Database (Postgres) adapters built |
+| Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |
+| Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API, Database (Postgres) and Web (Playwright) adapters built; each worker runs the engine |
 | Evidence & analytics | Screenshots, traces, transcripts; trends and flakiness | MinIO, ClickHouse | Planned |
 
 ## Packages in this repository
@@ -83,7 +87,8 @@ flowchart TB
 | `packages/engine` | Runs a flow: interpolation, adapters, extraction, assertions, retries, timeouts, masking, reports. See [engine.md](engine.md). |
 | `packages/author` | The AI Author: compiles plain-English intents into validated steps with Claude. See [AI Author](../guides/ai-author.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
-| `apps/api` | The control-plane API (being built). See [control plane](control-plane.md). |
+| `apps/api` | The control-plane API. See [control plane](control-plane.md). |
+| `services/orchestrator` | Temporal workflows and workers (being built, milestone M2). See [Orchestrated runs](engine.md#orchestrated-runs). |
 
 Dependencies point one way: `cli → author, engine → flow-schema`.
 
@@ -116,8 +121,36 @@ sequenceDiagram
   E-->>CI: JUnit XML, exit code 0
 ```
 
-Today the engine runs the API and database steps in this sequence. The USSD, SMS and web steps and the
+Today the engine runs the API, database and web steps in this sequence. The USSD and SMS steps and the
 healer arrive with their runners and agents.
+
+## How an orchestrated run works
+
+From milestone M2, a run started through the API runs as Temporal workflows, one activity per step
+([ADR 0017](../adr/0017-orchestrated-runs.md)). Each activity runs the engine's `runNextStep`, so the platform
+behaves exactly like `cw run`. Run state, flows and results live in Postgres; Temporal history holds only ids and
+statuses. Details: [Orchestrated runs](engine.md#orchestrated-runs).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant API as API
+  participant PG as Postgres
+  participant T as Temporal
+  participant W as Worker (channel queue)
+  API->>PG: run, flow snapshot, initial state
+  API->>T: start suiteRun (workflow id = run id)
+  T->>T: flowRun child workflow per flow and row
+  loop each step
+    T->>W: runStep(run, flow, row) on the step's channel queue
+    W->>PG: load flow and RunState
+    W->>W: runNextStep with secrets from the secrets folder
+    W->>PG: step result (masked) + new state, NOTIFY
+    W-->>T: status, done?
+    PG-->>API: LISTEN: push the event to SSE clients
+  end
+  T->>W: endRun (closes the browser)
+```
 
 ## Key decisions
 
@@ -128,3 +161,4 @@ See the [ADR index](../adr/README.md). The most important:
 - [0005](../adr/0005-flows-as-yaml-in-git.md): Flows are YAML stored in Git.
 - [0010](../adr/0010-engine-as-library.md): The run engine is a library shared by the CLI and the orchestrator.
 - [0016](../adr/0016-control-plane-api.md): The control-plane API stores secret names, never secret values.
+- [0017](../adr/0017-orchestrated-runs.md): Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues.
