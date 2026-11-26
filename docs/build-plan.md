@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.6
-- **Last completed:** 1.5 Projects and environments: CRUD, secret values refused, audit log
+- **Next slice:** 1.7
+- **Last completed:** 1.6 Flow sources: `GET /v1/projects/:projectId/flows`, `CW_FLOWS_ROOT`, shared flow loading
 
 ### Waiting on you
 
@@ -103,7 +103,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [x] **1.5 Projects and environments.** Create, read, update and delete for both. Environments hold
   the same content as `--env-file` files; secrets appear only as names, never as values. Every change is written to the audit log.
   *Done when:* an environment that contains a secret value is rejected with a message saying how to reference it.
-- [ ] **1.6 Flow sources.** A project points to a folder of flows (Git arrives in M5).
+- [x] **1.6 Flow sources.** A project points to a folder of flows (Git arrives in M5).
   `GET /projects/:id/flows` lists the flows with their tags and validation issues, using flow-schema.
   *Done when:* the listing matches `cw list --json` for `examples/flows`.
 - [ ] **1.7 Runs.** `POST /v1/projects/:projectId/runs` (flow or suite selection, environment, tags, data rows) runs the

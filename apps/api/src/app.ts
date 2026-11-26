@@ -19,6 +19,7 @@ import { EnvironmentsController } from './environments/environments.controller.j
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
 import { API_CONFIG, DATABASE } from './injection.js';
+import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 
 export { ApiError, type ErrorBody } from './errors.js';
@@ -42,7 +43,7 @@ class DatabaseLifecycle implements OnApplicationShutdown {
   }
 }
 
-@Module({ controllers: [HealthController, TokensController, ProjectsController, EnvironmentsController] })
+@Module({ controllers: [HealthController, TokensController, ProjectsController, EnvironmentsController, FlowsController] })
 class AppModule {
   static with(config: ApiConfig, db: Db, closeDatabase: boolean): DynamicModule {
     return {

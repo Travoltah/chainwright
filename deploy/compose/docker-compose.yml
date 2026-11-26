@@ -105,6 +105,10 @@ services:
       CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
       # Optional: set in .env to create the first API token, then remove it (docs/architecture/control-plane.md).
       CW_BOOTSTRAP_TOKEN: ${CW_BOOTSTRAP_TOKEN:-}
+      # Projects' flowsPath values are folders inside this one. CW_FLOWS_DIR picks the folder to mount.
+      CW_FLOWS_ROOT: /flows
+    volumes:
+      - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
     depends_on:
       postgres:
         condition: service_healthy

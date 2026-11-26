@@ -11,6 +11,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/flow-schema"
+    },
+    {
       "path": "../../packages/engine"
     }
   ]

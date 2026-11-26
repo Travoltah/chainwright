@@ -20,6 +20,7 @@ const FlowsPath = z
   .trim()
   .min(1, 'flowsPath is the folder that holds the project\'s flows, for example "flows/payments"')
   .max(500)
+  .refine((p) => !/^([\\/]|[A-Za-z]:)/.test(p), 'flowsPath is relative to CW_FLOWS_ROOT, so it cannot start with / or a drive letter')
   .refine((p) => !p.split(/[\\/]/).includes('..'), 'flowsPath cannot contain ".." segments');
 
 const CreateProjectBody = z.strictObject({ slug: Slug, name: Name, flowsPath: FlowsPath });

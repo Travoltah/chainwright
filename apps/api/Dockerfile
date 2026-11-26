@@ -31,6 +31,9 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache
 COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
 COPY --from=build /repo/packages/engine/dist packages/engine/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
+# Projects' flowsPath values are folders inside CW_FLOWS_ROOT; mount your flows here.
+ENV CW_FLOWS_ROOT=/flows
+RUN mkdir -p /flows
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \

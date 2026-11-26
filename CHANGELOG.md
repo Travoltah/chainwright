@@ -5,8 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- `cw list --json` entries now include `issues` (every validation error and warning with its line), and file paths use `/` on every system. Flow finding and loading moved from the CLI into the engine (`flow-source.ts`) so the CLI and the API share it.
+- A project's `flowsPath` must be relative (no leading `/` or drive letter).
+
 ### Added
 
+- `GET /v1/projects/:projectId/flows` lists a project's flows with tags, channels, data rows and validation issues: the same entries as `cw list --json`, with `tags` and `excludeTags` filters. Flows are read from `flowsPath` inside the new `CW_FLOWS_ROOT` setting (`/flows` in the image; Compose mounts `CW_FLOWS_DIR`, default `examples`). Paths and datasets outside the root are refused.
 - Projects and environments in the control-plane API: `/v1/projects` (create, list, read, update, owner-only delete) and `/v1/projects/:projectId/environments/:name` (list, read, create or replace with `PUT`, delete). Environments hold the `env`, `data`, `databases` and `web` sections of an `--env-file`, checked the same way, plus secret names. Secret values are refused with `400 secret_value` and a message saying how to store and reference the secret. Every change is written to the audit log. The API image now includes the engine.
 - API tokens (`apps/api`): every route except `/health` needs `Authorization: Bearer <token>`. `POST`, `GET` and `DELETE /v1/tokens` create (shown once), list and revoke tokens. Tokens are stored only as SHA-256 hashes, carry a role (viewer, runner, author, admin, owner) and a project or all-projects scope, can expire, and cannot grant a role above their creator's. `CW_BOOTSTRAP_TOKEN` creates the first token. Plain 401, 403 and 400 messages; request bodies validated with zod, listing every problem; token changes written to the audit log. Migration `0002_api_tokens`.
 - Control-plane database (`apps/api`): Kysely 0.29 with migration `0001_initial` creating `projects`, `environments`, `runs`, `run_steps` and `audit_log` with check constraints for names and statuses. On start the API waits for Postgres, applies pending migrations in one transaction and exits with a plain message if it cannot connect or a migration fails. `GET /health` now checks the database and answers 503 with a plain message when it is unreachable.

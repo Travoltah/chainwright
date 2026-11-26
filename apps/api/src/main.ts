@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from './db/database.js';
@@ -18,6 +19,9 @@ try {
       'CW_BOOTSTRAP_TOKEN is set. Use it only to create real tokens with POST /v1/tokens, then remove it and restart the API.',
     );
   }
+  const flowsRoot = await stat(config.flowsRoot).catch(() => undefined);
+  if (flowsRoot?.isDirectory()) console.log(`Reading project flows from ${config.flowsRoot}`);
+  else console.warn(`CW_FLOWS_ROOT is ${config.flowsRoot}, which is not a folder. Flow listings will fail until it exists.`);
   await app.listen(config.port);
   console.log(`Chainwright API listening on port ${config.port}`);
 } catch (err) {

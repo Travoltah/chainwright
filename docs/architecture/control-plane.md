@@ -33,7 +33,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project (built) | Viewer / Admin / Owner | 1.5 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
-| `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues (like `cw list --json`) | Viewer | 1.6 |
+| `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, rows, fail-fast | Runner | 1.7 |
 | `GET /projects/:projectId/runs` | List runs, newest first, with paging | Viewer | 1.7 |
 | `GET /runs/:runId` | Run with flow, row and step results (masked) | Viewer | 1.7 |
@@ -127,6 +127,23 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authori
 - Creating, replacing and deleting environments is written to the audit log with the section and secret names,
   never the values.
 
+## Flow sources (built in slice 1.6)
+
+Until Git sync (M5), a project's flows are a folder on the API's machine: `flowsPath` inside `CW_FLOWS_ROOT`.
+In Compose, `CW_FLOWS_ROOT` is `/flows`, a read-only mount of `CW_FLOWS_DIR` (default: the repository's
+`examples` folder), so a project with `"flowsPath": "flows"` lists the example flows.
+
+`GET /v1/projects/:projectId/flows` returns `{ "flows": [...] }` with the same entries, in the same order, as
+`cw list . --json` run inside the project's folder: `file`, `id`, `name`, `tags`, `channels`, `steps`, `rows` and
+`issues`, or `file`, `invalid` and `issues` for a file that cannot run. Optional query parameters work like the
+CLI options: `?tags=smoke,payments` (repeat `tags` to require several groups) and `?excludeTags=slow`.
+
+- `flowsPath` must be relative: absolute paths and `..` segments are refused when the project is saved.
+- A folder that does not exist answers `409 flows_folder_not_found`; a path that leads outside
+  `CW_FLOWS_ROOT` (for example through a symbolic link) answers `409 flows_path_outside_root`.
+- Datasets outside `CW_FLOWS_ROOT` are refused, so a flow cannot make the API read other files.
+- A folder with no flow files answers `200` with an empty list.
+
 ## Tables (M1)
 
 Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrives in `0002` with slice 1.4.
@@ -173,4 +190,5 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`) |
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
+| `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing |
 | `CW_SECRETS_DIR` | Folder the secret provider reads (one file per secret name) |

@@ -35,7 +35,8 @@ chainwright/
 │        │  └─ tokens.controller.ts  POST/GET/DELETE /v1/tokens
 │        ├─ projects/
 │        │  ├─ lookup.ts      findProject() by id or slug, within the caller's scope
-│        │  └─ projects.controller.ts  /v1/projects
+│        │  ├─ projects.controller.ts  /v1/projects
+│        │  └─ flows.controller.ts     GET /v1/projects/:projectId/flows
 │        ├─ environments/
 │        │  ├─ content.ts     Environment body, secret-value checks, --env-file validation
 │        │  └─ environments.controller.ts  /v1/projects/:projectId/environments
@@ -66,6 +67,7 @@ chainwright/
 │        ├─ runner.ts         runFlow(): phases, steps, retries, timeouts, statuses
 │        ├─ dataset-runner.ts runFlowForRows(): one isolated run per data row
 │        ├─ suite-runner.ts   runSuite(): several flows, one result
+│        ├─ flow-source.ts    findFlowFiles(), loadFlowFile(), listingOf(): shared by the CLI and the API
 │        ├─ context.ts        Values available to ${...}; interpolation
 │        ├─ extract.ts        Path and regex extraction
 │        ├─ assert.ts         Assertion matchers

@@ -32,7 +32,9 @@ Exit code: `0` when there are no errors (warnings allowed), `1` with errors, `2`
 
 Shows the flows that paths and tag filters select, without running them: name, id, tags, file, number of
 steps, channels and data rows. Files with errors are listed as "can't run" with their first error.
-`--json` prints the same as JSON. Exit code `0`, or `2` when no files are found.
+`--json` prints the same as JSON, with every validation issue (`level`, `path`, `message`, `line`) in `issues`;
+the control-plane API returns exactly these entries from `GET /v1/projects/:projectId/flows`. File paths use `/`
+on every system. Exit code `0`, or `2` when no files are found.
 
 ## `cw run <file | folder>... [options]`
 

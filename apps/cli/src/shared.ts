@@ -1,17 +1,12 @@
 /** Helpers shared by the cw commands: I/O, colours, files, environment files, datasets, step lines. */
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { ClaudeCompilerOptions, StepCompiler } from '@chainwright/author';
+import { CHANNEL_LABELS, type Issue } from '@chainwright/flow-schema';
 import {
-  CHANNEL_LABELS,
-  DatasetError,
-  parseDatasetText,
-  splitDataRef,
-  type DataRow,
-  type Issue,
-} from '@chainwright/flow-schema';
-import {
+  findFlowFiles as findInFolders,
+  FlowSourceError,
   parseDatabases,
   parseWebConfig,
   type DatabaseConfig,
@@ -54,29 +49,14 @@ export function exitFor(status: RunStatus): number {
   return status === 'passed' ? EXIT.ok : status === 'incomplete' ? EXIT.incomplete : EXIT.failed;
 }
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist']);
-
 /** Expands files and folders into *.flow.yaml / *.flow.yml files, sorted. */
 export async function findFlowFiles(paths: string[], cwd: string): Promise<string[]> {
-  const found: string[] = [];
-  const walk = async (dir: string): Promise<void> => {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name)) await walk(full);
-      } else if (/\.flow\.ya?ml$/i.test(entry.name)) {
-        found.push(full);
-      }
-    }
-  };
-  for (const p of paths) {
-    const abs = resolve(cwd, p);
-    const info = await stat(abs).catch(() => undefined);
-    if (!info) throw new UsageError(`Path not found: ${p}`);
-    if (info.isDirectory()) await walk(abs);
-    else found.push(abs);
+  try {
+    return await findInFolders(paths, cwd);
+  } catch (e) {
+    if (e instanceof FlowSourceError) throw new UsageError(e.message);
+    throw e;
   }
-  return [...new Set(found)].sort();
 }
 
 export async function isFile(path: string, cwd: string): Promise<boolean> {
@@ -146,14 +126,7 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
   }
 }
 
-/** Loads "datasets/subscribers.csv" or "datasets/subscribers.yaml#active_wallet" relative to baseDir. */
-export async function loadDataset(ref: string, baseDir: string): Promise<DataRow[]> {
-  const { file, selector } = splitDataRef(ref);
-  const text = await readFile(resolve(baseDir, file), 'utf8').catch(() => {
-    throw new DatasetError(`Dataset file not found: ${file} (looked in ${baseDir})`);
-  });
-  return parseDatasetText(text, file, selector);
-}
+export { loadDataset } from '@chainwright/engine';
 
 const SYMBOL: Record<StepStatus, [number, string]> = {
   passed: [32, '✓'],

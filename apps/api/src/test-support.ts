@@ -37,14 +37,14 @@ export interface TestApi {
 }
 
 /** Creates a fresh, migrated database and an API listening on a free port. */
-export async function startTestApi(options: { bootstrapToken?: string } = {}): Promise<TestApi> {
+export async function startTestApi(options: { bootstrapToken?: string; flowsRoot?: string } = {}): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
   const admin = createDatabase(pgServer);
   await sql`create database ${sql.id(name)}`.execute(admin);
   const settings = { ...pgServer, database: name };
   const db = createDatabase(settings);
   await migrateToLatest(db);
-  const config: ApiConfig = { port: 0, db: settings };
+  const config: ApiConfig = { port: 0, db: settings, flowsRoot: options.flowsRoot ?? process.cwd() };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
   const app = await createApp(config, { db, logger: false });
   await app.listen(0, '127.0.0.1');

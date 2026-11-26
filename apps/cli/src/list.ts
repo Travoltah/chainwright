@@ -8,7 +8,7 @@ import {
   type Channel,
 } from '@chainwright/flow-schema';
 import { EXIT, UsageError, findFlowFiles, paint, type Io } from './shared.js';
-import { channelsOf, loadFlowFile, summariseErrors } from './flows.js';
+import { channelsOf, listingOf, loadFlowFile, summariseErrors } from './flows.js';
 
 export async function listCommand(args: string[], io: Io): Promise<number> {
   const paths: string[] = [];
@@ -40,25 +40,7 @@ export async function listCommand(args: string[], io: Io): Promise<number> {
   const matched = loaded.filter((l) => !l.flow || matchesTags(l.flow.tags, filter));
 
   if (json) {
-    io.out(
-      JSON.stringify(
-        matched.map((l) =>
-          l.flow
-            ? {
-                file: l.rel,
-                id: l.flow.id,
-                name: l.flow.flow,
-                tags: l.flow.tags,
-                channels: channelsOf(l.flow),
-                steps: l.flow.setup.length + l.flow.steps.length + l.flow.teardown.length,
-                rows: l.rows?.length ?? null,
-              }
-            : { file: l.rel, invalid: summariseErrors(l) },
-        ),
-        null,
-        2,
-      ),
-    );
+    io.out(JSON.stringify(matched.map(listingOf), null, 2));
     return EXIT.ok;
   }
 

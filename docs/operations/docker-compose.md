@@ -45,6 +45,7 @@ Optional profiles:
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | postgres, temporal, api | Temporal stores its data in the same Postgres; the API receives them as `CW_DB_USER` and `CW_DB_PASSWORD` |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | minio | Password must be at least 8 characters |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin` |
+| `CW_FLOWS_DIR` | api | Optional. Folder of flows mounted read-only at `/flows` (default `../../examples`, relative to `deploy/compose`) ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |
 
 ## Everyday commands

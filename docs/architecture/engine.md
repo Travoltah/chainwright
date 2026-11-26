@@ -125,6 +125,21 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 
 Choosing which flows form a suite (paths and tags) is the caller's job; see [ADR 0013](../adr/0013-suites-from-tags.md).
 
+## Flow sources
+
+`flow-source.ts` finds and loads flow files for every caller, so the CLI and the control-plane API see the same
+flows the same way:
+
+- `findFlowFiles(paths, cwd)` expands files and folders into `*.flow.yaml` / `*.flow.yml` files, sorted, skipping
+  `node_modules`, `.git` and `dist`. A missing path throws `FlowSourceError`.
+- `loadFlowFile(file, cwd, { root? })` parses and validates the flow and loads its `data:` file. A missing
+  dataset is an error; rows that lack columns the steps read are warnings. With `root`, datasets outside that
+  folder (after following symbolic links) are refused; the API passes `CW_FLOWS_ROOT`, the CLI passes nothing.
+- `listingOf(loaded)` is the entry printed by `cw list --json` and returned by `GET /v1/projects/:projectId/flows`:
+  `file` (relative, with `/`), `id`, `name`, `tags`, `channels`, `steps`, `rows` and `issues`; or, for a file
+  that cannot run, `file`, `invalid` (the first error) and `issues`.
+- `isInside(root, path)` and `loadDataset(ref, baseDir, { root? })` are exported for the run paths.
+
 ## Events
 
 `runFlow(flow, { onEvent })` emits `step:start`, `step:end` and `run:end`. The CLI uses these to

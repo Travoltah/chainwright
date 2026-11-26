@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+
 /** Settings for the API service, read from environment variables (ADR 0016). */
 export interface ApiConfig {
   port: number;
@@ -8,6 +10,8 @@ export interface ApiConfig {
     password: string;
     database: string;
   };
+  /** Folder that every project's flowsPath is inside (CW_FLOWS_ROOT), as an absolute path. */
+  flowsRoot: string;
   /** First admin token, used to create real tokens. */
   bootstrapToken?: string;
   /** Folder the secret provider reads, one file per secret name. */
@@ -66,6 +70,7 @@ export function loadConfig(env: Env): ApiConfig {
       ),
       database: readOptional(env, 'CW_DB_NAME') ?? 'chainwright',
     },
+    flowsRoot: resolve(readOptional(env, 'CW_FLOWS_ROOT') ?? '.'),
   };
   const bootstrapToken = readOptional(env, 'CW_BOOTSTRAP_TOKEN');
   if (bootstrapToken !== undefined) {
