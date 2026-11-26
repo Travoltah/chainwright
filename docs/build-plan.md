@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.1
-- **Last completed:** 1.10 OpenAPI and guide: `/openapi.json`, `docs/guides/api.md`, CI job running the guide against Compose
+- **Next slice:** 2.2
+- **Last completed:** 2.1 Engine step API: `startRun`, `runNextStep`, `finishRun`, `endRun` and a JSON `RunState`
 
 ### Waiting on you
 
@@ -124,7 +124,7 @@ Goal: runs are durable. They survive restarts, wait for slow systems without hol
 always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md) and
 [0010](adr/0010-engine-as-library.md).
 
-- [ ] **2.1 Engine step API.** Expose a step-level runner with a serialisable run context (values,
+- [x] **2.1 Engine step API.** Expose a step-level runner with a serialisable run context (values,
   status, evidence references), so each step can be a Temporal activity. `runFlow` keeps working
   unchanged on top of it.
   *Done when:* all current engine tests pass, plus new tests that run a flow one step at a time with the same results.
@@ -259,4 +259,8 @@ Broken into slices when Phase 1 is done. Rough order:
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
-- (none yet)
+- **For 2.2 (ADR 0017): protect `RunState` in Temporal history.** `stepValues` holds what the system under test returned,
+  which can include personal data or an echoed secret. Decide on a payload codec that encrypts activity inputs and
+  outputs, or keep large values out of the history (found in 2.1).
+- **For 2.2: web steps need one owner per run.** The browser session lives in the adapters, so all steps of a run with
+  web steps must run on the same worker (found in 2.1).

@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Engine step API: `startRun`, `runNextStep`, `finishRun` and `endRun` run a flow one step at a time with a plain-JSON `RunState` (no secret values), so each step can run as a separate activity. `runFlow` now runs on top of it with unchanged behaviour.
 - `GET /openapi.json`: an OpenAPI 3.1 document for the control-plane API, built from the zod schemas that validate requests plus response schemas checked against real responses in tests. New [API guide](docs/guides/api.md) (`docs/guides/api.md`) from an empty stack to a finished run with `curl`; a new CI job (`api-guide`) starts Postgres and the API with Docker Compose and runs every example (`npm run check:api-guide`).
 - Secrets on the server: a `SecretProvider` interface in the engine with folder and `CW_SECRET_` providers. The API reads secrets from `CW_SECRETS_DIR` (Compose mounts `deploy/compose/secrets/`), only the names a run needs (environment secrets plus `${secrets.x}` in the selected flows), and never stores or streams the values.
 - Live run events: `GET /v1/runs/:runId/events` streams `run:queued`, `run:started`, `step:start`, `step:end` and `run:finished` as server-sent events, masked, and ends when the run finishes. Finished runs are replayed from the database with the same event ids, and `Last-Event-ID` resumes a stream.

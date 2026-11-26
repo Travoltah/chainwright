@@ -2,6 +2,7 @@
  * Runs a flow: setup, then steps, then teardown.
  * Execution semantics are documented in docs/architecture/engine.md. Keep them in sync.
  */
+import { randomUUID } from 'node:crypto';
 import {
   CHANNEL_LABELS,
   collectPaths,
@@ -82,67 +83,139 @@ export async function runFlow(flow: Flow, options: RunOptions = {}): Promise<Run
 }
 
 async function runWithAdapters(flow: Flow, options: RunOptions, adapters: AdapterRegistry): Promise<RunResult> {
-  const secrets = options.secrets ?? {};
-  const ctx = new RunContext(options.env ?? {}, secrets, options.data ?? {}, flow.context, options.missingSecretHint);
-  const masker = new Masker(Object.values(secrets));
-  const emit = options.onEvent ?? (() => undefined);
-  const startedAt = new Date();
+  let state = startRun(flow);
   const results: StepResult[] = [];
-  let blocked = false;
-
-  const allIds = new Set([...flow.setup, ...flow.steps, ...flow.teardown].map((s) => s.id));
-  const skip = (step: Step, phase: Phase, message: string): void => {
-    const skipped = baseResult(step, phase);
-    skipped.message = message;
-    results.push(skipped);
-    emit({ type: 'step:end', result: skipped });
-  };
-
-  const runPhase = async (phase: Phase, steps: Step[], alwaysRun: boolean): Promise<void> => {
-    for (const step of steps) {
-      if (blocked && !alwaysRun && !step.runAlways) {
-        skip(step, phase, 'Skipped because an earlier step did not pass');
-        continue;
-      }
-      // Steps that always run (cleanup) are skipped when they need values from steps that never produced any.
-      const missing = referencedStepIds(step, allIds).filter((id) => ctx.getStep(id) === undefined);
-      if (missing.length > 0) {
-        skip(step, phase, `Skipped because it needs values from steps that did not run: ${missing.join(', ')}`);
-        continue;
-      }
-      emit({ type: 'step:start', phase, step });
-      const result = maskResult(masker, await runStep(step, phase, ctx, adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS));
-      results.push(result);
-      emit({ type: 'step:end', result });
-      if (phase !== 'teardown' && BLOCKING.has(result.status)) blocked = true;
-    }
-  };
-
   try {
-    await runPhase('setup', flow.setup, false);
-    await runPhase('steps', flow.steps, false);
-    await runPhase('teardown', flow.teardown, true);
+    for (;;) {
+      const next = await runNextStep(flow, state, { ...options, adapters });
+      if (next === null) break;
+      state = next.state;
+      results.push(next.result);
+    }
   } finally {
     // Per-run state such as a browser session ends with the run, so rows and flows never share it.
-    await adapters.endRun(ctx.runId);
+    await adapters.endRun(state.runId);
   }
+  const result = finishRun(flow, state, results);
+  options.onEvent?.({ type: 'run:end', result });
+  return result;
+}
 
-  const status: RunStatus = results.some((r) => r.status === 'failed' || r.status === 'error')
+/**
+ * A run in progress, between two steps (build plan slice 2.1). It is plain JSON, so a step can run in another
+ * process (a Temporal activity) and hand the state to the next one.
+ *
+ * It never holds secret values: pass `secrets` to every `runNextStep` call. `stepValues` holds what the system
+ * under test returned to earlier steps, which can include personal data; store it as carefully as results.
+ */
+export interface RunState {
+  /** Unique per run; adapters key per-run state (such as a browser session) by it. */
+  runId: string;
+  flowId: string;
+  startedAt: string;
+  /** Position of the next step in setup, then steps, then teardown. */
+  next: number;
+  /** True once a setup or main step did not pass: later steps are skipped unless they always run. */
+  blocked: boolean;
+  /** Values saved by finished steps (output data plus extracted values), by step id. */
+  stepValues: Record<string, Record<string, unknown>>;
+}
+
+/** Options for one step. Adapters are required: the caller creates them and closes them with `endRun`. */
+export interface StepRunOptions extends Omit<RunOptions, 'adapters'> {
+  adapters: AdapterRegistry;
+}
+
+/** Every step of a flow in run order, with its phase. */
+export function stepsInOrder(flow: Flow): { phase: Phase; step: Step }[] {
+  return [
+    ...flow.setup.map((step) => ({ phase: 'setup' as const, step })),
+    ...flow.steps.map((step) => ({ phase: 'steps' as const, step })),
+    ...flow.teardown.map((step) => ({ phase: 'teardown' as const, step })),
+  ];
+}
+
+/** The state before the first step. Pass `runId` to keep an id chosen elsewhere (for example a workflow id). */
+export function startRun(flow: Flow, options: { runId?: string; startedAt?: Date } = {}): RunState {
+  return {
+    runId: options.runId ?? randomUUID(),
+    flowId: flow.id,
+    startedAt: (options.startedAt ?? new Date()).toISOString(),
+    next: 0,
+    blocked: false,
+    stepValues: {},
+  };
+}
+
+/**
+ * Runs (or skips) the next step and returns its masked result with the new state, or null when every step has
+ * run. The input state is not changed. Emits step:start and step:end through `onEvent`, as runFlow does.
+ */
+export async function runNextStep(
+  flow: Flow,
+  state: RunState,
+  options: StepRunOptions,
+): Promise<{ state: RunState; result: StepResult } | null> {
+  const planned = stepsInOrder(flow)[state.next];
+  if (!planned) return null;
+  if (state.flowId !== flow.id) {
+    throw new EngineError(`This run state belongs to flow "${state.flowId}", not "${flow.id}".`);
+  }
+  const { phase, step } = planned;
+  const emit = options.onEvent ?? (() => undefined);
+  const secrets = options.secrets ?? {};
+  const ctx = new RunContext(options.env ?? {}, secrets, options.data ?? {}, flow.context, options.missingSecretHint, {
+    runId: state.runId,
+    stepValues: state.stepValues,
+  });
+  const after = (result: StepResult): { state: RunState; result: StepResult } => {
+    emit({ type: 'step:end', result });
+    return {
+      result,
+      state: {
+        ...state,
+        next: state.next + 1,
+        blocked: state.blocked || (phase !== 'teardown' && BLOCKING.has(result.status)),
+        stepValues: ctx.savedValues(),
+      },
+    };
+  };
+  const skip = (message: string): { state: RunState; result: StepResult } => after({ ...baseResult(step, phase), message });
+
+  if (state.blocked && phase !== 'teardown' && !step.runAlways) {
+    return skip('Skipped because an earlier step did not pass');
+  }
+  // Steps that always run (cleanup) are skipped when they need values from steps that never produced any.
+  const allIds = new Set(stepsInOrder(flow).map((s) => s.step.id));
+  const missing = referencedStepIds(step, allIds).filter((id) => ctx.getStep(id) === undefined);
+  if (missing.length > 0) {
+    return skip(`Skipped because it needs values from steps that did not run: ${missing.join(', ')}`);
+  }
+  emit({ type: 'step:start', phase, step });
+  const masker = new Masker(Object.values(secrets));
+  return after(maskResult(masker, await runStep(step, phase, ctx, options.adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS)));
+}
+
+/** The run's result from its step results: failed if any step failed or errored, else incomplete or passed. */
+export function finishRun(flow: Flow, state: RunState, steps: StepResult[], finishedAt: Date = new Date()): RunResult {
+  const status: RunStatus = steps.some((r) => r.status === 'failed' || r.status === 'error')
     ? 'failed'
-    : results.some((r) => r.status === 'not_compiled')
+    : steps.some((r) => r.status === 'not_compiled')
       ? 'incomplete'
       : 'passed';
-
-  const result: RunResult = {
+  return {
     flowId: flow.id,
     flowName: flow.flow,
     status,
-    startedAt: startedAt.toISOString(),
-    durationMs: Date.now() - startedAt.getTime(),
-    steps: results,
+    startedAt: state.startedAt,
+    durationMs: finishedAt.getTime() - new Date(state.startedAt).getTime(),
+    steps,
   };
-  emit({ type: 'run:end', result });
-  return result;
+}
+
+/** Ends per-run adapter state (such as the browser session) after the last step. */
+export async function endRun(state: RunState, adapters: AdapterRegistry): Promise<void> {
+  await adapters.endRun(state.runId);
 }
 
 /** Masks secrets everywhere except screenshot data, which is binary (base64) and would be corrupted. */

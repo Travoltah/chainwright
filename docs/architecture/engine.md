@@ -36,6 +36,36 @@ A teardown step, or a `runAlways` step, is skipped with a clear message when it 
 step that never produced any (for example, a reversal that needs `${dial.txnRef}` when `dial` was
 skipped). Problems in teardown never block other teardown steps.
 
+## One step at a time
+
+`runFlow` is a loop over a step-level API (build plan slice 2.1), so an orchestrator can run each step
+separately, for example as one Temporal activity per step:
+
+```ts
+let state = startRun(flow);                        // RunState: plain JSON
+const results: StepResult[] = [];
+for (let next; (next = await runNextStep(flow, state, { env, secrets, adapters })) !== null; ) {
+  state = next.state;                              // store or pass on the new state
+  results.push(next.result);                       // masked, like runFlow's step results
+}
+await endRun(state, adapters);                     // ends per-run adapter state, such as the browser
+const result = finishRun(flow, state, results);
+```
+
+- `RunState` holds `runId`, `flowId`, `startedAt`, `next` (position in setup, steps, teardown), `blocked`
+  (an earlier setup or main step did not pass) and `stepValues` (what each finished step saved). It survives a
+  JSON round trip, and `runNextStep` never changes the state it is given.
+- **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
+  system under test returned, which can include personal data (and a secret, if the system echoes one), so
+  store the state as carefully as results.
+- `runNextStep` returns `null` after the last step and refuses a state that belongs to another flow. It emits
+  `step:start` and `step:end` through `onEvent`, as `runFlow` does.
+- Skips, `runAlways`, cleanup and the final status follow the rules above exactly: tests run flows both ways,
+  passing the state through JSON with new adapters for every step, and compare the results.
+- API and database steps can run with new adapters for each step. **Web steps keep a browser session per run
+  inside the adapters**, so every step of a run with web steps must use the same adapter registry (one worker
+  owns the run's browser).
+
 ## One step, in detail
 
 ```mermaid

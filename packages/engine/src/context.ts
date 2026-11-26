@@ -7,9 +7,9 @@ import { EngineError } from './errors.js';
  * env.*, secrets.*, data.*, flow context values, and values saved by earlier steps.
  */
 export class RunContext {
-  private readonly stepValues = new Map<string, Record<string, unknown>>();
+  private readonly stepValues: Map<string, Record<string, unknown>>;
   /** Unique per run; adapters key per-run state (such as a browser session) by it. */
-  readonly runId = randomUUID();
+  readonly runId: string;
 
   constructor(
     readonly env: Record<string, unknown> = {},
@@ -18,7 +18,17 @@ export class RunContext {
     readonly vars: Record<string, unknown> = {},
     /** How to provide a missing secret; the CLI's default names the CW_SECRET_ variable. */
     private readonly missingSecretHint: (name: string) => string = (name) => `Set the CW_SECRET_${name.toUpperCase()} environment variable.`,
-  ) {}
+    /** Continue a run: its id and the values its finished steps saved (see RunState). */
+    resume?: { runId: string; stepValues: Record<string, Record<string, unknown>> },
+  ) {
+    this.runId = resume?.runId ?? randomUUID();
+    this.stepValues = new Map(Object.entries(resume?.stepValues ?? {}));
+  }
+
+  /** The values saved by finished steps, by step id, as plain data. */
+  savedValues(): Record<string, Record<string, unknown>> {
+    return Object.fromEntries(this.stepValues);
+  }
 
   setStep(id: string, values: Record<string, unknown>): void {
     this.stepValues.set(id, values);
