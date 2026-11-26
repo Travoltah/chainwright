@@ -38,7 +38,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/runs` | List runs, newest first, with paging (built) | Viewer | 1.7 |
 | `GET /runs/:runId` | Run with its summary and every step result, masked (built) | Viewer | 1.7 |
 | `GET /runs/:runId/junit` | JUnit XML for a finished run (built) | Viewer | 1.7 |
-| `GET /runs/:runId/events` | Live progress as server-sent events | Viewer | 1.8 |
+| `GET /runs/:runId/events` | Live progress as server-sent events (built) | Viewer | 1.8 |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
@@ -182,6 +182,35 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   pass it as `?before=<next>` for the next page.
 - `GET /v1/runs/:runId/junit` downloads the JUnit XML. A run that has not finished, or that ended in `error`,
   answers `409 report_not_ready`.
+
+## Live run events (built in slice 1.8)
+
+`GET /v1/runs/:runId/events` is a server-sent event stream (`text/event-stream`). It sends every event of the
+run so far, then each new one as it happens, and ends after `run:finished`:
+
+```
+id: 2
+event: step:start
+data: {"position":0,"file":"public-api-smoke.flow.yaml","flowId":"examples.public-api-smoke","row":null,"rowLabel":null,"phase":"steps","stepId":"create_post","label":"Create a post","channel":"api"}
+```
+
+| Event | `id` | `data` |
+|---|---|---|
+| `run:queued` | `0` | `runId`, `status`, `queuedAt` |
+| `run:started` | `1` | `runId`, `status`, `startedAt` |
+| `step:start` | `2 + 2 × position` | Where the step is: `position`, `file`, `flowId`, `row`, `rowLabel`, `phase`, `stepId`, `label`, `channel` |
+| `step:end` | `3 + 2 × position` | The same, plus `status`, `attempts`, `durationMs`, `message`, `assertions`, `extracted` |
+| `run:finished` | `2 + 2 × steps` | `runId`, `status`, `finishedAt`, `message`, `summary` |
+
+- Ids come from the run itself, so a stream for a finished run, replayed from the database, has the same ids
+  and data as the live one. Send `Last-Event-ID` to get only later events; event-stream clients do this when
+  they reconnect (the stream asks them to wait 2 seconds first).
+- Values are masked, as in stored results. Evidence is not streamed; read it with `GET /v1/runs/:runId`.
+- A comment line is sent every 15 seconds so proxies keep the connection open.
+- The stream needs the usual `Authorization` header. The browser's built-in `EventSource` cannot send headers,
+  so use a fetch-based event-stream client.
+- Live events come from the API process that runs the flow. Until M2, that is the only process; a client that
+  reaches another instance gets what is stored so far, and the stream ends.
 
 ## Tables (M1)
 

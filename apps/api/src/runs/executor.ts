@@ -19,10 +19,12 @@ import {
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
+import { finishedEvent, queuedEvent, RunEventHub, startedEvent, stepEndEvent, stepStartEvent, type StepPlace } from './events.js';
 
 /** Everything needed to run one stored run. */
 export interface RunJob {
   runId: string;
+  queuedAt: Date;
   name: string;
   entries: SuiteEntry[];
   problems: SuiteProblem[];
@@ -85,9 +87,12 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     @Inject(SECRET_SOURCE) private readonly secretSource: SecretSource,
+    private readonly hub: RunEventHub,
   ) {}
 
   start(job: RunJob): Promise<void> {
+    this.hub.open(job.runId);
+    this.hub.publish(job.runId, queuedEvent(job.runId, job.queuedAt));
     const done = this.execute(job).finally(() => this.active.delete(done));
     this.active.add(done);
     return done;
@@ -102,11 +107,17 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
   private async execute(job: RunJob): Promise<void> {
     let masker = new Masker([]);
     try {
-      await this.db.updateTable('runs').set({ status: 'running', started_at: sql<Date>`now()` }).where('id', '=', job.runId).execute();
+      const started = await this.db
+        .updateTable('runs')
+        .set({ status: 'running', started_at: sql<Date>`now()` })
+        .where('id', '=', job.runId)
+        .returning('started_at')
+        .executeTakeFirstOrThrow();
+      if (started.started_at) this.hub.publish(job.runId, startedEvent(job.runId, started.started_at));
       const secrets = await this.secretSource(job.secretNames);
       masker = new Masker(Object.values(secrets));
-      const suite = await this.runAndRecord(job, secrets);
-      await this.db
+      const { suite, steps } = await this.runAndRecord(job, secrets);
+      const finished = await this.db
         .updateTable('runs')
         .set({
           status: suite.status,
@@ -115,7 +126,9 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
           junit_xml: masker.mask(toJUnitXml(suite)),
         })
         .where('id', '=', job.runId)
-        .execute();
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      this.hub.publish(job.runId, finishedEvent(finished, steps));
     } catch (e) {
       const reason = masker.mask(e instanceof Error ? e.message : String(e));
       this.logger.error(`Run ${job.runId} stopped: ${reason}`);
@@ -127,13 +140,22 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
           message: `The run stopped because of a problem in Chainwright, not in the system under test: ${reason}`,
         })
         .where('id', '=', job.runId)
-        .execute()
-        .catch((err: unknown) => this.logger.error(`Could not record the end of run ${job.runId}: ${String(err)}`));
+        .returningAll()
+        .executeTakeFirstOrThrow()
+        .then(
+          async (run) => {
+            const stored = await this.db.selectFrom('run_steps').select(this.db.fn.countAll<number>().as('n')).where('run_id', '=', job.runId).executeTakeFirst();
+            this.hub.publish(job.runId, finishedEvent(run, Number(stored?.n ?? 0)));
+          },
+          (err: unknown) => this.logger.error(`Could not record the end of run ${job.runId}: ${String(err)}`),
+        );
+    } finally {
+      this.hub.close(job.runId);
     }
   }
 
   /** Runs the suite, writing each step as it finishes, in order. */
-  private async runAndRecord(job: RunJob, secrets: Record<string, string>): Promise<SuiteRunResult> {
+  private async runAndRecord(job: RunJob, secrets: Record<string, string>): Promise<{ suite: SuiteRunResult; steps: number }> {
     let position = 0;
     let flow = { file: '', flowId: '' };
     let row: { number: number; label: string } | null = null;
@@ -174,9 +196,25 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
           row = e.type === 'row:start' ? { number: e.row, label: e.label } : null;
         },
         onEvent: (e) => {
-          if (e.type === 'step:start') stepStarted = new Date();
+          if (e.type === 'step:start') {
+            stepStarted = new Date();
+            this.hub.publish(job.runId, stepStartEvent(placeOf(position, flow, row, e.phase, e.step.id, labelOf(e.step), e.step.channel)));
+            return;
+          }
           if (e.type !== 'step:end') return;
           const r = e.result;
+          this.hub.publish(
+            job.runId,
+            stepEndEvent({
+              ...placeOf(position, flow, row, r.phase, r.id, r.label ?? null, r.channel),
+              status: r.status,
+              attempts: r.attempts,
+              durationMs: Math.round(r.durationMs),
+              message: r.message ?? null,
+              assertions: r.assertions,
+              extracted: r.extracted,
+            }),
+          );
           const values = {
             run_id: job.runId,
             position: position++,
@@ -204,8 +242,25 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     }
     await writes;
     if (writeError !== undefined) throw writeError;
-    return suite;
+    return { suite, steps: position };
   }
+}
+
+function placeOf(
+  position: number,
+  flow: { file: string; flowId: string },
+  row: { number: number; label: string } | null,
+  phase: string,
+  stepId: string,
+  label: string | null,
+  channel: string,
+): StepPlace {
+  return { position, file: flow.file, flowId: flow.flowId, row: row?.number ?? null, rowLabel: row?.label ?? null, phase, stepId, label, channel };
+}
+
+/** The engine's step label: the step's name, else its intent (see StepResult.label). */
+function labelOf(step: { name?: string; intent?: string }): string | null {
+  return (step.name ?? step.intent)?.replace(/\s+/g, ' ').trim() ?? null;
 }
 
 /** Marks runs that were queued or running when the API stopped. Called once at startup, before serving. */

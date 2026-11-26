@@ -21,6 +21,7 @@ import { HealthController } from './health.controller.js';
 import { API_CONFIG, DATABASE } from './injection.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { RunEventHub } from './runs/events.js';
 import { InProcessRunExecutor, noSecrets, RUN_EXECUTOR, SECRET_SOURCE, type SecretSource } from './runs/executor.js';
 import { ProjectRunsController, RunsController } from './runs/runs.controller.js';
 
@@ -57,6 +58,7 @@ class AppModule {
         { provide: CLOSE_DATABASE, useValue: closeDatabase },
         DatabaseLifecycle,
         { provide: SECRET_SOURCE, useValue: secretSource },
+        RunEventHub,
         InProcessRunExecutor,
         { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor },
         { provide: APP_GUARD, useClass: AuthGuard },

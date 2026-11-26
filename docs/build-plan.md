@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.8
-- **Last completed:** 1.7 Runs: start, list, read and JUnit download; in-process executor; results stored masked
+- **Next slice:** 1.9
+- **Last completed:** 1.8 Live run events: `GET /v1/runs/:runId/events` (SSE), replay and `Last-Event-ID`
 
 ### Waiting on you
 
@@ -110,7 +110,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
   engine in the API process and stores run and step results with secrets masked. `GET .../runs` and
   `GET /v1/runs/:runId` return them, along with a JUnit download.
   *Done when:* an example API flow run through the API gives the same result as `cw run`.
-- [ ] **1.8 Live run events.** `GET /v1/runs/:runId/events` streams SSE (step started, step finished, run finished).
+- [x] **1.8 Live run events.** `GET /v1/runs/:runId/events` streams SSE (step started, step finished, run finished).
   *Done when:* a test receives the events in order for a running flow.
 - [ ] **1.9 Secrets on the server.** A `SecretProvider` interface in the engine, plus a provider that
   reads from the mounted `deploy/compose/secrets/` folder in the process that runs flows (Vault comes in Phase 3).

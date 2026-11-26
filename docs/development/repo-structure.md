@@ -40,7 +40,8 @@ chainwright/
 │        ├─ runs/
 │        │  ├─ selection.ts   Run request body; paths, tags and row to suite entries
 │        │  ├─ executor.ts    RunExecutor, InProcessRunExecutor, markInterruptedRuns()
-│        │  └─ runs.controller.ts  /v1/projects/:projectId/runs, /v1/runs/:runId[/junit]
+│        │  ├─ events.ts      Run events, their ids, replay from the database, RunEventHub
+│        │  └─ runs.controller.ts  /v1/projects/:projectId/runs, /v1/runs/:runId[/junit|/events]
 │        ├─ environments/
 │        │  ├─ content.ts     Environment body, secret-value checks, --env-file validation
 │        │  ├─ lookup.ts      findEnvironment(), with the names that exist when it is missing

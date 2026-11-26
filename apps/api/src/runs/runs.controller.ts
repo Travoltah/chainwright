@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import { projectFolder } from '../projects/flows.controller.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
 import { RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
+import { RunEventHub, storedEvents, type RunStreamEvent } from './events.js';
 import { prepareRun, StartRunBody } from './selection.js';
 
 export interface RunView {
@@ -142,6 +143,7 @@ export class ProjectRunsController {
 
     const job: RunJob = {
       runId: run.id,
+      queuedAt: run.queued_at,
       name: prepared.name,
       entries: prepared.entries,
       problems: prepared.problems,
@@ -189,7 +191,64 @@ export class ProjectRunsController {
 /** Reading one run (build plan slice 1.7). */
 @Controller('runs')
 export class RunsController {
-  constructor(@Inject(DATABASE) private readonly db: Db) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly hub: RunEventHub,
+  ) {}
+
+  /**
+   * Server-sent events for one run (build plan slice 1.8): run:queued, run:started, step:start, step:end and
+   * run:finished, then the stream ends. A run that already finished is replayed from the database with the same
+   * ids, so `Last-Event-ID` resumes a stream either way.
+   */
+  @Get(':runId/events')
+  async events(
+    @CurrentPrincipal() principal: Principal,
+    @Param('runId') runId: string,
+    @Headers('last-event-id') lastEventId: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { run } = await this.find(principal, runId);
+    const after = lastEventId !== undefined && /^\d+$/.test(lastEventId.trim()) ? Number(lastEventId) : -1;
+
+    res.status(200);
+    res.setHeader('content-type', 'text/event-stream; charset=utf-8');
+    res.setHeader('cache-control', 'no-cache, no-transform');
+    res.setHeader('connection', 'keep-alive');
+    res.setHeader('x-accel-buffering', 'no');
+    res.flushHeaders();
+    res.write('retry: 2000\n\n');
+
+    const send = (e: RunStreamEvent): void => {
+      if (e.id > after) res.write(`id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e.data)}\n\n`);
+    };
+
+    let stop = (): void => undefined;
+    let keepAlive: NodeJS.Timeout | undefined;
+    const end = (): void => {
+      stop();
+      if (keepAlive) clearInterval(keepAlive);
+      if (!res.writableEnded) res.end();
+    };
+    res.on('close', end);
+
+    const live = this.hub.subscribe(run.id, (e) => {
+      send(e);
+      if (e.type === 'run:finished') end();
+    });
+    if (live) {
+      stop = live.stop;
+      live.past.forEach(send);
+      keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
+      return;
+    }
+
+    // Not running in this process: replay what the database has.
+    const fresh = await this.db.selectFrom('runs').selectAll().where('id', '=', run.id).executeTakeFirstOrThrow();
+    const steps = await this.db.selectFrom('run_steps').selectAll().where('run_id', '=', run.id).orderBy('position').execute();
+    storedEvents(fresh, steps).forEach(send);
+    end();
+  }
 
   @Get(':runId')
   async get(@CurrentPrincipal() principal: Principal, @Param('runId') runId: string): Promise<RunDetail> {
