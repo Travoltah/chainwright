@@ -9,8 +9,10 @@ import {
   parseDatabases,
   parseWebConfig,
   runSuite,
+  secretNamesIn,
   toJUnitXml,
   type Evidence,
+  type SecretProvider,
   type StepResult,
   type SuiteEntry,
   type SuiteProblem,
@@ -39,13 +41,16 @@ export interface RunExecutor {
   start(job: RunJob): Promise<void>;
 }
 
-/** Resolves secret values by name, in the process that runs flows. Slice 1.9 adds the secrets-folder provider. */
-export type SecretSource = (names: string[]) => Promise<Record<string, string>>;
 
 export const RUN_EXECUTOR = Symbol('RUN_EXECUTOR');
-export const SECRET_SOURCE = Symbol('SECRET_SOURCE');
+export const SECRET_PROVIDER = Symbol('SECRET_PROVIDER');
 
-export const noSecrets: SecretSource = async () => ({});
+/** Used when CW_SECRETS_DIR is not set: no secret values, and a message saying how to add them. */
+export const noSecretProvider: SecretProvider = {
+  resolve: async () => ({}),
+  missingHint: () =>
+    'This API has no secrets folder. Set CW_SECRETS_DIR to a folder with one file per secret, named after the secret, and restart the API.',
+};
 
 /** Evidence as stored: screenshots are left out until artifact storage exists. */
 function storedEvidence(evidence: Evidence[]): Record<string, unknown>[] {
@@ -86,7 +91,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
-    @Inject(SECRET_SOURCE) private readonly secretSource: SecretSource,
+    @Inject(SECRET_PROVIDER) private readonly secrets: SecretProvider,
     private readonly hub: RunEventHub,
   ) {}
 
@@ -114,7 +119,9 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         .returning('started_at')
         .executeTakeFirstOrThrow();
       if (started.started_at) this.hub.publish(job.runId, startedEvent(job.runId, started.started_at));
-      const secrets = await this.secretSource(job.secretNames);
+      // The environment's secret names plus every secret the selected flows use; nothing else is read.
+      const names = new Set([...job.secretNames, ...job.entries.flatMap((entry) => secretNamesIn(entry.flow))]);
+      const secrets = await this.secrets.resolve([...names].sort());
       masker = new Masker(Object.values(secrets));
       const { suite, steps } = await this.runAndRecord(job, secrets);
       const finished = await this.db
@@ -183,6 +190,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         env: job.environment.env ?? {},
         data: job.environment.data ?? {},
         secrets,
+        missingSecretHint: (name) => this.secrets.missingHint(name),
         adapters,
         failFast: job.failFast,
         problems: job.problems,

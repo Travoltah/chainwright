@@ -115,7 +115,10 @@ describe('runs (integration)', { skip: pgSkip }, () => {
     api = await startTestApi({
       bootstrapToken: OWNER,
       flowsRoot: root,
-      secretSource: async (names): Promise<Record<string, string>> => (names.includes('api_token') ? { api_token: SECRET } : {}),
+      secretProvider: {
+        resolve: async (names): Promise<Record<string, string>> => (names.includes('api_token') ? { api_token: SECRET } : {}),
+        missingHint: () => 'test hint',
+      },
     });
     const ok = async (method: string, path: string, body?: unknown): Promise<unknown> => {
       const res = await api.call(method, path, { token: OWNER, body });

@@ -80,7 +80,7 @@ describe('run events (integration)', { skip: pgSkip }, () => {
     api = await startTestApi({
       bootstrapToken: OWNER,
       flowsRoot: root,
-      secretSource: async (): Promise<Record<string, string>> => ({ api_token: SECRET }),
+      secretProvider: { resolve: async () => ({ api_token: SECRET }), missingHint: () => 'test hint' },
     });
     await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'team', name: 'Team', flowsPath: 'team' } });
     await api.call('PUT', '/v1/projects/team/environments/local', { token: OWNER, body: { env: { baseUrl }, secrets: ['api_token'] } });

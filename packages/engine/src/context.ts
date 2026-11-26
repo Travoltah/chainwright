@@ -16,6 +16,8 @@ export class RunContext {
     readonly secrets: Record<string, string> = {},
     readonly data: Record<string, unknown> = {},
     readonly vars: Record<string, unknown> = {},
+    /** How to provide a missing secret; the CLI's default names the CW_SECRET_ variable. */
+    private readonly missingSecretHint: (name: string) => string = (name) => `Set the CW_SECRET_${name.toUpperCase()} environment variable.`,
   ) {}
 
   setStep(id: string, values: Record<string, unknown>): void {
@@ -37,6 +39,10 @@ export class RunContext {
     else if (Object.hasOwn(this.vars, name)) base = this.vars[name];
     else throw new EngineError(`Unknown name "${name}"`);
 
+    const first = rest[0];
+    if (name === 'secrets' && typeof first === 'string' && !Object.hasOwn(this.secrets, first)) {
+      throw new EngineError(`Secret "${first}" is not set. ${this.missingSecretHint(first)}`);
+    }
     let cur: unknown = base;
     let walked = name;
     for (const seg of rest) {

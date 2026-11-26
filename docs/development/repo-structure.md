@@ -74,6 +74,7 @@ chainwright/
 │        ├─ dataset-runner.ts runFlowForRows(): one isolated run per data row
 │        ├─ suite-runner.ts   runSuite(): several flows, one result
 │        ├─ flow-source.ts    findFlowFiles(), loadFlowFile(), listingOf(): shared by the CLI and the API
+│        ├─ secrets.ts        SecretProvider, folder and CW_SECRET_ providers, secretNamesIn()
 │        ├─ context.ts        Values available to ${...}; interpolation
 │        ├─ extract.ts        Path and regex extraction
 │        ├─ assert.ts         Assertion matchers

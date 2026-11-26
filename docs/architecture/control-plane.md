@@ -176,8 +176,7 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
 - Run status `error` means Chainwright, not the system under test, stopped the run; `message` says why. When
   the API starts, runs still `queued` or `running` from before are marked `error` ("The API restarted while
   this run was in progress"). When the API stops normally, it waits for running flows to finish first.
-- Secrets: until slice 1.9 adds the secrets folder, runs get no secret values, so steps that use
-  `${secrets.name}` end in `error`.
+- Secrets come from the secrets folder; see [Secrets](#secrets-built-in-slice-19).
 - `GET /v1/projects/:projectId/runs?limit=20` lists runs newest first. When there are more, `next` is set;
   pass it as `?before=<next>` for the next page.
 - `GET /v1/runs/:runId/junit` downloads the JUnit XML. A run that has not finished, or that ended in `error`,
@@ -211,6 +210,27 @@ data: {"position":0,"file":"public-api-smoke.flow.yaml","flowId":"examples.publi
   so use a fetch-based event-stream client.
 - Live events come from the API process that runs the flow. Until M2, that is the only process; a client that
   reaches another instance gets what is stored so far, and the stream ends.
+
+## Secrets (built in slice 1.9)
+
+Secret values never go through the API or the database. The process that runs flows reads them from the folder
+in `CW_SECRETS_DIR`: one file per secret, named after it, holding only the value. In Compose that folder is
+`deploy/compose/secrets/`, mounted read-only at `/run/chainwright/secrets`:
+
+```bash
+printf '%s' '4321' > deploy/compose/secrets/login_pin   # used by ${secrets.login_pin}
+```
+
+- A run reads only the secrets it needs: the names its environment lists (`secrets` and every
+  `passwordSecret`) plus every `${secrets.name}` in the selected flows. Values are read when the run starts,
+  so a changed file applies to the next run without restarting the API.
+- Every value is masked as `••••` in step results, the summary, the JUnit report, events and error messages
+  before anything is stored or sent.
+- A step that needs a secret the folder does not have ends in `error` with a message such as
+  `Secret "login_pin" is not set. Add a file named "login_pin" holding the value to the secrets folder (/run/chainwright/secrets).`
+  Without `CW_SECRETS_DIR`, the message says to set it. The API also logs the folder (or its absence) at startup.
+- Files in `deploy/compose/secrets/` are ignored by Git. Vault and cloud key stores come in Phase 3, behind the
+  same `SecretProvider` interface.
 
 ## Tables (M1)
 
@@ -260,4 +280,4 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
 | `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing |
-| `CW_SECRETS_DIR` | Folder the secret provider reads (one file per secret name) |
+| `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, runs get no secret values |

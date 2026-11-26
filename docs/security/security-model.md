@@ -15,6 +15,7 @@ and it uses AI models. This page lists each control and whether it is **built** 
 | CLI reads secrets only from `CW_SECRET_<NAME>` environment variables | Built |
 | `.env` files are ignored by Git; Compose ports bind to `127.0.0.1` only | Built |
 | Database passwords come only from secrets (`passwordSecret`); a `password:` key in an environment file is rejected | Built |
+| The control-plane API resolves secrets from a mounted folder in the process that runs flows, reads only the names a run needs, and never stores or streams the values ([control plane](../architecture/control-plane.md#secrets-built-in-slice-19)) | Built |
 | Secrets resolved inside runners from Vault or a cloud KMS; never sent to the control plane or an LLM | Planned |
 | The control plane stores secret names only; environments with secret-like values are rejected with a message saying how to reference the secret ([control plane](../architecture/control-plane.md#projects-and-environments-built-in-slice-15)) | Built |
 | API tokens stored only as SHA-256 hashes, shown once, scoped to a role and a project, optionally expiring; no one can grant a role above their own ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) | Built |

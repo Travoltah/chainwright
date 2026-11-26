@@ -15,3 +15,4 @@ export * from './adapters/postgres.js';
 export * from './adapters/web.js';
 export * from './report/junit.js';
 export * from './flow-source.js';
+export * from './secrets.js';

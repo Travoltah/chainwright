@@ -6,7 +6,8 @@ import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { createApp, type SecretSource } from './app.js';
+import type { SecretProvider } from '@chainwright/engine';
+import { createApp } from './app.js';
 import type { ApiConfig } from './config.js';
 import { createDatabase, migrateToLatest, type Db } from './db/database.js';
 
@@ -38,7 +39,7 @@ export interface TestApi {
 
 /** Creates a fresh, migrated database and an API listening on a free port. */
 export async function startTestApi(
-  options: { bootstrapToken?: string; flowsRoot?: string; secretSource?: SecretSource } = {},
+  options: { bootstrapToken?: string; flowsRoot?: string; secretsDir?: string; secretProvider?: SecretProvider } = {},
 ): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
   const admin = createDatabase(pgServer);
@@ -48,7 +49,8 @@ export async function startTestApi(
   await migrateToLatest(db);
   const config: ApiConfig = { port: 0, db: settings, flowsRoot: options.flowsRoot ?? process.cwd() };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
-  const app = await createApp(config, { db, logger: false, ...(options.secretSource ? { secretSource: options.secretSource } : {}) });
+  if (options.secretsDir !== undefined) config.secretsDir = options.secretsDir;
+  const app = await createApp(config, { db, logger: false, ...(options.secretProvider ? { secretProvider: options.secretProvider } : {}) });
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
   const base = `http://127.0.0.1:${port}`;

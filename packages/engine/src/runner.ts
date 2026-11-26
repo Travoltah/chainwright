@@ -60,6 +60,8 @@ export interface RunOptions {
   data?: Record<string, unknown>;
   /** Channel adapters to use. When omitted, the default adapters are created and closed after the run. */
   adapters?: AdapterRegistry;
+  /** How to provide a secret that is missing, shown in the step's message. Default: set CW_SECRET_<NAME>. */
+  missingSecretHint?: (name: string) => string;
   /** Used when a step sets no timeout. Default 30 s. */
   defaultTimeoutMs?: number;
   onEvent?: (event: RunEvent) => void;
@@ -81,7 +83,7 @@ export async function runFlow(flow: Flow, options: RunOptions = {}): Promise<Run
 
 async function runWithAdapters(flow: Flow, options: RunOptions, adapters: AdapterRegistry): Promise<RunResult> {
   const secrets = options.secrets ?? {};
-  const ctx = new RunContext(options.env ?? {}, secrets, options.data ?? {}, flow.context);
+  const ctx = new RunContext(options.env ?? {}, secrets, options.data ?? {}, flow.context, options.missingSecretHint);
   const masker = new Masker(Object.values(secrets));
   const emit = options.onEvent ?? (() => undefined);
   const startedAt = new Date();

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.9
-- **Last completed:** 1.8 Live run events: `GET /v1/runs/:runId/events` (SSE), replay and `Last-Event-ID`
+- **Next slice:** 1.10
+- **Last completed:** 1.9 Secrets on the server: `SecretProvider`, secrets folder (`CW_SECRETS_DIR`), values never stored
 
 ### Waiting on you
 
@@ -112,7 +112,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
   *Done when:* an example API flow run through the API gives the same result as `cw run`.
 - [x] **1.8 Live run events.** `GET /v1/runs/:runId/events` streams SSE (step started, step finished, run finished).
   *Done when:* a test receives the events in order for a running flow.
-- [ ] **1.9 Secrets on the server.** A `SecretProvider` interface in the engine, plus a provider that
+- [x] **1.9 Secrets on the server.** A `SecretProvider` interface in the engine, plus a provider that
   reads from the mounted `deploy/compose/secrets/` folder in the process that runs flows (Vault comes in Phase 3).
   *Done when:* a flow using `${secrets.x}` runs through the API, and no secret value appears in the database or the events.
 - [ ] **1.10 OpenAPI and guide.** A generated OpenAPI document at `/openapi.json`, a new `docs/guides/api.md`, and a Postgres-backed API test in CI.

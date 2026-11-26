@@ -7,11 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- A missing secret now says how to provide it, for example `Secret "pin" is not set. Set the CW_SECRET_PIN environment variable.` (was `"secrets.pin" has no value`).
 - `cw list --json` entries now include `issues` (every validation error and warning with its line), and file paths use `/` on every system. Flow finding and loading moved from the CLI into the engine (`flow-source.ts`) so the CLI and the API share it.
 - A project's `flowsPath` must be relative (no leading `/` or drive letter).
 
 ### Added
 
+- Secrets on the server: a `SecretProvider` interface in the engine with folder and `CW_SECRET_` providers. The API reads secrets from `CW_SECRETS_DIR` (Compose mounts `deploy/compose/secrets/`), only the names a run needs (environment secrets plus `${secrets.x}` in the selected flows), and never stores or streams the values.
 - Live run events: `GET /v1/runs/:runId/events` streams `run:queued`, `run:started`, `step:start`, `step:end` and `run:finished` as server-sent events, masked, and ends when the run finishes. Finished runs are replayed from the database with the same event ids, and `Last-Event-ID` resumes a stream.
 - Runs in the control-plane API: `POST /v1/projects/:projectId/runs` (paths, tags, exclude tags, environment, row, fail-fast, optional `wait`), `GET /v1/projects/:projectId/runs` (newest first, paged), `GET /v1/runs/:runId` (summary and every step) and `GET /v1/runs/:runId/junit`. Runs execute in the API process behind a `RunExecutor` interface; each step is stored as it finishes, masked, and runs left unfinished by a restart are marked `error` with a plain message. Migration `0003_run_results`.
 - `GET /v1/projects/:projectId/flows` lists a project's flows with tags, channels, data rows and validation issues: the same entries as `cw list --json`, with `tags` and `excludeTags` filters. Flows are read from `flowsPath` inside the new `CW_FLOWS_ROOT` setting (`/flows` in the image; Compose mounts `CW_FLOWS_DIR`, default `examples`). Paths and datasets outside the root are refused.

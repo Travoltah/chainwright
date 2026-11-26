@@ -57,7 +57,9 @@ flowchart TD
 
 - **Filling in values.** Every text value except `extract` rules is interpolated just before the
   attempt. A value that is exactly one `${...}` keeps its type. A missing value is an `error`
-  with a message such as `"env.coreApi" has no value`, and the channel is not called.
+  with a message such as `"env.coreApi" has no value`, and the channel is not called. A missing secret says
+  how to provide it: `Secret "pin" is not set.` followed by `RunOptions.missingSecretHint(name)` (default:
+  `Set the CW_SECRET_PIN environment variable.`).
 - **Timeouts.** Each attempt gets the step's `timeout`, else 30 seconds. SMS steps with
   `waitFor.timeout` get that timeout plus 5 seconds. On timeout the adapter's abort signal fires and
   the step is an `error` with `Timed out after N ms`.
@@ -84,6 +86,22 @@ flowchart TD
 | `passed` | No step failed or errored and every step was compiled |
 | `failed` | At least one step `failed` or `error` |
 | `incomplete` | Nothing failed, but at least one step was `not_compiled` |
+
+## Secrets
+
+`secrets.ts` defines where secret values come from. A `SecretProvider` has `resolve(names)`, which returns the
+values it has (missing names are left out), and `missingHint(name)`, the plain-words fix used in the message of a
+step that needs a missing secret.
+
+- `EnvSecretProvider(env)` reads `CW_SECRET_<NAME>` variables, as the CLI does.
+- `FolderSecretProvider(dir)` reads one file per secret, named after it (for example `login_pin`), as with
+  Docker and Kubernetes secrets. One trailing line break is dropped; empty files count as missing. Only names
+  made of lowercase letters, digits and underscores are read, so a name cannot reach outside the folder.
+- `secretNamesIn(flow)` lists the `${secrets.name}` references in a flow, so a caller resolves only what the
+  flows it runs need.
+
+The control-plane API resolves secrets in the process that runs the flow, passes them to `runSuite` with
+`missingSecretHint`, and stores only masked results. See [control plane](control-plane.md#secrets-built-in-slice-19).
 
 ## Secret masking
 

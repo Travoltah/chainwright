@@ -107,8 +107,11 @@ services:
       CW_BOOTSTRAP_TOKEN: ${CW_BOOTSTRAP_TOKEN:-}
       # Projects' flowsPath values are folders inside this one. CW_FLOWS_DIR picks the folder to mount.
       CW_FLOWS_ROOT: /flows
+      # One file per secret, named after it (for example secrets/login_pin). See docs/operations/docker-compose.md.
+      CW_SECRETS_DIR: /run/chainwright/secrets
     volumes:
       - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
+      - ./secrets:/run/chainwright/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -22,7 +22,8 @@ import { API_CONFIG, DATABASE } from './injection.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RunEventHub } from './runs/events.js';
-import { InProcessRunExecutor, noSecrets, RUN_EXECUTOR, SECRET_SOURCE, type SecretSource } from './runs/executor.js';
+import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
+import { InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, SECRET_PROVIDER } from './runs/executor.js';
 import { ProjectRunsController, RunsController } from './runs/runs.controller.js';
 
 export { ApiError, type ErrorBody } from './errors.js';
@@ -30,7 +31,7 @@ export { ConfigError, loadConfig, type ApiConfig } from './config.js';
 export { createDatabase, migrateToLatest, waitForDatabase, DatabaseStartupError, type Db } from './db/database.js';
 export { API_CONFIG, DATABASE } from './injection.js';
 export type { Principal } from './auth/principal.js';
-export { markInterruptedRuns, type SecretSource } from './runs/executor.js';
+export { markInterruptedRuns, noSecretProvider } from './runs/executor.js';
 
 const CLOSE_DATABASE = Symbol('CLOSE_DATABASE');
 
@@ -49,7 +50,7 @@ class DatabaseLifecycle implements OnApplicationShutdown {
 
 @Module({ controllers: [HealthController, TokensController, ProjectsController, EnvironmentsController, FlowsController, ProjectRunsController, RunsController] })
 class AppModule {
-  static with(config: ApiConfig, db: Db, closeDatabase: boolean, secretSource: SecretSource): DynamicModule {
+  static with(config: ApiConfig, db: Db, closeDatabase: boolean, secrets: SecretProvider): DynamicModule {
     return {
       module: AppModule,
       providers: [
@@ -57,7 +58,7 @@ class AppModule {
         { provide: DATABASE, useValue: db },
         { provide: CLOSE_DATABASE, useValue: closeDatabase },
         DatabaseLifecycle,
-        { provide: SECRET_SOURCE, useValue: secretSource },
+        { provide: SECRET_PROVIDER, useValue: secrets },
         RunEventHub,
         InProcessRunExecutor,
         { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor },
@@ -68,20 +69,25 @@ class AppModule {
   }
 }
 
+/** The secrets folder from CW_SECRETS_DIR, or a provider that explains how to set one up. */
+export function secretProviderFor(config: ApiConfig): SecretProvider {
+  return config.secretsDir !== undefined ? new FolderSecretProvider(config.secretsDir) : noSecretProvider;
+}
+
 export interface CreateAppOptions {
   /** The database handle. The caller creates it and runs migrations before creating the app. */
   db: Db;
   /** Destroy the pool when the app closes. Tests that share one pool across apps leave this off. */
   closeDatabaseOnShutdown?: boolean;
-  /** Where runs get secret values. Default: none (slice 1.9 adds the secrets folder). */
-  secretSource?: SecretSource;
+  /** Where runs get secret values. Default: the CW_SECRETS_DIR folder, or none when it is not set. */
+  secretProvider?: SecretProvider;
   /** Nest logger setting; tests pass `false`. */
   logger?: LoggerService | LogLevel[] | false;
 }
 
 /** Builds the API application without listening, so tests can start it on any port. */
 export async function createApp(config: ApiConfig, options: CreateAppOptions): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false, options.secretSource ?? noSecrets), {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false, options.secretProvider ?? secretProviderFor(config)), {
     logger: options.logger ?? ['log', 'warn', 'error'],
     bodyParser: false,
   });
