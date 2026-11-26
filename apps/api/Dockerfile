@@ -27,6 +27,9 @@ COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache clean --force
+# The API validates environments with the engine, which uses flow-schema.
+COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
+COPY --from=build /repo/packages/engine/dist packages/engine/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
 USER node
 EXPOSE 3000

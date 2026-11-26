@@ -41,6 +41,8 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/db/database.test.ts` | Integration against real Postgres in a fresh throwaway database: migrations apply once and are a no-op the second time, tables, defaults, cascades, check constraints, healthy `/health`, plain message for an unreachable database (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/auth/tokens.test.ts` | Token format and hashing, prefixes, role order, `Authorization` parsing, grant and project-scope rules |
 | `apps/api/src/auth/tokens.integration.test.ts` | Real Postgres via `startTestApi()` (`apps/api/src/test-support.ts`): 401 for missing, unknown, revoked and expired tokens; bootstrap token; token shown once and never stored; 403 for low roles and escalation; validation issues; project-scoped tokens; revoke; audit entries (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/environments/content.test.ts` | Secret-looking keys and credential-shaped values, the advice in each message, database passwords, `${secrets.x}` as a value, `databases`/`web` checks matching `--env-file` |
+| `apps/api/src/projects/projects.integration.test.ts` | Real Postgres: project create, duplicate slug, validation, update, owner-only delete; environment create and replace, secret values refused without echoing them, invalid settings, viewer read-only, project-limited tokens, audit entries (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests

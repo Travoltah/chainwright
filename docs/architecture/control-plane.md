@@ -29,10 +29,10 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `POST /tokens` | Create a token (returned once) | Admin | 1.4 |
 | `GET /tokens` | List tokens (no secrets) | Admin | 1.4 |
 | `DELETE /tokens/:tokenId` | Revoke a token | Admin | 1.4 |
-| `GET /projects`, `POST /projects` | List and create projects | Viewer / Admin | 1.5 |
-| `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project | Viewer / Admin / Owner | 1.5 |
-| `GET /projects/:projectId/environments`, `POST` | List and create environments | Viewer / Admin | 1.5 |
-| `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, replace, delete an environment | Viewer / Admin / Admin | 1.5 |
+| `GET /projects`, `POST /projects` | List and create projects (built) | Viewer / Admin (all projects) | 1.5 |
+| `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project (built) | Viewer / Admin / Owner | 1.5 |
+| `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
+| `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues (like `cw list --json`) | Viewer | 1.6 |
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, rows, fail-fast | Runner | 1.7 |
 | `GET /projects/:projectId/runs` | List runs, newest first, with paging | Viewer | 1.7 |
@@ -77,14 +77,55 @@ curl -X POST 127.0.0.1:3000/v1/tokens -H "Authorization: Bearer $CW_BOOTSTRAP_TO
 | 401 | `invalid_token`, `token_revoked`, `token_expired` | The token is unknown, revoked or past its expiry |
 | 403 | `forbidden` | The token's role is too low, or it would create or revoke a token above its own role |
 | 400 | `invalid_request` | The body or query is not valid; `details.issues` lists each field and problem |
-| 404 | `token_not_found`, `project_not_found` | Missing, or outside the caller's project |
+| 404 | `token_not_found`, `project_not_found`, `environment_not_found` | Missing, or outside the caller's project |
 
 Errors always look like this, with a plain `message`. Bodies that are not valid JSON (`invalid_json`), larger than
 1 MB (`body_too_large`) and unknown paths (`not_found`) use the same shape:
 
 ```json
-{ "error": { "code": "environment_not_found", "message": "Environment \"staging\" does not exist in project \"payments\". Create it with POST /v1/projects/payments/environments or pick one of: dev, uat." } }
+{ "error": { "code": "environment_not_found", "message": "Environment \"staging\" does not exist in project \"payments\". Pick one of: dev, uat, or create it with PUT /v1/projects/payments/environments/staging." } }
 ```
+
+## Projects and environments (built in slice 1.5)
+
+**Projects.** `POST /v1/projects` takes `slug` (lowercase letters, digits and dashes; it cannot change later),
+`name` and `flowsPath` (the folder of flows; no `..` segments). Only all-projects tokens can create projects.
+`PATCH` changes `name` and `flowsPath`. `DELETE` needs the Owner role and removes the project with its
+environments, runs and project-limited tokens; the audit log keeps its entries. A duplicate slug answers
+`409 project_exists`. Project-limited tokens see only their project; others answer `404 project_not_found`.
+
+**Environments** hold what an `--env-file` holds, as JSON, plus the names of the secrets the environment needs:
+
+```bash
+curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authorization: Bearer $TOKEN"   -H 'content-type: application/json' -d '{
+    "env": {"baseUrl": "https://staging.example.com"},
+    "data": {"msisdn": "254700000001"},
+    "databases": {"core": {"host": "db.staging", "database": "core", "user": "qa", "passwordSecret": "core_db_password"}},
+    "web": {"baseUrl": "https://portal.staging.example.com"},
+    "secrets": ["login_pin"]
+  }'
+```
+
+- `PUT` creates the environment (`201`) or replaces all of it (`200`); sections left out are removed.
+  Names use letters, digits, `.`, `_` and `-`, up to 63 characters.
+- The `databases` and `web` sections are checked exactly as `cw run --env-file` checks them
+  (`400 invalid_environment`). They are stored as written; defaults are applied when a run reads them.
+- Responses list `secrets`: the names in `secrets` plus every `passwordSecret`. Values are never stored.
+- **Secret values are refused** with `400 secret_value`. `details.issues` names each field, and the message
+  says what to do, for example: *env.loginPin looks like a secret value. Remove the value, store it as a secret
+  (CW_SECRET_LOGIN_PIN when running locally), add "login_pin" to secrets, and use ${secrets.login_pin} in your
+  flows.* The value itself is never repeated in the answer. Refused:
+  - a non-empty value under a key whose last word is a secret word: `password`, `passwd`, `passcode`, `pwd`,
+    `secret`, `token`, `pin`, `otp`, `credential(s)`, `cookie`, `authorization`, `apiKey`, `privateKey`,
+    `accessKey`. So `dbPassword` and `x-api-key` are refused, while `tokenUrl`, `pinLength` and `secretName`
+    are fine;
+  - values shaped like credentials under any key: private keys, Chainwright, AWS, Anthropic, GitHub and Slack
+    tokens, JSON Web Tokens, and URLs with a password in them;
+  - `password` in a database entry (use `passwordSecret`);
+  - `${secrets.name}` as a value: environment values are not filled in from secrets, so use the reference
+    directly in flows.
+- Creating, replacing and deleting environments is written to the audit log with the section and secret names,
+  never the values.
 
 ## Tables (M1)
 

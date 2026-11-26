@@ -33,6 +33,12 @@ chainwright/
 │        │  ├─ principal.ts   Principal, @Public, @RequireRole, @CurrentPrincipal, scope rules
 │        │  ├─ auth.guard.ts  Global guard: bearer token, then role
 │        │  └─ tokens.controller.ts  POST/GET/DELETE /v1/tokens
+│        ├─ projects/
+│        │  ├─ lookup.ts      findProject() by id or slug, within the caller's scope
+│        │  └─ projects.controller.ts  /v1/projects
+│        ├─ environments/
+│        │  ├─ content.ts     Environment body, secret-value checks, --env-file validation
+│        │  └─ environments.controller.ts  /v1/projects/:projectId/environments
 │        └─ db/
 │           ├─ database.ts    Pool, waitForDatabase, migrateToLatest, plain startup errors
 │           ├─ database.test.ts  Postgres integration tests

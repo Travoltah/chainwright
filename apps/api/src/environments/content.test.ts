@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { checkEnvironment, findSecretValues, isSecretKey, suggestSecretName } from './content.js';
+
+// Credential-shaped test values are built from pieces so secret scanners do not flag this file.
+const awsKey = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+const jwt = 'eyJ' + 'hbGciOiJIUzI1NiJ9' + '.eyJ' + 'zdWIiOiIxMjM0NTYifQ' + '.abc123';
+const urlWithPassword = 'postgres://' + 'app:' + 'hunter2' + '@db.internal/core';
+
+describe('isSecretKey', () => {
+  it('spots keys whose last word names a secret', () => {
+    for (const key of ['password', 'dbPassword', 'loginPin', 'PIN', 'x-api-key', 'apiKey', 'clientSecret', 'auth_token', 'sessionCookie', 'Authorization']) {
+      assert.ok(isSecretKey(key), key);
+    }
+  });
+
+  it('leaves ordinary settings alone', () => {
+    for (const key of ['baseUrl', 'tokenUrl', 'pinLength', 'secretName', 'msisdn', 'shippingAddress', 'spinner', 'keyboard', '']) {
+      assert.ok(!isSecretKey(key), key);
+    }
+  });
+
+  it('suggests a secret name from the key', () => {
+    assert.equal(suggestSecretName('loginPin'), 'login_pin');
+    assert.equal(suggestSecretName('X-Api-Key'), 'x_api_key');
+  });
+});
+
+describe('findSecretValues', () => {
+  it('refuses a secret value under a secret-looking key and says how to reference it', () => {
+    const issues = findSecretValues({ env: { baseUrl: 'https://x', loginPin: '1234' } });
+    assert.equal(issues.length, 1);
+    assert.equal(issues[0]?.field, 'env.loginPin');
+    assert.match(issues[0]?.message ?? '', /CW_SECRET_LOGIN_PIN/);
+    assert.match(issues[0]?.message ?? '', /add "login_pin" to secrets/);
+    assert.match(issues[0]?.message ?? '', /\$\{secrets\.login_pin\}/);
+  });
+
+  it('refuses numbers under secret keys, nested values and values in data', () => {
+    const issues = findSecretValues({ data: { subscriber: { pin: 4321 } }, env: { users: [{ password: 'x' }] } });
+    assert.deepEqual(issues.map((i) => i.field).sort(), ['data.subscriber.pin', 'env.users.0.password']);
+  });
+
+  it('allows empty values under secret keys', () => {
+    assert.deepEqual(findSecretValues({ env: { password: '' } }), []);
+  });
+
+  it('spots credential-shaped values under any key', () => {
+    const issues = findSecretValues({ env: { awsAccess: awsKey, session: jwt, core: urlWithPassword } });
+    assert.deepEqual(issues.map((i) => i.field).sort(), ['env.awsAccess', 'env.core', 'env.session']);
+    assert.ok(issues.every((i) => !i.message.includes('hunter2')), 'the value is never repeated');
+  });
+
+  it('explains that ${secrets.x} is not filled in inside an environment', () => {
+    const [issue] = findSecretValues({ env: { pin: '${secrets.pin}' } });
+    assert.match(issue?.message ?? '', /not filled in from secrets/);
+  });
+
+  it('refuses a database password and points at passwordSecret', () => {
+    const issues = findSecretValues({ databases: { core: { host: 'db', database: 'core', user: 'qa', password: 'p' } } });
+    assert.equal(issues[0]?.field, 'databases.core.password');
+    assert.match(issues[0]?.message ?? '', /set passwordSecret to that name, for example "core_db_password"/);
+  });
+});
+
+describe('checkEnvironment', () => {
+  it('keeps the sections as written and collects secret names', () => {
+    const result = checkEnvironment({
+      env: { baseUrl: 'https://staging' },
+      databases: { core: { host: 'db', database: 'core', user: 'qa', passwordSecret: 'core_db_password' } },
+      secrets: ['login_pin'],
+    });
+    assert.ok(result.ok);
+    assert.deepEqual(result.value.config, {
+      env: { baseUrl: 'https://staging' },
+      databases: { core: { host: 'db', database: 'core', user: 'qa', passwordSecret: 'core_db_password' } },
+    });
+    assert.deepEqual(result.value.secretNames, ['core_db_password', 'login_pin']);
+  });
+
+  it('reports secret values before anything else', () => {
+    const result = checkEnvironment({ databases: { core: { password: 'p' } } });
+    assert.ok(!result.ok);
+    assert.equal(result.code, 'secret_value');
+  });
+
+  it('checks databases and web settings the way --env-file does', () => {
+    const result = checkEnvironment({ databases: { core: { host: 'db' } }, web: { browser: 'netscape' } });
+    assert.ok(!result.ok);
+    assert.equal(result.code, 'invalid_environment');
+    assert.deepEqual(result.issues.map((i) => i.field), ['databases', 'web']);
+    assert.match(result.issues[0]?.message ?? '', /databases\.core\.database/);
+    assert.match(result.issues[1]?.message ?? '', /web\.browser/);
+  });
+});

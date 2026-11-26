@@ -6,11 +6,10 @@ import type { Db } from '../db/database.js';
 import { ROLES, type Role } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { DATABASE } from '../injection.js';
+import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
 import { canAccessProject, canGrant, CurrentPrincipal, RequireRole, type Principal } from './principal.js';
 import { displayPrefix, generateToken, hashToken } from './tokens.js';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CreateTokenBody = z.strictObject({
   name: z.string().trim().min(1, 'give the token a name, for example "jenkins-payments"').max(100),
@@ -57,7 +56,7 @@ export class TokensController {
     @CurrentPrincipal() principal: Principal,
     @Body(new ZodPipe(CreateTokenBody)) body: CreateTokenBody,
   ): Promise<CreatedToken> {
-    const project = body.project !== undefined ? await this.findProject(body.project, principal) : null;
+    const project = body.project !== undefined ? await findProject(this.db, body.project, principal) : null;
     // A project-limited caller's tokens are limited to the same project unless they say otherwise.
     const projectId = project?.id ?? principal.projectId;
     if (!canGrant(principal, body.role, projectId)) {
@@ -181,18 +180,6 @@ export class TokensController {
       await trx.updateTable('api_tokens').set({ revoked_at: sql<Date>`now()` }).where('id', '=', row.id).execute();
       await writeAudit(trx, principal, { action: 'token.revoke', targetType: 'api_token', targetId: row.id });
     });
-  }
-
-  private async findProject(ref: string, principal: Principal): Promise<{ id: string; slug: string }> {
-    const row = await this.db
-      .selectFrom('projects')
-      .select(['id', 'slug'])
-      .where((eb) => (UUID.test(ref) ? eb.or([eb('id', '=', ref), eb('slug', '=', ref)]) : eb('slug', '=', ref)))
-      .executeTakeFirst();
-    if (!row || !canAccessProject(principal, row.id)) {
-      throw new ApiError(404, 'project_not_found', `No project "${ref}" exists that you can access. Check the project's slug or id.`);
-    }
-    return row;
   }
 
   private async slugOf(projectId: string): Promise<string | null> {

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.5
-- **Last completed:** 1.4 API tokens: global guard, roles, project scope, `/v1/tokens`, bootstrap token
+- **Next slice:** 1.6
+- **Last completed:** 1.5 Projects and environments: CRUD, secret values refused, audit log
 
 ### Waiting on you
 
@@ -100,7 +100,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [x] **1.4 API tokens.** Hashed tokens with a project scope, a `Bearer` guard on every route except
   `/health`, and a bootstrap admin token from an environment variable.
   *Done when:* requests without a token or with a wrong one get `401` with a plain message.
-- [ ] **1.5 Projects and environments.** Create, read, update and delete for both. Environments hold
+- [x] **1.5 Projects and environments.** Create, read, update and delete for both. Environments hold
   the same content as `--env-file` files; secrets appear only as names, never as values. Every change is written to the audit log.
   *Done when:* an environment that contains a secret value is rejected with a message saying how to reference it.
 - [ ] **1.6 Flow sources.** A project points to a folder of flows (Git arrives in M5).

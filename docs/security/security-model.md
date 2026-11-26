@@ -15,7 +15,7 @@ and it uses AI models. This page lists each control and whether it is **built** 
 | `.env` files are ignored by Git; Compose ports bind to `127.0.0.1` only | Built |
 | Database passwords come only from secrets (`passwordSecret`); a `password:` key in an environment file is rejected | Built |
 | Secrets resolved inside runners from Vault or a cloud KMS; never sent to the control plane or an LLM | Planned |
-| The control plane stores secret names only; environments with secret-like values are rejected ([ADR 0016](../adr/0016-control-plane-api.md)) | Planned |
+| The control plane stores secret names only; environments with secret-like values are rejected with a message saying how to reference the secret ([control plane](../architecture/control-plane.md#projects-and-environments-built-in-slice-15)) | Built |
 | API tokens stored only as SHA-256 hashes, shown once, scoped to a role and a project, optionally expiring; no one can grant a role above their own ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) | Built |
 
 ## Flow files cannot run code

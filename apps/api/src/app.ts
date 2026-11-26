@@ -15,9 +15,11 @@ import type { ApiConfig } from './config.js';
 import type { Db } from './db/database.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { TokensController } from './auth/tokens.controller.js';
+import { EnvironmentsController } from './environments/environments.controller.js';
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
 import { API_CONFIG, DATABASE } from './injection.js';
+import { ProjectsController } from './projects/projects.controller.js';
 
 export { ApiError, type ErrorBody } from './errors.js';
 export { ConfigError, loadConfig, type ApiConfig } from './config.js';
@@ -40,7 +42,7 @@ class DatabaseLifecycle implements OnApplicationShutdown {
   }
 }
 
-@Module({ controllers: [HealthController, TokensController] })
+@Module({ controllers: [HealthController, TokensController, ProjectsController, EnvironmentsController] })
 class AppModule {
   static with(config: ApiConfig, db: Db, closeDatabase: boolean): DynamicModule {
     return {
