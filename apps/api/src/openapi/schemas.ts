@@ -1,0 +1,121 @@
+/**
+ * Response shapes, as zod schemas. They are published in /openapi.json and checked against real responses in
+ * openapi.integration.test.ts, so the document cannot drift from what the API returns.
+ */
+import { z } from 'zod';
+import { ROLES, RUN_STATUSES, STEP_STATUSES, PHASES } from '../db/types.js';
+
+const Timestamp = z.iso.datetime({ offset: true }).describe('ISO 8601 date and time');
+const Id = z.uuid();
+
+export const ErrorResponse = z
+  .strictObject({
+    error: z.strictObject({
+      code: z.string().describe('Stable machine-readable code, for example project_not_found'),
+      message: z.string().describe('What went wrong and how to fix it, in plain words'),
+      details: z.record(z.string(), z.unknown()).optional().describe('For invalid requests: issues, a list of { field, message }'),
+    }),
+  });
+
+export const HealthResponse = z
+  .strictObject({
+    status: z.enum(['ok', 'unavailable']),
+    service: z.literal('chainwright-api'),
+    database: z.enum(['ok', 'unreachable']),
+    message: z.string().optional(),
+  });
+
+const ProjectRef = z.strictObject({ id: Id, slug: z.string() });
+
+export const Token = z
+  .strictObject({
+    id: Id,
+    name: z.string(),
+    role: z.enum(ROLES),
+    project: ProjectRef.nullable().describe('Null: the token works for every project'),
+    prefix: z.string().describe('First characters of the token, to tell tokens apart'),
+    createdBy: z.string(),
+    createdAt: Timestamp,
+    expiresAt: Timestamp.nullable(),
+    lastUsedAt: Timestamp.nullable(),
+    revokedAt: Timestamp.nullable(),
+  });
+
+export const CreatedToken = Token.extend({ token: z.string().describe('The token itself. Shown only in this response') });
+export const TokenList = z.strictObject({ tokens: z.array(Token) });
+
+export const Project = z
+  .strictObject({ id: Id, slug: z.string(), name: z.string(), flowsPath: z.string(), createdAt: Timestamp, updatedAt: Timestamp });
+export const ProjectList = z.strictObject({ projects: z.array(Project) });
+
+const Section = z.record(z.string(), z.unknown());
+export const Environment = z
+  .strictObject({
+    id: Id,
+    name: z.string(),
+    env: Section.optional(),
+    data: Section.optional(),
+    databases: Section.optional(),
+    web: Section.optional(),
+    secrets: z.array(z.string()).describe('Names of the secrets the environment needs. Values are never stored'),
+    createdAt: Timestamp,
+    updatedAt: Timestamp,
+  });
+export const EnvironmentList = z.strictObject({ environments: z.array(Environment) });
+
+const Issue = z.strictObject({ level: z.enum(['error', 'warning']), path: z.string(), message: z.string(), line: z.number().int().nullable() });
+export const FlowListing = z
+  .union([
+    z.strictObject({
+      file: z.string(),
+      id: z.string(),
+      name: z.string(),
+      tags: z.array(z.string()),
+      channels: z.array(z.string()),
+      steps: z.number().int(),
+      rows: z.number().int().nullable(),
+      issues: z.array(Issue),
+    }),
+    z.strictObject({ file: z.string(), invalid: z.string().describe('The first error'), issues: z.array(Issue) }),
+  ]);
+export const FlowList = z.strictObject({ flows: z.array(FlowListing) });
+
+export const Run = z
+  .strictObject({
+    id: Id,
+    project: ProjectRef,
+    environment: z.string().nullable(),
+    status: z.enum(RUN_STATUSES),
+    selection: z.record(z.string(), z.unknown()).describe('paths, tags, excludeTags, row and failFast as requested'),
+    trigger: z.string(),
+    createdBy: z.string(),
+    queuedAt: Timestamp,
+    startedAt: Timestamp.nullable(),
+    finishedAt: Timestamp.nullable(),
+    message: z.string().nullable().describe('Why the run ended in error'),
+    summary: z.record(z.string(), z.unknown()).nullable().describe('Counts, flows, rows, problems and files not run, once finished'),
+  });
+
+export const Step = z
+  .strictObject({
+    position: z.number().int(),
+    file: z.string().nullable(),
+    flowId: z.string(),
+    row: z.number().int().nullable(),
+    rowLabel: z.string().nullable(),
+    phase: z.enum(PHASES),
+    stepId: z.string(),
+    label: z.string().nullable(),
+    channel: z.string(),
+    status: z.enum(STEP_STATUSES),
+    attempts: z.number().int(),
+    startedAt: Timestamp.nullable(),
+    durationMs: z.number().int(),
+    message: z.string().nullable(),
+    assertions: z.array(z.unknown()),
+    extracted: z.record(z.string(), z.unknown()),
+    evidence: z.array(z.unknown()).describe('Requests, responses, queries and transcripts, masked. Screenshots are not stored yet'),
+  });
+
+export const RunDetail = Run.extend({ steps: z.array(Step) });
+export const RunList = z.strictObject({ runs: z.array(Run), next: Id.nullable().describe('Pass as before= to get the next page') });

@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M1 Control-plane API
-- **Next slice:** 1.10
-- **Last completed:** 1.9 Secrets on the server: `SecretProvider`, secrets folder (`CW_SECRETS_DIR`), values never stored
+- **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
+- **Next slice:** 2.1
+- **Last completed:** 1.10 OpenAPI and guide: `/openapi.json`, `docs/guides/api.md`, CI job running the guide against Compose
 
 ### Waiting on you
 
@@ -115,7 +115,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [x] **1.9 Secrets on the server.** A `SecretProvider` interface in the engine, plus a provider that
   reads from the mounted `deploy/compose/secrets/` folder in the process that runs flows (Vault comes in Phase 3).
   *Done when:* a flow using `${secrets.x}` runs through the API, and no secret value appears in the database or the events.
-- [ ] **1.10 OpenAPI and guide.** A generated OpenAPI document at `/openapi.json`, a new `docs/guides/api.md`, and a Postgres-backed API test in CI.
+- [x] **1.10 OpenAPI and guide.** A generated OpenAPI document at `/openapi.json`, a new `docs/guides/api.md`, and a Postgres-backed API test in CI.
   *Done when:* the guide's curl examples work against the Compose stack.
 
 ### M2 Temporal orchestrator (`services/orchestrator`)

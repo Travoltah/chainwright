@@ -50,6 +50,8 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/runs/events.test.ts` | Event ids, replaying stored runs without evidence, the in-process event hub |
 | `apps/api/src/runs/events.integration.test.ts` | Real Postgres: a client that connects mid-run gets every event in order and the stream ends after `run:finished`; no secret value in the stream; replay after the run equals the live stream; `Last-Event-ID`; 404 and 401 (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/runs/secrets.integration.test.ts` | Real Postgres and a secrets folder: a flow using `${secrets.x}` passes, and the value is in no table, event stream or JUnit report; missing secrets and a missing `CW_SECRETS_DIR` explained (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/openapi/openapi.test.ts` | The OpenAPI document lists exactly the routes Nest serves; every `$ref` resolves; unique operation ids; public routes marked |
+| `apps/api/src/openapi/openapi.integration.test.ts` | Real Postgres: calls every documented route and checks each answer against its published response schema (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests
@@ -89,3 +91,7 @@ CI starts a Postgres service container and sets these variables, so the integrat
 
 `.github/workflows/ci.yml` runs `npm ci`, `npm test` (with a Postgres service for the integration tests),
 `npm run validate:examples` and `npm run compose:check` on every push to `main` and every pull request.
+
+The `api-guide` job starts Postgres and the API with Docker Compose and runs every `bash` example in
+[the API guide](../guides/api.md) with `scripts/check-api-guide.mjs` (`npm run check:api-guide` locally, with
+the stack running and `curl` and `jq` installed). Blocks after a `<!-- not checked -->` line are skipped.

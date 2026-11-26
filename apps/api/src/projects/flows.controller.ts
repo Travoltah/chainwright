@@ -14,7 +14,7 @@ import { ZodPipe } from '../validation.js';
 import { findProject } from './lookup.js';
 
 const TagList = z.union([z.string(), z.array(z.string())]).optional();
-const FlowsQuery = z.strictObject({ tags: TagList, excludeTags: TagList });
+export const FlowsQuery = z.strictObject({ tags: TagList, excludeTags: TagList });
 type FlowsQuery = z.infer<typeof FlowsQuery>;
 
 const asList = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);

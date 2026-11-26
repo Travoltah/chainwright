@@ -48,6 +48,8 @@ Optional profiles:
 | `CW_FLOWS_DIR` | api | Optional. Folder of flows mounted read-only at `/flows` (default `../../examples`, relative to `deploy/compose`) ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |
 
+To use the API, follow the [API guide](../guides/api.md).
+
 ### Secrets for runs
 
 Put each secret the flows use in `deploy/compose/secrets/`, one file per secret, named after it. The API reads the

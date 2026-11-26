@@ -11,7 +11,7 @@ import { ZodPipe } from '../validation.js';
 import { canAccessProject, canGrant, CurrentPrincipal, RequireRole, type Principal } from './principal.js';
 import { displayPrefix, generateToken, hashToken } from './tokens.js';
 
-const CreateTokenBody = z.strictObject({
+export const CreateTokenBody = z.strictObject({
   name: z.string().trim().min(1, 'give the token a name, for example "jenkins-payments"').max(100),
   role: z.enum(ROLES, { message: `role must be one of: ${ROLES.join(', ')}` }),
   /** Project id or slug. Omit for a token that works on every project (needs an all-projects token). */
@@ -20,7 +20,7 @@ const CreateTokenBody = z.strictObject({
 });
 type CreateTokenBody = z.infer<typeof CreateTokenBody>;
 
-const ListTokensQuery = z.object({
+export const ListTokensQuery = z.object({
   includeRevoked: z.enum(['true', 'false']).optional(),
 });
 type ListTokensQuery = z.infer<typeof ListTokensQuery>;

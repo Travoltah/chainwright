@@ -88,6 +88,16 @@ describe('API app', () => {
     assert.equal(body.error.code, 'body_too_large');
   });
 
+  it('serves the OpenAPI document without a token', async () => {
+    const res = await fetch(`${base}/openapi.json`);
+    assert.equal(res.status, 200);
+    const doc = (await res.json()) as { openapi: string; info: { version: string }; paths: Record<string, unknown> };
+    assert.equal(doc.openapi, '3.1.0');
+    assert.equal(doc.info.version, '0.1.0');
+    assert.ok('/v1/projects/{projectId}/runs' in doc.paths);
+    assert.equal((await fetch(`${base}/v1/openapi.json`)).status, 404, 'not served under /v1');
+  });
+
   it('does not advertise Express', async () => {
     const res = await fetch(`${base}/health`);
     assert.equal(res.headers.get('x-powered-by'), null);

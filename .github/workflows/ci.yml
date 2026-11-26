@@ -44,6 +44,23 @@ jobs:
       - name: Validate example flows
         run: npm run validate:examples
 
+  api-guide:
+    # Starts Postgres and the API with Docker Compose and runs every curl example in docs/guides/api.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create a throwaway Compose .env
+        run: |
+          sed "s/CHANGE_ME[A-Z_0-9]*/ci-$(openssl rand -hex 12)/" deploy/compose/.env.example > deploy/compose/.env
+          echo "CW_BOOTSTRAP_TOKEN=$(openssl rand -hex 24)" >> deploy/compose/.env
+      - name: Start Postgres and the API
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres api
+      - name: Run the API guide's examples
+        run: node scripts/check-api-guide.mjs
+      - name: Show API logs
+        if: failure()
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api
+
   compose:
     runs-on: ubuntu-latest
     steps:

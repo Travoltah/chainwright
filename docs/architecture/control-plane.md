@@ -25,7 +25,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | Method and path | Purpose | Minimum role | Slice |
 |---|---|---|---|
 | `GET /health` | `200` with `"database": "ok"`, or `503` with a plain message when Postgres cannot be reached (built) | none | 1.2, 1.3 |
-| `GET /openapi.json` | OpenAPI document | none | 1.10 |
+| `GET /openapi.json` | OpenAPI 3.1 document (built) | none | 1.10 |
 | `POST /tokens` | Create a token (returned once) | Admin | 1.4 |
 | `GET /tokens` | List tokens (no secrets) | Admin | 1.4 |
 | `DELETE /tokens/:tokenId` | Revoke a token | Admin | 1.4 |
@@ -231,6 +231,19 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin   # used by ${secrets.logi
   Without `CW_SECRETS_DIR`, the message says to set it. The API also logs the folder (or its absence) at startup.
 - Files in `deploy/compose/secrets/` are ignored by Git. Vault and cloud key stores come in Phase 3, behind the
   same `SecretProvider` interface.
+
+## OpenAPI document (built in slice 1.10)
+
+`GET /openapi.json` (no token needed) is an OpenAPI 3.1 document built from the code in `apps/api/src/openapi/`:
+
+- Request bodies and query parameters come from the same zod schemas that validate requests, so the published
+  rules (required fields, formats, unknown fields refused) are the ones the API applies.
+- Response bodies are zod schemas in `openapi/schemas.ts`. `openapi.integration.test.ts` calls every documented
+  route and checks each real answer against its schema, and `openapi.test.ts` checks that the document lists
+  exactly the routes the app serves. A new route without documentation fails the tests.
+- Each operation says its minimum role. Errors use the shared `Error` schema.
+
+The [API guide](../guides/api.md) walks through the API with `curl`; CI runs its examples against the Compose stack.
 
 ## Tables (M1)
 

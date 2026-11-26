@@ -19,6 +19,7 @@ import { EnvironmentsController } from './environments/environments.controller.j
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
 import { API_CONFIG, DATABASE } from './injection.js';
+import { OpenApiController } from './openapi/openapi.controller.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RunEventHub } from './runs/events.js';
@@ -48,7 +49,19 @@ class DatabaseLifecycle implements OnApplicationShutdown {
   }
 }
 
-@Module({ controllers: [HealthController, TokensController, ProjectsController, EnvironmentsController, FlowsController, ProjectRunsController, RunsController] })
+/** Every controller the app serves; openapi.test.ts checks each route is in the OpenAPI document. */
+export const CONTROLLERS = [
+  HealthController,
+  TokensController,
+  ProjectsController,
+  EnvironmentsController,
+  FlowsController,
+  ProjectRunsController,
+  RunsController,
+  OpenApiController,
+];
+
+@Module({ controllers: CONTROLLERS })
 class AppModule {
   static with(config: ApiConfig, db: Db, closeDatabase: boolean, secrets: SecretProvider): DynamicModule {
     return {
@@ -92,7 +105,12 @@ export async function createApp(config: ApiConfig, options: CreateAppOptions): P
     bodyParser: false,
   });
   app.useBodyParser('json', { limit: '1mb' });
-  app.setGlobalPrefix('v1', { exclude: [{ path: 'health', method: RequestMethod.GET }] });
+  app.setGlobalPrefix('v1', {
+    exclude: [
+      { path: 'health', method: RequestMethod.GET },
+      { path: 'openapi.json', method: RequestMethod.GET },
+    ],
+  });
   app.useGlobalFilters(new ErrorFilter());
   app.disable('x-powered-by');
   app.enableShutdownHooks();

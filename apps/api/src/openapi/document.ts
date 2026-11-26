@@ -1,0 +1,344 @@
+/**
+ * The OpenAPI 3.1 document served at /openapi.json (build plan slice 1.10). Request schemas are the same zod
+ * schemas that validate requests; response schemas are in schemas.ts. openapi.test.ts checks that every route
+ * the app serves is listed in ROUTES, and openapi.integration.test.ts checks real responses against them.
+ */
+import { z } from 'zod';
+import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
+import type { Role } from '../db/types.js';
+import { EnvironmentBody } from '../environments/content.js';
+import { FlowsQuery } from '../projects/flows.controller.js';
+import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
+import { ListRunsQuery } from '../runs/runs.controller.js';
+import { StartRunBody } from '../runs/selection.js';
+import * as S from './schemas.js';
+
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+export interface ResponseDoc {
+  description: string;
+  /** JSON body schema; omit for responses without a JSON body. */
+  schema?: z.ZodType;
+  /** For non-JSON bodies, for example application/xml. */
+  contentType?: string;
+}
+
+export interface RouteDoc {
+  method: HttpMethod;
+  /** Express-style path as the app serves it, for example /v1/projects/:projectId. */
+  path: string;
+  tag: string;
+  summary: string;
+  description?: string;
+  /** Lowest role, or null for routes that need no token. */
+  role: Role | null;
+  query?: z.ZodObject;
+  body?: z.ZodType;
+  responses: Record<number, ResponseDoc>;
+}
+
+const PROJECT = 'Project id or slug.';
+const ok = (description: string, schema?: z.ZodType): ResponseDoc => (schema ? { description, schema } : { description });
+
+export const ROUTES: RouteDoc[] = [
+  {
+    method: 'get',
+    path: '/health',
+    tag: 'Service',
+    summary: 'Health, including the database connection',
+    role: null,
+    responses: { 200: ok('The API and its database are working', S.HealthResponse), 503: ok('The database cannot be reached', S.HealthResponse) },
+  },
+  {
+    method: 'get',
+    path: '/openapi.json',
+    tag: 'Service',
+    summary: 'This OpenAPI document',
+    role: null,
+    responses: { 200: { description: 'OpenAPI 3.1 document', contentType: 'application/json' } },
+  },
+  {
+    method: 'post',
+    path: '/v1/tokens',
+    tag: 'Tokens',
+    summary: 'Create an API token (shown once)',
+    description: 'Nobody can create a token with a role above their own, or outside their project.',
+    role: 'admin',
+    body: CreateTokenBody,
+    responses: { 201: ok('The token, including the token itself', S.CreatedToken) },
+  },
+  {
+    method: 'get',
+    path: '/v1/tokens',
+    tag: 'Tokens',
+    summary: 'List tokens (never the tokens themselves)',
+    role: 'admin',
+    query: ListTokensQuery,
+    responses: { 200: ok('Tokens, newest first', S.TokenList) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/tokens/:tokenId',
+    tag: 'Tokens',
+    summary: 'Revoke a token',
+    description: 'Takes effect on the next request. Revoking again is harmless.',
+    role: 'admin',
+    responses: { 204: ok('Revoked') },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects',
+    tag: 'Projects',
+    summary: 'Create a project',
+    description: 'Needs a token for all projects.',
+    role: 'admin',
+    body: CreateProjectBody,
+    responses: { 201: ok('The project', S.Project), 409: ok('A project with this slug exists', S.ErrorResponse) },
+  },
+  { method: 'get', path: '/v1/projects', tag: 'Projects', summary: 'List projects', role: 'viewer', responses: { 200: ok('Projects by slug', S.ProjectList) } },
+  { method: 'get', path: '/v1/projects/:projectId', tag: 'Projects', summary: 'Read a project', role: 'viewer', responses: { 200: ok('The project', S.Project) } },
+  {
+    method: 'patch',
+    path: '/v1/projects/:projectId',
+    tag: 'Projects',
+    summary: 'Change a project name or flows path',
+    role: 'admin',
+    body: UpdateProjectBody,
+    responses: { 200: ok('The project', S.Project) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId',
+    tag: 'Projects',
+    summary: 'Delete a project with its environments, runs and project tokens',
+    role: 'owner',
+    responses: { 204: ok('Deleted') },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/environments',
+    tag: 'Environments',
+    summary: 'List environments',
+    role: 'viewer',
+    responses: { 200: ok('Environments by name', S.EnvironmentList) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/environments/:name',
+    tag: 'Environments',
+    summary: 'Read an environment',
+    role: 'viewer',
+    responses: { 200: ok('The environment', S.Environment) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/environments/:name',
+    tag: 'Environments',
+    summary: 'Create or replace an environment',
+    description:
+      'Holds the env, data, databases and web sections of an --env-file plus secret names. Secret values are refused with 400 secret_value.',
+    role: 'admin',
+    body: EnvironmentBody,
+    responses: { 200: ok('Replaced', S.Environment), 201: ok('Created', S.Environment) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/environments/:name',
+    tag: 'Environments',
+    summary: 'Delete an environment',
+    role: 'admin',
+    responses: { 204: ok('Deleted') },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/flows',
+    tag: 'Flows',
+    summary: "List the project's flows, like cw list --json",
+    role: 'viewer',
+    query: FlowsQuery,
+    responses: { 200: ok('Flows with tags, channels, rows and validation issues', S.FlowList), 409: ok('The flows folder is missing or outside CW_FLOWS_ROOT', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/runs',
+    tag: 'Runs',
+    summary: 'Start a run',
+    description: 'Selects flows like cw run. Answers 202 at once, or 200 with the finished run when wait is true.',
+    role: 'runner',
+    body: StartRunBody,
+    responses: { 200: ok('The finished run (wait: true)', S.Run), 202: ok('The queued run', S.Run) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/runs',
+    tag: 'Runs',
+    summary: 'List runs, newest first',
+    role: 'viewer',
+    query: ListRunsQuery,
+    responses: { 200: ok('A page of runs', S.RunList) },
+  },
+  { method: 'get', path: '/v1/runs/:runId', tag: 'Runs', summary: 'Read a run with every step', role: 'viewer', responses: { 200: ok('The run', S.RunDetail) } },
+  {
+    method: 'get',
+    path: '/v1/runs/:runId/junit',
+    tag: 'Runs',
+    summary: 'Download the JUnit report',
+    role: 'viewer',
+    responses: { 200: { description: 'JUnit XML', contentType: 'application/xml' }, 409: ok('The run has not finished, or ended in error', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/runs/:runId/events',
+    tag: 'Runs',
+    summary: 'Live run events (server-sent events)',
+    description:
+      'run:queued, run:started, step:start, step:end and run:finished, then the stream ends. Send Last-Event-ID to resume. See docs/guides/api.md.',
+    role: 'viewer',
+    responses: { 200: { description: 'Event stream', contentType: 'text/event-stream' } },
+  },
+];
+
+const PARAMS: Record<string, string> = {
+  projectId: PROJECT,
+  tokenId: 'Token id.',
+  name: 'Environment name, for example staging.',
+  runId: 'Run id.',
+};
+
+/** Named schemas published under components.schemas. */
+const NAMED: [string, z.ZodType][] = [
+  ['Error', S.ErrorResponse],
+  ['Health', S.HealthResponse],
+  ['Token', S.Token],
+  ['CreatedToken', S.CreatedToken],
+  ['TokenList', S.TokenList],
+  ['Project', S.Project],
+  ['ProjectList', S.ProjectList],
+  ['Environment', S.Environment],
+  ['EnvironmentList', S.EnvironmentList],
+  ['FlowListing', S.FlowListing],
+  ['FlowList', S.FlowList],
+  ['Run', S.Run],
+  ['Step', S.Step],
+  ['RunDetail', S.RunDetail],
+  ['RunList', S.RunList],
+];
+const REQUESTS: [string, z.ZodType][] = [
+  ['CreateTokenRequest', CreateTokenBody],
+  ['CreateProjectRequest', CreateProjectBody],
+  ['UpdateProjectRequest', UpdateProjectBody],
+  ['EnvironmentRequest', EnvironmentBody],
+  ['StartRunRequest', StartRunBody],
+];
+
+type Json = Record<string, unknown>;
+
+/** Removes JSON Schema keys OpenAPI readers do not need, and regexes that only repeat a format. */
+function tidy(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(tidy);
+  if (value === null || typeof value !== 'object') return value;
+  const out: Json = {};
+  const obj = value as Json;
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === '$schema' || k === '$id') continue;
+    if (k === 'pattern' && (obj['format'] === 'uuid' || obj['format'] === 'date-time')) continue;
+    out[k] = tidy(v);
+  }
+  return out;
+}
+
+function components(entries: [string, z.ZodType][], io: 'input' | 'output'): { refs: Map<z.ZodType, string>; schemas: Json } {
+  const registry = z.registry<{ id: string }>();
+  const refs = new Map<z.ZodType, string>();
+  for (const [id, schema] of entries) {
+    registry.add(schema, { id });
+    refs.set(schema, id);
+  }
+  const out = z.toJSONSchema(registry, { io, unrepresentable: 'any', uri: (id) => `#/components/schemas/${id}` }) as { schemas: Json };
+  return { refs, schemas: tidy(out.schemas) as Json };
+}
+
+function inline(schema: z.ZodType): Json {
+  return tidy(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })) as Json;
+}
+
+const STANDARD_ERRORS: Record<number, string> = {
+  400: 'Invalid request; details.issues lists each field and problem',
+  401: 'Missing, unknown, revoked or expired token',
+  403: 'The token role is too low',
+  404: 'Not found, or outside the token project',
+};
+
+/** Builds the document. Paths use OpenAPI {name} parameters. */
+export function buildOpenApiDocument(version: string): Json {
+  const responses = components(NAMED, 'output');
+  const requests = components(REQUESTS, 'input');
+  const ref = (schema: z.ZodType): Json => {
+    const id = responses.refs.get(schema) ?? requests.refs.get(schema);
+    return id ? { $ref: `#/components/schemas/${id}` } : inline(schema);
+  };
+
+  const paths: Record<string, Json> = {};
+  for (const route of ROUTES) {
+    const path = route.path.replace(/:([A-Za-z]+)/g, '{$1}');
+    const parameters: Json[] = [...route.path.matchAll(/:([A-Za-z]+)/g)].map((m) => ({
+      name: m[1],
+      in: 'path',
+      required: true,
+      description: PARAMS[m[1] ?? ''] ?? '',
+      schema: { type: 'string' },
+    }));
+    if (route.query) {
+      for (const [name, field] of Object.entries(route.query.shape as Record<string, z.ZodType>)) {
+        parameters.push({ name, in: 'query', required: false, schema: inline(field) });
+      }
+    }
+    if (route.path.endsWith('/events')) {
+      parameters.push({ name: 'Last-Event-ID', in: 'header', required: false, description: 'Send only events after this id.', schema: { type: 'string' } });
+    }
+
+    const docResponses: Json = {};
+    for (const [status, r] of Object.entries(route.responses)) {
+      docResponses[status] = r.schema
+        ? { description: r.description, content: { 'application/json': { schema: ref(r.schema) } } }
+        : r.contentType
+          ? { description: r.description, content: { [r.contentType]: { schema: { type: 'string' } } } }
+          : { description: r.description };
+    }
+    if (route.role !== null) {
+      const errors = [401, 403, 404, ...(route.body || route.query ? [400] : [])];
+      for (const status of errors) {
+        docResponses[String(status)] ??= { description: STANDARD_ERRORS[status], content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
+      }
+    }
+
+    paths[path] ??= {};
+    (paths[path] as Json)[route.method] = {
+      tags: [route.tag],
+      summary: route.summary,
+      description: [route.description, route.role ? `Minimum role: ${route.role}.` : 'No token needed.'].filter(Boolean).join(' '),
+      operationId: `${route.method}${path.replace(/[{}]/g, '').replace(/[^A-Za-z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : ''))}`,
+      ...(route.role === null ? { security: [] } : {}),
+      ...(parameters.length ? { parameters } : {}),
+      ...(route.body ? { requestBody: { required: true, content: { 'application/json': { schema: ref(route.body) } } } } : {}),
+      responses: docResponses,
+    };
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Chainwright control-plane API',
+      version,
+      description:
+        'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
+    },
+    security: [{ bearer: [] }],
+    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs'].map((name) => ({ name })),
+    paths,
+    components: {
+      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...) or the bootstrap token' } },
+      schemas: { ...responses.schemas, ...requests.schemas },
+    },
+  };
+}

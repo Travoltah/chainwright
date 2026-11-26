@@ -1,0 +1,183 @@
+# API guide
+
+The control-plane API runs flows on a server: projects, environments, flows, runs, live progress and JUnit
+reports over HTTP. This guide takes you from an empty stack to a finished run with `curl` and `jq`. Every
+command below runs in CI against the Docker Compose stack (`npm run check:api-guide`), so it works as written.
+
+The full reference is the OpenAPI document at `/openapi.json`. How the API works inside is in
+[Control plane](../architecture/control-plane.md).
+
+## 1. Start the API
+
+From the repository root, create `deploy/compose/.env`, add a bootstrap token, and start Postgres and the API:
+
+<!-- not checked -->
+```bash
+cp deploy/compose/.env.example deploy/compose/.env
+# Edit deploy/compose/.env and replace every CHANGE_ME value, then:
+echo "CW_BOOTSTRAP_TOKEN=$(openssl rand -hex 24)" >> deploy/compose/.env
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres api
+```
+
+The API listens on `127.0.0.1:3000`. Compose mounts the repository's `examples` folder as the flows folder
+(`/flows`) and `deploy/compose/secrets/` as the secrets folder.
+
+```bash
+API=http://127.0.0.1:3000
+curl -s $API/health
+```
+
+`{"status":"ok","service":"chainwright-api","database":"ok"}` means the API and its database are ready.
+
+## 2. Get a token
+
+Every route except `/health` and `/openapi.json` needs `Authorization: Bearer <token>`. Use the bootstrap token
+once to create a real admin token. The token is shown only in this response, so keep it:
+
+```bash
+BOOTSTRAP=$(grep '^CW_BOOTSTRAP_TOKEN=' deploy/compose/.env | cut -d= -f2)
+TOKEN=$(curl -s -X POST $API/v1/tokens -H "Authorization: Bearer $BOOTSTRAP" \
+  -H 'content-type: application/json' -d '{"name": "my-admin", "role": "admin"}' | jq -r .token)
+AUTH="Authorization: Bearer $TOKEN"
+curl -s $API/v1/tokens -H "$AUTH" | jq '.tokens[] | {name, role, prefix}'
+```
+
+Then remove `CW_BOOTSTRAP_TOKEN` from `deploy/compose/.env` and restart the API; it logs a warning while the
+bootstrap token is set.
+
+Roles, lowest first: `viewer` (read), `runner` (start runs), `author`, `admin` (projects, environments, tokens),
+`owner` (delete projects, create owner tokens). A token works for one project or for all projects, and nobody can
+create a token above their own role.
+
+## 3. Create a project
+
+A project points at a folder of flows inside the API's flows folder. In Compose, `flows` is the repository's
+`examples/flows`:
+
+```bash
+curl -s -X POST $API/v1/projects -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"slug": "examples", "name": "Examples", "flowsPath": "flows"}' | jq
+```
+
+`:projectId` in every path accepts the slug (`examples`) or the id.
+
+## 4. Add an environment
+
+An environment holds what an `--env-file` holds (`env`, `data`, `databases`, `web`) plus the names of the
+secrets it needs. `PUT` creates it or replaces all of it:
+
+```bash
+curl -s -X PUT $API/v1/projects/examples/environments/public -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"env": {"baseUrl": "https://jsonplaceholder.typicode.com"}}' | jq '{name, env, secrets}'
+```
+
+Secret values are refused. This request answers `400` with code `secret_value` and says how to store the PIN:
+
+```bash
+curl -s -X PUT $API/v1/projects/examples/environments/broken -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"env": {"loginPin": "1234"}}' | jq -r .error.message
+```
+
+## 5. List the flows
+
+The same entries as `cw list --json`, with optional `tags` and `excludeTags` filters:
+
+```bash
+curl -s "$API/v1/projects/examples/flows?tags=example" -H "$AUTH" | jq '.flows[] | {file, name, tags, issues: (.issues | length)}'
+```
+
+## 6. Run a flow and wait for the result
+
+`wait: true` answers when the run has finished. Selection works like `cw run`: `paths`, `tags`, `excludeTags`,
+`row` (one dataset row of one flow) and `failFast`:
+
+```bash
+RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"paths": ["public-api-smoke.flow.yaml"], "environment": "public", "wait": true}' | jq -r .id)
+curl -s $API/v1/runs/$RUN -H "$AUTH" | jq '{status, steps: [.steps[] | {stepId, status, durationMs}]}'
+```
+
+Each step has its assertions, extracted values and evidence (requests and responses), with secret values masked.
+
+## 7. Watch a run live
+
+Without `wait`, the API answers `202` at once. Follow the run as server-sent events; the stream ends when the
+run finishes:
+
+```bash
+RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"paths": ["public-api-users.flow.yaml"], "environment": "public"}' | jq -r .id)
+curl -sN $API/v1/runs/$RUN/events -H "$AUTH"
+```
+
+```
+id: 2
+event: step:start
+data: {"position":0,"file":"public-api-users.flow.yaml","flowId":"examples.public-api-users","row":1,...}
+
+id: 3
+event: step:end
+data: {"position":0,...,"status":"passed","attempts":1,"durationMs":180,...}
+```
+
+Events: `run:queued`, `run:started`, `step:start`, `step:end`, `run:finished`. Reconnect with
+`Last-Event-ID: <id>` to get only later events. A finished run replays the same events.
+
+## 8. Download the JUnit report and list runs
+
+```bash
+curl -s $API/v1/runs/$RUN/junit -H "$AUTH" -o "chainwright-run-$RUN.xml"
+head -c 300 "chainwright-run-$RUN.xml"; echo
+rm "chainwright-run-$RUN.xml"
+curl -s "$API/v1/projects/examples/runs?limit=5" -H "$AUTH" | jq '{runs: [.runs[] | {id, status, queuedAt}], next}'
+```
+
+When `next` is set, pass it as `?before=<next>` for the next page.
+
+## 9. Secrets
+
+Flows read secrets as `${secrets.name}`. On the server, each secret is a file in `deploy/compose/secrets/`, named
+after it and holding only the value. Git ignores these files:
+
+<!-- not checked -->
+```bash
+printf '%s' '4321' > deploy/compose/secrets/login_pin
+```
+
+A run reads only the secrets it needs, when it starts. Values are masked everywhere and never stored. A missing
+secret makes its step fail with a message naming the file to add.
+
+## 10. A token for CI
+
+Give CI a `runner` token limited to one project, with an expiry:
+
+```bash
+curl -s -X POST $API/v1/tokens -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"name": "jenkins-examples", "role": "runner", "project": "examples", "expiresInDays": 90}' | jq '{name, role, project, expiresAt}'
+```
+
+A pipeline then starts a run with `"wait": true`, fails the build unless `status` is `passed`, and archives the
+JUnit report. Revoke a token with `DELETE /v1/tokens/<id>`.
+
+## Errors
+
+Every error has the same shape, with a plain message that says how to fix it:
+
+```json
+{ "error": { "code": "environment_not_found", "message": "Environment \"prod\" does not exist in project \"examples\". Pick one of: public, or create it with PUT /v1/projects/examples/environments/prod." } }
+```
+
+Invalid requests (`400 invalid_request`) list every problem in `error.details.issues` as `{ field, message }`.
+
+```bash
+curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"environment": "prod"}' | jq .error
+```
+
+## The OpenAPI document
+
+```bash
+curl -s $API/openapi.json | jq '.paths | keys'
+```
+
+Load `/openapi.json` into Postman, Insomnia or an OpenAPI code generator to get a client.

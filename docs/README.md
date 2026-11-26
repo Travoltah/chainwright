@@ -12,6 +12,7 @@
 - [CLI guide](guides/cli.md): `cw validate`, `cw list` and `cw run`
 - [Suites and tags](guides/suites-and-tags.md): run many flows with one summary, report and exit code
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
+- [API guide](guides/api.md): tokens, projects, environments, runs, live events and JUnit over HTTP
 
 ## How it works
 

@@ -19,7 +19,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [ ] Parallel rows (opt-in) and datasets generated from database queries
 - [x] Suites and tags: `cw run flows/ --tags smoke`, `--exclude-tags`, `--fail-fast`, `cw list`
 - [ ] Parallel flows in a suite (opt-in)
-- [ ] Control-plane API service (NestJS) with projects, environments and runs
+- [x] Control-plane API service (NestJS): tokens, projects, environments, flows, runs, live events, secrets folder, OpenAPI ([API guide](guides/api.md))
 - [ ] Temporal orchestrator calling the engine
 - [x] Web channel (Playwright): actions, people-style targets, page checks, session per run, screenshots and transcripts, `--evidence`, `--headed`
 - [ ] Video and trace recording for web steps

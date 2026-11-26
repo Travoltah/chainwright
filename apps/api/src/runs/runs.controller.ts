@@ -98,7 +98,7 @@ function stepView(s: RunStep): StepView {
   };
 }
 
-const ListRunsQuery = z.strictObject({
+export const ListRunsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   /** The `next` value from the previous page. */
   before: z.string().regex(UUID, 'before is the next value from the previous page').optional(),

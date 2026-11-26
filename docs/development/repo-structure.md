@@ -37,6 +37,10 @@ chainwright/
 │        │  ├─ lookup.ts      findProject() by id or slug, within the caller's scope
 │        │  ├─ projects.controller.ts  /v1/projects
 │        │  └─ flows.controller.ts     GET /v1/projects/:projectId/flows
+│        ├─ openapi/
+│        │  ├─ schemas.ts     Response schemas (zod)
+│        │  ├─ document.ts    ROUTES and buildOpenApiDocument()
+│        │  └─ openapi.controller.ts  GET /openapi.json
 │        ├─ runs/
 │        │  ├─ selection.ts   Run request body; paths, tags and row to suite entries
 │        │  ├─ executor.ts    RunExecutor, InProcessRunExecutor, markInterruptedRuns()
@@ -88,9 +92,10 @@ chainwright/
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)
 │  └─ env/                    Example environment files
-├─ deploy/compose/            Docker Compose stack and .env.example
+├─ deploy/compose/            Docker Compose stack, .env.example and the secrets/ folder
+├─ scripts/check-api-guide.mjs  Runs the API guide's curl examples against a running API
 ├─ docs/                      Documentation (start at docs/README.md)
-├─ .github/workflows/ci.yml   CI: build, test, validate examples, check Compose
+├─ .github/workflows/ci.yml   CI: build, test, validate examples, check Compose, run the API guide
 ├─ CLAUDE.md                  Instructions for AI assistants working in this repo
 └─ tsconfig.base.json         Shared TypeScript settings
 ```

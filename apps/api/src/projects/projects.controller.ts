@@ -23,10 +23,10 @@ const FlowsPath = z
   .refine((p) => !/^([\\/]|[A-Za-z]:)/.test(p), 'flowsPath is relative to CW_FLOWS_ROOT, so it cannot start with / or a drive letter')
   .refine((p) => !p.split(/[\\/]/).includes('..'), 'flowsPath cannot contain ".." segments');
 
-const CreateProjectBody = z.strictObject({ slug: Slug, name: Name, flowsPath: FlowsPath });
+export const CreateProjectBody = z.strictObject({ slug: Slug, name: Name, flowsPath: FlowsPath });
 type CreateProjectBody = z.infer<typeof CreateProjectBody>;
 
-const UpdateProjectBody = z
+export const UpdateProjectBody = z
   .strictObject({ name: Name.optional(), flowsPath: FlowsPath.optional() })
   .refine((b) => b.name !== undefined || b.flowsPath !== undefined, 'send name, flowsPath or both. The slug cannot change');
 type UpdateProjectBody = z.infer<typeof UpdateProjectBody>;

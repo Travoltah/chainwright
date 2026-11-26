@@ -1,0 +1,109 @@
+/**
+ * Real responses match the response schemas published in /openapi.json, for every documented route.
+ * Skipped unless CW_TEST_PG_HOST is set.
+ */
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { pgSkip, startTestApi, type TestApi } from '../test-support.js';
+import { ROUTES } from './document.js';
+import { ErrorResponse } from './schemas.js';
+
+const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
+
+describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
+  let api: TestApi;
+  let server: Server;
+  let root: string;
+  const checked = new Set<string>();
+
+  /** Calls the API and checks the answer against the documented schema for that route and status. */
+  async function call(method: string, path: string, body?: unknown, token: string | undefined = OWNER): Promise<{ status: number; body: unknown }> {
+    const res = await api.call(method, path, token === undefined ? { body } : { token, body });
+    const bare = path.split('?')[0] ?? path;
+    const route = ROUTES.find(
+      (r) => r.method === method.toLowerCase() && new RegExp(`^${r.path.replace(/:[A-Za-z]+/g, '[^/]+').replace('.', '\\.')}$`).test(bare),
+    );
+    assert.ok(route, `${method} ${bare} is documented`);
+    const doc = route.responses[res.status];
+    if (doc?.schema) {
+      const parsed = doc.schema.safeParse(res.body);
+      assert.ok(parsed.success, `${method} ${bare} ${res.status}: ${parsed.success ? '' : JSON.stringify(parsed.error.issues.slice(0, 3))}`);
+    } else if (doc?.contentType) {
+      assert.match(res.headers.get('content-type') ?? '', new RegExp(doc.contentType.replace('/', '\\/')));
+    } else if (res.status >= 400) {
+      assert.ok(ErrorResponse.safeParse(res.body).success, `${method} ${bare} ${res.status} uses the error shape`);
+    } else {
+      assert.ok(doc, `${method} ${bare} documents status ${res.status}`);
+    }
+    checked.add(`${route.method} ${route.path}`);
+    return { status: res.status, body: res.body };
+  }
+
+  before(async () => {
+    server = createServer((_req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end('{"ok":true}');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    root = await mkdtemp(join(tmpdir(), 'cw-api-openapi-'));
+    await mkdir(join(root, 'flows'));
+    await writeFile(join(root, 'flows', 'ping.flow.yaml'), 'flow: Ping\nid: t.ping\ntags: [smoke]\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "${env.baseUrl}/ping" }\n    assert: { status: 200 }\n');
+    await writeFile(join(root, 'flows', 'bad.flow.yaml'), 'flow: Bad\nsteps: 3\n');
+    api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root });
+    process.env['OPENAPI_TEST_BASE_URL'] = baseUrl;
+  });
+
+  after(async () => {
+    await api?.close();
+    await new Promise((r) => server?.close(r));
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it('matches the documented schema for every route', async () => {
+    await call('GET', '/health', undefined, undefined);
+    await call('GET', '/openapi.json', undefined, undefined);
+
+    const token = (await call('POST', '/v1/tokens', { name: 'ci', role: 'runner', expiresInDays: 30 })).body as { id: string };
+    await call('GET', '/v1/tokens?includeRevoked=true');
+    await call('DELETE', `/v1/tokens/${token.id}`);
+
+    await call('POST', '/v1/projects', { slug: 'demo', name: 'Demo', flowsPath: 'flows' });
+    await call('POST', '/v1/projects', { slug: 'demo', name: 'Demo', flowsPath: 'flows' }); // 409
+    await call('GET', '/v1/projects');
+    await call('GET', '/v1/projects/demo');
+    await call('PATCH', '/v1/projects/demo', { name: 'Demo project' });
+
+    const baseUrl = process.env['OPENAPI_TEST_BASE_URL'];
+    await call('PUT', '/v1/projects/demo/environments/local', { env: { baseUrl }, secrets: ['pin'] });
+    await call('PUT', '/v1/projects/demo/environments/local', { env: { baseUrl } });
+    await call('PUT', '/v1/projects/demo/environments/bad', { env: { pin: '1234' } }); // 400 secret_value
+    await call('GET', '/v1/projects/demo/environments');
+    await call('GET', '/v1/projects/demo/environments/local');
+    await call('GET', '/v1/projects/demo/environments/missing'); // 404
+
+    await call('GET', '/v1/projects/demo/flows?tags=smoke');
+
+    const queued = (await call('POST', '/v1/projects/demo/runs', { paths: ['ping.flow.yaml'], environment: 'local' })).body as { id: string };
+    const run = (await call('POST', '/v1/projects/demo/runs', { environment: 'local', wait: true })).body as { id: string };
+    await call('GET', '/v1/projects/demo/runs?limit=1');
+    await call('GET', `/v1/runs/${run.id}`);
+    await call('GET', `/v1/runs/${run.id}/junit`);
+    await call('GET', `/v1/runs/${run.id}/events`);
+    await call('GET', `/v1/runs/${queued.id}`);
+
+    await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
+    await call('PUT', '/v1/projects/gone/environments/x', {});
+    await call('DELETE', '/v1/projects/gone/environments/x');
+    await call('DELETE', '/v1/projects/gone');
+    await call('GET', '/v1/projects', undefined, 'cwt_unknown'); // 401
+
+    const missing = ROUTES.map((r) => `${r.method} ${r.path}`).filter((r) => !checked.has(r));
+    assert.deepEqual(missing, [], 'every documented route was called');
+  });
+});
