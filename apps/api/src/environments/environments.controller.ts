@@ -9,6 +9,7 @@ import { ApiError } from '../errors.js';
 import { DATABASE } from '../injection.js';
 import { findProject } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
+import { findEnvironment } from './lookup.js';
 import { checkEnvironment, ENVIRONMENT_NAME, EnvironmentBody, type EnvironmentConfig } from './content.js';
 
 export interface EnvironmentView extends EnvironmentConfig {
@@ -150,23 +151,7 @@ export class EnvironmentsController {
     });
   }
 
-  private async find(projectId: string, slug: string, name: string): Promise<Environment> {
-    const row = ENVIRONMENT_NAME.test(name)
-      ? await this.db.selectFrom('environments').selectAll().where('project_id', '=', projectId).where('name', '=', name).executeTakeFirst()
-      : undefined;
-    if (!row) {
-      const names = (
-        await this.db.selectFrom('environments').select('name').where('project_id', '=', projectId).orderBy('name').limit(20).execute()
-      ).map((r) => r.name);
-      throw new ApiError(
-        404,
-        'environment_not_found',
-        `Environment "${name}" does not exist in project "${slug}". ` +
-          (names.length > 0
-            ? `Pick one of: ${names.join(', ')}, or create it with PUT /v1/projects/${slug}/environments/${name}.`
-            : `The project has no environments yet. Create one with PUT /v1/projects/${slug}/environments/<name>.`),
-      );
-    }
-    return row;
+  private find(projectId: string, slug: string, name: string): Promise<Environment> {
+    return findEnvironment(this.db, projectId, slug, name);
   }
 }

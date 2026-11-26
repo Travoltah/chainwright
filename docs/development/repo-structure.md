@@ -37,14 +37,19 @@ chainwright/
 │        │  ├─ lookup.ts      findProject() by id or slug, within the caller's scope
 │        │  ├─ projects.controller.ts  /v1/projects
 │        │  └─ flows.controller.ts     GET /v1/projects/:projectId/flows
+│        ├─ runs/
+│        │  ├─ selection.ts   Run request body; paths, tags and row to suite entries
+│        │  ├─ executor.ts    RunExecutor, InProcessRunExecutor, markInterruptedRuns()
+│        │  └─ runs.controller.ts  /v1/projects/:projectId/runs, /v1/runs/:runId[/junit]
 │        ├─ environments/
 │        │  ├─ content.ts     Environment body, secret-value checks, --env-file validation
+│        │  ├─ lookup.ts      findEnvironment(), with the names that exist when it is missing
 │        │  └─ environments.controller.ts  /v1/projects/:projectId/environments
 │        └─ db/
 │           ├─ database.ts    Pool, waitForDatabase, migrateToLatest, plain startup errors
 │           ├─ database.test.ts  Postgres integration tests
 │           ├─ types.ts       Kysely table types
-│           └─ migrations/    0001_initial.ts, 0002_api_tokens.ts, listed in index.ts
+│           └─ migrations/    0001_initial.ts, 0002_api_tokens.ts, 0003_run_results.ts, listed in index.ts
 ├─ packages/
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/

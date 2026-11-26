@@ -10,6 +10,7 @@ and it uses AI models. This page lists each control and whether it is **built** 
 | Flow files reference secrets as `${secrets.name}`; values never live in flows or environment files | Built |
 | Validation warns when keys such as `password`, `pin`, `token`, `apiKey` or `Authorization` have literal values | Built |
 | Secret values (3+ characters) are masked as `••••` in messages, evidence, assertion details, JSON output and JUnit reports | Built |
+| Run results stored by the control plane (steps, summary, JUnit) are masked before they are written; screenshots are not stored yet | Built |
 | The API adapter redacts `Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence | Built |
 | CLI reads secrets only from `CW_SECRET_<NAME>` environment variables | Built |
 | `.env` files are ignored by Git; Compose ports bind to `127.0.0.1` only | Built |

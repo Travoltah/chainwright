@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { createApp } from './app.js';
+import { createApp, type SecretSource } from './app.js';
 import type { ApiConfig } from './config.js';
 import { createDatabase, migrateToLatest, type Db } from './db/database.js';
 
@@ -37,7 +37,9 @@ export interface TestApi {
 }
 
 /** Creates a fresh, migrated database and an API listening on a free port. */
-export async function startTestApi(options: { bootstrapToken?: string; flowsRoot?: string } = {}): Promise<TestApi> {
+export async function startTestApi(
+  options: { bootstrapToken?: string; flowsRoot?: string; secretSource?: SecretSource } = {},
+): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
   const admin = createDatabase(pgServer);
   await sql`create database ${sql.id(name)}`.execute(admin);
@@ -46,7 +48,7 @@ export async function startTestApi(options: { bootstrapToken?: string; flowsRoot
   await migrateToLatest(db);
   const config: ApiConfig = { port: 0, db: settings, flowsRoot: options.flowsRoot ?? process.cwd() };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
-  const app = await createApp(config, { db, logger: false });
+  const app = await createApp(config, { db, logger: false, ...(options.secretSource ? { secretSource: options.secretSource } : {}) });
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
   const base = `http://127.0.0.1:${port}`;
@@ -63,7 +65,8 @@ export async function startTestApi(options: { bootstrapToken?: string; flowsRoot
       if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
       const res = await fetch(base + path, init);
       const text = await res.text();
-      return { status: res.status, headers: res.headers, body: text === '' ? undefined : JSON.parse(text) };
+      const json = res.headers.get('content-type')?.includes('json') ?? false;
+      return { status: res.status, headers: res.headers, body: text === '' ? undefined : json ? JSON.parse(text) : text };
     },
     close: async () => {
       await app.close();

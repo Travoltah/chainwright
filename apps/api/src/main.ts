@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from './db/database.js';
+import { markInterruptedRuns } from './runs/executor.js';
 
 try {
   const config = loadConfig(process.env);
@@ -13,6 +14,8 @@ try {
       ? `Database ${describeDatabase(config.db)}: applied ${applied.join(', ')}`
       : `Database ${describeDatabase(config.db)}: schema is up to date`,
   );
+  const interrupted = await markInterruptedRuns(db);
+  if (interrupted > 0) console.warn(`Marked ${interrupted} run(s) as error: they were unfinished when the API last stopped.`);
   const app = await createApp(config, { db, closeDatabaseOnShutdown: true });
   if (config.bootstrapToken !== undefined) {
     console.warn(

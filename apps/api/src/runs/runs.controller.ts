@@ -1,0 +1,233 @@
+import { Body, Controller, Get, Inject, Param, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { sql } from 'kysely';
+import { z } from 'zod';
+import { canAccessProject, CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
+import type { ApiConfig } from '../config.js';
+import type { Db } from '../db/database.js';
+import type { Run, RunStep } from '../db/types.js';
+import { findEnvironment } from '../environments/lookup.js';
+import { ApiError } from '../errors.js';
+import { API_CONFIG, DATABASE } from '../injection.js';
+import { projectFolder } from '../projects/flows.controller.js';
+import { findProject, UUID } from '../projects/lookup.js';
+import { ZodPipe } from '../validation.js';
+import { RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
+import { prepareRun, StartRunBody } from './selection.js';
+
+export interface RunView {
+  id: string;
+  project: { id: string; slug: string };
+  environment: string | null;
+  status: Run['status'];
+  selection: Record<string, unknown>;
+  trigger: string;
+  createdBy: string;
+  queuedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** Why the run ended in `error`. */
+  message: string | null;
+  summary: Record<string, unknown> | null;
+}
+
+export interface StepView {
+  position: number;
+  file: string | null;
+  flowId: string;
+  row: number | null;
+  rowLabel: string | null;
+  phase: RunStep['phase'];
+  stepId: string;
+  label: string | null;
+  channel: string;
+  status: RunStep['status'];
+  attempts: number;
+  startedAt: string | null;
+  durationMs: number;
+  message: string | null;
+  assertions: unknown[];
+  extracted: Record<string, unknown>;
+  evidence: unknown[];
+}
+
+export interface RunDetail extends RunView {
+  steps: StepView[];
+}
+
+const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
+
+function runView(r: Run, slug: string): RunView {
+  return {
+    id: r.id,
+    project: { id: r.project_id, slug },
+    environment: r.environment_name,
+    status: r.status,
+    selection: r.selection,
+    trigger: r.trigger,
+    createdBy: r.created_by,
+    queuedAt: r.queued_at.toISOString(),
+    startedAt: iso(r.started_at),
+    finishedAt: iso(r.finished_at),
+    message: r.message,
+    summary: r.summary,
+  };
+}
+
+function stepView(s: RunStep): StepView {
+  const outputs = s.outputs as { assertions?: unknown[]; extracted?: Record<string, unknown> };
+  return {
+    position: s.position,
+    file: s.flow_file,
+    flowId: s.flow_id,
+    row: s.row_number,
+    rowLabel: s.row_label,
+    phase: s.phase,
+    stepId: s.step_id,
+    label: s.label,
+    channel: s.channel,
+    status: s.status,
+    attempts: s.attempts,
+    startedAt: iso(s.started_at),
+    durationMs: s.duration_ms,
+    message: s.message,
+    assertions: outputs.assertions ?? [],
+    extracted: outputs.extracted ?? {},
+    evidence: s.evidence,
+  };
+}
+
+const ListRunsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** The `next` value from the previous page. */
+  before: z.string().regex(UUID, 'before is the next value from the previous page').optional(),
+});
+type ListRunsQuery = z.infer<typeof ListRunsQuery>;
+
+/** Starting and listing a project's runs (build plan slice 1.7). */
+@Controller('projects/:projectId/runs')
+export class ProjectRunsController {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(RUN_EXECUTOR) private readonly executor: RunExecutor,
+  ) {}
+
+  /** Answers 202 straight away, or 200 with the finished run when `wait` is true. */
+  @Post()
+  @RequireRole('runner')
+  async start(
+    @CurrentPrincipal() principal: Principal,
+    @Param('projectId') ref: string,
+    @Body(new ZodPipe(StartRunBody)) body: StartRunBody,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RunView> {
+    const project = await findProject(this.db, ref, principal);
+    const environment = body.environment !== undefined ? await findEnvironment(this.db, project.id, project.slug, body.environment) : null;
+    const folder = await projectFolder(this.config.flowsRoot, project);
+    const prepared = await prepareRun(body, folder, this.config.flowsRoot, project.slug);
+
+    const run = await this.db
+      .insertInto('runs')
+      .values({
+        project_id: project.id,
+        environment_id: environment?.id ?? null,
+        environment_name: environment?.name ?? null,
+        selection: JSON.stringify(prepared.selection),
+        trigger: 'api',
+        created_by: principal.actor,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const job: RunJob = {
+      runId: run.id,
+      name: prepared.name,
+      entries: prepared.entries,
+      problems: prepared.problems,
+      failFast: prepared.selection.failFast,
+      environment: environment?.config ?? {},
+      secretNames: environment?.secret_names ?? [],
+    };
+    const finished = this.executor.start(job);
+    if (!body.wait) {
+      res.status(202);
+      return runView(run, project.slug);
+    }
+    await finished;
+    res.status(200);
+    const done = await this.db.selectFrom('runs').selectAll().where('id', '=', run.id).executeTakeFirstOrThrow();
+    return runView(done, project.slug);
+  }
+
+  /** Newest first. Pass `next` from one page as `before` to get the next page. */
+  @Get()
+  async list(
+    @CurrentPrincipal() principal: Principal,
+    @Param('projectId') ref: string,
+    @Query(new ZodPipe(ListRunsQuery, 'query string')) query: ListRunsQuery,
+  ): Promise<{ runs: RunView[]; next: string | null }> {
+    const project = await findProject(this.db, ref, principal);
+    const limit = query.limit ?? 20;
+    let q = this.db
+      .selectFrom('runs')
+      .selectAll()
+      .where('project_id', '=', project.id)
+      .orderBy('queued_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(limit);
+    if (query.before !== undefined) {
+      const before = query.before;
+      q = q.where(sql<boolean>`(queued_at, id) < (select r.queued_at, r.id from runs r where r.id = ${before})`);
+    }
+    const rows = await q.execute();
+    const last = rows.at(-1);
+    return { runs: rows.map((r) => runView(r, project.slug)), next: rows.length === limit && last ? last.id : null };
+  }
+}
+
+/** Reading one run (build plan slice 1.7). */
+@Controller('runs')
+export class RunsController {
+  constructor(@Inject(DATABASE) private readonly db: Db) {}
+
+  @Get(':runId')
+  async get(@CurrentPrincipal() principal: Principal, @Param('runId') runId: string): Promise<RunDetail> {
+    const { run, slug } = await this.find(principal, runId);
+    const steps = await this.db.selectFrom('run_steps').selectAll().where('run_id', '=', run.id).orderBy('position').execute();
+    return { ...runView(run, slug), steps: steps.map(stepView) };
+  }
+
+  @Get(':runId/junit')
+  async junit(@CurrentPrincipal() principal: Principal, @Param('runId') runId: string, @Res({ passthrough: true }) res: Response): Promise<string> {
+    const { run } = await this.find(principal, runId);
+    if (run.junit_xml === null) {
+      throw new ApiError(
+        409,
+        'report_not_ready',
+        run.status === 'queued' || run.status === 'running'
+          ? `Run ${run.id} is still ${run.status}. Download the JUnit report when it has finished.`
+          : `Run ${run.id} ended with status ${run.status} and has no JUnit report. ${run.message ?? ''}`.trim(),
+      );
+    }
+    // Set here, not with @Header, so error answers stay JSON.
+    res.setHeader('content-type', 'application/xml; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="chainwright-run-${run.id}.xml"`);
+    return run.junit_xml;
+  }
+
+  private async find(principal: Principal, runId: string): Promise<{ run: Run; slug: string }> {
+    const notFound = new ApiError(404, 'run_not_found', `No run with id "${runId}" exists that you can access.`);
+    if (!UUID.test(runId)) throw notFound;
+    const row = await this.db
+      .selectFrom('runs')
+      .innerJoin('projects', 'projects.id', 'runs.project_id')
+      .selectAll('runs')
+      .select('projects.slug')
+      .where('runs.id', '=', runId)
+      .executeTakeFirst();
+    if (!row || !canAccessProject(principal, row.project_id)) throw notFound;
+    const { slug, ...run } = row;
+    return { run, slug };
+  }
+}

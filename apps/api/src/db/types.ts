@@ -51,6 +51,10 @@ export interface RunsTable {
   started_at: Timestamp | null;
   finished_at: Timestamp | null;
   summary: JSONColumnType<Record<string, unknown>> | null;
+  /** Why a run ended in `error`, in plain words. */
+  message: string | null;
+  /** JUnit XML for the finished run (secrets masked). */
+  junit_xml: string | null;
 }
 
 export interface RunStepsTable {
@@ -61,6 +65,8 @@ export interface RunStepsTable {
   flow_id: string;
   flow_file: string | null;
   row_label: string | null;
+  /** 1-based dataset row number, when the flow ran once per row. */
+  row_number: number | null;
   phase: (typeof PHASES)[number];
   step_id: string;
   label: string | null;

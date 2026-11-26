@@ -34,10 +34,10 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
-| `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, rows, fail-fast | Runner | 1.7 |
-| `GET /projects/:projectId/runs` | List runs, newest first, with paging | Viewer | 1.7 |
-| `GET /runs/:runId` | Run with flow, row and step results (masked) | Viewer | 1.7 |
-| `GET /runs/:runId/junit` | JUnit XML for the run | Viewer | 1.7 |
+| `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, row, fail-fast (built) | Runner | 1.7 |
+| `GET /projects/:projectId/runs` | List runs, newest first, with paging (built) | Viewer | 1.7 |
+| `GET /runs/:runId` | Run with its summary and every step result, masked (built) | Viewer | 1.7 |
+| `GET /runs/:runId/junit` | JUnit XML for a finished run (built) | Viewer | 1.7 |
 | `GET /runs/:runId/events` | Live progress as server-sent events | Viewer | 1.8 |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
@@ -97,7 +97,8 @@ environments, runs and project-limited tokens; the audit log keeps its entries. 
 **Environments** hold what an `--env-file` holds, as JSON, plus the names of the secrets the environment needs:
 
 ```bash
-curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authorization: Bearer $TOKEN"   -H 'content-type: application/json' -d '{
+curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{
     "env": {"baseUrl": "https://staging.example.com"},
     "data": {"msisdn": "254700000001"},
     "databases": {"core": {"host": "db.staging", "database": "core", "user": "qa", "passwordSecret": "core_db_password"}},
@@ -144,9 +145,48 @@ CLI options: `?tags=smoke,payments` (repeat `tags` to require several groups) an
 - Datasets outside `CW_FLOWS_ROOT` are refused, so a flow cannot make the API read other files.
 - A folder with no flow files answers `200` with an empty list.
 
+## Runs (built in slice 1.7)
+
+```bash
+curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"paths": ["public-api-smoke.flow.yaml"], "environment": "public", "wait": true}'
+```
+
+`POST /v1/projects/:projectId/runs` takes (all optional):
+
+| Field | Meaning, matching `cw run` |
+|---|---|
+| `paths` | Files or folders inside the project's flows folder (default: all of it); no absolute paths or `..` |
+| `tags`, `excludeTags` | Lists like `--tags` and `--exclude-tags`: each `tags` entry is one group (`"smoke,payments"`); a flow must match every group |
+| `environment` | Environment name; its `env`, `data`, `databases` and `web` sections are used as with `--env-file` |
+| `row` | Run only this dataset row (1-based), like `--row`. Needs a selection of exactly one flow with a dataset |
+| `failFast` | Stop after the first failed flow; the rest are listed as not run |
+| `wait` | `true`: answer `200` with the finished run. Otherwise answer `202` at once and follow the run with `GET /v1/runs/:runId` |
+
+- The selection is checked before a run is created. No matching flows (`no_flows_match`), a missing path
+  (`path_not_found`), an unknown environment (`environment_not_found`) or a `row` that does not fit answer
+  `400` or `404`, and nothing is stored.
+- A run is always a suite, like `cw run` with several files: files that cannot run are listed in
+  `summary.problems` and make the run `failed`.
+- Runs execute in the API process (`InProcessRunExecutor`, behind the `RunExecutor` interface that Temporal
+  replaces in M2). Each step is written to `run_steps` as soon as it finishes, so `GET /v1/runs/:runId` shows
+  progress. At the end the run gets its status, `summary` (counts, flows, rows, problems, not run) and JUnit report.
+- Results are masked by the engine before they are stored, and the summary and report are masked again.
+  Screenshot evidence is not stored yet (it is listed with `omitted`); artifact storage comes later.
+- Run status `error` means Chainwright, not the system under test, stopped the run; `message` says why. When
+  the API starts, runs still `queued` or `running` from before are marked `error` ("The API restarted while
+  this run was in progress"). When the API stops normally, it waits for running flows to finish first.
+- Secrets: until slice 1.9 adds the secrets folder, runs get no secret values, so steps that use
+  `${secrets.name}` end in `error`.
+- `GET /v1/projects/:projectId/runs?limit=20` lists runs newest first. When there are more, `next` is set;
+  pass it as `?before=<next>` for the next page.
+- `GET /v1/runs/:runId/junit` downloads the JUnit XML. A run that has not finished, or that ended in `error`,
+  answers `409 report_not_ready`.
+
 ## Tables (M1)
 
 Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrives in `0002` with slice 1.4.
+`0003_run_results` (slice 1.7) adds `runs.message`, `runs.junit_xml` and `run_steps.row_number`.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
 Check constraints enforce the slug and environment name formats and the run, step and phase values.
@@ -156,8 +196,8 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at` | `flows_path` is a folder until Git sync (M5) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
-| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb) | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error` |
-| `run_steps` | `id`, `run_id`, `flow_id`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb) | Step statuses match the engine's; everything is masked before it is written |
+| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error` |
+| `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb) | Step statuses match the engine's; everything is masked before it is written |
 | `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |
 
 Run status `error` means the platform could not finish the run (for example, the server restarted

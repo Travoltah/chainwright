@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M1 Control-plane API
-- **Next slice:** 1.7
-- **Last completed:** 1.6 Flow sources: `GET /v1/projects/:projectId/flows`, `CW_FLOWS_ROOT`, shared flow loading
+- **Next slice:** 1.8
+- **Last completed:** 1.7 Runs: start, list, read and JUnit download; in-process executor; results stored masked
 
 ### Waiting on you
 
@@ -106,7 +106,7 @@ engine library. Runs happen inside the API process for now; M2 moves them to Tem
 - [x] **1.6 Flow sources.** A project points to a folder of flows (Git arrives in M5).
   `GET /projects/:id/flows` lists the flows with their tags and validation issues, using flow-schema.
   *Done when:* the listing matches `cw list --json` for `examples/flows`.
-- [ ] **1.7 Runs.** `POST /v1/projects/:projectId/runs` (flow or suite selection, environment, tags, data rows) runs the
+- [x] **1.7 Runs.** `POST /v1/projects/:projectId/runs` (flow or suite selection, environment, tags, data rows) runs the
   engine in the API process and stores run and step results with secrets masked. `GET .../runs` and
   `GET /v1/runs/:runId` return them, along with a JUnit download.
   *Done when:* an example API flow run through the API gives the same result as `cw run`.
