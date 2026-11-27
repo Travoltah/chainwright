@@ -51,7 +51,8 @@ export interface FakeApi {
 /**
  * A local stand-in for the public test API of examples/flows/public-api-smoke.flow.yaml, plus:
  * /fast (200), /hang (never answers), /slow-once (never answers the first time, then 200), /page (a web page
- * whose button changes its text), /whoami (echoes X-Token).
+ * whose button changes its text), /whoami (echoes X-Token), /third-time/<key> (503 until the third request for
+ * that key, then 200).
  */
 export async function startFakeApi(): Promise<FakeApi> {
   const hits = new Map<string, number>();
@@ -77,6 +78,7 @@ export async function startFakeApi(): Promise<FakeApi> {
       return;
     }
     if (url.pathname === '/slow-once') return json(200, { ok: true, attempt: n });
+    if (url.pathname.startsWith('/third-time/')) return n >= 3 ? json(200, { ok: true, attempt: n }) : json(503, { attempt: n });
     if (url.pathname === '/page') {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(

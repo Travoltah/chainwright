@@ -135,7 +135,21 @@ curl -s "$API/v1/projects/examples/runs?limit=5" -H "$AUTH" | jq '{runs: [.runs[
 
 When `next` is set, pass it as `?before=<next>` for the next page.
 
-## 9. Secrets
+## 9. Cancel a run
+
+A runner can cancel a run that has not finished. The API answers `202` at once; the running step stops, the
+rest is skipped, cleanup steps still run, and the run ends `cancelled`:
+
+```bash
+RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"paths": ["public-api-users.flow.yaml"], "environment": "public"}' | jq -r .id)
+curl -s -X POST $API/v1/runs/$RUN/cancel -H "$AUTH" | jq '{id, status, error: .error.code}'
+```
+
+If the run had already finished, the answer is `409` with code `run_finished`. A step that waits between
+retries (`retry: { attempts: 20, delay: 1m }`) is cancelled at once, without waiting for its next check.
+
+## 10. Secrets
 
 Flows read secrets as `${secrets.name}`. On the server, each secret is a file in `deploy/compose/secrets/`, named
 after it and holding only the value. Git ignores these files:
@@ -148,7 +162,7 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin
 A run reads only the secrets it needs, when it starts. Values are masked everywhere and never stored. A missing
 secret makes its step fail with a message naming the file to add.
 
-## 10. A token for CI
+## 11. A token for CI
 
 Give CI a `runner` token limited to one project, with an expiry:
 

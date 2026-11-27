@@ -179,6 +179,19 @@ export const ROUTES: RouteDoc[] = [
   },
   { method: 'get', path: '/v1/runs/:runId', tag: 'Runs', summary: 'Read a run with every step', role: 'viewer', responses: { 200: ok('The run', S.RunDetail) } },
   {
+    method: 'post',
+    path: '/v1/runs/:runId/cancel',
+    tag: 'Runs',
+    summary: 'Cancel a run',
+    description:
+      'Answers at once. The running step stops, the remaining steps and flows are skipped, cleanup (teardown) steps still run, and the run then ends cancelled.',
+    role: 'runner',
+    responses: {
+      202: ok('Cancellation requested; the run is still finishing', S.Run),
+      409: ok('The run has already finished, or (in-process mode) runs in another API process', S.ErrorResponse),
+    },
+  },
+  {
     method: 'get',
     path: '/v1/runs/:runId/junit',
     tag: 'Runs',

@@ -49,6 +49,8 @@ export async function runFlowForRows(flow: Flow, rows: DataRow[], options: Datas
   const runs: RowRun[] = [];
   try {
     for (let i = 0; i < rows.length; i++) {
+      // A cancelled run starts no more rows.
+      if (options.signal?.aborted) break;
       const data = rows[i] ?? {};
       const row = options.rowNumbers?.[i] ?? i + 1;
       const label = rowLabel(data, row - 1);

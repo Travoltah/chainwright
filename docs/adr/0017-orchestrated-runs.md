@@ -71,7 +71,8 @@ the orchestrator (`services/orchestrator`), these questions need answers:
 
 9. **Long waits use no worker.** A step that waits for something slow (an SMS, a callback) is split into short
    checking activities with durable timers between them in the workflow, so a 10-minute wait holds no worker.
-   Slice 2.6 adds the engine support.
+   Built in slice 2.6: a wait is written as a step that retries with a delay; each attempt is one `runStep`
+   activity and each delay is a workflow timer (`durableRetries` in the engine).
 
 10. **Versioning.** Workflow code stays small and deterministic; behaviour changes go into activities and the
     engine, which can change freely. A change to workflow code uses `patched()` markers, or a new workflow type

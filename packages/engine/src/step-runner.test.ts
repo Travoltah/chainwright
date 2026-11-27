@@ -24,6 +24,7 @@ import {
 } from './runner.js';
 
 const SECRET = 'pin-4711-secret';
+const polls = new Map<string, number>();
 let server: Server;
 let baseUrl = '';
 
@@ -38,6 +39,13 @@ before(async () => {
     if (req.url === '/login') return json(req.headers['x-pin'] === SECRET ? 200 : 401, { ok: true });
     if (req.url === '/broken') return json(500, { error: 'down' });
     if (req.url === '/reversals') return json(202, { accepted: true });
+    if (req.url?.startsWith('/poll/')) {
+      // Answers PENDING until the third call for each key.
+      const key = req.url.slice('/poll/'.length);
+      const n = (polls.get(key) ?? 0) + 1;
+      polls.set(key, n);
+      return json(200, { state: n >= 3 ? 'DONE' : 'PENDING', call: n });
+    }
     json(404, {});
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -239,6 +247,146 @@ describe('step-level runner', () => {
     }
   });
 
+  it('with durableRetries, returns between attempts so the wait can happen elsewhere', async () => {
+    const flow = flowFrom(
+      `flow: Poll
+id: t.poll
+steps:
+  - id: wait_done
+    channel: api
+    retry: { attempts: 5, delay: 10m }
+` +
+        `    request: { url: "${baseUrl}/poll/durable" }
+    assert: { body.state: DONE }
+` +
+        `  - id: after
+    channel: api
+    request: { url: "${baseUrl}/transactions/TX1" }
+`,
+    );
+    const adapters = createDefaultAdapters({});
+    const events: string[] = [];
+    try {
+      let state = startRun(flow);
+      const waits: number[] = [];
+      const started = Date.now();
+      let next = await runNextStep(flow, state, { adapters, durableRetries: true, onEvent: (e) => events.push(e.type) });
+      while (next?.retryInMs !== undefined) {
+        waits.push(next.retryInMs);
+        assert.equal(next.state.next, 0, 'the same step runs again');
+        state = JSON.parse(JSON.stringify(next.state)) as RunState;
+        next = await runNextStep(flow, state, { adapters, durableRetries: true, onEvent: (e) => events.push(e.type) });
+      }
+      assert.ok(next);
+      assert.deepEqual(waits, [600_000, 600_000], 'two 10-minute waits, neither spent in this process');
+      assert.ok(Date.now() - started < 5_000);
+      assert.equal(next.result.status, 'passed');
+      assert.equal(next.result.attempts, 3);
+      assert.equal(next.state.next, 1);
+      assert.equal(next.state.attempt, undefined, 'the attempt count is cleared once the step ends');
+      assert.deepEqual(events, ['step:start', 'step:end'], 'one start and one end for the whole step');
+    } finally {
+      await adapters.close();
+    }
+  });
+
+  it('ends a step that was waiting to retry as cancelled, with the attempts it made', async () => {
+    const flow = flowFrom(
+      `flow: Poll
+id: t.poll2
+steps:
+  - id: wait_done
+    channel: api
+    retry: { attempts: 5, delay: 10m }
+` +
+        `    request: { url: "${baseUrl}/poll/cancelled" }
+    assert: { body.state: DONE }
+` +
+        `teardown:
+  - id: cleanup
+    channel: api
+    request: { method: POST, url: "${baseUrl}/reversals" }
+`,
+    );
+    const adapters = createDefaultAdapters({});
+    try {
+      const first = await runNextStep(flow, startRun(flow), { adapters, durableRetries: true });
+      assert.equal(first?.retryInMs, 600_000);
+      assert.ok(first);
+      const stopped = await runNextStep(flow, first.state, { adapters, durableRetries: true, cancelled: true });
+      assert.ok(stopped);
+      assert.equal(stopped.result.status, 'error');
+      assert.equal(stopped.result.message, CANCELLED_MESSAGE);
+      assert.equal(stopped.result.attempts, 1);
+      assert.equal(stopped.state.blocked, true);
+      const cleanup = await runNextStep(flow, stopped.state, { adapters, durableRetries: true, cancelled: true });
+      assert.equal(cleanup?.result.status, 'passed', 'teardown still runs');
+    } finally {
+      await adapters.close();
+    }
+  });
+
+  it('cancels a whole run through its signal: the step stops, the rest is skipped, teardown runs uninterrupted', async () => {
+    const hang = createServer(() => undefined);
+    await new Promise<void>((r) => hang.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(hang.address() as AddressInfo).port}/`;
+    const flow = flowFrom(
+      `flow: Hang
+id: t.hang2
+steps:
+  - id: stuck
+    channel: api
+    request: { url: "${url}" }
+` +
+        `  - id: later
+    channel: api
+    runAlways: true
+    request: { url: "${baseUrl}/transactions/TX1" }
+` +
+        `teardown:
+  - id: cleanup
+    channel: api
+    request: { method: POST, url: "${baseUrl}/reversals" }
+`,
+    );
+    const controller = new AbortController();
+    try {
+      setTimeout(() => controller.abort(), 100);
+      const result = await runFlow(flow, { signal: controller.signal });
+      assert.deepEqual(
+        result.steps.map((r) => `${r.id}:${r.status}`),
+        ['stuck:error', 'later:skipped', 'cleanup:passed'],
+      );
+      assert.equal(result.steps[0]?.message, CANCELLED_MESSAGE);
+    } finally {
+      hang.closeAllConnections();
+      hang.close();
+    }
+  });
+
+  it('stops waiting between in-process retries when the run is cancelled', async () => {
+    const flow = flowFrom(
+      `flow: Poll
+id: t.poll3
+steps:
+  - id: wait_done
+    channel: api
+    retry: { attempts: 5, delay: 10m }
+` +
+        `    request: { url: "${baseUrl}/poll/in-process" }
+    assert: { body.state: DONE }
+`,
+    );
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 200);
+    const started = Date.now();
+    const result = await runFlow(flow, { signal: controller.signal });
+    assert.ok(Date.now() - started < 5_000);
+    assert.equal(result.steps[0]?.status, 'error');
+    assert.equal(result.steps[0]?.message, CANCELLED_MESSAGE);
+    assert.equal(result.steps[0]?.attempts, 1);
+  });
+
   it('works out each step time budget from its timeout, retries and delays', () => {
     const flow = flowFrom(
       'flow: B\nid: t.b\nsteps:\n  - id: a\n    channel: api\n    request: { url: "http://x" }\n' +
@@ -247,6 +395,11 @@ describe('step-level runner', () => {
     assert.deepEqual(
       stepsInOrder(flow).map(({ step }) => stepTimeBudget(step)),
       [30_000, 3 * 5_000 + 2 * 2_000],
+    );
+    assert.deepEqual(
+      stepsInOrder(flow).map(({ step }) => stepTimeBudget(step, undefined, { durableRetries: true })),
+      [30_000, 5_000],
+      'with durable retries, a call runs one attempt',
     );
   });
 

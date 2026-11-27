@@ -52,6 +52,9 @@ export async function createWorkers(options: WorkersOptions): Promise<RunningWor
         namespace,
         taskQueue,
         activities,
+        // A cancellation reaches a running step with the next heartbeat; send them often so it stops within seconds.
+        defaultHeartbeatThrottleInterval: '1 second',
+        maxHeartbeatThrottleInterval: '2 seconds',
         ...(taskQueue === QUEUES.flows ? { workflowsPath: WORKFLOWS_PATH } : {}),
       }),
     ),

@@ -18,7 +18,7 @@ import {
   type SecretProvider,
   type StepResult,
 } from '@chainwright/engine';
-import type { Flow } from '@chainwright/flow-schema';
+import { parseDuration, type Flow } from '@chainwright/flow-schema';
 import { finishStoredRun, notifyRun, stepRow } from '@chainwright/runs';
 import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
@@ -108,7 +108,11 @@ export function createActivities(deps: ActivityDeps): Activities {
       return {
         runFlowId,
         flowId: flow.id,
-        steps: stepsInOrder(flow).map(({ step }) => ({ stepId: step.id, channel: step.channel, budgetMs: stepTimeBudget(step) })),
+        steps: stepsInOrder(flow).map(({ step }) => ({
+          stepId: step.id,
+          channel: step.channel,
+          budgetMs: stepTimeBudget(step, undefined, { durableRetries: true }),
+        })),
       };
     },
 
@@ -123,21 +127,48 @@ export function createActivities(deps: ActivityDeps): Activities {
       if (state.next > input.position) {
         const stored = await db
           .selectFrom('run_steps')
-          .select(['status', 'step_id'])
+          .select(['status', 'step_id', 'attempts'])
           .where('run_flow_id', '=', input.runFlowId)
           .where('flow_step', '=', input.position)
           .executeTakeFirst();
         if (!stored) throw invalidState(`Step ${input.position} of flow run ${input.runFlowId} is marked done but has no stored result.`);
-        return { position: input.position, stepId: stored.step_id, status: stored.status, blocked: state.blocked, repeated: true };
+        return {
+          position: input.position,
+          stepId: stored.step_id,
+          status: stored.status,
+          blocked: state.blocked,
+          attempts: stored.attempts,
+          repeated: true,
+        };
       }
       if (state.next < input.position) {
         throw invalidState(`Flow run ${input.runFlowId} is at step ${state.next}, not ${input.position}. Steps must run in order.`);
+      }
+      // This attempt already ran and was stored (the activity is being retried): report the stored wait again.
+      const made = state.attempt?.number ?? 0;
+      const asked = input.attempt ?? 0;
+      // After a cancellation, a setup or main step does not wait again: the engine ends it as cancelled.
+      if (state.attempt && made > asked && !(input.cancelled && planned.phase !== 'teardown')) {
+        const delay = planned.step.retry?.delay;
+        return {
+          position: input.position,
+          stepId: planned.step.id,
+          status: state.attempt.status,
+          blocked: state.blocked,
+          retryInMs: delay ? parseDuration(delay) : 0,
+          attempts: made,
+          repeated: true,
+        };
+      }
+      if (made < asked) {
+        throw invalidState(`Step ${input.position} of flow run ${input.runFlowId} has made ${made} attempts, not ${asked}.`);
       }
 
       const web = planned.step.channel === 'web';
       let result: StepResult;
       let newState: RunState;
-      const startedAt = new Date();
+      let retryInMs: number | undefined;
+      const startedAt = state.attempt ? new Date(state.attempt.startedAt) : new Date();
 
       if (input.browserLost && web && !(input.cancelled && planned.phase !== 'teardown')) {
         result = {
@@ -161,7 +192,8 @@ export function createActivities(deps: ActivityDeps): Activities {
         const create = (): AdapterRegistry =>
           createDefaultAdapters({ databases: parseDatabases(loaded.environment.databases), web: parseWebConfig(loaded.environment.web), secrets });
         const adapters = web ? pool.get(input.runFlowId, create) : create();
-        const heartbeatMs = Math.max(500, Math.floor((context.info.heartbeatTimeoutMs ?? 30_000) / 3));
+        // Often enough that a cancellation (delivered with a heartbeat) stops the step within a few seconds.
+        const heartbeatMs = Math.min(1_000, Math.max(500, Math.floor((context.info.heartbeatTimeoutMs ?? 30_000) / 3)));
         const beat = setInterval(() => context.heartbeat(), heartbeatMs);
         try {
           const next = await runNextStep(flow, state, {
@@ -172,15 +204,45 @@ export function createActivities(deps: ActivityDeps): Activities {
             missingSecretHint: (name) => secretProvider.missingHint(name),
             signal: context.cancellationSignal,
             cancelled: input.cancelled ?? false,
+            // Waits between retry attempts are durable timers in the workflow, not sleeps in this worker.
+            durableRetries: true,
           });
           if (next === null) throw invalidState(`Flow run ${input.runFlowId} has no step left to run.`);
           result = next.result;
+          retryInMs = next.retryInMs;
           // Saved values can hold a secret the system under test echoed back; never store it (ADR 0016).
           newState = { ...next.state, stepValues: new Masker(Object.values(secrets)).maskDeep(next.state.stepValues) };
         } finally {
           clearInterval(beat);
           if (!web) await adapters.close();
         }
+      }
+
+      const workerQueue = web && deps.workerQueue !== undefined && pool.has(input.runFlowId) ? { workerQueue: deps.workerQueue } : {};
+      if (retryInMs !== undefined) {
+        // Not finished: store how many attempts were made, so the next call carries on from there.
+        await db.transaction().execute(async (trx) => {
+          await trx
+            .updateTable('run_flows')
+            .set({ state: JSON.stringify(newState), updated_at: sql<Date>`now()` })
+            .where('id', '=', input.runFlowId)
+            .execute();
+          await trx
+            .updateTable('runs')
+            .set({ status: 'running', started_at: sql<Date>`coalesce(started_at, now())` })
+            .where('id', '=', loaded.runId)
+            .where('status', '=', 'queued')
+            .execute();
+        });
+        return {
+          position: input.position,
+          stepId: result.id,
+          status: result.status,
+          blocked: newState.blocked,
+          retryInMs,
+          attempts: result.attempts,
+          ...workerQueue,
+        };
       }
 
       const repeated = context.info.attempt > 1;
@@ -241,7 +303,8 @@ export function createActivities(deps: ActivityDeps): Activities {
         stepId: result.id,
         status: result.status,
         blocked: newState.blocked,
-        ...(web && deps.workerQueue !== undefined && pool.has(input.runFlowId) ? { workerQueue: deps.workerQueue } : {}),
+        attempts: result.attempts,
+        ...workerQueue,
         ...(repeated ? { repeated } : {}),
       };
     },

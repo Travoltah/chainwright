@@ -173,6 +173,9 @@ export async function storedSuite(db: Db, runId: string, name: string, problems:
   return { name, status, startedAt, durationMs, flows, problems, notRun };
 }
 
+/** Stored on a cancelled run. */
+export const CANCELLED_RUN_MESSAGE = 'The run was cancelled. Steps after the cancellation were skipped and cleanup steps ran.';
+
 /** Stores an orchestrated run's final status, summary and JUnit report, and notifies listeners. */
 export async function finishStoredRun(
   db: Db,
@@ -189,7 +192,7 @@ export async function finishStoredRun(
         finished_at: sql<Date>`now()`,
         summary: JSON.stringify(summarise({ ...suite, status: suite.status })),
         junit_xml: toJUnitXml(suite),
-        ...(input.cancelled ? { message: 'The run was cancelled. Steps after the cancellation were skipped and cleanup steps ran.' } : {}),
+        ...(input.cancelled ? { message: CANCELLED_RUN_MESSAGE } : {}),
       })
       .where('id', '=', input.runId)
       .execute();

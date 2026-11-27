@@ -61,12 +61,24 @@ const result = finishRun(flow, state, results);
   store the state as carefully as results.
 - `runNextStep` returns `null` after the last step and refuses a state that belongs to another flow. It emits
   `step:start` and `step:end` through `onEvent`, as `runFlow` does.
-- **`signal`** (an `AbortSignal`) stops the running step at once: it ends in `error` with "The run was cancelled
-  during this step" (`CANCELLED_MESSAGE`), without further retries, and later main steps are skipped.
+- **`signal`** (an `AbortSignal`) stops the running setup or main step at once, including a wait between
+  retries: it ends in `error` with "The run was cancelled during this step" (`CANCELLED_MESSAGE`), without
+  further retries, and later main steps are skipped. **Teardown steps are never interrupted**; they have their
+  own timeouts.
 - **`cancelled: true`** skips setup and main steps, `runAlways` ones included, with "Skipped because the run was
   cancelled"; teardown steps still run.
+- **`durableRetries: true`** (slice 2.6) returns between retry attempts instead of waiting in the process. When an
+  attempt fails and the step has attempts left and a `delay`, the result has `retryInMs`, and the state keeps
+  `next` and records the attempts so far in `attempt` (`{ number, startedAt, status }`). Call `runNextStep` again
+  after the delay to run the next attempt. The final result counts every attempt, and its duration runs from
+  the first attempt; `step:start` and `step:end` are emitted once. A step waiting to retry when the run is
+  cancelled ends in `error` with `CANCELLED_MESSAGE` and the attempts it made.
 - **`stepTimeBudget(step)`** is the longest a step can take: every attempt's timeout plus the delays between
-  attempts. Orchestrators set their own timeouts from it.
+  attempts. With `{ durableRetries: true }`, a step whose retries have a delay counts one attempt (each call runs
+  one). Orchestrators set their own timeouts from it.
+- **`runFlow`, `runFlowForRows` and `runSuite` take `signal` too** (cancelling a whole run): the running step
+  stops, the rest of the flow is skipped, its teardown runs, and no further rows or flows start (they are listed
+  as not run).
 - Skips, `runAlways`, cleanup and the final status follow the rules above exactly: tests run flows both ways,
   passing the state through JSON with new adapters for every step, and compare the results.
 - API and database steps can run with new adapters for each step. **Web steps keep a browser session per run
@@ -96,7 +108,8 @@ built in milestone M2. The engine's part is the step API above; everything else 
   run go to that worker's own queue. If the worker is lost, the remaining web steps end in `error`; cleanup
   still runs.
 - **Cancellation** skips the remaining main steps and still runs teardown. **Long waits** become durable
-  timers between short checking activities, so they hold no worker.
+  timers between short checking activities, so they hold no worker. In flows, a wait is written as a step that
+  retries with a delay (check every 30 seconds, up to 10 times).
 - The in-process executor (`RunExecutor`) stays for tests and single-machine installs.
 
 **Built (slice 2.4).** `services/orchestrator` runs a flow one activity per step:
@@ -109,7 +122,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
    state in `run_flows.state`, and marks the run `running`. It heartbeats while the step runs.
 4. `finishFlow` stores the flow run's status (`passed`, `failed`, `incomplete` or `cancelled`).
 
-- **Activity timeouts** are the step's time budget (every attempt's timeout plus retry delays) plus one minute.
+- **Activity timeouts** are the step's time budget (`stepTimeBudget` with durable retries) plus one minute.
   Temporal retries an activity only when a worker is lost or a heartbeat is missed (30 seconds by default), up
   to 5 times. A repeated step gets a log entry in its evidence: "This step ran again (attempt 2) because the
   worker running it before stopped or lost contact".
@@ -131,7 +144,16 @@ built in milestone M2. The engine's part is the step API above; everything else 
   failed flow with `failFast`, and then calls `finishRun`, which rebuilds the suite result from the stored steps
   and stores the run's status, summary and JUnit report. A cancellation reaches the running child, which still
   runs its cleanup; the run ends `cancelled`.
-- Cancelling through the API and durable waits arrive in slice 2.6.
+- **Durable waits (slice 2.6).** `runStep` calls the engine with `durableRetries`. When an attempt fails and the
+  step retries after a delay, the activity stores only the new state (the attempts so far; no `run_steps` row
+  yet) and reports `retryInMs`. The workflow waits in a durable timer (`sleep`) and calls `runStep` again with
+  the number of attempts made. No worker is held while it waits, so `retry: { attempts: 20, delay: 1m }` costs
+  nothing between checks, and the wait survives worker restarts. A repeated call for an attempt that was
+  already stored reports the stored wait without calling the system under test again.
+- **Cancelling (slice 2.6).** `POST /v1/runs/:runId/cancel` cancels the `suiteRun` workflow. The cancellation
+  reaches the running child: a running step stops within a few seconds (workers send heartbeats every second,
+  and the cancellation arrives with one), a timer wait ends at once, remaining steps are skipped, teardown runs
+  in a non-cancellable scope, and flows not started yet are listed as not run. The run ends `cancelled`.
 
 | Variable | Meaning |
 |---|---|

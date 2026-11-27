@@ -67,7 +67,8 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
   try {
     for (let index = 0; index < entries.length; index++) {
       const entry = entries[index] as SuiteEntry;
-      if (stopped) {
+      // A cancelled run starts no more flows.
+      if (stopped || runOptions.signal?.aborted) {
         notRun.push(entry.file);
         continue;
       }

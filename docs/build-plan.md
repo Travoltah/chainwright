@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.6
-- **Last completed:** 2.5 API uses the orchestrator: `CW_RUN_EXECUTOR=temporal`, `suiteRun` with row and flow children, events through Postgres NOTIFY
+- **Next slice:** 2.7
+- **Last completed:** 2.6 Cancel, durable waits: `POST /v1/runs/:runId/cancel` in both modes, retry delays as durable timers
 
 ### Waiting on you
 
@@ -143,7 +143,7 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
 - [x] **2.5 API uses the orchestrator.** Starting a run starts a workflow. Progress is written to Postgres
   and pushed to SSE. A feature flag keeps the in-process mode for tests.
   *Done when:* the M1 run tests pass in both modes.
-- [ ] **2.6 Cancel, durable waits, rows and suites.** `POST /v1/runs/:runId/cancel`, durable timers for
+- [x] **2.6 Cancel, durable waits, rows and suites.** `POST /v1/runs/:runId/cancel`, durable timers for
   waits, and data rows and suites as child workflows.
   *Done when:* cancellation still runs cleanup, and a 10-minute wait uses no worker while it waits.
 - [ ] **2.7 Evidence in MinIO.** Screenshots and transcripts are uploaded to MinIO, and the API returns
@@ -270,4 +270,8 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   the queue (found in 2.4).
 - **Live `step:start` in Temporal mode:** events for runs in workers come from stored rows, so `step:start` arrives with
   `step:end`. Have `runStep` notify (without storing) when a step begins, if the studio needs it (found in 2.5).
+- **SMS `waitFor` as a durable wait:** when the SMS adapter is built, split its wait into short checks with workflow
+  timers between them, as retries with a delay are now (found in 2.6).
+- **Show retry attempts while a step waits:** a step waiting between attempts has no stored row or event until it
+  ends. Add a `step:retry` event (attempt, next try) for the studio (found in 2.6).
 - (The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are decided in ADR 0017.)

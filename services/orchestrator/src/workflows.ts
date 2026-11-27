@@ -10,6 +10,7 @@ import {
   executeChild,
   isCancellation,
   proxyActivities,
+  sleep,
   TimeoutFailure,
   workflowInfo,
 } from '@temporalio/workflow';
@@ -20,6 +21,7 @@ import {
   type FlowRunInput,
   type FlowRunOutput,
   type StepActivities,
+  type StepReport,
   type SuiteRunInput,
   type SuiteRunOutput,
 } from './types.js';
@@ -61,26 +63,40 @@ export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
   let browserLost = false;
   let cancelled = false;
 
-  const runOne = async (position: number): Promise<void> => {
-    const planned = plan.steps[position];
-    if (!planned) return;
-    const web = planned.channel === 'web';
-    if (web && browserLost) {
-      await steps(QUEUES.flows, planned.budgetMs, false).runStep({ runFlowId, position, cancelled, browserLost: true });
-      return;
-    }
+  /** Attempts made by the step at the current position, while it waits to be tried again. */
+  let attempt = 0;
+
+  /** One call of runStep for the step at this position, sent to the right queue. */
+  const callStep = async (position: number, budgetMs: number, channel: string): Promise<StepReport> => {
+    const web = channel === 'web';
+    const input = { runFlowId, position, cancelled, ...(attempt > 0 ? { attempt } : {}) };
+    if (web && browserLost) return await steps(QUEUES.flows, budgetMs, false).runStep({ ...input, browserLost: true });
     const owned = web && browserQueue !== undefined;
-    const queue = owned && browserQueue !== undefined ? browserQueue : queueForChannel(planned.channel);
+    const queue = owned && browserQueue !== undefined ? browserQueue : queueForChannel(channel);
     try {
-      const report = await steps(queue, planned.budgetMs, owned).runStep({ runFlowId, position, cancelled });
+      const report = await steps(queue, budgetMs, owned).runStep(input);
       if (report.workerQueue !== undefined) browserQueue = report.workerQueue;
+      return report;
     } catch (e) {
       if (!(owned && isScheduleToStartTimeout(e))) throw e;
       // The worker that held the browser is gone: this and later web steps end in error; cleanup still runs.
       browserLost = true;
       browserQueue = undefined;
-      await steps(QUEUES.flows, planned.budgetMs, false).runStep({ runFlowId, position, cancelled, browserLost: true });
+      return await steps(QUEUES.flows, budgetMs, false).runStep({ ...input, browserLost: true });
     }
+  };
+
+  const runOne = async (position: number): Promise<void> => {
+    const planned = plan.steps[position];
+    if (!planned) return;
+    for (;;) {
+      const report = await callStep(position, planned.budgetMs, planned.channel);
+      if (report.retryInMs === undefined) break;
+      attempt = report.attempts ?? attempt + 1;
+      // A durable timer: no worker is held while the step waits to be tried again, and a cancellation ends it.
+      await sleep(report.retryInMs);
+    }
+    attempt = 0;
   };
 
   let position = 0;

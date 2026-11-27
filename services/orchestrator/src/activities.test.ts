@@ -50,6 +50,8 @@ describe('orchestrator activities (integration)', { skip: pgSkip }, () => {
   let api: FakeApi;
   let acts: Activities;
   const call = <A extends unknown[], R>(fn: (...args: A) => Promise<R>, ...args: A): Promise<R> => new MockActivityEnvironment().run(fn, ...args);
+  const stored = (runFlowId: string): Promise<{ step_id: string; status: string }[]> =>
+    t.db.selectFrom('run_steps').select(['step_id', 'status']).where('run_flow_id', '=', runFlowId).orderBy('flow_step').execute();
 
   before(async () => {
     t = await createTestDb();
@@ -66,13 +68,13 @@ describe('orchestrator activities (integration)', { skip: pgSkip }, () => {
     const { runFlowIds } = await createTestRun(t.db, [{ file: EXAMPLE_FILE, flow: flowFrom(await exampleFlowSource()) }], { env: { baseUrl: api.baseUrl } });
     const plan = await call(acts.planFlow, runFlowIds[0] ?? '');
     assert.equal(plan.flowId, 'examples.public-api-smoke');
-    // list_posts: two attempts of 15 s with a 1 s delay.
+    // list_posts: two attempts of 15 s with a 1 s delay; each runStep call runs one attempt (the delay is a durable timer).
     assert.deepEqual(
       plan.steps.map((s) => [s.stepId, s.channel, s.budgetMs]),
       [
         ['create_post', 'api', 30_000],
         ['get_author', 'api', 30_000],
-        ['list_posts', 'api', 31_000],
+        ['list_posts', 'api', 15_000],
       ],
     );
   });
@@ -96,6 +98,27 @@ describe('orchestrator activities (integration)', { skip: pgSkip }, () => {
     const rf = await t.db.selectFrom('run_flows').select(['state', 'status']).where('id', '=', id).executeTakeFirstOrThrow();
     assert.equal((rf.state as unknown as RunState).next, 3);
     assert.equal(rf.status, 'passed');
+  });
+
+  it('runs one attempt per call for a step that retries after a delay, and answers a repeated call from the database', async () => {
+    const f = flowFrom(
+      'flow: W\nid: t.w\nsteps:\n  - id: wait\n    channel: api\n    retry: { attempts: 4, delay: 10m }\n' +
+        '    request: { url: "${env.baseUrl}/third-time/acts" }\n    assert: { status: 200 }\n',
+    );
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'w.flow.yaml', flow: f }], { env: { baseUrl: api.baseUrl } });
+    const id = runFlowIds[0] ?? '';
+    const first = await call(acts.runStep, { runFlowId: id, position: 0 });
+    assert.deepEqual({ retryInMs: first.retryInMs, attempts: first.attempts, status: first.status }, { retryInMs: 600_000, attempts: 1, status: 'failed' });
+    const again = await call(acts.runStep, { runFlowId: id, position: 0 });
+    assert.deepEqual(again, { ...first, repeated: true });
+    assert.equal(api.hits.get('/third-time/acts'), 1, 'the repeated call did not reach the system under test');
+    assert.equal((await stored(id)).length, 0, 'nothing is stored as a result until the step ends');
+
+    const second = await call(acts.runStep, { runFlowId: id, position: 0, attempt: 1 });
+    assert.equal(second.attempts, 2);
+    const third = await call(acts.runStep, { runFlowId: id, position: 0, attempt: 2 });
+    assert.deepEqual({ status: third.status, attempts: third.attempts, retryInMs: third.retryInMs }, { status: 'passed', attempts: 3, retryInMs: undefined });
+    assert.deepEqual((await stored(id)).map((s) => `${s.step_id}:${s.status}`), ['wait:passed']);
   });
 
   it('answers a repeated call for a finished step from the database, without running it again', async () => {

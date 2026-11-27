@@ -76,7 +76,20 @@ describe('runSuite', () => {
     );
     assert.equal(suite.flows.length, 1);
     assert.deepEqual(suite.notRun, ['b.flow.yaml']);
-    assert.match(toJUnitXml(suite), /Not run \(stopped by --fail-fast\)[\s\S]*name="b\.flow\.yaml"[\s\S]*<skipped/);
+    assert.match(toJUnitXml(suite), /Not run \(stopped by --fail-fast or a cancellation\)[\s\S]*name="b\.flow\.yaml"[\s\S]*<skipped/);
+  });
+
+  it('starts no more flows once the run is cancelled', async () => {
+    const controller = new AbortController();
+    const suite = await runSuite(
+      [
+        { file: 'a.flow.yaml', flow: flow('a', 200) },
+        { file: 'b.flow.yaml', flow: flow('b', 200) },
+      ],
+      { env: { api: baseUrl }, signal: controller.signal, onFlow: (e) => e.type === 'flow:end' && controller.abort() },
+    );
+    assert.deepEqual(suite.flows.map((f) => f.file), ['a.flow.yaml']);
+    assert.deepEqual(suite.notRun, ['b.flow.yaml']);
   });
 
   it('fails when a flow file could not be prepared, and reports it', async () => {

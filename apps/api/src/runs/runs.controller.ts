@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { sql } from 'kysely';
 import { z } from 'zod';
+import { writeAudit } from '../audit.js';
 import { canAccessProject, CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
@@ -198,7 +199,37 @@ export class RunsController {
     @Inject(DATABASE) private readonly db: Db,
     private readonly hub: RunEventHub,
     private readonly watcher: RunWatcher,
+    @Inject(RUN_EXECUTOR) private readonly executor: RunExecutor,
   ) {}
+
+  /**
+   * Cancels a queued or running run (build plan slice 2.6). Answers 202 at once: the running step stops, the
+   * remaining steps are skipped, cleanup (teardown) steps still run, and the run then ends `cancelled`.
+   */
+  @Post(':runId/cancel')
+  @RequireRole('runner')
+  @HttpCode(202)
+  async cancel(@CurrentPrincipal() principal: Principal, @Param('runId') runId: string): Promise<RunView> {
+    const { run, slug } = await this.find(principal, runId);
+    if (run.finished_at !== null) {
+      throw new ApiError(409, 'run_finished', `Run ${run.id} has already finished with status ${run.status}, so there is nothing to cancel.`);
+    }
+    const reached = await this.executor.cancel(run.id);
+    if (!reached) {
+      const fresh = await this.db.selectFrom('runs').selectAll().where('id', '=', run.id).executeTakeFirstOrThrow();
+      if (fresh.finished_at !== null) {
+        throw new ApiError(409, 'run_finished', `Run ${run.id} has already finished with status ${fresh.status}, so there is nothing to cancel.`);
+      }
+      throw new ApiError(
+        409,
+        'run_not_reachable',
+        `Run ${run.id} is not running in this API process, so it cannot be cancelled here. Send the request to the API instance that started it, or use CW_RUN_EXECUTOR=temporal so any instance can cancel any run.`,
+      );
+    }
+    await writeAudit(this.db, principal, { action: 'run.cancel', targetType: 'run', targetId: run.id });
+    const fresh = await this.db.selectFrom('runs').selectAll().where('id', '=', run.id).executeTakeFirstOrThrow();
+    return runView(fresh, slug);
+  }
 
   /**
    * Server-sent events for one run (build plan slice 1.8): run:queued, run:started, step:start, step:end and

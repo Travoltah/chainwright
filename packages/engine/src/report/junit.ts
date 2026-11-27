@@ -99,7 +99,7 @@ function suiteBlocks(suite: SuiteRunResult): Block[] {
   }
   if (suite.notRun.length) {
     blocks.push({
-      name: 'Not run (stopped by --fail-fast)',
+      name: 'Not run (stopped by --fail-fast or a cancellation)',
       ms: 0,
       counts: { tests: suite.notRun.length, failures: 0, errors: 0, skipped: suite.notRun.length },
       cases: suite.notRun.map(
@@ -114,7 +114,7 @@ function suiteBlocks(suite: SuiteRunResult): Block[] {
 /**
  * JUnit XML that Jenkins, GitHub Actions, GitLab and Azure DevOps can display.
  * One <testsuite> per flow run; a dataset run has one per row; a suite run has one per flow (and row),
- * plus suites for flow files that could not run and flows skipped by --fail-fast.
+ * plus suites for flow files that could not run and flows skipped by --fail-fast or a cancellation.
  */
 export function toJUnitXml(input: RunResult | DatasetRunResult | SuiteRunResult): string {
   const blocks = isSuite(input) ? suiteBlocks(input) : flowBlocks(input);

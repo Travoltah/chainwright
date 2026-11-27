@@ -39,6 +39,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /runs/:runId` | Run with its summary and every step result, masked (built) | Viewer | 1.7 |
 | `GET /runs/:runId/junit` | JUnit XML for a finished run (built) | Viewer | 1.7 |
 | `GET /runs/:runId/events` | Live progress as server-sent events (built) | Viewer | 1.8 |
+| `POST /runs/:runId/cancel` | Cancel a queued or running run; cleanup still runs (built) | Runner | 2.6 |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
@@ -189,6 +190,13 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   pass it as `?before=<next>` for the next page.
 - `GET /v1/runs/:runId/junit` downloads the JUnit XML. A run that has not finished, or that ended in `error`,
   answers `409 report_not_ready`.
+- `POST /v1/runs/:runId/cancel` (Runner, built in slice 2.6) answers `202` with the run at once. The running step
+  stops (it ends in `error` with "The run was cancelled during this step"), the remaining steps are skipped,
+  cleanup (teardown) steps still run, flows and rows not started yet are listed as not run, and the run ends
+  `cancelled` with its summary and JUnit report. A step waiting between retries is cancelled at once. A
+  finished run answers `409 run_finished`. Cancelling is written to the audit log (`run.cancel`).
+  - In `temporal` mode any API instance can cancel any run (it cancels the workflow).
+  - In `in-process` mode only the instance running the run can; another answers `409 run_not_reachable`.
 
 ## Live run events (built in slice 1.8)
 

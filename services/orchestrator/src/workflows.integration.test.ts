@@ -16,8 +16,25 @@ import { createWorkers, type RunningWorkers } from './worker.js';
 const flow = (id: string, lines: string[]): ReturnType<typeof flowFrom> => flowFrom([`flow: ${id}`, `id: ${id}`, ...lines, ''].join('\n'));
 const api = (id: string, path: string, extra: string[] = []): string[] => [`  - id: ${id}`, '    channel: api', `    request: { url: "\${env.baseUrl}${path}" }`, ...extra];
 
-async function stepsOf(t: TestDb, runFlowId: string): Promise<{ step_id: string; status: string; message: string | null; evidence: unknown }[]> {
-  return await t.db.selectFrom('run_steps').select(['step_id', 'status', 'message', 'evidence']).where('run_flow_id', '=', runFlowId).orderBy('flow_step').execute();
+async function stepsOf(
+  t: TestDb,
+  runFlowId: string,
+): Promise<{ step_id: string; status: string; message: string | null; evidence: unknown; attempts: number }[]> {
+  return await t.db
+    .selectFrom('run_steps')
+    .select(['step_id', 'status', 'message', 'evidence', 'attempts'])
+    .where('run_flow_id', '=', runFlowId)
+    .orderBy('flow_step')
+    .execute();
+}
+
+/** Durations (ms) of the durable timers a workflow started, from its history. */
+async function timersOf(handle: { fetchHistory(): Promise<{ events?: { timerStartedEventAttributes?: { startToFireTimeout?: { seconds?: unknown } | null } | null }[] | null }> }): Promise<number[]> {
+  const history = await handle.fetchHistory();
+  return (history.events ?? [])
+    .map((e) => e.timerStartedEventAttributes?.startToFireTimeout?.seconds)
+    .filter((s) => s !== undefined && s !== null)
+    .map((s) => Number(s) * 1000);
 }
 
 describe('orchestrated runs with in-process workers (integration)', { skip: temporalSkip }, () => {
@@ -161,5 +178,80 @@ describe('a worker killed mid-run (integration)', { skip: temporalSkip }, () => 
     );
     assert.equal(fake.hits.get('/slow-once'), 2, 'the slow step reached the system under test twice');
     assert.match(JSON.stringify(steps[1]?.evidence), /ran again \(attempt 2\)/);
+  });
+});
+
+describe('durable waits between retries (integration)', { skip: temporalSkip }, () => {
+  let env: TestWorkflowEnvironment;
+  let t: TestDb;
+  let fake: FakeApi;
+  let workers: RunningWorkers;
+  let running: Promise<void>;
+
+  before(async () => {
+    t = await createTestDb();
+    fake = await startFakeApi();
+    // Time-skipping server: while the test waits for a result, timers fire at once when nothing else is running.
+    env = await TestWorkflowEnvironment.createTimeSkipping();
+    workers = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId: 'skip-worker' });
+    running = workers.run();
+  });
+
+  after(async () => {
+    workers?.shutdown();
+    await running;
+    await env?.teardown();
+    await fake?.close();
+    await t?.close();
+  });
+
+  it('waits 10 minutes twice between attempts in durable timers, holding no worker', async () => {
+    const f = flow('t.wait', ['steps:', ...api('until_ready', '/third-time/wait', ['    retry: { attempts: 5, delay: 10m }', '    assert: { status: 200 }']), ...api('next', '/fast')]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'wait.flow.yaml', flow: f }], { env: { baseUrl: fake.baseUrl } });
+    const id = runFlowIds[0] ?? '';
+    const started = Date.now();
+    const handle = await startFlowRun(env.client, `flow-${id}`, { runFlowId: id });
+    const result = await handle.result();
+
+    // A worker sleeping through the waits would take 20 minutes; the timers are skipped only because no
+    // activity is running while they wait.
+    assert.ok(Date.now() - started < 60_000, `took ${Date.now() - started} ms`);
+    assert.equal(result.status, 'passed');
+    assert.deepEqual(await timersOf(handle), [600_000, 600_000]);
+    assert.equal(fake.hits.get('/third-time/wait'), 3);
+    const steps = await stepsOf(t, id);
+    assert.deepEqual(
+      steps.map((s) => `${s.step_id}:${s.status}:${s.attempts}`),
+      ['until_ready:passed:3', 'next:passed:1'],
+      'one stored result per step, with every attempt counted',
+    );
+  });
+
+  it('runs cleanup when the run is cancelled while a step waits to retry', async () => {
+    const f = flow('t.waitcancel', [
+      'steps:',
+      ...api('until_ready', '/third-time/cancel', ['    retry: { attempts: 5, delay: 10m }', '    assert: { status: 200 }']),
+      ...api('after', '/fast'),
+      'teardown:',
+      ...api('tidy', '/fast'),
+    ]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'waitcancel.flow.yaml', flow: f }], { env: { baseUrl: fake.baseUrl } });
+    const id = runFlowIds[0] ?? '';
+    const handle = await startFlowRun(env.client, `flow-${id}`, { runFlowId: id });
+    // Time only moves while the test waits for a result, so the workflow stays in its first 10-minute wait.
+    for (let i = 0; i < 100 && (await timersOf(handle)).length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(await timersOf(handle), [600_000]);
+    await handle.cancel();
+    await assert.rejects(handle.result(), (e: unknown) => e instanceof WorkflowFailedError && e.cause instanceof CancelledFailure);
+
+    const steps = await stepsOf(t, id);
+    assert.deepEqual(
+      steps.map((s) => `${s.step_id}:${s.status}:${s.attempts}`),
+      ['until_ready:error:1', 'after:skipped:0', 'tidy:passed:1'],
+    );
+    assert.equal(steps[0]?.message, CANCELLED_MESSAGE);
+    assert.equal(fake.hits.get('/third-time/cancel'), 1, 'no attempt after the cancellation');
+    const rf = await t.db.selectFrom('run_flows').select('status').where('id', '=', id).executeTakeFirstOrThrow();
+    assert.equal(rf.status, 'cancelled');
   });
 });

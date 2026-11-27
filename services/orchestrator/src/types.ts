@@ -58,6 +58,8 @@ export interface StepInput {
   cancelled?: boolean;
   /** The worker that held this run's browser is gone: web steps end in error without running. */
   browserLost?: boolean;
+  /** Attempts of this step already made (from the last report's `attempts`); 0 or absent for the first call. */
+  attempt?: number;
 }
 
 export interface StepReport {
@@ -70,6 +72,13 @@ export interface StepReport {
   workerQueue?: string;
   /** The step ran again because an earlier attempt's worker was lost. */
   repeated?: boolean;
+  /**
+   * The attempt failed and the step will be tried again after this many milliseconds: the workflow waits in a
+   * durable timer (no worker is held) and calls runStep again with `attempt` set to `attempts`.
+   */
+  retryInMs?: number;
+  /** Attempts made so far. */
+  attempts?: number;
 }
 
 export interface FlowRunOutput {

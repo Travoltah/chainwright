@@ -16,7 +16,7 @@ import {
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import { stepRow, summarise } from '@chainwright/runs';
+import { CANCELLED_RUN_MESSAGE, stepRow, summarise } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -38,6 +38,11 @@ export interface RunJob {
 export interface RunExecutor {
   /** Starts the run. The promise settles when the run has finished and its results are stored; it never rejects. */
   start(job: RunJob): Promise<void>;
+  /**
+   * Asks the run to stop: the running step stops, the remaining steps are skipped, and cleanup still runs; the
+   * run then ends `cancelled`. Resolves false when this executor cannot reach the run.
+   */
+  cancel(runId: string): Promise<boolean>;
   /** True when runs execute in this process (live events come from the in-process hub). */
   readonly inProcess: boolean;
 }
@@ -60,6 +65,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
   readonly inProcess = true;
   private readonly logger = new Logger('Runs');
   private readonly active = new Set<Promise<void>>();
+  private readonly controllers = new Map<string, AbortController>();
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
@@ -68,11 +74,22 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
   ) {}
 
   start(job: RunJob): Promise<void> {
+    this.controllers.set(job.runId, new AbortController());
     this.hub.open(job.runId);
     this.hub.publish(job.runId, queuedEvent(job.runId, job.queuedAt));
-    const done = this.execute(job).finally(() => this.active.delete(done));
+    const done = this.execute(job).finally(() => {
+      this.active.delete(done);
+      this.controllers.delete(job.runId);
+    });
     this.active.add(done);
     return done;
+  }
+
+  async cancel(runId: string): Promise<boolean> {
+    const controller = this.controllers.get(runId);
+    if (!controller) return false;
+    controller.abort();
+    return true;
   }
 
   /** Lets running flows finish and store their results before the database pool closes. */
@@ -96,13 +113,15 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
       const secrets = await this.secrets.resolve([...names].sort());
       masker = new Masker(Object.values(secrets));
       const { suite, steps } = await this.runAndRecord(job, secrets);
+      const cancelled = this.controllers.get(job.runId)?.signal.aborted === true;
       const finished = await this.db
         .updateTable('runs')
         .set({
-          status: suite.status,
+          status: cancelled ? 'cancelled' : suite.status,
           finished_at: sql<Date>`now()`,
           summary: JSON.stringify(masker.maskDeep(summarise(suite))),
           junit_xml: masker.mask(toJUnitXml(suite)),
+          ...(cancelled ? { message: CANCELLED_RUN_MESSAGE } : {}),
         })
         .where('id', '=', job.runId)
         .returningAll()
@@ -135,6 +154,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
 
   /** Runs the suite, writing each step as it finishes, in order. */
   private async runAndRecord(job: RunJob, secrets: Record<string, string>): Promise<{ suite: SuiteRunResult; steps: number }> {
+    const signal = this.controllers.get(job.runId)?.signal;
     let position = 0;
     let flow = { file: '', flowId: '' };
     let row: { number: number; label: string } | null = null;
@@ -164,6 +184,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         secrets,
         missingSecretHint: (name) => this.secrets.missingHint(name),
         adapters,
+        ...(signal ? { signal } : {}),
         failFast: job.failFast,
         problems: job.problems,
         onFlow: (e) => {

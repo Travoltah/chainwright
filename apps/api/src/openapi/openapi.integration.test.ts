@@ -96,6 +96,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', `/v1/runs/${run.id}/junit`);
     await call('GET', `/v1/runs/${run.id}/events`);
     await call('GET', `/v1/runs/${queued.id}`);
+    await call('POST', `/v1/runs/${run.id}/cancel`); // 409 run_finished
 
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
     await call('PUT', '/v1/projects/gone/environments/x', {});

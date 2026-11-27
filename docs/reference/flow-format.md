@@ -45,7 +45,7 @@ A step may have both; the details are used to run it and the intent documents it
 | `extract` | map of name → rule | Values to save from the output. See [Extraction](#extraction). |
 | `assert` | map of path → expected | Checks on the output. See [Assertions](#assertions). |
 | `timeout` | duration | Maximum time for one attempt. Default `30s`. |
-| `retry` | `{ attempts, delay }` | Try again when the step does not pass. `attempts` is 1 to 10; `delay` is a duration. |
+| `retry` | `{ attempts, delay }` | Try again when the step does not pass. `attempts` is 1 to 10; `delay` is a duration. Also the way to wait for something slow: `retry: { attempts: 10, delay: 1m }` checks once a minute for up to 10 minutes. Runs through the API's Temporal mode hold no worker during the delay. |
 | `runAlways` | true/false | Run even after an earlier step failed. Teardown steps always run. |
 
 Durations are written as a number and a unit: `500ms`, `30s`, `2m`.

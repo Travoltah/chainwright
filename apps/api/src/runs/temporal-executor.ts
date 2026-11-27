@@ -4,7 +4,7 @@
  * result; this process only waits for the workflow when the caller asked to wait.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Client } from '@temporalio/client';
+import { WorkflowNotFoundError, type Client } from '@temporalio/client';
 import { notifyRun, QUEUES, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
@@ -17,6 +17,8 @@ export const TEMPORAL_CLIENT = Symbol('TEMPORAL_CLIENT');
 export class TemporalRunExecutor implements RunExecutor {
   readonly inProcess = false;
   private readonly logger = new Logger('Runs');
+  /** Runs this process is still starting (snapshot stored, workflow not yet started). */
+  private readonly starting = new Map<string, Promise<unknown>>();
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
@@ -25,13 +27,17 @@ export class TemporalRunExecutor implements RunExecutor {
 
   async start(job: RunJob): Promise<void> {
     try {
-      const groups = await snapshotSuite(this.db, job.runId, job.entries);
-      const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems: job.problems };
-      const handle = await this.client.workflow.start<(input: SuiteRunInput) => Promise<SuiteRunOutput>>(WORKFLOWS.suiteRun, {
-        taskQueue: QUEUES.flows,
-        workflowId: job.runId,
-        args: [input],
-      });
+      const starting = (async () => {
+        const groups = await snapshotSuite(this.db, job.runId, job.entries);
+        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems: job.problems };
+        return await this.client.workflow.start<(input: SuiteRunInput) => Promise<SuiteRunOutput>>(WORKFLOWS.suiteRun, {
+          taskQueue: QUEUES.flows,
+          workflowId: job.runId,
+          args: [input],
+        });
+      })();
+      this.starting.set(job.runId, starting.catch(() => undefined));
+      const handle = await starting.finally(() => this.starting.delete(job.runId));
       await handle.result();
     } catch (e) {
       // A cancelled run is already finished by the workflow; anything else that ends it early is an error.
@@ -52,6 +58,18 @@ export class TemporalRunExecutor implements RunExecutor {
         this.logger.error(`Run ${job.runId} stopped: ${reason}`);
         await notifyRun(this.db, job.runId).catch(() => undefined);
       }
+    }
+  }
+
+  /** Cancels the run's workflow; the workflow runs cleanup and stores the run as cancelled. Works from any API instance. */
+  async cancel(runId: string): Promise<boolean> {
+    await this.starting.get(runId);
+    try {
+      await this.client.workflow.getHandle(runId).cancel();
+      return true;
+    } catch (e) {
+      if (e instanceof WorkflowNotFoundError) return false;
+      throw e;
     }
   }
 }
