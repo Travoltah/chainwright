@@ -159,6 +159,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
 |---|---|
 | `CW_TEMPORAL_ADDRESS` | Temporal frontend, `host:port` (default `localhost:7233`; `temporal:7233` in Compose). The worker retries for about a minute while Temporal starts, then exits with a plain message |
 | `CW_TEMPORAL_NAMESPACE` | Temporal namespace (default `default`) |
+| `CW_ARTIFACTS_*` | Evidence storage, as for the API ([control plane](control-plane.md)): workers upload screenshots and transcripts before storing each step ([ADR 0018](../adr/0018-evidence-storage.md)) |
 | `CW_WORKER_QUEUES` | Queues to serve, comma-separated: `flows`, `api`, `web`, `telco`, `mobile`, `perf` (default all). A queue that no worker serves leaves its steps waiting |
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME`, `CW_DB_USER`, `CW_DB_PASSWORD` | The control-plane Postgres, as for the API. The worker applies pending migrations at start, like the API |
 | `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |

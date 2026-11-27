@@ -38,7 +38,7 @@ flowchart TB
     RP["Performance: k6"]
   end
   subgraph EV["Evidence and analytics"]
-    S3[("MinIO evidence")]
+    S3[("S3 evidence storage")]
     CH[("ClickHouse results")]
   end
   Studio --> API
@@ -77,7 +77,7 @@ flowchart TB
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |
 | Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API, Database (Postgres) and Web (Playwright) adapters built; each worker runs the engine |
-| Evidence & analytics | Screenshots, traces, transcripts; trends and flakiness | MinIO, ClickHouse | Planned |
+| Evidence & analytics | Screenshots and transcripts in S3-compatible storage with signed links (built, [ADR 0018](../adr/0018-evidence-storage.md)); traces, trends and flakiness | S3 (SeaweedFS in Compose), ClickHouse | Partly built |
 
 ## Packages in this repository
 

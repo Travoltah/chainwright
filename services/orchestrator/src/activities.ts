@@ -19,7 +19,7 @@ import {
   type StepResult,
 } from '@chainwright/engine';
 import { parseDuration, type Flow } from '@chainwright/flow-schema';
-import { finishStoredRun, notifyRun, stepRow } from '@chainwright/runs';
+import { finishStoredRun, notifyRun, stepRow, storeEvidence, type ArtifactStore } from '@chainwright/runs';
 import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
 import { AdapterPool } from './pool.js';
@@ -33,6 +33,8 @@ export interface ActivityDeps {
   pool?: AdapterPool;
   /** This worker's own queue, for routing later web steps back to the browser it holds. */
   workerQueue?: string;
+  /** Where screenshots and transcripts are uploaded (ADR 0018). */
+  artifacts?: ArtifactStore;
 }
 
 /** Used when CW_SECRETS_DIR is not set: no secret values, and a message saying how to add them. */
@@ -260,6 +262,9 @@ export function createActivities(deps: ActivityDeps): Activities {
         };
       }
 
+      // Files first, under a key fixed by the step's place, so a repeated activity overwrites them.
+      const evidence = await storeEvidence(result.evidence, deps.artifacts, `runs/${loaded.runId}/${input.runFlowId}/step-${input.position + 1}`);
+
       await db.transaction().execute(async (trx) => {
         // One writer at a time per run, so step positions across the run stay in order.
         await sql`select id from runs where id = ${loaded.runId} for update`.execute(trx);
@@ -281,7 +286,7 @@ export function createActivities(deps: ActivityDeps): Activities {
               startedAt,
               runFlowId: input.runFlowId,
               flowStep: input.position,
-            }),
+            }, evidence),
           )
           .execute();
         await trx

@@ -23,3 +23,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0015](0015-ai-author.md) | The AI Author compiles one step per request, validated and reviewed before use | Accepted |
 | [0016](0016-control-plane-api.md) | Control-plane API on NestJS with Kysely, zod and secret names only | Accepted |
 | [0017](0017-orchestrated-runs.md) | Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues instead of NATS | Accepted |
+| [0018](0018-evidence-storage.md) | Evidence files in S3-compatible storage, with SeaweedFS in Docker Compose | Accepted |

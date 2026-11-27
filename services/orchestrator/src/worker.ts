@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import type { SecretProvider } from '@chainwright/engine';
+import type { ArtifactStore } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { createActivities } from './activities.js';
 import { AdapterPool } from './pool.js';
@@ -16,6 +17,8 @@ export interface WorkersOptions {
   namespace?: string;
   db: Db;
   secrets?: SecretProvider;
+  /** Where screenshots and transcripts are uploaded. Without it, screenshots are not kept. */
+  artifacts?: ArtifactStore;
   /** Queues to serve. Default: all of them. */
   queues?: QueueName[];
   /** A name for this worker, used in its own queue. Default: host name, process id and random letters. */
@@ -41,6 +44,7 @@ export async function createWorkers(options: WorkersOptions): Promise<RunningWor
     db: options.db,
     pool,
     ...(options.secrets ? { secrets: options.secrets } : {}),
+    ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     ...(workerQueue !== undefined ? { workerQueue } : {}),
   });
 

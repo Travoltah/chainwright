@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, R
 import type { Response } from 'express';
 import { sql } from 'kysely';
 import { z } from 'zod';
+import { withDownloadLinks, type ArtifactStore } from '@chainwright/runs';
 import { writeAudit } from '../audit.js';
 import { canAccessProject, CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
@@ -13,7 +14,7 @@ import { API_CONFIG, DATABASE } from '../injection.js';
 import { projectFolder } from '../projects/flows.controller.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
-import { RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
+import { ARTIFACT_STORE, RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
 import { RunEventHub, storedEvents, type RunStreamEvent } from './events.js';
 import { RunWatcher } from './watcher.js';
 import { prepareRun, StartRunBody } from './selection.js';
@@ -200,6 +201,7 @@ export class RunsController {
     private readonly hub: RunEventHub,
     private readonly watcher: RunWatcher,
     @Inject(RUN_EXECUTOR) private readonly executor: RunExecutor,
+    @Inject(ARTIFACT_STORE) private readonly artifacts: ArtifactStore | null,
   ) {}
 
   /**
@@ -315,7 +317,11 @@ export class RunsController {
   async get(@CurrentPrincipal() principal: Principal, @Param('runId') runId: string): Promise<RunDetail> {
     const { run, slug } = await this.find(principal, runId);
     const steps = await this.db.selectFrom('run_steps').selectAll().where('run_id', '=', run.id).orderBy('position').execute();
-    return { ...runView(run, slug), steps: steps.map(stepView) };
+    // Evidence files get short-lived signed download links (slice 2.7).
+    const views = await Promise.all(
+      steps.map(async (s) => ({ ...stepView(s), evidence: (await withDownloadLinks(s.evidence, this.artifacts ?? undefined)) as unknown[] })),
+    );
+    return { ...runView(run, slug), steps: views };
   }
 
   @Get(':runId/junit')

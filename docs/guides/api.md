@@ -99,6 +99,8 @@ curl -s $API/v1/runs/$RUN -H "$AUTH" | jq '{status, steps: [.steps[] | {stepId, 
 ```
 
 Each step has its assertions, extracted values and evidence (requests and responses), with secret values masked.
+Screenshots of web steps are kept in the evidence service; each has `download.url`, a link that opens the image
+without a token for 15 minutes. Read the run again for a fresh link.
 
 ## 7. Watch a run live
 

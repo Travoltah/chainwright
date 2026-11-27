@@ -24,7 +24,7 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | AI Author: plain-English steps compiled into runnable steps with Claude (`cw author`) | Working (needs a Claude API key) |
 | `cw validate`, `cw list` and `cw run` CLI, JUnit reports for CI | Working |
 | Suites chosen by folders and tags (`cw run flows/ --tags smoke`) | Working |
-| Docker Compose infrastructure (Postgres, Redis, Temporal, MinIO, Keycloak) | Defined |
+| Docker Compose infrastructure (Postgres, Redis, Temporal, S3-compatible evidence storage, Keycloak) | Defined |
 | MySQL, SQL Server and Oracle drivers | Planned |
 | USSD, SMS, Mobile, Performance channels | Planned |
 | Web studio, self-healing, triage and other agents, integrations | Planned |

@@ -62,6 +62,8 @@ try {
   } else {
     console.warn(`CW_SECRETS_DIR is ${config.secretsDir}, which is not a folder. Steps that use \${secrets.name} will fail until it exists.`);
   }
+  if (config.artifacts === undefined) console.warn('CW_ARTIFACTS_ENDPOINT is not set, so screenshots are not kept and evidence files have no download links.');
+  else console.log(`Evidence files: bucket ${config.artifacts.bucket} at ${config.artifacts.endpoint}, links valid ${config.artifacts.linkSeconds} s`);
   await app.listen(config.port);
   console.log(`Chainwright API listening on port ${config.port}`);
 } catch (err) {

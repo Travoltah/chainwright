@@ -18,11 +18,17 @@ import { sql, type Transaction } from 'kysely';
 import type { Database } from '@chainwright/store';
 import { RUN_EVENTS_CHANNEL, type RunProblem, type SuiteRunOutput } from './workflow-api.js';
 
-/** Evidence as stored: screenshots are left out until artifact storage exists (slice 2.7). */
+/** Evidence as stored without evidence storage: screenshots are left out (see storeEvidence for files). */
 export function storedEvidence(evidence: Evidence[]): Record<string, unknown>[] {
   return evidence.map((e) =>
     e.kind === 'screenshot'
-      ? { kind: e.kind, label: e.label, contentType: e.contentType ?? 'image/png', content: '', omitted: 'Screenshots are not stored yet.' }
+      ? {
+          kind: e.kind,
+          label: e.label,
+          contentType: e.contentType ?? 'image/png',
+          content: '',
+          omitted: 'Screenshots are kept only when evidence storage is set up (CW_ARTIFACTS_ENDPOINT).',
+        }
       : { ...e },
   );
 }
@@ -41,8 +47,8 @@ export interface StepPlace {
   flowStep?: number;
 }
 
-/** The run_steps row for a (masked) step result. */
-export function stepRow(result: StepResult, place: StepPlace) {
+/** The run_steps row for a (masked) step result. Pass `evidence` from storeEvidence() when files were uploaded. */
+export function stepRow(result: StepResult, place: StepPlace, evidence: Record<string, unknown>[] = storedEvidence(result.evidence)) {
   return {
     run_id: place.runId,
     position: place.position,
@@ -60,7 +66,7 @@ export function stepRow(result: StepResult, place: StepPlace) {
     duration_ms: Math.round(result.durationMs),
     message: result.message ?? null,
     outputs: JSON.stringify({ assertions: result.assertions, extracted: result.extracted }),
-    evidence: JSON.stringify(storedEvidence(result.evidence)),
+    evidence: JSON.stringify(evidence),
     run_flow_id: place.runFlowId ?? null,
     flow_step: place.flowStep ?? null,
   };

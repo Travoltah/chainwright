@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.7
-- **Last completed:** 2.6 Cancel, durable waits: `POST /v1/runs/:runId/cancel` in both modes, retry delays as durable timers
+- **Next slice:** 2.8
+- **Last completed:** 2.7 Evidence in S3 storage: screenshots and transcripts uploaded, signed download links, SeaweedFS in Compose
 
 ### Waiting on you
 
@@ -146,7 +146,8 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
 - [x] **2.6 Cancel, durable waits, rows and suites.** `POST /v1/runs/:runId/cancel`, durable timers for
   waits, and data rows and suites as child workflows.
   *Done when:* cancellation still runs cleanup, and a 10-minute wait uses no worker while it waits.
-- [ ] **2.7 Evidence in MinIO.** Screenshots and transcripts are uploaded to MinIO, and the API returns
+- [x] **2.7 Evidence in S3 storage.** Screenshots and transcripts are uploaded to S3-compatible storage (SeaweedFS in
+  Compose; MinIO's images are no longer published, [ADR 0018](adr/0018-evidence-storage.md)), and the API returns
   short-lived download links.
   *Done when:* a web flow run through the API shows its screenshots through those links.
 - [ ] **2.8 Schedules.** Temporal schedules managed through `POST /v1/projects/:projectId/schedules` (cron, suite and environment).
@@ -215,7 +216,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 
 ### M7 MVP release 0.1
 
-- [ ] **7.1** End-to-end demo: cash-out flow written in the studio, run through Temporal with evidence in MinIO, failure filed in Jira.
+- [ ] **7.1** End-to-end demo: cash-out flow written in the studio, run through Temporal with evidence in S3 storage, failure filed in Jira.
 - [ ] **7.2** Getting-started guide for the full stack; `docker compose up` brings up everything with sample data.
 - [ ] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.
 - [ ] **7.4** Tag `v0.1.0`, release notes from the changelog.
@@ -275,3 +276,8 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
 - **Show retry attempts while a step waits:** a step waiting between attempts has no stored row or event until it
   ends. Add a `step:retry` event (attempt, next try) for the studio (found in 2.6).
 - (The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are decided in ADR 0017.)
+- **Web steps in Docker Compose need a browser:** neither the API nor the orchestrator image includes Chromium, so web
+  steps run through the Compose stack end in error ("The chromium browser is not installed"). Add a web worker image
+  with Chromium that serves `CW_WORKER_QUEUES=web` (found in 2.7).
+- **Evidence retention:** deleting a project deletes its runs but not their files in evidence storage. Delete a run's
+  `runs/<run id>/` objects with it, and add a retention period (found in 2.7).

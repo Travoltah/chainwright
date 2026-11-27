@@ -10,6 +10,7 @@ import type { SecretProvider } from '@chainwright/engine';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { FolderSecretProvider } from '@chainwright/engine';
 import { createWorkers, type RunningWorkers } from '@chainwright/orchestrator';
+import { S3ArtifactStore, type ArtifactStore } from '@chainwright/runs';
 import { createApp } from './app.js';
 import type { ApiConfig } from './config.js';
 import { createDatabase, migrateToLatest, type Db } from './db/database.js';
@@ -21,6 +22,23 @@ export const pgSkip = pgEnabled ? false : 'set CW_TEST_PG_HOST to run';
 
 /** Where runs execute in tests. `temporal` needs Postgres and CW_TEST_TEMPORAL=1 (the first run downloads the Temporal CLI). */
 export type RunMode = 'in-process' | 'temporal';
+
+/** S3-compatible storage for evidence tests (CI starts one); CW_TEST_S3_ENDPOINT, _ACCESS_KEY, _SECRET_KEY. */
+export const s3Enabled = Boolean(env['CW_TEST_S3_ENDPOINT']);
+
+/** An evidence store in a fresh bucket of the test S3 server. */
+export function testArtifactStore(): S3ArtifactStore {
+  const endpoint = env['CW_TEST_S3_ENDPOINT'] ?? '';
+  return new S3ArtifactStore({
+    endpoint,
+    publicEndpoint: endpoint,
+    bucket: `cw-api-test-${randomBytes(4).toString('hex')}`,
+    region: 'us-east-1',
+    accessKey: env['CW_TEST_S3_ACCESS_KEY'] ?? '',
+    secretKey: env['CW_TEST_S3_SECRET_KEY'] ?? '',
+    linkSeconds: 300,
+  });
+}
 export const RUN_MODES: RunMode[] = ['in-process', ...(pgEnabled && env['CW_TEST_TEMPORAL'] === '1' ? (['temporal'] as const) : [])];
 
 export const pgServer: ApiConfig['db'] = {
@@ -46,7 +64,15 @@ export interface TestApi {
 
 /** Creates a fresh, migrated database and an API listening on a free port. */
 export async function startTestApi(
-  options: { bootstrapToken?: string; flowsRoot?: string; secretsDir?: string; secretProvider?: SecretProvider; executor?: RunMode } = {},
+  options: {
+    bootstrapToken?: string;
+    flowsRoot?: string;
+    secretsDir?: string;
+    secretProvider?: SecretProvider;
+    executor?: RunMode;
+    /** Evidence storage, shared by the API and (in temporal mode) the workers. */
+    artifacts?: ArtifactStore;
+  } = {},
 ): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
   const admin = createDatabase(pgServer);
@@ -71,13 +97,19 @@ export async function startTestApi(
   if (executor === 'temporal') {
     const env = await TestWorkflowEnvironment.createLocal();
     const secrets = options.secretProvider ?? (options.secretsDir !== undefined ? new FolderSecretProvider(options.secretsDir) : undefined);
-    const workers = await createWorkers({ connection: env.nativeConnection, db, ...(secrets ? { secrets } : {}) });
+    const workers = await createWorkers({
+      connection: env.nativeConnection,
+      db,
+      ...(secrets ? { secrets } : {}),
+      ...(options.artifacts ? { artifacts: options.artifacts } : {}),
+    });
     temporal = { env, workers, running: workers.run() };
   }
   const app = await createApp(config, {
     db,
     logger: false,
     ...(options.secretProvider ? { secretProvider: options.secretProvider } : {}),
+    ...(options.artifacts ? { artifactStore: options.artifacts } : {}),
     ...(temporal ? { temporalClient: temporal.env.client } : {}),
   });
   await app.listen(0, '127.0.0.1');

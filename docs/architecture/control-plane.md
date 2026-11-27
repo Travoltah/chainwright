@@ -181,7 +181,13 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   the run the same status, `summary` (counts, flows, rows, problems, not run) and JUnit report. The run, event
   and secrets tests run against both.
 - Results are masked by the engine before they are stored, and the summary and report are masked again.
-  Screenshot evidence is not stored yet (it is listed with `omitted`); artifact storage comes later.
+- **Evidence files** (built in slice 2.7, [ADR 0018](../adr/0018-evidence-storage.md)): screenshots and
+  transcripts are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps
+  `artifact: { key, bytes }` instead of the content. `GET /v1/runs/:runId` adds `download: { url, expiresAt }`
+  to each file: a signed link that opens that one file without a token until it expires
+  (`CW_ARTIFACTS_LINK_SECONDS`, default 15 minutes). Links are made when the run is read and never stored.
+  Without storage settings, screenshots are left out with a message saying how to turn storage on; an upload
+  that fails leaves that file out with the reason, and the step result stands.
 - Run status `error` means Chainwright, not the system under test, stopped the run; `message` says why. When
   the API starts, runs still `queued` or `running` from before are marked `error` ("The API restarted while
   this run was in progress"). When the API stops normally, it waits for running flows to finish first.
@@ -317,5 +323,10 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
 | `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values |
+| `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
+| `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |
+| `CW_ARTIFACTS_ACCESS_KEY`, `CW_ARTIFACTS_SECRET_KEY` | Storage credentials, as separate settings (never inside the endpoint address) |
+| `CW_ARTIFACTS_BUCKET`, `CW_ARTIFACTS_REGION` | Bucket (default `chainwright-evidence`, created on first use) and region (default `us-east-1`) |
+| `CW_ARTIFACTS_LINK_SECONDS` | How long download links work, 60 to 604800 seconds (default 900) |
 | `CW_RUN_EXECUTOR` | `in-process` (default) or `temporal` (default in Compose): where runs execute |
 | `CW_TEMPORAL_ADDRESS`, `CW_TEMPORAL_NAMESPACE` | Temporal frontend (`host:port`, default `localhost:7233`; `temporal:7233` in Compose) and namespace (default `default`), in `temporal` mode. The API retries for about a minute at start, then exits with a plain message |

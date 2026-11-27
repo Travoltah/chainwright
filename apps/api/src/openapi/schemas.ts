@@ -96,6 +96,25 @@ export const Run = z
     summary: z.record(z.string(), z.unknown()).nullable().describe('Counts, flows, rows, problems and files not run, once finished'),
   });
 
+export const Evidence = z
+  .looseObject({
+    kind: z.enum(['request', 'response', 'transcript', 'query', 'message', 'log', 'screenshot']),
+    label: z.string(),
+    content: z.string().describe('Text, masked. Empty for files kept in evidence storage'),
+    contentType: z.string().optional(),
+    omitted: z.string().optional().describe('Why a file is not available'),
+    artifact: z
+      .strictObject({ key: z.string(), bytes: z.number().int() })
+      .optional()
+      .describe('A screenshot or transcript kept in evidence storage (CW_ARTIFACTS_*)'),
+    download: z
+      .strictObject({ url: z.string().describe('Signed link; works without a token until it expires'), expiresAt: Timestamp })
+      .nullable()
+      .optional()
+      .describe('A short-lived download link for the file; null when this API has no evidence storage settings'),
+  })
+  .describe('One piece of evidence: a request, response, query, transcript, log or screenshot');
+
 export const Step = z
   .strictObject({
     position: z.number().int(),
@@ -114,7 +133,7 @@ export const Step = z
     message: z.string().nullable(),
     assertions: z.array(z.unknown()),
     extracted: z.record(z.string(), z.unknown()),
-    evidence: z.array(z.unknown()).describe('Requests, responses, queries and transcripts, masked. Screenshots are not stored yet'),
+    evidence: z.array(Evidence).describe('Requests, responses, queries, transcripts and screenshots; secret values masked'),
   });
 
 export const RunDetail = Run.extend({ steps: z.array(Step) });

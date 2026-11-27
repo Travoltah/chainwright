@@ -61,7 +61,8 @@ chainwright/
 │  │  └─ src/
 │  │     ├─ workflow-api.ts   Queue and workflow names, suiteRun input; no imports (workflow-safe)
 │  │     ├─ snapshot.ts       snapshotFlows(), snapshotSuite(): run_flows rows per flow and data row
-│  │     └─ results.ts        stepRow(), summarise(), storedSuite(), finishStoredRun(), notifyRun()
+│  │     ├─ results.ts        stepRow(), summarise(), storedSuite(), finishStoredRun(), notifyRun()
+│  │     └─ artifacts.ts      S3ArtifactStore, storeEvidence(), withDownloadLinks(), CW_ARTIFACTS_* settings
 │  ├─ store/                  Control-plane Postgres schema (@chainwright/store), shared by the API and the orchestrator
 │  │  └─ src/
 │  │     ├─ database.ts       Pool, waitForDatabase, migrateToLatest, plain startup errors

@@ -50,6 +50,8 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/runs/runs.integration.test.ts` | Runs in both modes (in-process, and Temporal when `CW_TEST_TEMPORAL=1`). Real Postgres and a local HTTP server: a dataset flow run through the API gives the same steps and status as `cw run --json`; background runs store every step and a summary; no secret value in `runs` or `run_steps`; tag and row selection; selections refused before a run is created; JUnit download; paging; roles and scope; unfinished runs marked `error` after a restart (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/runs/events.test.ts` | Event ids, replaying stored runs without evidence, the in-process event hub |
 | `apps/api/src/runs/events.integration.test.ts` | Both modes. Real Postgres: a client that connects mid-run gets every event in order and the stream ends after `run:finished`; no secret value in the stream; replay after the run equals the live stream; `Last-Event-ID`; 404 and 401 (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/runs/evidence.integration.test.ts` | Both modes. Real Postgres, S3 storage (`CW_TEST_S3_ENDPOINT`) and Chromium: a web flow's screenshots are stored and download through signed links |
+| `packages/runs/src/artifacts.test.ts` | Evidence files with an in-memory store, storage settings, and (with `CW_TEST_S3_ENDPOINT`) a real S3 server: bucket creation, signed links |
 | `apps/api/src/runs/cancel.integration.test.ts` | Both modes. Real Postgres: cancelling a running step and a step waiting 10 minutes to retry; cleanup runs, later flows are not run, roles and finished runs |
 | `apps/api/src/runs/secrets.integration.test.ts` | Both modes. Real Postgres and a secrets folder: a flow using `${secrets.x}` passes, and the value is in no table, event stream or JUnit report; missing secrets and a missing `CW_SECRETS_DIR` explained (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/openapi/openapi.test.ts` | The OpenAPI document lists exactly the routes Nest serves; every `$ref` resolves; unique operation ids; public routes marked |
@@ -94,6 +96,14 @@ CI starts a Postgres service container and sets these variables, so the integrat
 `startTestApi({ executor: 'temporal' })` (`apps/api/src/test-support.ts`) starts Temporal's local development server
 and orchestrator workers in the test process, sharing the test database and secrets; `RUN_MODES` lists the modes
 to test (`temporal` only when Postgres and `CW_TEST_TEMPORAL=1` are set).
+
+Evidence tests need an S3-compatible server: set `CW_TEST_S3_ENDPOINT`, `CW_TEST_S3_ACCESS_KEY` and
+`CW_TEST_S3_SECRET_KEY`. Locally, for example:
+
+```bash
+docker run -d --name cw-s3-test -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=local-test-only \
+  chrislusf/seaweedfs:4.52 server -s3 -dir=/data
+```
 
 ## CI
 

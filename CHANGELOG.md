@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- Docker Compose: the `minio` service is replaced by `evidence` (SeaweedFS), because MinIO no longer publishes container images. `.env` now uses `EVIDENCE_ACCESS_KEY` and `EVIDENCE_SECRET_KEY` instead of `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`.
 - The JUnit suite for flows that did not run is now named "Not run (stopped by --fail-fast or a cancellation)".
 - The control-plane schema, migrations and connection helpers moved from `apps/api/src/db` to a new shared package, `packages/store` (`@chainwright/store`). The orchestrator now needs the `CW_DB_*` settings and serves the queues in `CW_WORKER_QUEUES`.
 - NATS left the Docker Compose stack: Temporal task queues route steps to workers ([ADR 0017](docs/adr/0017-orchestrated-runs.md), which supersedes ADR 0008).
@@ -16,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Evidence files ([ADR 0018](docs/adr/0018-evidence-storage.md)): screenshots and transcripts are uploaded to S3-compatible storage (`CW_ARTIFACTS_*` settings on the API and the orchestrator), and `GET /v1/runs/:runId` gives each file a short-lived signed download link (`download.url`, 15 minutes by default). Docker Compose gains an `evidence` service (SeaweedFS, S3 API on port 8333).
 - `POST /v1/runs/:runId/cancel` cancels a run in both executor modes: the running step stops, the rest is skipped, cleanup steps still run, later flows are listed as not run, and the run ends `cancelled` (audit `run.cancel`). The engine's `runFlow`, `runFlowForRows` and `runSuite` take a `signal`; teardown steps are never interrupted, and a wait between retries ends at once.
 - Durable waits: in Temporal mode each retry attempt is its own `runStep` activity and the retry delay is a workflow timer, so a step that polls every few minutes holds no worker while it waits (engine option `durableRetries`). Workers send heartbeats every second so a cancellation stops a running step within seconds.
 - The API can run flows in Temporal: `CW_RUN_EXECUTOR=temporal` (the default in Docker Compose) stores a snapshot of the selected flows and data rows and starts a `suiteRun` workflow with one `flowRun` child per flow and row; `finishRun` stores the run's status, summary and JUnit report. Live events follow runs in other processes through Postgres `NOTIFY` with a 2-second fallback. The M1 run, event and secrets tests run in both modes, and the CI guide job now runs through Temporal. New shared package `packages/runs`.

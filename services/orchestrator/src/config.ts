@@ -1,4 +1,5 @@
 /** Settings for the orchestrator worker, read from environment variables. */
+import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
 import type { DatabaseSettings } from '@chainwright/store';
 import { QUEUE_NAMES, type QueueName } from './types.js';
 
@@ -10,6 +11,8 @@ export interface OrchestratorConfig {
   queues: QueueName[];
   db: DatabaseSettings;
   secretsDir?: string;
+  /** Evidence storage (CW_ARTIFACTS_*); without it, screenshots are not kept. */
+  artifacts?: ArtifactSettings;
 }
 
 /** Thrown when settings are missing or invalid; lists every problem at once. */
@@ -43,6 +46,8 @@ export function loadConfig(env: Env): OrchestratorConfig {
   const password = env['CW_DB_PASSWORD'];
   if (user === undefined) problems.push('CW_DB_USER is not set. Set it to the Postgres user the orchestrator connects as.');
   if (password === undefined || password === '') problems.push("CW_DB_PASSWORD is not set. Set it to that user's password.");
+  const artifacts = readArtifactSettings(env);
+  problems.push(...artifacts.problems);
   if (problems.length > 0) throw new OrchestratorConfigError(problems);
 
   const config: OrchestratorConfig = {
@@ -59,5 +64,6 @@ export function loadConfig(env: Env): OrchestratorConfig {
   };
   const secretsDir = read(env, 'CW_SECRETS_DIR');
   if (secretsDir !== undefined) config.secretsDir = secretsDir;
+  if (artifacts.settings) config.artifacts = artifacts.settings;
   return config;
 }

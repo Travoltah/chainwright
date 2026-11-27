@@ -232,6 +232,7 @@ const NAMED: [string, z.ZodType][] = [
   ['FlowListing', S.FlowListing],
   ['FlowList', S.FlowList],
   ['Run', S.Run],
+  ['Evidence', S.Evidence],
   ['Step', S.Step],
   ['RunDetail', S.RunDetail],
   ['RunList', S.RunList],

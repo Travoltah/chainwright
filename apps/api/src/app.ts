@@ -1,3 +1,4 @@
+import { S3ArtifactStore, type ArtifactStore } from '@chainwright/runs';
 import 'reflect-metadata';
 import {
   Inject,
@@ -25,7 +26,7 @@ import { ProjectsController } from './projects/projects.controller.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
 import type { Client } from '@temporalio/client';
-import { InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, SECRET_PROVIDER } from './runs/executor.js';
+import { ARTIFACT_STORE, InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, SECRET_PROVIDER } from './runs/executor.js';
 import { TEMPORAL_CLIENT, TemporalRunExecutor } from './runs/temporal-executor.js';
 import { RunWatcher } from './runs/watcher.js';
 import { ProjectRunsController, RunsController } from './runs/runs.controller.js';
@@ -66,7 +67,14 @@ export const CONTROLLERS = [
 
 @Module({ controllers: CONTROLLERS })
 class AppModule {
-  static with(config: ApiConfig, db: Db, closeDatabase: boolean, secrets: SecretProvider, temporal: Client | undefined): DynamicModule {
+  static with(
+    config: ApiConfig,
+    db: Db,
+    closeDatabase: boolean,
+    secrets: SecretProvider,
+    temporal: Client | undefined,
+    artifacts: ArtifactStore | null,
+  ): DynamicModule {
     return {
       module: AppModule,
       providers: [
@@ -75,6 +83,7 @@ class AppModule {
         { provide: CLOSE_DATABASE, useValue: closeDatabase },
         DatabaseLifecycle,
         { provide: SECRET_PROVIDER, useValue: secrets },
+        { provide: ARTIFACT_STORE, useValue: artifacts },
         RunEventHub,
         RunWatcher,
         ...(temporal !== undefined
@@ -101,6 +110,8 @@ export interface CreateAppOptions {
   secretProvider?: SecretProvider;
   /** The Temporal client; required when config.runExecutor is `temporal`. */
   temporalClient?: Client;
+  /** Where evidence files go. Default: an S3 store from config.artifacts, or none. */
+  artifactStore?: ArtifactStore;
   /** Nest logger setting; tests pass `false`. */
   logger?: LoggerService | LogLevel[] | false;
 }
@@ -111,7 +122,9 @@ export async function createApp(config: ApiConfig, options: CreateAppOptions): P
     throw new Error('CW_RUN_EXECUTOR is temporal, but no Temporal client was given to createApp.');
   }
   const temporal = config.runExecutor === 'temporal' ? options.temporalClient : undefined;
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false, options.secretProvider ?? secretProviderFor(config), temporal), {
+  const artifacts = options.artifactStore ?? (config.artifacts ? new S3ArtifactStore(config.artifacts) : null);
+  const module = AppModule.with(config, options.db, options.closeDatabaseOnShutdown ?? false, options.secretProvider ?? secretProviderFor(config), temporal, artifacts);
+  const app = await NestFactory.create<NestExpressApplication>(module, {
     logger: options.logger ?? ['log', 'warn', 'error'],
     bodyParser: false,
   });

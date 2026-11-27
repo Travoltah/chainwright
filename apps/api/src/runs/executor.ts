@@ -16,7 +16,7 @@ import {
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import { CANCELLED_RUN_MESSAGE, stepRow, summarise } from '@chainwright/runs';
+import { CANCELLED_RUN_MESSAGE, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -50,6 +50,8 @@ export interface RunExecutor {
 
 export const RUN_EXECUTOR = Symbol('RUN_EXECUTOR');
 export const SECRET_PROVIDER = Symbol('SECRET_PROVIDER');
+/** Where evidence files are kept (ADR 0018), or null when CW_ARTIFACTS_ENDPOINT is not set. */
+export const ARTIFACT_STORE = Symbol('ARTIFACT_STORE');
 
 /** Used when CW_SECRETS_DIR is not set: no secret values, and a message saying how to add them. */
 export const noSecretProvider: SecretProvider = {
@@ -71,6 +73,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     @Inject(DATABASE) private readonly db: Db,
     @Inject(SECRET_PROVIDER) private readonly secrets: SecretProvider,
     private readonly hub: RunEventHub,
+    @Inject(ARTIFACT_STORE) private readonly artifacts: ArtifactStore | null,
   ) {}
 
   start(job: RunJob): Promise<void> {
@@ -216,7 +219,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
               extracted: r.extracted,
             }),
           );
-          const values = stepRow(r, {
+          const place = {
             runId: job.runId,
             position: position++,
             flowId: flow.flowId,
@@ -224,8 +227,11 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
             rowNumber: row?.number ?? null,
             rowLabel: row?.label ?? null,
             startedAt: stepStarted,
+          };
+          queue(async () => {
+            const evidence = await storeEvidence(r.evidence, this.artifacts ?? undefined, `runs/${job.runId}/step-${place.position + 1}`);
+            await this.db.insertInto('run_steps').values(stepRow(r, place, evidence)).execute();
           });
-          queue(() => this.db.insertInto('run_steps').values(values).execute());
         },
       });
     } finally {

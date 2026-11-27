@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
 
 /** Settings for the API service, read from environment variables (ADR 0016). */
 export interface ApiConfig {
@@ -20,6 +21,8 @@ export interface ApiConfig {
   runExecutor: 'in-process' | 'temporal';
   /** Temporal frontend, host:port, and namespace (temporal mode). */
   temporal: { address: string; namespace: string };
+  /** Evidence storage (CW_ARTIFACTS_*): download links, and uploads from in-process runs. */
+  artifacts?: ArtifactSettings;
 }
 
 /** Thrown when environment variables are missing or invalid; lists every problem at once. */
@@ -93,6 +96,9 @@ export function loadConfig(env: Env): ApiConfig {
   const executor = readOptional(env, 'CW_RUN_EXECUTOR') ?? 'in-process';
   if (executor === 'in-process' || executor === 'temporal') config.runExecutor = executor;
   else problems.push(`CW_RUN_EXECUTOR is "${executor}"; set it to in-process or temporal.`);
+  const artifacts = readArtifactSettings(env);
+  problems.push(...artifacts.problems);
+  if (artifacts.settings) config.artifacts = artifacts.settings;
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
 }

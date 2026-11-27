@@ -44,6 +44,17 @@ export const WebConfigSchema = z.strictObject({
 export type WebConfig = z.output<typeof WebConfigSchema>;
 
 /** Validates the `web:` section of an environment file. */
+/** True when Playwright's Chromium is installed (`npx playwright-core install chromium chromium-headless-shell`). */
+export async function chromiumInstalled(): Promise<boolean> {
+  try {
+    const { chromium } = await import('playwright-core');
+    const { existsSync } = await import('node:fs');
+    return existsSync(chromium.executablePath());
+  } catch {
+    return false;
+  }
+}
+
 export function parseWebConfig(raw: unknown): WebConfig {
   const parsed = WebConfigSchema.safeParse(raw ?? {});
   if (!parsed.success) {

@@ -25,7 +25,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | redis | `redis:7.4-alpine` | 6379 | Cache, locks, live run state |
 | temporal | `temporalio/auto-setup:1.25.2` | 7233 | Durable flow orchestration |
 | temporal-ui | `temporalio/ui:2.31.2` | 8233 | Workflow inspection UI |
-| minio | `minio/minio` | 9000 (S3 API), 9001 (console) | Evidence storage |
+| evidence | `chrislusf/seaweedfs:4.52` | 8333 (S3 API) | Screenshots and transcripts of runs ([ADR 0018](../adr/0018-evidence-storage.md)). The API and the orchestrator upload to it; download links point at `127.0.0.1:8333` |
 | keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode) |
 | api | built from `apps/api/Dockerfile` | 3000 | Control-plane API ([control plane](../architecture/control-plane.md)); `curl 127.0.0.1:3000/health`. Starts runs as Temporal workflows (`CW_RUN_EXECUTOR=temporal`) |
 | orchestrator | built from `services/orchestrator/Dockerfile` | none | Temporal worker that runs flows one activity per step ([orchestrated runs](../architecture/engine.md#orchestrated-runs)); uses the control-plane Postgres and reads `deploy/compose/secrets/`. `CW_WORKER_QUEUES` in `.env` limits the queues it serves |
@@ -43,7 +43,8 @@ Optional profiles:
 | Variable | Used by | Notes |
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | postgres, temporal, api | Temporal stores its data in the same Postgres; the API receives them as `CW_DB_USER` and `CW_DB_PASSWORD` |
-| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | minio | Password must be at least 8 characters |
+| `EVIDENCE_ACCESS_KEY`, `EVIDENCE_SECRET_KEY` | evidence, api, orchestrator | S3 credentials of the evidence service; the API and orchestrator receive them as `CW_ARTIFACTS_ACCESS_KEY` and `CW_ARTIFACTS_SECRET_KEY` |
+| `CW_ARTIFACTS_PUBLIC_ENDPOINT` | api, orchestrator | Optional. The evidence service's address in download links (default `http://127.0.0.1:8333`); change it when browsers reach the stack by another name |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin` |
 | `CW_FLOWS_DIR` | api | Optional. Folder of flows mounted read-only at `/flows` (default `../../examples`, relative to `deploy/compose`) ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
 | `CW_RUN_EXECUTOR` | api | Optional. `temporal` (default): runs execute in the orchestrator. `in-process`: the API runs them itself, without Temporal |
