@@ -22,6 +22,7 @@ interface AuthorArgs {
   spec?: string;
   provider?: ProviderName;
   baseUrl?: string;
+  gateway?: string;
   model?: string;
   effort?: Effort;
   json: boolean;
@@ -46,7 +47,8 @@ function parseAuthorArgs(args: string[]): AuthorArgs {
       const v = value(`one of ${PROVIDERS.join(', ')}`);
       if (!PROVIDERS.includes(v as ProviderName)) throw new UsageError(`--provider must be one of ${PROVIDERS.join(', ')}; got "${v}"`);
       out.provider = v as ProviderName;
-    } else if (a === '--base-url') out.baseUrl = value('the API root of an OpenAI-compatible server, e.g. http://localhost:11434/v1');
+    } else if (a === '--gateway') out.gateway = value('the LLM gateway URL, e.g. http://localhost:8090');
+    else if (a === '--base-url') out.baseUrl = value('the API root of an OpenAI-compatible server, e.g. http://localhost:11434/v1');
     else if (a === '--effort') {
       const v = value(`one of ${EFFORTS.join(', ')}`);
       if (!EFFORTS.includes(v as Effort)) throw new UsageError(`--effort must be one of ${EFFORTS.join(', ')}; got "${v}"`);
@@ -110,6 +112,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
   const compilerOptions: CompilerOptions = {
     ...(opts.provider ? { provider: opts.provider } : {}),
     ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    ...(opts.gateway ? { gateway: opts.gateway } : {}),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.effort ? { effort: opts.effort } : {}),
   };

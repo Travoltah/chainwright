@@ -1,0 +1,49 @@
+# Chainwright LLM gateway (ADR 0021). Build from the repository root:
+#   docker build -f services/llm-gateway/Dockerfile -t chainwright/llm-gateway .
+
+# ---------- build ----------
+FROM node:24-alpine AS build
+WORKDIR /repo
+# Workspace manifests first, so dependency installs are cached until a manifest changes.
+COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
+COPY packages/flow-schema/package.json packages/flow-schema/
+COPY packages/engine/package.json packages/engine/
+COPY packages/store/package.json packages/store/
+COPY packages/runs/package.json packages/runs/
+COPY packages/llm/package.json packages/llm/
+COPY packages/author/package.json packages/author/
+COPY apps/cli/package.json apps/cli/
+COPY apps/api/package.json apps/api/
+COPY services/orchestrator/package.json services/orchestrator/
+COPY services/llm-gateway/package.json services/llm-gateway/
+RUN npm ci --ignore-scripts
+COPY packages packages
+# The gateway's tests drive the CLI, so the build compiles it; the runtime image does not include it.
+COPY apps apps
+COPY services services
+RUN npx tsc -b services/llm-gateway
+
+# ---------- runtime ----------
+FROM node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /repo/package.json /repo/package-lock.json ./
+COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
+COPY --from=build /repo/packages/engine/package.json packages/engine/
+COPY --from=build /repo/packages/store/package.json packages/store/
+COPY --from=build /repo/packages/runs/package.json packages/runs/
+COPY --from=build /repo/packages/llm/package.json packages/llm/
+COPY --from=build /repo/packages/author/package.json packages/author/
+COPY --from=build /repo/apps/cli/package.json apps/cli/
+COPY --from=build /repo/apps/api/package.json apps/api/
+COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
+COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
+RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/llm-gateway && npm cache clean --force
+COPY --from=build /repo/packages/llm/dist packages/llm/dist
+COPY --from=build /repo/services/llm-gateway/dist services/llm-gateway/dist
+ENV CW_GATEWAY_HOST=0.0.0.0
+USER node
+EXPOSE 8090
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.CW_GATEWAY_PORT||8090)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+CMD ["node", "services/llm-gateway/dist/main.js"]

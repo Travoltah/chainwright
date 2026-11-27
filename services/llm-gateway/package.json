@@ -1,0 +1,24 @@
+{
+  "name": "@chainwright/llm-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The LLM gateway: one HTTP service that routes every AI call by task to a configured provider and holds the provider credentials (ADR 0006, ADR 0021).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@chainwright/llm": "0.1.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@chainwright/cli": "0.1.0"
+  }
+}

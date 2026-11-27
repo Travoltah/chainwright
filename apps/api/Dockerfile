@@ -15,6 +15,7 @@ COPY packages/author/package.json packages/author/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY services/orchestrator/package.json services/orchestrator/
+COPY services/llm-gateway/package.json services/llm-gateway/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY apps apps
@@ -36,6 +37,7 @@ COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
+COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache clean --force
 # The API validates environments with the engine, which uses flow-schema.
 COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist

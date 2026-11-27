@@ -105,6 +105,7 @@ The Author also knows your flow's context values, the dataset's columns, and wha
 | `--env-file <file>` | Environment file: `env:` names, `data:` defaults and `web:` settings for `--page` |
 | `--page <url or /path>` | Ground web steps in the real page |
 | `--spec <file>` | Ground API steps in an API definition |
+| `--gateway <url>` | Send every request through the [LLM gateway](../operations/llm-gateway.md); it chooses the model. Needs `CW_GATEWAY_TOKEN`, not a provider key |
 | `--provider <name>` | `claude` (default) or `openai-compatible`. See [Other models](#other-models) |
 | `--base-url <url>` | API root of an OpenAI-compatible server, e.g. `http://localhost:11434/v1`. Only with `--provider openai-compatible` |
 | `--model <id>` | Model, default `claude-opus-5-5` for Claude. Required for `openai-compatible` |
@@ -145,8 +146,19 @@ do. Refusal fallback, prompt caching and `--effort` are Claude features and do n
 more steps wrong; every proposal is still validated before it is accepted, so the cost is failed steps, not
 broken files.
 
-All AI calls go through `packages/llm` ([ADR 0020](../adr/0020-llm-interface.md)). The LLM gateway (coming
-next) will add routing, redaction and budgets in one place.
+All AI calls go through `packages/llm` ([ADR 0020](../adr/0020-llm-interface.md)).
+
+## Through the LLM gateway
+
+When your team runs the [LLM gateway](../operations/llm-gateway.md), you need only its token, not a provider key:
+
+```bash
+export CW_GATEWAY_TOKEN=...
+cw author flows/login.flow.yaml --gateway http://localhost:8090
+```
+
+The gateway chooses the provider and model for the Author (its `author` route), so `--provider`, `--model` and
+`--base-url` cannot be combined with `--gateway`. The saved comment names the model that answered.
 
 ## Costs
 

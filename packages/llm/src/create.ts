@@ -1,5 +1,6 @@
-/** Builds an LlmClient from plain settings (CLI options today, gateway configuration later). */
+/** Builds an LlmClient from plain settings (CLI options, gateway routes). */
 import { ClaudeProvider } from './claude.js';
+import { GatewayClient } from './gateway.js';
 import { OpenAiCompatibleProvider } from './openai-compatible.js';
 import { LlmError, type LlmClient } from './types.js';
 
@@ -12,13 +13,22 @@ export interface LlmSettings {
   model?: string;
   /** Required for `openai-compatible`. */
   baseUrl?: string;
+  /** Send every call through the LLM gateway at this URL; it chooses provider and model. */
+  gateway?: string;
 }
 
 /**
  * Credentials come from the environment, never from settings: ANTHROPIC_API_KEY (or an `ant auth login`
- * profile) for Claude, OPENAI_API_KEY for an OpenAI-compatible server.
+ * profile) for Claude, OPENAI_API_KEY for an OpenAI-compatible server, CW_GATEWAY_TOKEN for the gateway.
  */
 export function createLlmClient(settings: LlmSettings, env: Record<string, string | undefined> = process.env): LlmClient {
+  if (settings.gateway) {
+    if (settings.provider || settings.model || settings.baseUrl) {
+      throw new LlmError('bad_request', "The LLM gateway chooses the provider and model for each task, so leave out the provider, model and base URL; change the gateway's routes instead.", 'gateway');
+    }
+    const token = env.CW_GATEWAY_TOKEN?.trim();
+    return new GatewayClient({ url: settings.gateway, ...(token ? { token } : {}) });
+  }
   const provider = settings.provider ?? 'claude';
   if (provider === 'claude') {
     if (settings.baseUrl) {

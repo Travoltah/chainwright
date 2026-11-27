@@ -26,6 +26,7 @@
 ## Running it
 
 - [Docker Compose stack](operations/docker-compose.md)
+- [LLM gateway](operations/llm-gateway.md)
 - [Security model](security/security-model.md)
 
 ## Developing it

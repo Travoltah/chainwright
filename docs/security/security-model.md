@@ -56,7 +56,8 @@ See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connecti
 
 ## AI Author
 
-**Sent to the model** (Claude by default, or the OpenAI-compatible server named with `--base-url`) for each step it compiles: the flow's name, description, context values, every step's id,
+**Sent to the model** (Claude by default, the OpenAI-compatible server named with `--base-url`, or the model the
+[LLM gateway](../operations/llm-gateway.md) routes to with `--gateway`) for each step it compiles: the flow's name, description, context values, every step's id,
 channel, name and intent, the names of values earlier steps save, `env.` key names (not values), dataset column
 names (not rows), names of secrets already used (never values), and, when you ask for them, the page's
 accessibility snapshot (`--page`) and the API definition (`--spec`).
@@ -71,6 +72,8 @@ accessibility snapshot (`--page`) and the API definition (`--spec`).
 | Proposals are shown for review by default; `--write` saves them with a comment naming the model, date and confidence | Built |
 | Server-side refusal fallback; declined requests are reported, not hidden | Built |
 | Credentials only from `ANTHROPIC_API_KEY` or an `ant auth login` profile; never stored by Chainwright | Built |
+| With `--gateway`, provider keys stay on the LLM gateway; callers hold only the gateway token | Built |
+| The gateway logs task, model, status and tokens per call, never prompts or answers | Built |
 
 Page snapshots contain whatever text the page shows. Point `--page` at test environments with test data.
 

@@ -129,6 +129,8 @@ export interface CompilerOptions {
   provider?: ProviderName;
   model?: string;
   baseUrl?: string;
+  /** Send calls through the LLM gateway at this URL (it chooses provider and model). */
+  gateway?: string;
   effort?: Effort;
 }
 
@@ -141,6 +143,7 @@ export function createCompiler(options: CompilerOptions, env?: Record<string, st
         ...(options.provider ? { provider: options.provider } : {}),
         ...(options.model ? { model: options.model } : {}),
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+        ...(options.gateway ? { gateway: options.gateway } : {}),
       },
       env,
     );

@@ -62,13 +62,13 @@ jobs:
         run: |
           sed "s/CHANGE_ME[A-Z_0-9]*/ci-$(openssl rand -hex 12)/" deploy/compose/.env.example > deploy/compose/.env
           echo "CW_BOOTSTRAP_TOKEN=$(openssl rand -hex 24)" >> deploy/compose/.env
-      - name: Start Postgres, Temporal, evidence storage, the orchestrator and the API
-        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres temporal evidence orchestrator api
+      - name: Start Postgres, Temporal, evidence storage, the orchestrator, the API and the LLM gateway
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres temporal evidence orchestrator api llm-gateway
       - name: Run the API guide's examples
         run: node scripts/check-api-guide.mjs
       - name: Show API logs
         if: failure()
-        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api orchestrator evidence
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api orchestrator evidence llm-gateway
 
   compose:
     runs-on: ubuntu-latest

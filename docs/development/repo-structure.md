@@ -88,6 +88,7 @@ chainwright/
 │  │     ├─ types.ts          LlmClient, LlmRequest, LlmResponse, LlmError
 │  │     ├─ claude.ts         ClaudeProvider (Messages API) and plain Claude error messages
 │  │     ├─ openai-compatible.ts  OpenAiCompatibleProvider (Chat Completions over fetch)
+│     ├─ gateway.ts        GatewayClient: the same interface through the LLM gateway
 │  │     └─ create.ts         createLlmClient(): a client from provider, model and base URL
 │  ├─ author/                 AI Author: plain-English intents to runnable steps
 │  │  └─ src/
@@ -112,6 +113,12 @@ chainwright/
 │        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
 ├─ services/
+│  ├─ llm-gateway/            LLM gateway HTTP service (@chainwright/llm-gateway, ADR 0021)
+│  │  ├─ Dockerfile
+│  │  └─ src/
+│  │     ├─ config.ts         CW_GATEWAY_* settings, routes file, buildRouting(), credential warnings
+│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, token check, error mapping, call log
+│  │     └─ main.ts           Gateway process
 │  └─ orchestrator/           Temporal workflows and worker (@chainwright/orchestrator, ADR 0017)
 │     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)
 │     └─ src/
@@ -127,7 +134,7 @@ chainwright/
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)
 │  └─ env/                    Example environment files
-├─ deploy/compose/            Docker Compose stack, .env.example and the secrets/ folder
+├─ deploy/compose/            Docker Compose stack, .env.example, llm-gateway.yaml routes and the secrets/ folder
 ├─ scripts/check-api-guide.mjs  Runs the API guide's curl examples against a running API
 ├─ docs/                      Documentation (start at docs/README.md)
 ├─ .github/workflows/ci.yml   CI: build, test, validate examples, check Compose, run the API guide

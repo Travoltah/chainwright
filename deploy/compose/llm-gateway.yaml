@@ -1,0 +1,7 @@
+# Routes for the LLM gateway: which provider and model answers each kind of AI call.
+# See docs/operations/llm-gateway.md. Tasks without a route use "default"; without "default", Claude.
+# Credentials are never written here: set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.
+routes:
+  default: { provider: claude, model: claude-opus-5-5 }
+  # A self-hosted model for the Author, for example Ollama running on the Docker host:
+  # author: { provider: openai-compatible, baseUrl: "http://host.docker.internal:11434/v1", model: qwen3 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ClaudeProvider } from './claude.js';
 import { createLlmClient } from './create.js';
+import { GatewayClient } from './gateway.js';
 import { OpenAiCompatibleProvider } from './openai-compatible.js';
 
 describe('createLlmClient', () => {
@@ -17,6 +18,16 @@ describe('createLlmClient', () => {
     assert.ok(llm instanceof OpenAiCompatibleProvider);
     assert.equal(llm.model, 'qwen3');
     assert.equal(llm.label, 'The model server at localhost:11434');
+  });
+
+  it('sends everything through the gateway when one is given, with its token from the environment', () => {
+    const llm = createLlmClient({ gateway: 'http://localhost:8090' }, { CW_GATEWAY_TOKEN: 'x'.repeat(24) });
+    assert.ok(llm instanceof GatewayClient);
+    assert.equal(llm.label, 'The LLM gateway at localhost:8090');
+    assert.throws(
+      () => createLlmClient({ gateway: 'http://localhost:8090', provider: 'claude', model: 'm' }, {}),
+      /chooses the provider and model for each task, so leave out the provider, model and base URL/,
+    );
   });
 
   it('refuses settings that cannot work, saying what to add', () => {

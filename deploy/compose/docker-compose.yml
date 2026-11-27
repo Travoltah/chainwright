@@ -159,6 +159,29 @@ services:
       evidence:
         condition: service_healthy
 
+  llm-gateway:
+    # Every AI call goes through here: routing by task, provider credentials (ADR 0006, ADR 0021).
+    build:
+      context: ../..
+      dockerfile: services/llm-gateway/Dockerfile
+    image: chainwright/llm-gateway:dev
+    restart: unless-stopped
+    environment:
+      CW_GATEWAY_PORT: 8090
+      # Callers (cw author --gateway, later the API and agents) send this as a bearer token.
+      CW_GATEWAY_TOKEN: ${CW_GATEWAY_TOKEN}
+      CW_GATEWAY_CONFIG: /etc/chainwright/llm-gateway.yaml
+      # Provider credentials live only here. Leave unset for providers you do not route to.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - ./llm-gateway.yaml:/etc/chainwright/llm-gateway.yaml:ro
+    extra_hosts:
+      # Lets a route reach a model server on the Docker host (Linux needs this; Docker Desktop has it already).
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8090:8090"
+
   # ---------- Optional: local test doubles (profile "telco") ----------
   mailpit:
     profiles: [telco]

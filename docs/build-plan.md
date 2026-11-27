@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
-- **Next slice:** 3.2
-- **Last completed:** 3.1 LLM interface: `packages/llm` with Claude and OpenAI-compatible providers, the Author runs through it (ADR 0020)
+- **Next slice:** 3.3
+- **Last completed:** 3.2 LLM gateway service: routing by task, keys only on the gateway, Compose, `cw author --gateway` (ADR 0021)
 
 ### Waiting on you
 
@@ -162,7 +162,7 @@ audit log ([ADR 0006](adr/0006-llm-gateway.md)).
 - [x] **3.1 Design and provider interface.** A `packages/llm` client interface. A Claude provider
   moved out of `packages/author`, plus an OpenAI-compatible provider.
   *Done when:* the Author runs through the interface with no change in behaviour, and its tests still pass.
-- [ ] **3.2 Gateway service.** HTTP service with routing by task (author, heal, triage), provider
+- [x] **3.2 Gateway service.** HTTP service with routing by task (author, heal, triage), provider
   credentials held only by the gateway, and Compose wiring.
   *Done when:* `cw author --gateway <url>` works against a test gateway with a scripted provider.
 - [ ] **3.3 PII redaction.** Detectors for phone numbers (MSISDN), national IDs, account numbers,

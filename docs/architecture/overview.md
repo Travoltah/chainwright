@@ -91,6 +91,7 @@ flowchart TB
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
 | `packages/runs` | Run records shared by the API and the orchestrator: flow snapshots, step rows, summaries, JUnit from stored steps, workflow names. |
+| `services/llm-gateway` | The LLM gateway: `POST /v1/complete` routes each AI call by task to a provider and holds the provider keys. See [LLM gateway](../operations/llm-gateway.md). |
 | `services/orchestrator` | Temporal workflows and the worker: suites and rows as child workflows, one activity per step, cleanup after cancellation, one browser owner per run. The API starts runs here when `CW_RUN_EXECUTOR=temporal`. See [Orchestrated runs](engine.md#orchestrated-runs). |
 
 Dependencies point one way: `cli → author, engine → flow-schema`, `api → runs, engine, store` and `orchestrator → runs, engine, store`.
