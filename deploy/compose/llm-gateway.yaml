@@ -1,6 +1,9 @@
 # Routes for the LLM gateway: which provider and model answers each kind of AI call.
 # See docs/operations/llm-gateway.md. Tasks without a route use "default"; without "default", Claude.
 # Credentials are never written here: set ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.
+# Personal data is redacted before every call; see the redaction section of that guide to tune it.
+# redaction:
+#   allow: ["254700000001", "254700000002", "254700000009"]   # the example datasets' test numbers
 routes:
   default: { provider: claude, model: claude-opus-5-5 }
   # A self-hosted model for the Author, for example Ollama running on the Docker host:

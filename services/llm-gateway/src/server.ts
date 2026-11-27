@@ -9,6 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { EFFORTS, LlmError, type LlmErrorCode, type LlmRequest } from '@chainwright/llm';
 import { z } from 'zod';
 import type { Routing } from './config.js';
+import type { Redactor } from './redaction/redactor.js';
 
 /** Largest request body accepted. API definitions sent for grounding can be large. */
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -55,11 +56,15 @@ export interface CallLog {
   outputTokens?: number;
   ms: number;
   error?: string;
+  /** Distinct values replaced, per kind. */
+  redacted?: Record<string, number>;
 }
 
 export interface GatewayOptions {
   token: string;
   routing: Routing;
+  /** Replaces PII before the provider sees a request (ADR 0022). Without it nothing is redacted. */
+  redactor?: Redactor;
   /** One entry per call; default prints a line. Prompts and answers are never logged. */
   log?: (entry: CallLog) => void;
 }
@@ -94,7 +99,9 @@ async function readBody(req: IncomingMessage): Promise<string> {
 export function defaultLog(e: CallLog): void {
   const tokens = e.inputTokens !== undefined ? ` in=${e.inputTokens} out=${e.outputTokens ?? 0}` : '';
   const who = e.provider ? ` ${e.provider} ${e.model ?? ''}`.trimEnd() : '';
-  console.log(`${e.task}${who} ${e.status}${tokens} ${e.ms} ms${e.error ? ` ${e.error}` : ''}`);
+  const kinds = Object.entries(e.redacted ?? {});
+  const redacted = kinds.length > 0 ? ` redacted=${kinds.map(([k, n]) => `${k}:${n}`).join(',')}` : '';
+  console.log(`${e.task}${who} ${e.status}${tokens} ${e.ms} ms${redacted}${e.error ? ` ${e.error}` : ''}`);
 }
 
 export function createGateway(options: GatewayOptions): Server {
@@ -131,8 +138,12 @@ export function createGateway(options: GatewayOptions): Server {
     }
 
     const client = options.routing.clientFor(request.task);
+    const redacted = options.redactor?.redact(request);
+    const counts = redacted?.counts ?? {};
     try {
-      const response = await client.complete(request);
+      const answer = await client.complete(redacted?.request ?? request);
+      // Values go back into the text the caller reads; `replay` keeps the placeholders the provider saw.
+      const response = redacted ? { ...answer, text: redacted.restore(answer.text, request.json !== undefined) } : answer;
       log({
         task: request.task,
         provider: response.provider,
@@ -141,6 +152,7 @@ export function createGateway(options: GatewayOptions): Server {
         inputTokens: response.usage.inputTokens,
         outputTokens: response.usage.outputTokens,
         ms: Date.now() - started,
+        redacted: counts,
       });
       send(res, 200, response);
     } catch (e) {
@@ -148,7 +160,7 @@ export function createGateway(options: GatewayOptions): Server {
       const base = e instanceof Error ? e.message : String(e);
       const message = GATEWAY_SIDE.includes(code) ? `${base} This is set on the LLM gateway, not on your machine.` : base;
       const status = STATUS_OF[code];
-      log({ task: request.task, provider: client.provider, model: client.model, status, ms: Date.now() - started, error: code });
+      log({ task: request.task, provider: client.provider, model: client.model, status, ms: Date.now() - started, error: code, redacted: counts });
       fail(res, status, code, message);
     }
   });

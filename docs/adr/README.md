@@ -27,3 +27,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0019](0019-schedules.md) | Schedules as Temporal schedules that start a fresh run when they fire | Accepted |
 | [0020](0020-llm-interface.md) | One provider-neutral LLM interface in `packages/llm` | Accepted |
 | [0021](0021-llm-gateway-service.md) | The LLM gateway as a small HTTP service that routes by task | Accepted |
+| [0022](0022-pii-redaction.md) | PII redaction in the gateway with keyed placeholders | Accepted |

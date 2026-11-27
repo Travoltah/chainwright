@@ -160,6 +160,10 @@ cw author flows/login.flow.yaml --gateway http://localhost:8090
 The gateway chooses the provider and model for the Author (its `author` route), so `--provider`, `--model` and
 `--base-url` cannot be combined with `--gateway`. The saved comment names the model that answered.
 
+The gateway also replaces personal data (phone numbers, emails, ID and account numbers, names) with
+placeholders before the model sees the request, and puts the values back into the steps it returns. Use
+`--gateway` when flows, pages or API definitions may contain real customer data; direct calls are not redacted.
+
 ## Costs
 
 Each step costs one request (two if it needs a correction). Grounding adds the page snapshot or API definition

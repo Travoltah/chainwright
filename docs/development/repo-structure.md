@@ -116,8 +116,11 @@ chainwright/
 │  ├─ llm-gateway/            LLM gateway HTTP service (@chainwright/llm-gateway, ADR 0021)
 │  │  ├─ Dockerfile
 │  │  └─ src/
-│  │     ├─ config.ts         CW_GATEWAY_* settings, routes file, buildRouting(), credential warnings
-│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, token check, error mapping, call log
+│  │     ├─ config.ts         CW_GATEWAY_* settings, gateway file (routes, redaction), buildRouting(), credential warnings
+│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, token check, redaction, error mapping, call log
+│  │     ├─ redaction/
+│  │     │  ├─ detectors.ts   findPii(): email, phone, national_id, account, card, name detectors with checks
+│  │     │  └─ redactor.ts    createRedactor(): keyed placeholders in requests, values restored in answers
 │  │     └─ main.ts           Gateway process
 │  └─ orchestrator/           Temporal workflows and worker (@chainwright/orchestrator, ADR 0017)
 │     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)

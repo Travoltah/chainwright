@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ClaudeProvider, OpenAiCompatibleProvider } from '@chainwright/llm';
-import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseRoutes } from './config.js';
+import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseGatewayFile } from './config.js';
 
 const TOKEN = 'a'.repeat(24);
 
@@ -28,22 +28,29 @@ describe('gateway settings', () => {
   });
 
   it('parses routes, and treats an empty file as "everything to Claude"', () => {
-    assert.deepEqual(parseRoutes(undefined), {});
-    assert.deepEqual(parseRoutes('# nothing yet\n'), {});
+    assert.deepEqual(parseGatewayFile(undefined), { routes: {}, redaction: {} });
+    assert.deepEqual(parseGatewayFile('# nothing yet\n'), { routes: {}, redaction: {} });
     assert.deepEqual(
-      parseRoutes('routes:\n  default: { provider: claude, model: claude-sonnet-5-5 }\n  author: { provider: openai-compatible, baseUrl: "http://ollama:11434/v1", model: qwen3 }\n'),
+      parseGatewayFile('routes:\n  default: { provider: claude, model: claude-sonnet-5-5 }\n  author: { provider: openai-compatible, baseUrl: "http://ollama:11434/v1", model: qwen3 }\n'),
       {
-        default: { provider: 'claude', model: 'claude-sonnet-5-5' },
-        author: { provider: 'openai-compatible', baseUrl: 'http://ollama:11434/v1', model: 'qwen3' },
+        routes: {
+          default: { provider: 'claude', model: 'claude-sonnet-5-5' },
+          author: { provider: 'openai-compatible', baseUrl: 'http://ollama:11434/v1', model: 'qwen3' },
+        },
+        redaction: {},
       },
     );
+    assert.deepEqual(parseGatewayFile('redaction:\n  disable: [name]\n  allow: ["+254700000000"]\n').redaction, { disable: ['name'], allow: ['+254700000000'] });
   });
 
   it('explains mistakes in the routes file', () => {
-    assert.throws(() => parseRoutes('routes:\n  writer: { provider: claude }\n', 'gw.yaml'), /gw\.yaml: routes has unknown key\(s\) writer\. Routes are default, author, heal, triage/);
-    assert.throws(() => parseRoutes('routes:\n  author: { provider: gpt }\n', 'gw.yaml'), /gw\.yaml: routes\.author\.provider: /);
-    assert.throws(() => parseRoutes('routes:\n  author: { provider: claude, key: sk-x }\n', 'gw.yaml'), /routes\.author has unknown key\(s\) key/);
-    assert.throws(() => parseRoutes('routes: [\n', 'gw.yaml'), /gw\.yaml is not valid YAML/);
+    assert.throws(() => parseGatewayFile('routes:\n  writer: { provider: claude }\n', 'gw.yaml'), /gw\.yaml: routes has unknown key\(s\) writer\. Routes are default, author, heal, triage/);
+    assert.throws(() => parseGatewayFile('routes:\n  author: { provider: gpt }\n', 'gw.yaml'), /gw\.yaml: routes\.author\.provider: /);
+    assert.throws(() => parseGatewayFile('routes:\n  author: { provider: claude, key: sk-x }\n', 'gw.yaml'), /routes\.author has unknown key\(s\) key/);
+    assert.throws(() => parseGatewayFile('routes: [\n', 'gw.yaml'), /gw\.yaml is not valid YAML/);
+    assert.throws(() => parseGatewayFile('redaction:\n  disable: [address]\n', 'gw.yaml'), /gw\.yaml: redaction\.disable\.0: /);
+    assert.throws(() => parseGatewayFile('redaction:\n  skip: true\n', 'gw.yaml'), /redaction has unknown key\(s\) skip\. Redaction has enabled, disable and allow/);
+    assert.throws(() => parseGatewayFile('budgets: {}\n', 'gw.yaml'), /the top level has unknown key\(s\) budgets\. The file has routes and redaction/);
   });
 
   it('routes each task to its own client, else the default, else Claude', () => {

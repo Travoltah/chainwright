@@ -77,9 +77,16 @@ accessibility snapshot (`--page`) and the API definition (`--spec`).
 
 Page snapshots contain whatever text the page shows. Point `--page` at test environments with test data.
 
-## AI safety (planned)
+## AI safety
 
-- PII is redacted before any LLM call by the LLM gateway.
+| Control | Status |
+|---|---|
+| Personal data (emails, phone numbers, national IDs, accounts, cards, labelled names) is replaced with keyed placeholders by the LLM gateway before any provider call, and restored only in the answer the caller reads ([ADR 0022](../adr/0022-pii-redaction.md)) | Built |
+| Calls straight to a provider (`cw author` without `--gateway`) are not redacted | Known limit |
+| Names without a title, label or role word, postal addresses and dates of birth are not detected | Known limit |
+
+Planned:
+
 - Agents act only through allow-listed tools; no raw shell or secrets access.
 - Prompts and outputs are audited in the platform.
 - Customer data is not used for model training. Self-hosted models are supported for air-gapped installs.

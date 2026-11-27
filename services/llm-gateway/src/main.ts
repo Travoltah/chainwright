@@ -1,6 +1,7 @@
 /** The LLM gateway process: `node dist/main.js` (ADR 0021). */
 import { readFile } from 'node:fs/promises';
-import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseRoutes } from './config.js';
+import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseGatewayFile } from './config.js';
+import { createRedactor, redactionKey } from './redaction/redactor.js';
 import { createGateway } from './server.js';
 
 try {
@@ -11,11 +12,12 @@ try {
       throw new GatewayConfigError([`CW_GATEWAY_CONFIG is "${config.configFile}", but that file cannot be read. Check the path, or unset it to send every task to Claude.`]);
     });
   }
-  const routes = parseRoutes(text, config.configFile ?? 'the gateway file');
+  const { routes, redaction } = parseGatewayFile(text, config.configFile ?? 'the gateway file');
   const routing = buildRouting(routes, process.env);
   for (const w of credentialWarnings(routes, process.env)) console.warn(w);
 
-  const server = createGateway({ token: config.token, routing });
+  const redactor = createRedactor(redactionKey(config.token), redaction);
+  const server = createGateway({ token: config.token, routing, redactor });
   server.requestTimeout = 0; // model calls can take minutes; providers time out themselves
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
@@ -27,6 +29,12 @@ try {
   });
   console.log(`Chainwright LLM gateway listening on ${config.host}:${config.port}. Routes:`);
   for (const line of routing.describe()) console.log(`  ${line}`);
+  const allowed = redaction.allow?.length ? ` (${redaction.allow.length} allowed value(s))` : '';
+  console.log(
+    redactor.kinds.length > 0
+      ? `Redacting before every call: ${redactor.kinds.join(', ')}${allowed}`
+      : 'Redaction is off (redaction.enabled: false), so personal data in requests reaches the provider.',
+  );
 
   const stop = (): void => {
     console.log('Stopping: finishing calls in progress.');

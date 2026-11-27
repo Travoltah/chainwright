@@ -2,6 +2,8 @@
 import { createLlmClient, LlmError, PROVIDERS, type LlmClient, type LlmSettings, type LlmTask } from '@chainwright/llm';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { PII_KINDS } from './redaction/detectors.js';
+import type { RedactionSettings } from './redaction/redactor.js';
 
 export interface GatewayConfig {
   host: string;
@@ -59,8 +61,17 @@ const RouteSchema = z
   })
   .strict();
 
+const RedactionSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    disable: z.array(z.enum(PII_KINDS)).optional(),
+    allow: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+
 const FileSchema = z
   .object({
+    redaction: RedactionSchema.optional(),
     routes: z
       .object(Object.fromEntries(ROUTE_NAMES.map((n) => [n, RouteSchema.optional()])) as Record<RouteName, z.ZodOptional<typeof RouteSchema>>)
       .strict()
@@ -73,27 +84,39 @@ export type Route = z.infer<typeof RouteSchema>;
 /** The route every task uses unless the file says otherwise. */
 export const DEFAULT_ROUTE: Route = { provider: 'claude' };
 
-/** The routes in a gateway file (YAML text). An empty or missing file sends every task to Claude. */
-export function parseRoutes(text: string | undefined, where = 'the gateway file'): Partial<Record<RouteName, Route>> {
-  if (text === undefined || text.trim() === '') return {};
+export interface GatewayFile {
+  routes: Partial<Record<RouteName, Route>>;
+  redaction: RedactionSettings;
+}
+
+/** The routes and redaction settings in a gateway file (YAML text). Empty or missing: every task to Claude, all redaction on. */
+export function parseGatewayFile(text: string | undefined, where = 'the gateway file'): GatewayFile {
+  if (text === undefined || text.trim() === '') return { routes: {}, redaction: {} };
   let data: unknown;
   try {
     data = parseYaml(text);
   } catch (e) {
     throw new GatewayConfigError([`${where} is not valid YAML: ${(e as Error).message.split('\n')[0]}`]);
   }
-  if (data === null || data === undefined) return {};
+  if (data === null || data === undefined) return { routes: {}, redaction: {} };
   const parsed = FileSchema.safeParse(data);
   if (!parsed.success) {
     throw new GatewayConfigError(
       parsed.error.issues.map((i) => {
         const path = i.path.join('.') || 'the top level';
-        if (i.code === 'unrecognized_keys') return `${where}: ${path} has unknown key(s) ${i.keys.join(', ')}. Routes are ${ROUTE_NAMES.join(', ')}; each has provider, model and baseUrl.`;
+        if (i.code === 'unrecognized_keys') {
+          const hint = path.startsWith('redaction')
+            ? 'Redaction has enabled, disable and allow.'
+            : path === 'the top level'
+              ? 'The file has routes and redaction.'
+              : `Routes are ${ROUTE_NAMES.join(', ')}; each has provider, model and baseUrl.`;
+          return `${where}: ${path} has unknown key(s) ${i.keys.join(', ')}. ${hint}`;
+        }
         return `${where}: ${path}: ${i.message.replace(/\.$/, '')}.`;
       }),
     );
   }
-  return parsed.data.routes ?? {};
+  return { routes: parsed.data.routes ?? {}, redaction: parsed.data.redaction ?? {} };
 }
 
 export interface Routing {

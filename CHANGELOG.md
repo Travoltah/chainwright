@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- PII redaction in the LLM gateway ([ADR 0022](docs/adr/0022-pii-redaction.md)): emails, phone numbers (MSISDN), national IDs, IBANs and account numbers, payment cards and labelled names are replaced with keyed placeholders before any provider call, and put back into the answer the caller reads. `redaction:` in the gateway file disables kinds, allows exact values or turns it off; the call log counts replaced values per kind.
 - LLM gateway service, `services/llm-gateway` ([ADR 0021](docs/adr/0021-llm-gateway-service.md), [guide](docs/operations/llm-gateway.md)): `POST /v1/complete` routes each AI call by task (`author`, `heal`, `triage`, `default`) to the provider and model in a YAML routes file (`CW_GATEWAY_CONFIG`), holds the provider keys, checks a shared bearer token (`CW_GATEWAY_TOKEN`) and logs each call without its content. Docker Compose runs it as `llm-gateway` on port 8090 with routes in `deploy/compose/llm-gateway.yaml`; `.env` needs `CW_GATEWAY_TOKEN`.
 - `cw author --gateway <url>` sends the Author's requests through the LLM gateway with only `CW_GATEWAY_TOKEN`; `GatewayClient` in `@chainwright/llm`.
 - `packages/llm` (`@chainwright/llm`): one provider-neutral interface for AI calls (`LlmClient.complete`, plain-JSON requests and responses, `LlmError` codes), with a Claude provider and an OpenAI-compatible provider for OpenAI and self-hosted servers such as vLLM, Ollama and LM Studio.
