@@ -141,12 +141,13 @@ A runner can cancel a run that has not finished. The API answers `202` at once; 
 rest is skipped, cleanup steps still run, and the run ends `cancelled`:
 
 ```bash
-RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+STOP=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
   -d '{"paths": ["public-api-users.flow.yaml"], "environment": "public"}' | jq -r .id)
-curl -s -X POST $API/v1/runs/$RUN/cancel -H "$AUTH" | jq '{id, status, error: .error.code}'
+curl -s -X POST $API/v1/runs/$STOP/cancel -H "$AUTH" | jq '{id, status, error: .error.code}'
 ```
 
-If the run had already finished, the answer is `409` with code `run_finished`. A step that waits between
+`GET /v1/runs/$STOP` then shows status `cancelled`. If the run had already finished, the answer is `409` with
+code `run_finished`. A step that waits between
 retries (`retry: { attempts: 20, delay: 1m }`) is cancelled at once, without waiting for its next check.
 
 ## 10. Secrets

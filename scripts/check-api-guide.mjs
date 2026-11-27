@@ -50,6 +50,13 @@ ${blocks.map((b, n) => `echo; echo "--- block ${n + 1} of ${blocks.length} ---"\
 echo; echo "--- checks ---"
 test "$(command curl -fs $API/v1/runs/$RUN -H "$AUTH" | jq -r .status)" = passed || { echo "The last run did not pass" >&2; exit 1; }
 test "$(command curl -fs $API/v1/runs/$RUN/events -H "$AUTH" | grep -c '^event: run:finished')" = 1 || { echo "No run:finished event" >&2; exit 1; }
+# The cancelled run (section 9) ends cancelled, or passed if it finished before the cancellation arrived.
+for i in $(seq 1 60); do
+  STOP_STATUS=$(command curl -fs $API/v1/runs/$STOP -H "$AUTH" | jq -r .status)
+  case "$STOP_STATUS" in cancelled|passed) break ;; esac
+  sleep 1
+done
+case "$STOP_STATUS" in cancelled|passed) ;; *) echo "The cancelled run ended $STOP_STATUS" >&2; exit 1 ;; esac
 echo "All ${blocks.length} blocks of ${GUIDE} worked."
 `;
 
