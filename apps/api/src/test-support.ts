@@ -26,13 +26,13 @@ export type RunMode = 'in-process' | 'temporal';
 /** S3-compatible storage for evidence tests (CI starts one); CW_TEST_S3_ENDPOINT, _ACCESS_KEY, _SECRET_KEY. */
 export const s3Enabled = Boolean(env['CW_TEST_S3_ENDPOINT']);
 
-/** An evidence store in a fresh bucket of the test S3 server. */
+/** An evidence store on the test S3 server. Tests share one bucket (keys start with the run id, so they never clash). */
 export function testArtifactStore(): S3ArtifactStore {
   const endpoint = env['CW_TEST_S3_ENDPOINT'] ?? '';
   return new S3ArtifactStore({
     endpoint,
     publicEndpoint: endpoint,
-    bucket: `cw-api-test-${randomBytes(4).toString('hex')}`,
+    bucket: 'chainwright-test-evidence',
     region: 'us-east-1',
     accessKey: env['CW_TEST_S3_ACCESS_KEY'] ?? '',
     secretKey: env['CW_TEST_S3_SECRET_KEY'] ?? '',

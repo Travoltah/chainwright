@@ -59,7 +59,8 @@ services:
     # S3-compatible storage for screenshots and transcripts (ADR 0018). Any S3 service works in its place.
     image: chrislusf/seaweedfs:4.52
     restart: unless-stopped
-    command: server -s3 -dir=/data
+    # Small volumes, grown as needed: by default SeaweedFS sizes its volume limit from free disk in 30 GB steps.
+    command: server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024
     environment:
       AWS_ACCESS_KEY_ID: ${EVIDENCE_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${EVIDENCE_SECRET_KEY}

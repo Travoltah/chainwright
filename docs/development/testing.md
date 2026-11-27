@@ -102,7 +102,7 @@ Evidence tests need an S3-compatible server: set `CW_TEST_S3_ENDPOINT`, `CW_TEST
 
 ```bash
 docker run -d --name cw-s3-test -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=local-test-only \
-  chrislusf/seaweedfs:4.52 server -s3 -dir=/data
+  chrislusf/seaweedfs:4.52 server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024
 ```
 
 ## CI
