@@ -11,3 +11,4 @@ export {
   type ArtifactStore,
   type StoredEvidence,
 } from './artifacts.js';
+export { prepareRun, projectFolder, RunSelectionError, type PreparedRun, type RunRequest, type RunSelection } from './selection.js';

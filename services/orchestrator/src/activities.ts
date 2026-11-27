@@ -23,6 +23,7 @@ import { finishStoredRun, notifyRun, stepRow, storeEvidence, type ArtifactStore 
 import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
 import { AdapterPool } from './pool.js';
+import { failRun, startScheduledRun } from './scheduled.js';
 import type { Activities, FlowPlan, FlowRunOutput, StepInput, StepReport } from './types.js';
 
 export interface ActivityDeps {
@@ -35,6 +36,8 @@ export interface ActivityDeps {
   workerQueue?: string;
   /** Where screenshots and transcripts are uploaded (ADR 0018). */
   artifacts?: ArtifactStore;
+  /** The flows folder (CW_FLOWS_ROOT), read when a schedule fires (ADR 0019). */
+  flowsRoot?: string;
 }
 
 /** Used when CW_SECRETS_DIR is not set: no secret values, and a message saying how to add them. */
@@ -320,6 +323,14 @@ export function createActivities(deps: ActivityDeps): Activities {
 
     async finishRun(input) {
       return await finishStoredRun(db, input);
+    },
+
+    async startScheduledRun(input) {
+      return await startScheduledRun(db, deps.flowsRoot, input);
+    },
+
+    async failRun(input) {
+      await failRun(db, input);
     },
 
     async finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput> {

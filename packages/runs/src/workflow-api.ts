@@ -15,7 +15,21 @@ export const QUEUES = {
 export type QueueName = keyof typeof QUEUES;
 
 /** Workflow type names. */
-export const WORKFLOWS = { suiteRun: 'suiteRun', flowRun: 'flowRun' } as const;
+export const WORKFLOWS = { suiteRun: 'suiteRun', flowRun: 'flowRun', scheduledRun: 'scheduledRun' } as const;
+
+/**
+ * Input of the scheduledRun workflow, which a Temporal schedule starts each time it fires (slice 2.8, ADR 0019).
+ * The schedule's id is also the id of its row in the schedules table; everything else is read from there.
+ */
+export interface ScheduledRunInput {
+  scheduleId: string;
+}
+
+export interface ScheduledRunOutput {
+  /** The run the schedule started; null when the schedule no longer exists. */
+  runId: string | null;
+  status: 'passed' | 'failed' | 'incomplete' | 'cancelled' | 'error' | 'not_run';
+}
 
 /** A file that could not run (invalid flow, unreadable dataset); it makes the run fail. */
 export interface RunProblem {

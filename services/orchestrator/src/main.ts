@@ -17,6 +17,10 @@ try {
   else console.log(`Reading secrets from ${config.secretsDir}`);
   if (config.artifacts === undefined) console.warn('CW_ARTIFACTS_ENDPOINT is not set, so screenshots are not kept.');
   else console.log(`Storing evidence files in bucket ${config.artifacts.bucket} at ${config.artifacts.endpoint}`);
+  if (config.queues.includes('flows')) {
+    if (config.flowsRoot === undefined) console.warn('CW_FLOWS_ROOT is not set, so runs started by schedules end in error.');
+    else console.log(`Reading flows for scheduled runs from ${config.flowsRoot}`);
+  }
 
   const workers = await createWorkers({
     connection,
@@ -25,6 +29,7 @@ try {
     queues: config.queues,
     ...(config.secretsDir !== undefined ? { secrets: new FolderSecretProvider(config.secretsDir) } : {}),
     ...(config.artifacts !== undefined ? { artifacts: new S3ArtifactStore(config.artifacts) } : {}),
+    ...(config.flowsRoot !== undefined ? { flowsRoot: config.flowsRoot } : {}),
   });
   const served = config.queues.map((q) => QUEUES[q]).join(', ');
   console.log(

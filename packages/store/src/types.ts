@@ -59,6 +59,28 @@ export interface RunsTable {
   environment_config: JSONColumnType<Record<string, unknown>> | null;
   /** Secret names the environment listed when the run started. */
   secret_names: ColumnType<string[], string[] | undefined, string[]>;
+  /** The schedule that started the run (trigger `schedule`); null once the schedule is deleted. */
+  schedule_id: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
+/** A run that starts on a cron schedule (slice 2.8, ADR 0019). The Temporal schedule has the same id. */
+export interface SchedulesTable {
+  id: Generated<string>;
+  project_id: string;
+  /** Unique within the project. */
+  name: string;
+  /** Five fields: minute, hour, day of month, month, day of week. */
+  cron: string;
+  /** IANA time zone the cron expression is read in. */
+  timezone: ColumnType<string, string | undefined, string>;
+  /** Looked up by name when the schedule fires; null runs without an environment. */
+  environment_name: string | null;
+  /** paths, tags, excludeTags and failFast, as a run request takes them. */
+  selection: JSONColumnType<Record<string, unknown>>;
+  paused: ColumnType<boolean, boolean | undefined, boolean>;
+  created_by: string;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
 }
 
 export const FLOW_RUN_STATUSES = ['passed', 'failed', 'incomplete', 'cancelled'] as const;
@@ -148,6 +170,7 @@ export interface Database {
   audit_log: AuditLogTable;
   api_tokens: ApiTokensTable;
   run_flows: RunFlowsTable;
+  schedules: SchedulesTable;
 }
 
 export type Project = Selectable<ProjectsTable>;
@@ -159,3 +182,4 @@ export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;
 export type ApiToken = Selectable<ApiTokensTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
+export type Schedule = Selectable<SchedulesTable>;

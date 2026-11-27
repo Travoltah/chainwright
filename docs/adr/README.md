@@ -24,3 +24,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0016](0016-control-plane-api.md) | Control-plane API on NestJS with Kysely, zod and secret names only | Accepted |
 | [0017](0017-orchestrated-runs.md) | Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues instead of NATS | Accepted |
 | [0018](0018-evidence-storage.md) | Evidence files in S3-compatible storage, with SeaweedFS in Docker Compose | Accepted |
+| [0019](0019-schedules.md) | Schedules as Temporal schedules that start a fresh run when they fire | Accepted |

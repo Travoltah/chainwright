@@ -57,6 +57,13 @@ for i in $(seq 1 60); do
   sleep 1
 done
 case "$STOP_STATUS" in cancelled|passed) ;; *) echo "The cancelled run ended $STOP_STATUS" >&2; exit 1 ;; esac
+# The schedule's triggered run (section 10) is stored by the orchestrator and passes.
+for i in $(seq 1 90); do
+  SCHEDULED=$(command curl -fs $API/v1/projects/examples/schedules/weekday-smoke -H "$AUTH" | jq -r '.lastRun.status // "none"')
+  case "$SCHEDULED" in passed|failed|error|cancelled|incomplete) break ;; esac
+  sleep 1
+done
+test "$SCHEDULED" = passed || { echo "The scheduled run ended $SCHEDULED" >&2; exit 1; }
 echo "All ${blocks.length} blocks of ${GUIDE} worked."
 `;
 

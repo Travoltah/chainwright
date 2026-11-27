@@ -12,6 +12,7 @@ import {
   proxyActivities,
   sleep,
   TimeoutFailure,
+  uuid4,
   workflowInfo,
 } from '@temporalio/workflow';
 import {
@@ -20,6 +21,8 @@ import {
   type FlowActivities,
   type FlowRunInput,
   type FlowRunOutput,
+  type ScheduledRunInput,
+  type ScheduledRunOutput,
   type StepActivities,
   type StepReport,
   type SuiteRunInput,
@@ -158,4 +161,43 @@ export async function suiteRun(input: SuiteRunInput): Promise<SuiteRunOutput> {
   );
   if (cancelled) throw cancellation;
   return output;
+}
+
+/** The message of a failed activity or child workflow, without Temporal's wrapping. */
+function reasonOf(e: unknown): string {
+  const cause = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+/**
+ * Started by a Temporal schedule each time it fires (slice 2.8, ADR 0019). Stores a fresh run from the schedule's
+ * selection and runs it as a suiteRun child whose workflow id is the run id, so the run can be read, followed
+ * and cancelled like any other. Waits for the run, so the schedule's overlap policy skips a firing while the
+ * previous run is still going.
+ */
+export async function scheduledRun(input: ScheduledRunInput): Promise<ScheduledRunOutput> {
+  const runId = uuid4();
+  const problem = (e: unknown): string => `The scheduled run stopped because of a problem in Chainwright, not in the system under test: ${reasonOf(e)}`;
+  let start;
+  try {
+    start = await flows.startScheduledRun({ scheduleId: input.scheduleId, runId });
+  } catch (e) {
+    await flows.failRun({ runId, reason: problem(e) });
+    return { runId, status: 'error' };
+  }
+  if (start.status !== 'ready') return { runId: start.runId ?? null, status: start.runId !== undefined ? 'error' : 'not_run' };
+
+  try {
+    const out = await executeChild(suiteRun, {
+      workflowId: runId,
+      args: [start.run],
+      cancellationType: ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED,
+    });
+    return { runId, status: out.status };
+  } catch (e) {
+    // Cancelled through the API: suiteRun has already stored the run as cancelled.
+    if (isCancellation(e)) return { runId, status: 'cancelled' };
+    await CancellationScope.nonCancellable(() => flows.failRun({ runId, reason: problem(e) }));
+    return { runId, status: 'error' };
+  }
 }

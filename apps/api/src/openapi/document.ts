@@ -11,6 +11,7 @@ import { FlowsQuery } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
 import { StartRunBody } from '../runs/selection.js';
+import { CreateScheduleBody, UpdateScheduleBody } from '../schedules/schedules.controller.js';
 import * as S from './schemas.js';
 
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -209,6 +210,65 @@ export const ROUTES: RouteDoc[] = [
     role: 'viewer',
     responses: { 200: { description: 'Event stream', contentType: 'text/event-stream' } },
   },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/schedules',
+    tag: 'Schedules',
+    summary: 'Create a schedule',
+    description:
+      'Starts a run of the selected flows on a cron expression (five fields, read in timezone, default UTC). The selection must run now. Needs CW_RUN_EXECUTOR=temporal.',
+    role: 'admin',
+    body: CreateScheduleBody,
+    responses: {
+      201: ok('The schedule', S.Schedule),
+      409: ok('A schedule with this name exists, or this API does not run through Temporal', S.ErrorResponse),
+      503: ok('Temporal did not accept the schedule; nothing was saved', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/schedules',
+    tag: 'Schedules',
+    summary: 'List schedules',
+    role: 'viewer',
+    responses: { 200: ok('Schedules by name', S.ScheduleList) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/schedules/:scheduleId',
+    tag: 'Schedules',
+    summary: 'Read a schedule, with its next times and last run',
+    role: 'viewer',
+    responses: { 200: ok('The schedule', S.Schedule) },
+  },
+  {
+    method: 'patch',
+    path: '/v1/projects/:projectId/schedules/:scheduleId',
+    tag: 'Schedules',
+    summary: 'Change, pause or resume a schedule',
+    description: 'Fields left out keep their value. paused: true stops it firing; false resumes it.',
+    role: 'admin',
+    body: UpdateScheduleBody,
+    responses: { 200: ok('The schedule', S.Schedule), 503: ok('Temporal did not accept the change; nothing was saved', S.ErrorResponse) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/schedules/:scheduleId',
+    tag: 'Schedules',
+    summary: 'Delete a schedule',
+    description: 'Its runs are kept, with scheduleId cleared.',
+    role: 'admin',
+    responses: { 204: ok('Deleted') },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/schedules/:scheduleId/trigger',
+    tag: 'Schedules',
+    summary: 'Start a run of the schedule now',
+    description: 'Works when the schedule is paused or its last run is still going. Find the run in lastRun or in the project runs.',
+    role: 'runner',
+    responses: { 202: ok('The run is starting', S.Schedule), 409: ok('This API does not run through Temporal', S.ErrorResponse) },
+  },
 ];
 
 const PARAMS: Record<string, string> = {
@@ -216,6 +276,7 @@ const PARAMS: Record<string, string> = {
   tokenId: 'Token id.',
   name: 'Environment name, for example staging.',
   runId: 'Run id.',
+  scheduleId: 'Schedule name or id.',
 };
 
 /** Named schemas published under components.schemas. */
@@ -236,6 +297,8 @@ const NAMED: [string, z.ZodType][] = [
   ['Step', S.Step],
   ['RunDetail', S.RunDetail],
   ['RunList', S.RunList],
+  ['Schedule', S.Schedule],
+  ['ScheduleList', S.ScheduleList],
 ];
 const REQUESTS: [string, z.ZodType][] = [
   ['CreateTokenRequest', CreateTokenBody],
@@ -243,6 +306,8 @@ const REQUESTS: [string, z.ZodType][] = [
   ['UpdateProjectRequest', UpdateProjectBody],
   ['EnvironmentRequest', EnvironmentBody],
   ['StartRunRequest', StartRunBody],
+  ['CreateScheduleRequest', CreateScheduleBody],
+  ['UpdateScheduleRequest', UpdateScheduleBody],
 ];
 
 type Json = Record<string, unknown>;
@@ -348,7 +413,7 @@ export function buildOpenApiDocument(version: string): Json {
         'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
     },
     security: [{ bearer: [] }],
-    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs'].map((name) => ({ name })),
+    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs', 'Schedules'].map((name) => ({ name })),
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...) or the bootstrap token' } },

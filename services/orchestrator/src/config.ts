@@ -1,4 +1,5 @@
 /** Settings for the orchestrator worker, read from environment variables. */
+import { resolve } from 'node:path';
 import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
 import type { DatabaseSettings } from '@chainwright/store';
 import { QUEUE_NAMES, type QueueName } from './types.js';
@@ -13,6 +14,8 @@ export interface OrchestratorConfig {
   secretsDir?: string;
   /** Evidence storage (CW_ARTIFACTS_*); without it, screenshots are not kept. */
   artifacts?: ArtifactSettings;
+  /** The flows folder (CW_FLOWS_ROOT), the same one the API reads; scheduled runs read their flows from it. */
+  flowsRoot?: string;
 }
 
 /** Thrown when settings are missing or invalid; lists every problem at once. */
@@ -65,5 +68,7 @@ export function loadConfig(env: Env): OrchestratorConfig {
   const secretsDir = read(env, 'CW_SECRETS_DIR');
   if (secretsDir !== undefined) config.secretsDir = secretsDir;
   if (artifacts.settings) config.artifacts = artifacts.settings;
+  const flowsRoot = read(env, 'CW_FLOWS_ROOT');
+  if (flowsRoot !== undefined) config.flowsRoot = resolve(flowsRoot);
   return config;
 }

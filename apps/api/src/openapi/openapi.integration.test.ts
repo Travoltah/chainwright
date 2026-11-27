@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { pgSkip, startTestApi, type TestApi } from '../test-support.js';
+import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { ROUTES } from './document.js';
 import { ErrorResponse } from './schemas.js';
 
@@ -55,7 +55,8 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await mkdir(join(root, 'flows'));
     await writeFile(join(root, 'flows', 'ping.flow.yaml'), 'flow: Ping\nid: t.ping\ntags: [smoke]\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "${env.baseUrl}/ping" }\n    assert: { status: 200 }\n');
     await writeFile(join(root, 'flows', 'bad.flow.yaml'), 'flow: Bad\nsteps: 3\n');
-    api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root });
+    // Through Temporal when the tests can use it, so schedule answers are checked too; they are errors without it.
+    api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root, executor: RUN_MODES.includes('temporal') ? 'temporal' : 'in-process' });
     process.env['OPENAPI_TEST_BASE_URL'] = baseUrl;
   });
 
@@ -97,6 +98,14 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', `/v1/runs/${run.id}/events`);
     await call('GET', `/v1/runs/${queued.id}`);
     await call('POST', `/v1/runs/${run.id}/cancel`); // 409 run_finished
+
+    await call('POST', '/v1/projects/demo/schedules', { name: 'nightly', cron: '0 6 * * *', environment: 'local', tags: ['smoke'] });
+    await call('POST', '/v1/projects/demo/schedules', { name: 'nightly', cron: '0 6 * * *' }); // 409
+    await call('GET', '/v1/projects/demo/schedules');
+    await call('GET', '/v1/projects/demo/schedules/nightly');
+    await call('PATCH', '/v1/projects/demo/schedules/nightly', { paused: true });
+    await call('POST', '/v1/projects/demo/schedules/nightly/trigger');
+    await call('DELETE', '/v1/projects/demo/schedules/nightly');
 
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
     await call('PUT', '/v1/projects/gone/environments/x', {});

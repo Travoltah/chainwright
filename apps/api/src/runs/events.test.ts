@@ -23,6 +23,7 @@ function run(overrides: Partial<Run> = {}): Run {
     junit_xml: '<testsuites/>',
     environment_config: null,
     secret_names: [],
+    schedule_id: null,
     ...overrides,
   };
 }

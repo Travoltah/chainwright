@@ -92,6 +92,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
 
 | Piece | Where | Holds |
 |---|---|---|
+| `scheduledRun` workflow | Temporal, `chainwright-flows` queue; started by a Temporal schedule | Stores a fresh run from the schedule (`startScheduledRun`), then runs it as a `suiteRun` child |
 | `suiteRun` workflow (id = run id) | Temporal, `chainwright-flows` queue | The list of flows and rows; starts one `flowRun` child per flow and per row, one after another |
 | `flowRun` workflow | Temporal, `chainwright-flows` | Loops: `runStep` until done, then `endRun`. No execution logic; handles cancellation and durable waits |
 | `runStep` activity | Worker on the step's channel queue | Loads the flow snapshot and `RunState` from Postgres, resolves secrets, calls `runNextStep`, writes the masked result and new state in one transaction, returns only the status |
@@ -150,6 +151,12 @@ built in milestone M2. The engine's part is the step API above; everything else 
   the number of attempts made. No worker is held while it waits, so `retry: { attempts: 20, delay: 1m }` costs
   nothing between checks, and the wait survives worker restarts. A repeated call for an attempt that was
   already stored reports the stored wait without calling the system under test again.
+- **Scheduled runs (slice 2.8, [ADR 0019](../adr/0019-schedules.md)).** A Temporal schedule starts
+  `scheduledRun` with the schedule id. It makes the run id (`uuid4()`, deterministic), and `startScheduledRun`
+  reads the schedule, its environment and the flows folder (`CW_FLOWS_ROOT`) as they are now, stores the run and
+  snapshots its flows with the same code the API uses (`prepareRun()` and `snapshotSuite()` in
+  `packages/runs`). Then `suiteRun` runs as a child with the run id as its workflow id. A selection that cannot
+  run stores the run as `error` (`failRun`); a repeated `startScheduledRun` reuses the run it stored.
 - **Cancelling (slice 2.6).** `POST /v1/runs/:runId/cancel` cancels the `suiteRun` workflow. The cancellation
   reaches the running child: a running step stops within a few seconds (workers send heartbeats every second,
   and the cancellation arrives with one), a timer wait ends at once, remaining steps are skipped, teardown runs
@@ -163,6 +170,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
 | `CW_WORKER_QUEUES` | Queues to serve, comma-separated: `flows`, `api`, `web`, `telco`, `mobile`, `perf` (default all). A queue that no worker serves leaves its steps waiting |
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME`, `CW_DB_USER`, `CW_DB_PASSWORD` | The control-plane Postgres, as for the API. The worker applies pending migrations at start, like the API |
 | `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |
+| `CW_FLOWS_ROOT` | The flows folder the API reads (`/flows` in Compose). Workers serving `flows` read it when a schedule fires; without it, scheduled runs end in `error` with a message saying to set it |
 
 ## One step, in detail
 
@@ -280,7 +288,7 @@ flows the same way:
   `node_modules`, `.git` and `dist`. A missing path throws `FlowSourceError`.
 - `loadFlowFile(file, cwd, { root? })` parses and validates the flow and loads its `data:` file. A missing
   dataset is an error; rows that lack columns the steps read are warnings. With `root`, datasets outside that
-  folder (after following symbolic links) are refused; the API passes `CW_FLOWS_ROOT`, the CLI passes nothing.
+  folder (after following symbolic links) are refused; the API and the orchestrator pass `CW_FLOWS_ROOT`, the CLI passes nothing.
 - `listingOf(loaded)` is the entry printed by `cw list --json` and returned by `GET /v1/projects/:projectId/flows`:
   `file` (relative, with `/`), `id`, `name`, `tags`, `channels`, `steps`, `rows` and `issues`; or, for a file
   that cannot run, `file`, `invalid` (the first error) and `issues`.

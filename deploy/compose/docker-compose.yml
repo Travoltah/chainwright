@@ -139,6 +139,8 @@ services:
       CW_DB_USER: ${POSTGRES_USER}
       CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
       CW_SECRETS_DIR: /run/chainwright/secrets
+      # The same flows the API reads; runs started by schedules are prepared from them (ADR 0019).
+      CW_FLOWS_ROOT: /flows
       # Queues this worker serves; default all: flows,api,web,telco,mobile,perf
       CW_WORKER_QUEUES: ${CW_WORKER_QUEUES:-}
       # Evidence files (screenshots, transcripts) in the evidence service; links use the address browsers reach.
@@ -147,6 +149,7 @@ services:
       CW_ARTIFACTS_ACCESS_KEY: ${EVIDENCE_ACCESS_KEY}
       CW_ARTIFACTS_SECRET_KEY: ${EVIDENCE_SECRET_KEY}
     volumes:
+      - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
       - ./secrets:/run/chainwright/secrets:ro
     depends_on:
       postgres:

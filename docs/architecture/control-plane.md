@@ -40,6 +40,9 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /runs/:runId/junit` | JUnit XML for a finished run (built) | Viewer | 1.7 |
 | `GET /runs/:runId/events` | Live progress as server-sent events (built) | Viewer | 1.8 |
 | `POST /runs/:runId/cancel` | Cancel a queued or running run; cleanup still runs (built) | Runner | 2.6 |
+| `GET /projects/:projectId/schedules`, `POST` | List and create schedules (built) | Viewer / Admin | 2.8 |
+| `GET /projects/:projectId/schedules/:scheduleId`, `PATCH`, `DELETE` | Read (with next times and last run), change or pause, delete a schedule (built) | Viewer / Admin / Admin | 2.8 |
+| `POST /projects/:projectId/schedules/:scheduleId/trigger` | Start a schedule's run now (built) | Runner | 2.8 |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
@@ -132,6 +135,7 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authori
 ## Flow sources (built in slice 1.6)
 
 Until Git sync (M5), a project's flows are a folder on the API's machine: `flowsPath` inside `CW_FLOWS_ROOT`.
+The orchestrator reads the same folder when a schedule fires, so give it the same `CW_FLOWS_ROOT`.
 In Compose, `CW_FLOWS_ROOT` is `/flows`, a read-only mount of `CW_FLOWS_DIR` (default: the repository's
 `examples` folder), so a project with `"flowsPath": "flows"` lists the example flows.
 
@@ -269,14 +273,54 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin   # used by ${secrets.logi
 
 The [API guide](../guides/api.md) walks through the API with `curl`; CI runs its examples against the Compose stack.
 
+## Schedules (built in slice 2.8)
+
+A schedule starts a run of a project's flows on a cron expression ([ADR 0019](../adr/0019-schedules.md)). It
+needs `CW_RUN_EXECUTOR=temporal`; in `in-process` mode, creating one answers `409 schedules_need_temporal`.
+
+```bash
+curl -X POST 127.0.0.1:3000/v1/projects/examples/schedules -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"name": "weekday-smoke", "cron": "0 6 * * 1-5", "timezone": "Africa/Nairobi", "environment": "public", "tags": ["smoke"]}'
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | Unique in the project; `:scheduleId` accepts it or the id. Letters, digits, `.`, `-` and `_` |
+| `cron` | Five fields: minute, hour, day of month, month, day of week (`0`-`7`, `SUN`-`SAT`; `*`, lists, ranges and `*/15` steps). Each field is checked, and a mistake names the field |
+| `timezone` | IANA time zone the cron expression is read in (default `UTC`) |
+| `environment` | Environment name, looked up when the schedule fires |
+| `paths`, `tags`, `excludeTags`, `failFast` | What to run, as for `POST /runs` (no `row`) |
+| `paused` | `true`: it fires only when triggered |
+
+- **Saved in two places.** The row in `schedules` and a Temporal schedule with the same id are created,
+  changed and deleted together; if Temporal refuses, nothing is saved (`503 temporal_unavailable`). The
+  selection and environment are checked like a run request when the schedule is saved.
+- **When it fires,** the orchestrator's `scheduledRun` workflow stores a fresh run from the schedule, reading
+  the environment and the flows folder as they are then, and runs it like any other run
+  ([orchestrated runs](engine.md#orchestrated-runs)). The run has `trigger: "schedule"`, `scheduleId`, and
+  `createdBy: "schedule:<name>"`. If it cannot start (the environment was deleted, the selection matches
+  nothing now), the run is stored as `error` with a message saying what to fix.
+- **One at a time.** A firing while the schedule's last run is still going is skipped. After Temporal was down,
+  firings missed in the last 10 minutes are made up.
+- `GET` shows `nextRuns` (the next times, from Temporal; `null` when Temporal cannot be asked) and `lastRun`.
+- `PATCH` changes any field; left-out fields keep their value, `null` clears `environment` or `paths`.
+  `{"paused": true}` pauses it, `{"paused": false}` resumes it.
+- `POST .../trigger` (Runner) starts a run now, even when paused or busy, and answers `202`.
+- `DELETE` removes the schedule; its runs are kept with `scheduleId` cleared. Deleting the project deletes its
+  schedules, in Temporal too.
+- Creating, changing, deleting and triggering are written to the audit log (`schedule.create`,
+  `schedule.update`, `schedule.delete`, `schedule.trigger`).
+
 ## Tables (M1)
 
 Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrives in `0002` with slice 1.4.
 `0003_run_results` (slice 1.7) adds `runs.message`, `runs.junit_xml` and `run_steps.row_number`.
 `0004_orchestration` (slice 2.4) adds `run_flows`, `runs.environment_config`, `runs.secret_names`,
 `run_steps.run_flow_id` and `run_steps.flow_step` for orchestrated runs ([ADR 0017](../adr/0017-orchestrated-runs.md)).
+`0005_schedules` (slice 2.8) adds `schedules` and `runs.schedule_id` ([ADR 0019](../adr/0019-schedules.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
-Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, runs and steps; the audit
+Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
 Check constraints enforce the slug and environment name formats and the run, step and phase values.
 
@@ -285,7 +329,8 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at` | `flows_path` is a folder until Git sync (M5) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
-| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error` |
+| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api` or `schedule` |
+| `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
 | `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |
@@ -321,7 +366,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`) |
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
-| `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing |
+| `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing. The orchestrator needs the same folder for schedules |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |

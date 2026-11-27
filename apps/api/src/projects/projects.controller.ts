@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Logger, Optional, Param, Patch, Post } from '@nestjs/common';
+import type { Client } from '@temporalio/client';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -7,6 +8,8 @@ import type { Db } from '../db/database.js';
 import type { Project } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { DATABASE } from '../injection.js';
+import { TEMPORAL_CLIENT } from '../runs/temporal-executor.js';
+import { deleteTemporalSchedule } from '../schedules/schedules.controller.js';
 import { ZodPipe } from '../validation.js';
 import { findProject, isUniqueViolation } from './lookup.js';
 
@@ -54,7 +57,12 @@ export function projectView(p: Project): ProjectView {
 /** /v1/projects (build plan slice 1.5). `:projectId` accepts the id or the slug. */
 @Controller('projects')
 export class ProjectsController {
-  constructor(@Inject(DATABASE) private readonly db: Db) {}
+  private readonly logger = new Logger('Projects');
+
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Optional() @Inject(TEMPORAL_CLIENT) private readonly temporal?: Client,
+  ) {}
 
   @Post()
   @RequireRole('admin')
@@ -133,12 +141,16 @@ export class ProjectsController {
     return projectView(row);
   }
 
-  /** Deletes the project with its environments, runs and project-limited tokens. The audit log keeps its entries. */
+  /**
+   * Deletes the project with its environments, schedules, runs and project-limited tokens. The audit log keeps its
+   * entries. Its Temporal schedules are deleted too; one left behind starts no run, because its row is gone.
+   */
   @Delete(':projectId')
   @RequireRole('owner')
   @HttpCode(204)
   async remove(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string): Promise<void> {
     const project = await findProject(this.db, ref, principal);
+    const schedules = await this.db.selectFrom('schedules').select('id').where('project_id', '=', project.id).execute();
     await this.db.transaction().execute(async (trx) => {
       await writeAudit(trx, principal, {
         action: 'project.delete',
@@ -148,5 +160,15 @@ export class ProjectsController {
       });
       await trx.deleteFrom('projects').where('id', '=', project.id).execute();
     });
+    if (this.temporal) {
+      const temporal = this.temporal;
+      await Promise.all(
+        schedules.map((s) =>
+          deleteTemporalSchedule(temporal, s.id).catch((e: unknown) =>
+            this.logger.warn(`Could not delete Temporal schedule ${s.id} of deleted project ${project.slug}: ${String(e)}`),
+          ),
+        ),
+      );
+    }
   }
 }

@@ -25,7 +25,10 @@ export interface RunView {
   environment: string | null;
   status: Run['status'];
   selection: Record<string, unknown>;
+  /** `api`, or `schedule` for runs a schedule started. */
   trigger: string;
+  /** The schedule that started the run; null for other runs, and after the schedule is deleted. */
+  scheduleId: string | null;
   createdBy: string;
   queuedAt: string;
   startedAt: string | null;
@@ -69,6 +72,7 @@ function runView(r: Run, slug: string): RunView {
     status: r.status,
     selection: r.selection,
     trigger: r.trigger,
+    scheduleId: r.schedule_id,
     createdBy: r.created_by,
     queuedAt: r.queued_at.toISOString(),
     startedAt: iso(r.started_at),

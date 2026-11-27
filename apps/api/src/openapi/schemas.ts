@@ -87,7 +87,8 @@ export const Run = z
     environment: z.string().nullable(),
     status: z.enum(RUN_STATUSES),
     selection: z.record(z.string(), z.unknown()).describe('paths, tags, excludeTags, row and failFast as requested'),
-    trigger: z.string(),
+    trigger: z.string().describe('api, or schedule for runs a schedule started'),
+    scheduleId: Id.nullable().describe('The schedule that started the run'),
     createdBy: z.string(),
     queuedAt: Timestamp,
     startedAt: Timestamp.nullable(),
@@ -138,3 +139,21 @@ export const Step = z
 
 export const RunDetail = Run.extend({ steps: z.array(Step) });
 export const RunList = z.strictObject({ runs: z.array(Run), next: Id.nullable().describe('Pass as before= to get the next page') });
+
+export const Schedule = z
+  .strictObject({
+    id: Id,
+    name: z.string(),
+    project: ProjectRef,
+    cron: z.string().describe('Five fields: minute, hour, day of month, month, day of week'),
+    timezone: z.string().describe('IANA time zone the cron expression is read in'),
+    environment: z.string().nullable(),
+    selection: z.strictObject({ paths: z.array(z.string()), tags: z.array(z.string()), excludeTags: z.array(z.string()), failFast: z.boolean() }),
+    paused: z.boolean(),
+    createdBy: z.string(),
+    createdAt: Timestamp,
+    updatedAt: Timestamp,
+    nextRuns: z.array(Timestamp).nullable().describe('The next times it fires; null when Temporal cannot be asked'),
+    lastRun: z.strictObject({ id: Id, status: z.enum(RUN_STATUSES), queuedAt: Timestamp }).nullable().describe('The newest run it started'),
+  });
+export const ScheduleList = z.strictObject({ schedules: z.array(Schedule) });

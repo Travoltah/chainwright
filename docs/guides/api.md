@@ -152,7 +152,30 @@ curl -s -X POST $API/v1/runs/$STOP/cancel -H "$AUTH" | jq '{id, status, error: .
 code `run_finished`. A step that waits between
 retries (`retry: { attempts: 20, delay: 1m }`) is cancelled at once, without waiting for its next check.
 
-## 10. Secrets
+## 10. Schedule runs
+
+A schedule starts a run on a cron expression (minute, hour, day of month, month, day of week), read in its time
+zone. The selection works like a run request, and the flows and environment are read when it fires:
+
+```bash
+curl -s -X POST $API/v1/projects/examples/schedules -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"name": "weekday-smoke", "cron": "0 6 * * 1-5", "timezone": "UTC", "environment": "public", "paths": ["public-api-smoke.flow.yaml"]}' \
+  | jq '{name, cron, timezone, nextRuns: .nextRuns[:3]}'
+```
+
+Start its run now, then pause it (`"paused": false` resumes it):
+
+```bash
+curl -s -X POST $API/v1/projects/examples/schedules/weekday-smoke/trigger -H "$AUTH" | jq '{name, lastRun}'
+curl -s -X PATCH $API/v1/projects/examples/schedules/weekday-smoke -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"paused": true}' | jq '{name, paused}'
+```
+
+`GET /v1/projects/examples/schedules/weekday-smoke` shows `lastRun` once the run is stored. Its runs have
+`"trigger": "schedule"`. If a scheduled run cannot start (for example its environment was deleted), it is stored
+as `error` with a message saying what to fix. `DELETE` removes the schedule and keeps its runs.
+
+## 11. Secrets
 
 Flows read secrets as `${secrets.name}`. On the server, each secret is a file in `deploy/compose/secrets/`, named
 after it and holding only the value. Git ignores these files:
@@ -165,7 +188,7 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin
 A run reads only the secrets it needs, when it starts. Values are masked everywhere and never stored. A missing
 secret makes its step fail with a message naming the file to add.
 
-## 11. A token for CI
+## 12. A token for CI
 
 Give CI a `runner` token limited to one project, with an expiry:
 

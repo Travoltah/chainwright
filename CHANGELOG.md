@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- The orchestrator reads the flows folder (`CW_FLOWS_ROOT`) to prepare scheduled runs; Docker Compose mounts the same `/flows` into it as into the API. Choosing flows for a run (`prepareRun`, `projectFolder`) moved from the API to `packages/runs`.
 - Docker Compose: the `minio` service is replaced by `evidence` (SeaweedFS), because MinIO no longer publishes container images. `.env` now uses `EVIDENCE_ACCESS_KEY` and `EVIDENCE_SECRET_KEY` instead of `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`.
 - The JUnit suite for flows that did not run is now named "Not run (stopped by --fail-fast or a cancellation)".
 - The control-plane schema, migrations and connection helpers moved from `apps/api/src/db` to a new shared package, `packages/store` (`@chainwright/store`). The orchestrator now needs the `CW_DB_*` settings and serves the queues in `CW_WORKER_QUEUES`.
@@ -17,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Schedules ([ADR 0019](docs/adr/0019-schedules.md)): `POST /v1/projects/:projectId/schedules` creates a Temporal schedule from a five-field cron expression, a time zone, an environment and a selection; `GET`, `PATCH` (change, pause, resume), `DELETE` and `POST .../trigger` (run now). When it fires, the orchestrator's `scheduledRun` workflow stores a fresh run from the flows and environment as they are then and runs it; runs show `trigger: "schedule"` and `scheduleId`. Needs `CW_RUN_EXECUTOR=temporal`. New table `schedules` and column `runs.schedule_id` (migration `0005_schedules`).
 - Evidence files ([ADR 0018](docs/adr/0018-evidence-storage.md)): screenshots and transcripts are uploaded to S3-compatible storage (`CW_ARTIFACTS_*` settings on the API and the orchestrator), and `GET /v1/runs/:runId` gives each file a short-lived signed download link (`download.url`, 15 minutes by default). Docker Compose gains an `evidence` service (SeaweedFS, S3 API on port 8333).
 - `POST /v1/runs/:runId/cancel` cancels a run in both executor modes: the running step stops, the rest is skipped, cleanup steps still run, later flows are listed as not run, and the run ends `cancelled` (audit `run.cancel`). The engine's `runFlow`, `runFlowForRows` and `runSuite` take a `signal`; teardown steps are never interrupted, and a wait between retries ends at once.
 - Durable waits: in Temporal mode each retry attempt is its own `runStep` activity and the retry delay is a workflow timer, so a step that polls every few minutes holds no worker while it waits (engine option `durableRetries`). Workers send heartbeats every second so a cancellation stops a running step within seconds.

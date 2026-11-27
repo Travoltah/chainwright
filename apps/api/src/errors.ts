@@ -1,5 +1,6 @@
 import { Catch, HttpException, HttpStatus, Logger, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { RunSelectionError } from '@chainwright/runs';
 
 /** The body of every error response (ADR 0016). */
 export interface ErrorBody {
@@ -50,6 +51,10 @@ export class ErrorFilter implements ExceptionFilter {
 function describe(exception: unknown, req: Request): [number, ErrorBody] {
   if (exception instanceof ApiError) {
     return [exception.status, errorBody(exception.code, exception.message, exception.details)];
+  }
+  // A run selection that cannot run, from the shared run preparation (@chainwright/runs).
+  if (exception instanceof RunSelectionError) {
+    return [exception.status, errorBody(exception.code, exception.message)];
   }
   // Express middleware errors (body parser, path decoding) arrive wrapped by Nest with the original as `cause`.
   const original = exception instanceof HttpException ? exception.cause : exception;

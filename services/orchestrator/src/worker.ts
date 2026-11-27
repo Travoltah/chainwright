@@ -19,6 +19,8 @@ export interface WorkersOptions {
   secrets?: SecretProvider;
   /** Where screenshots and transcripts are uploaded. Without it, screenshots are not kept. */
   artifacts?: ArtifactStore;
+  /** The flows folder, for runs started by schedules. Without it, scheduled runs end in error. */
+  flowsRoot?: string;
   /** Queues to serve. Default: all of them. */
   queues?: QueueName[];
   /** A name for this worker, used in its own queue. Default: host name, process id and random letters. */
@@ -45,6 +47,7 @@ export async function createWorkers(options: WorkersOptions): Promise<RunningWor
     pool,
     ...(options.secrets ? { secrets: options.secrets } : {}),
     ...(options.artifacts ? { artifacts: options.artifacts } : {}),
+    ...(options.flowsRoot !== undefined ? { flowsRoot: options.flowsRoot } : {}),
     ...(workerQueue !== undefined ? { workerQueue } : {}),
   });
 

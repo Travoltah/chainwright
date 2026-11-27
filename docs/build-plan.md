@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M2 Temporal orchestrator (M1 Control-plane API is complete)
-- **Next slice:** 2.8
-- **Last completed:** 2.7 Evidence in S3 storage: screenshots and transcripts uploaded, signed download links, SeaweedFS in Compose
+- **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
+- **Next slice:** 3.1
+- **Last completed:** 2.8 Schedules: Temporal schedules through the API, scheduledRun prepares and runs a fresh run, M2 complete
 
 ### Waiting on you
 
@@ -150,7 +150,8 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
   Compose; MinIO's images are no longer published, [ADR 0018](adr/0018-evidence-storage.md)), and the API returns
   short-lived download links.
   *Done when:* a web flow run through the API shows its screenshots through those links.
-- [ ] **2.8 Schedules.** Temporal schedules managed through `POST /v1/projects/:projectId/schedules` (cron, suite and environment).
+- [x] **2.8 Schedules.** Temporal schedules managed through `POST /v1/projects/:projectId/schedules` (cron, suite and
+  environment); when one fires, the orchestrator prepares a fresh run ([ADR 0019](adr/0019-schedules.md)).
   *Done when:* a schedule triggers a run in the test environment.
 
 ### M3 LLM gateway (`services/llm-gateway`)
@@ -281,3 +282,6 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   with Chromium that serves `CW_WORKER_QUEUES=web` (found in 2.7).
 - **Evidence retention:** deleting a project deletes its runs but not their files in evidence storage. Delete a run's
   `runs/<run id>/` objects with it, and add a retention period (found in 2.7).
+- **The orchestrator's first start on a fresh stack:** the worker can connect before Temporal has created its
+  `default` namespace, and then exits with a raw `TransportError` ("Namespace default is not found"); Docker
+  restarts it and it works. `connectToTemporal` should wait for the namespace too, and say so plainly (found in 2.8).

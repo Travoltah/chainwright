@@ -5,9 +5,18 @@
  */
 import type { StepStatus } from '@chainwright/engine';
 import type { FlowRunStatus } from '@chainwright/store';
-import { QUEUES, type QueueName, type RunProblem, type SuiteRunOutput } from '@chainwright/runs/workflow-api';
+import { QUEUES, type QueueName, type RunProblem, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs/workflow-api';
 
-export { QUEUES, WORKFLOWS, type QueueName, type RunProblem, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs/workflow-api';
+export {
+  QUEUES,
+  WORKFLOWS,
+  type QueueName,
+  type RunProblem,
+  type ScheduledRunInput,
+  type ScheduledRunOutput,
+  type SuiteRunInput,
+  type SuiteRunOutput,
+} from '@chainwright/runs/workflow-api';
 export const QUEUE_NAMES = Object.keys(QUEUES) as QueueName[];
 
 /** The task queue a step of this channel runs on. */
@@ -88,8 +97,25 @@ export interface FlowRunOutput {
   steps: number;
 }
 
+/** What startScheduledRun did: the run is stored and ready for suiteRun, or it could not start (and why). */
+export type ScheduledStart =
+  | { status: 'ready'; run: SuiteRunInput }
+  | {
+      status: 'not_run';
+      /** The run stored as `error` with the reason; absent when the schedule no longer exists. */
+      runId?: string;
+      reason: string;
+    };
+
 /** Activities on the flows queue. */
 export interface FlowActivities {
+  /**
+   * Stores a run for a schedule that fired: reads the schedule, its environment and the flows folder as they are
+   * now, and snapshots the selected flows. Calling it again with the same run id prepares the same run again.
+   */
+  startScheduledRun(input: { scheduleId: string; runId: string }): Promise<ScheduledStart>;
+  /** Ends a run that has not finished in `error` with this reason (a problem in Chainwright, not in the flows). */
+  failRun(input: { runId: string; reason: string }): Promise<void>;
   planFlow(runFlowId: string): Promise<FlowPlan>;
   finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput>;
   /** Stores the run's status, summary and JUnit report from its stored steps. */

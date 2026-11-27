@@ -42,12 +42,15 @@ chainwright/
 │        │  ├─ document.ts    ROUTES and buildOpenApiDocument()
 │        │  └─ openapi.controller.ts  GET /openapi.json
 │        ├─ runs/
-│        │  ├─ selection.ts   Run request body; paths, tags and row to suite entries
+│        │  ├─ selection.ts   Run request body (choosing flows is in @chainwright/runs)
 │        │  ├─ executor.ts    RunExecutor, InProcessRunExecutor, markInterruptedRuns()
 │        │  ├─ temporal-executor.ts  TemporalRunExecutor: snapshot, start suiteRun, wait
 │        │  ├─ watcher.ts     RunWatcher: LISTEN for run events, with polling
 │        │  ├─ events.ts      Run events, their ids, replay from the database, RunEventHub
 │        │  └─ runs.controller.ts  /v1/projects/:projectId/runs, /v1/runs/:runId[/junit|/events]
+│        ├─ schedules/
+│        │  ├─ cron.ts        cronProblem(), timezoneProblem(): plain messages per field
+│        │  └─ schedules.controller.ts  /v1/projects/:projectId/schedules, Temporal schedules
 │        ├─ environments/
 │        │  ├─ content.ts     Environment body, secret-value checks, --env-file validation
 │        │  ├─ lookup.ts      findEnvironment(), with the names that exist when it is missing
@@ -59,7 +62,8 @@ chainwright/
 ├─ packages/
 │  ├─ runs/                   Run records (@chainwright/runs), shared by the API and the orchestrator
 │  │  └─ src/
-│  │     ├─ workflow-api.ts   Queue and workflow names, suiteRun input; no imports (workflow-safe)
+│  │     ├─ workflow-api.ts   Queue and workflow names, suiteRun and scheduledRun inputs; no imports (workflow-safe)
+│  │     ├─ selection.ts      prepareRun(), projectFolder(): paths, tags and row to suite entries
 │  │     ├─ snapshot.ts       snapshotFlows(), snapshotSuite(): run_flows rows per flow and data row
 │  │     ├─ results.ts        stepRow(), summarise(), storedSuite(), finishStoredRun(), notifyRun()
 │  │     └─ artifacts.ts      S3ArtifactStore, storeEvidence(), withDownloadLinks(), CW_ARTIFACTS_* settings
@@ -67,7 +71,7 @@ chainwright/
 │  │  └─ src/
 │  │     ├─ database.ts       Pool, waitForDatabase, migrateToLatest, plain startup errors
 │  │     ├─ types.ts          Kysely table types
-│  │     └─ migrations/       0001_initial … 0004_orchestration, listed in index.ts
+│  │     └─ migrations/       0001_initial … 0005_schedules, listed in index.ts
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/
 │  │     ├─ schema.ts         Zod schema for flows and steps, per channel
@@ -106,12 +110,13 @@ chainwright/
 │     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)
 │     └─ src/
 │        ├─ types.ts          Queues, workflow and activity inputs and outputs; no Node imports (workflow-safe)
-│        ├─ workflows.ts      suiteRun (flowRun children, failFast, finishRun); flowRun: one activity per step
+│        ├─ workflows.ts      scheduledRun; suiteRun (flowRun children, failFast, finishRun); flowRun: one activity per step
 │        ├─ activities.ts     planFlow, runStep (idempotent, heartbeats), endRun, finishFlow, finishRun
+│        ├─ scheduled.ts      startScheduledRun(), failRun(): runs for schedules that fire
 │        ├─ pool.ts           AdapterPool: keeps a run's browser between web steps
 │        ├─ worker.ts         createWorkers() (one per queue + this worker's own), connectToTemporal()
 │        ├─ client.ts         startFlowRun()
-│        ├─ config.ts         CW_TEMPORAL_*, CW_WORKER_QUEUES, CW_DB_*, CW_SECRETS_DIR
+│        ├─ config.ts         CW_TEMPORAL_*, CW_WORKER_QUEUES, CW_DB_*, CW_SECRETS_DIR, CW_FLOWS_ROOT
 │        └─ main.ts           Worker process
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)

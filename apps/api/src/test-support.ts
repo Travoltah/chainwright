@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { SecretProvider } from '@chainwright/engine';
+import type { Client } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { FolderSecretProvider } from '@chainwright/engine';
 import { createWorkers, type RunningWorkers } from '@chainwright/orchestrator';
@@ -51,6 +52,8 @@ export const pgServer: ApiConfig['db'] = {
 
 export interface TestApi {
   db: Db;
+  /** The Temporal client the API uses, in temporal mode. */
+  temporal?: Client;
   app: NestExpressApplication;
   base: string;
   /** Sends a request with an optional bearer token and JSON body; returns status, headers and parsed body. */
@@ -100,6 +103,7 @@ export async function startTestApi(
     const workers = await createWorkers({
       connection: env.nativeConnection,
       db,
+      flowsRoot: config.flowsRoot,
       ...(secrets ? { secrets } : {}),
       ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     });
@@ -120,6 +124,7 @@ export async function startTestApi(
     db,
     app,
     base,
+    ...(temporal ? { temporal: temporal.env.client } : {}),
     call: async (method, path, opts = {}) => {
       const headers: Record<string, string> = {};
       if (opts.token !== undefined) headers['authorization'] = `Bearer ${opts.token}`;
