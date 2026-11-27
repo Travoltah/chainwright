@@ -2,7 +2,7 @@
   "name": "@chainwright/author",
   "version": "0.1.0",
   "private": true,
-  "description": "AI Author for Chainwright: compiles plain-English step intents into runnable channel details with Claude, validated before use.",
+  "description": "AI Author for Chainwright: compiles plain-English step intents into runnable channel details with a model through @chainwright/llm, validated before use.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -19,9 +19,12 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
     "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/llm": "0.1.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
   }
 }

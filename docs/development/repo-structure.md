@@ -83,10 +83,16 @@ chainwright/
 │  │     ├─ tags.ts           Tag filters for suites
 │  │     ├─ web.ts            Web actions and element targets (parsing, descriptions)
 │  │     └─ duration.ts       "30s" to milliseconds
+│  ├─ llm/                    One interface for AI calls (@chainwright/llm), ADR 0020
+│  │  └─ src/
+│  │     ├─ types.ts          LlmClient, LlmRequest, LlmResponse, LlmError
+│  │     ├─ claude.ts         ClaudeProvider (Messages API) and plain Claude error messages
+│  │     ├─ openai-compatible.ts  OpenAiCompatibleProvider (Chat Completions over fetch)
+│  │     └─ create.ts         createLlmClient(): a client from provider, model and base URL
 │  ├─ author/                 AI Author: plain-English intents to runnable steps
 │  │  └─ src/
 │  │     ├─ author.ts         Choose steps, validate proposals, retry, write back into the YAML
-│  │     ├─ compiler.ts       StepCompiler interface and ClaudeCompiler (Messages API)
+│  │     ├─ compiler.ts       StepCompiler interface and LlmCompiler (any LlmClient)
 │  │     └─ prompt.ts         System prompt, format reference, per-step prompt, output schema
 │  └─ engine/                 Run engine
 │     └─ src/

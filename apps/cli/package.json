@@ -19,6 +19,7 @@
     "@chainwright/engine": "0.1.0",
     "@chainwright/flow-schema": "0.1.0",
     "yaml": "^2.9.1",
-    "@chainwright/author": "0.1.0"
+    "@chainwright/author": "0.1.0",
+    "@chainwright/llm": "0.1.0"
   }
 }

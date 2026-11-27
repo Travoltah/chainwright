@@ -124,8 +124,10 @@ Secret values are masked as `••••` in the step list, JSON output and JUn
 
 Turns plain-English steps (`intent` without channel details) into runnable steps with Claude. Shows a proposal
 by default; `--write` saves it. Options: `--write`, `--step <id>` (repeatable), `--env-file`, `--page <url or /path>`,
-`--spec <file>`, `--model <id>` (default `claude-opus-5-5`), `--effort <level>` (default `high`), `--json`.
-Needs `ANTHROPIC_API_KEY` or an `ant auth login` profile. Exit codes: `0` compiled or nothing to do, `1` a step
+`--spec <file>`, `--provider <claude|openai-compatible>` (default `claude`), `--base-url <url>` (OpenAI-compatible
+server, with `--provider openai-compatible`), `--model <id>` (default `claude-opus-5-5`; required for
+`openai-compatible`), `--effort <level>` (default `high`, Claude only), `--json`. Claude needs
+`ANTHROPIC_API_KEY` or an `ant auth login` profile; an OpenAI-compatible server reads `OPENAI_API_KEY` when set. Exit codes: `0` compiled or nothing to do, `1` a step
 failed, `2` usage error, `3` a step needs information. Full guide: [AI Author](ai-author.md).
 
 ## Exit codes

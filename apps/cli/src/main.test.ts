@@ -370,6 +370,57 @@ describe('cw', () => {
       await writeFile(join(dir, 'huge.yaml'), 'x'.repeat(400_001));
       assert.equal(await main(['author', 'author-q.flow.yaml', '--spec', 'huge.yaml'], io), EXIT.usage);
       assert.match(io.errors.at(-1) ?? '', /too large to send/);
+      assert.equal(await main(['author', 'author-q.flow.yaml', '--provider', 'gpt'], io), EXIT.usage);
+      assert.match(io.errors.at(-1) ?? '', /--provider must be one of claude, openai-compatible; got "gpt"/);
+    });
+
+    it('explains provider settings that cannot work, before sending anything', async () => {
+      await writeFile(join(dir, 'author-p.flow.yaml'), FLOW.replace('cli.author', 'cli.author-p'));
+      const io = fakeIo(dir);
+      assert.equal(await main(['author', 'author-p.flow.yaml', '--provider', 'openai-compatible', '--model', 'qwen3'], io), EXIT.usage);
+      assert.match(io.errors.at(-1) ?? '', /needs a base URL and a model/);
+      assert.equal(await main(['author', 'author-p.flow.yaml', '--base-url', 'http://localhost:11434/v1'], io), EXIT.usage);
+      assert.match(io.errors.at(-1) ?? '', /only used with the openai-compatible provider/);
+    });
+
+    it('compiles through an OpenAI-compatible server with --provider and --base-url', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      let auth: string | undefined;
+      const llm = createServer((req, res) => {
+        let text = '';
+        req.on('data', (c) => (text += String(c)));
+        req.on('end', () => {
+          bodies.push(JSON.parse(text) as Record<string, unknown>);
+          auth = req.headers.authorization;
+          const content = JSON.stringify({
+            status: 'compiled',
+            step_yaml: 'request: { url: "${env.api}/users/1" }\nassert: { status: 200 }',
+            questions: [],
+            notes: '',
+            confidence: 0.8,
+          });
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ model: 'local-model', choices: [{ finish_reason: 'stop', message: { content } }], usage: {} }));
+        });
+      });
+      await new Promise<void>((r) => llm.listen(0, '127.0.0.1', r));
+      try {
+        const port = (llm.address() as AddressInfo).port;
+        await writeFile(join(dir, 'author-o.flow.yaml'), FLOW.replace('cli.author', 'cli.author-o'));
+        await writeFile(join(dir, 'author-env.yaml'), `env:\n  api: ${baseUrl}\n`);
+        const io = fakeIo(dir, { OPENAI_API_KEY: 'local-test-key' });
+        const args = ['author', 'author-o.flow.yaml', '--env-file', 'author-env.yaml', '--provider', 'openai-compatible', '--base-url', `http://127.0.0.1:${port}/v1`, '--model', 'local-model', '--write'];
+        assert.equal(await main(args, io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+        assert.match(io.lines.join('\n'), /with local-model/);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0]?.model, 'local-model');
+        assert.equal(auth, 'Bearer local-test-key');
+        assert.match(await readFile(join(dir, 'author-o.flow.yaml'), 'utf8'), /Chainwright Author \(local-model\)/);
+        const run = fakeIo(dir);
+        assert.equal(await main(['run', 'author-o.flow.yaml', '--env-file', 'author-env.yaml'], run), EXIT.ok, run.lines.join('\n'));
+      } finally {
+        await new Promise<void>((r) => llm.close(() => r()));
+      }
     });
   });
 

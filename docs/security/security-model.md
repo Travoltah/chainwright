@@ -56,7 +56,7 @@ See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connecti
 
 ## AI Author
 
-**Sent to Claude** for each step it compiles: the flow's name, description, context values, every step's id,
+**Sent to the model** (Claude by default, or the OpenAI-compatible server named with `--base-url`) for each step it compiles: the flow's name, description, context values, every step's id,
 channel, name and intent, the names of values earlier steps save, `env.` key names (not values), dataset column
 names (not rows), names of secrets already used (never values), and, when you ask for them, the page's
 accessibility snapshot (`--page`) and the API definition (`--spec`).

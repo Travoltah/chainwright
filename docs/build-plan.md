@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
-- **Next slice:** 3.1
-- **Last completed:** 2.8 Schedules: Temporal schedules through the API, scheduledRun prepares and runs a fresh run, M2 complete
+- **Next slice:** 3.2
+- **Last completed:** 3.1 LLM interface: `packages/llm` with Claude and OpenAI-compatible providers, the Author runs through it (ADR 0020)
 
 ### Waiting on you
 
@@ -159,7 +159,7 @@ always run cleanup. This follows ADRs [0002](adr/0002-temporal-orchestration.md)
 Goal: every AI call goes through one place that redacts personal data, enforces budgets and keeps an
 audit log ([ADR 0006](adr/0006-llm-gateway.md)).
 
-- [ ] **3.1 Design and provider interface.** A `packages/llm` client interface. A Claude provider
+- [x] **3.1 Design and provider interface.** A `packages/llm` client interface. A Claude provider
   moved out of `packages/author`, plus an OpenAI-compatible provider.
   *Done when:* the Author runs through the interface with no change in behaviour, and its tests still pass.
 - [ ] **3.2 Gateway service.** HTTP service with routing by task (author, heal, triage), provider

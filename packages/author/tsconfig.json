@@ -3,8 +3,21 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["src"],
-  "references": [{ "path": "../flow-schema" }]
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../flow-schema"
+    },
+    {
+      "path": "../llm"
+    }
+  ]
 }

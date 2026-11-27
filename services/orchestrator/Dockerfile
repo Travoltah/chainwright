@@ -10,6 +10,7 @@ COPY packages/flow-schema/package.json packages/flow-schema/
 COPY packages/engine/package.json packages/engine/
 COPY packages/store/package.json packages/store/
 COPY packages/runs/package.json packages/runs/
+COPY packages/llm/package.json packages/llm/
 COPY packages/author/package.json packages/author/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
@@ -28,6 +29,7 @@ COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
 COPY --from=build /repo/packages/engine/package.json packages/engine/
 COPY --from=build /repo/packages/store/package.json packages/store/
 COPY --from=build /repo/packages/runs/package.json packages/runs/
+COPY --from=build /repo/packages/llm/package.json packages/llm/
 COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/

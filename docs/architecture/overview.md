@@ -86,7 +86,8 @@ flowchart TB
 | `packages/flow-schema` | Flow format: schema, parser, semantic validator, `${...}` expression language. No runtime dependencies beyond `zod` and `yaml`, so the studio, CLI and agents can all share it. |
 | `packages/engine` | Runs a flow: interpolation, adapters, extraction, assertions, retries, timeouts, masking, reports. See [engine.md](engine.md). |
 | `packages/store` | The control-plane Postgres schema, migrations and connection helpers, shared by the API and the orchestrator. |
-| `packages/author` | The AI Author: compiles plain-English intents into validated steps with Claude. See [AI Author](../guides/ai-author.md). |
+| `packages/llm` | One provider-neutral interface for AI calls (`LlmClient`), with Claude and OpenAI-compatible providers. See [ADR 0020](../adr/0020-llm-interface.md). |
+| `packages/author` | The AI Author: compiles plain-English intents into validated steps through `packages/llm`. See [AI Author](../guides/ai-author.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
 | `packages/runs` | Run records shared by the API and the orchestrator: flow snapshots, step rows, summaries, JUnit from stored steps, workflow names. |

@@ -2,7 +2,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import type { ClaudeCompilerOptions, StepCompiler } from '@chainwright/author';
+import type { CompilerOptions, StepCompiler } from '@chainwright/author';
 import { CHANNEL_LABELS, type Issue } from '@chainwright/flow-schema';
 import {
   findFlowFiles as findInFolders,
@@ -26,8 +26,8 @@ export interface Io {
   env: Record<string, string | undefined>;
   cwd: string;
   color: boolean;
-  /** Creates the AI Author's model client. Tests inject a scripted one; the default is Claude. */
-  makeCompiler?: (options: ClaudeCompilerOptions) => StepCompiler;
+  /** Creates the AI Author's model client. Tests inject a scripted one; the default is createCompiler (Claude unless --provider says otherwise). */
+  makeCompiler?: (options: CompilerOptions) => StepCompiler;
 }
 
 /** A mistake in how cw was called; reported without a stack trace, exit code 2. */

@@ -105,8 +105,10 @@ The Author also knows your flow's context values, the dataset's columns, and wha
 | `--env-file <file>` | Environment file: `env:` names, `data:` defaults and `web:` settings for `--page` |
 | `--page <url or /path>` | Ground web steps in the real page |
 | `--spec <file>` | Ground API steps in an API definition |
-| `--model <id>` | Claude model, default `claude-opus-5-5` |
-| `--effort <level>` | `low`, `medium`, `high` (default), `xhigh` or `max`. Higher thinks harder and costs more |
+| `--provider <name>` | `claude` (default) or `openai-compatible`. See [Other models](#other-models) |
+| `--base-url <url>` | API root of an OpenAI-compatible server, e.g. `http://localhost:11434/v1`. Only with `--provider openai-compatible` |
+| `--model <id>` | Model, default `claude-opus-5-5` for Claude. Required for `openai-compatible` |
+| `--effort <level>` | `low`, `medium`, `high` (default), `xhigh` or `max`. Higher thinks harder and costs more. Claude only |
 | `--json` | Print the results as JSON |
 
 Exit codes: `0` all compiled (or nothing to compile), `1` a step failed, `2` usage error, `3` a step needs information.
@@ -122,7 +124,29 @@ Exit codes: `0` all compiled (or nothing to compile), `1` a step failed, `2` usa
   is accepted.
 
 See [ADR 0015](../adr/0015-ai-author.md) for the design decisions and the
-[security model](../security/security-model.md#ai-author) for what is sent to Claude.
+[security model](../security/security-model.md#ai-author) for what is sent to the model.
+
+## Other models
+
+The Author can use any server that speaks the OpenAI Chat Completions API: OpenAI itself, or a model you run
+yourself with vLLM, Ollama or LM Studio. Nothing then goes to Anthropic.
+
+```bash
+# A local Ollama server; no key needed
+cw author flows/login.flow.yaml --provider openai-compatible --base-url http://localhost:11434/v1 --model qwen3
+
+# OpenAI
+export OPENAI_API_KEY=sk-...
+cw author flows/login.flow.yaml --provider openai-compatible --base-url https://api.openai.com/v1 --model gpt-5
+```
+
+The model must support structured output (`response_format` with a strict JSON Schema); most current servers
+do. Refusal fallback, prompt caching and `--effort` are Claude features and do not apply. Smaller models get
+more steps wrong; every proposal is still validated before it is accepted, so the cost is failed steps, not
+broken files.
+
+All AI calls go through `packages/llm` ([ADR 0020](../adr/0020-llm-interface.md)). The LLM gateway (coming
+next) will add routing, redaction and budgets in one place.
 
 ## Costs
 

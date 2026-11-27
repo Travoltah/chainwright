@@ -14,6 +14,9 @@
       "path": "packages/runs"
     },
     {
+      "path": "packages/llm"
+    },
+    {
       "path": "packages/author"
     },
     {

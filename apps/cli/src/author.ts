@@ -4,13 +4,13 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
-import { authorFlow, ClaudeCompiler, type ClaudeCompilerOptions, type Effort, type Grounding, type StepAuthorResult } from '@chainwright/author';
+import { authorFlow, createCompiler, type CompilerOptions, type Effort, type Grounding, type StepAuthorResult } from '@chainwright/author';
+import { EFFORTS, PROVIDERS, type ProviderName } from '@chainwright/llm';
 import { CHANNEL_LABELS, parseFlow, type Channel } from '@chainwright/flow-schema';
 import { WebAdapter } from '@chainwright/engine';
 import { loadFlowFile } from './flows.js';
 import { EXIT, UsageError, emptyEnvFile, loadEnvFile, paint, type Io } from './shared.js';
 
-const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 const MAX_SPEC_CHARS = 400_000;
 
 interface AuthorArgs {
@@ -20,6 +20,8 @@ interface AuthorArgs {
   envFile?: string;
   page?: string;
   spec?: string;
+  provider?: ProviderName;
+  baseUrl?: string;
   model?: string;
   effort?: Effort;
   json: boolean;
@@ -40,6 +42,11 @@ function parseAuthorArgs(args: string[]): AuthorArgs {
     else if (a === '--page') out.page = value('a URL or a path such as /login');
     else if (a === '--spec') out.spec = value('an API definition file, e.g. openapi.yaml');
     else if (a === '--model') out.model = value('a model id, e.g. claude-opus-5-5');
+    else if (a === '--provider') {
+      const v = value(`one of ${PROVIDERS.join(', ')}`);
+      if (!PROVIDERS.includes(v as ProviderName)) throw new UsageError(`--provider must be one of ${PROVIDERS.join(', ')}; got "${v}"`);
+      out.provider = v as ProviderName;
+    } else if (a === '--base-url') out.baseUrl = value('the API root of an OpenAI-compatible server, e.g. http://localhost:11434/v1');
     else if (a === '--effort') {
       const v = value(`one of ${EFFORTS.join(', ')}`);
       if (!EFFORTS.includes(v as Effort)) throw new UsageError(`--effort must be one of ${EFFORTS.join(', ')}; got "${v}"`);
@@ -100,8 +107,18 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
     grounding.apiSpec = { name: basename(opts.spec), text };
   }
 
-  const compilerOptions: ClaudeCompilerOptions = { ...(opts.model ? { model: opts.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}) };
-  const compiler = io.makeCompiler ? io.makeCompiler(compilerOptions) : new ClaudeCompiler(compilerOptions);
+  const compilerOptions: CompilerOptions = {
+    ...(opts.provider ? { provider: opts.provider } : {}),
+    ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.effort ? { effort: opts.effort } : {}),
+  };
+  let compiler;
+  try {
+    compiler = io.makeCompiler ? io.makeCompiler(compilerOptions) : createCompiler(compilerOptions, io.env);
+  } catch (e) {
+    throw new UsageError((e as Error).message);
+  }
   const channelOf = new Map(
     [...parsed.flow.setup, ...parsed.flow.steps, ...parsed.flow.teardown].map((s) => [s.id, s.channel as Channel]),
   );

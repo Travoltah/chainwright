@@ -35,7 +35,10 @@ Next to the code, as `*.test.ts`:
 | `packages/flow-schema/src/web.test.ts` | Web actions and targets: every action type, nesting, plain-English mistakes, line numbers, typed-password warning |
 | `packages/engine/src/adapters/web.test.ts` | Real Chromium against a local test portal: login and checks across steps, values and regex extraction, masking, screenshots, session isolation per row, failed checks, missing / not-ready / ambiguous elements, base URL; web settings (skipped if Chromium is not installed) |
 | `packages/author/src/author.test.ts` | Author with a scripted model: step selection, prompt contents (available values, untrusted page data), validation feedback and correction, giving up without changing the file, questions, errors, comments and kept fields |
-| `packages/author/src/compiler.test.ts` | Claude request shape (model, structured output, caching, refusal fallback, effort), retries continuing the conversation, refusals, truncation, malformed answers, API error messages. Uses a fake client; never calls the API |
+| `packages/author/src/compiler.test.ts` | `LlmCompiler` through `ClaudeProvider`: the exact Claude request (unchanged by the LLM interface), retries passing thinking blocks back, refusal, truncation and error messages; and through a scripted `LlmClient`: task, schema, text replay, provider names in messages. Never calls the API |
+| `packages/llm/src/claude.test.ts` | Claude provider: request shape (structured output, caching, refusal fallback, effort, token limit), replay of earlier turns, refusals with category, usage, `LlmError` codes and messages. Fake SDK client |
+| `packages/llm/src/openai-compatible.test.ts` | OpenAI-compatible provider against a local HTTP server: request body, key, JSON schema, refusals, truncation, every HTTP error, unreachable server, timeout, bad URL |
+| `packages/llm/src/create.test.ts` | Building a client from provider settings, and the messages for settings that cannot work |
 | `packages/engine/src/runner.test.ts` | End-to-end runs against a local HTTP server: chaining, failures and cleanup, masking, incomplete runs, retries, timeouts, JUnit |
 | `packages/engine/src/flow-source.test.ts` | Finding flow files, `isInside`, listing entries with rows and issues, datasets outside the root refused only when a root is given |
 | `packages/engine/src/secrets.test.ts` | Folder and environment secret providers, unsafe names, missing-secret hints, finding `${secrets.x}` in a flow |
@@ -93,7 +96,7 @@ CI starts a Postgres service container and sets these variables, so the integrat
 ## Writing tests
 
 - Prefer real behaviour over mocks: engine tests start a local HTTP server on a random port.
-- Never call the internet or the Claude API from tests; inject a scripted `StepCompiler` or a fake client. `examples/flows/public-api-smoke.flow.yaml` is for manual demos only.
+- Never call the internet or the Claude API from tests; inject a scripted `StepCompiler`, a scripted `LlmClient` or a fake client, or start a local OpenAI-compatible server. `examples/flows/public-api-smoke.flow.yaml` is for manual demos only.
 - Cover the user-facing message, not just the status, because messages are part of the product.
 - Every bug fix gets a test that fails without the fix.
 

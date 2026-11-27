@@ -28,7 +28,8 @@ be correct enough to run, safe (no secrets, no invented values), reviewable, and
   date and confidence above each compiled step.
 - **Safety:** secret values are never sent (only names); page and API content is wrapped in tags the model is
   told to treat as data, not instructions; server-side refusal fallback is enabled.
-- **Provider seam.** `StepCompiler` is an interface; `ClaudeCompiler` is the first implementation. The LLM
+- **Provider seam.** `StepCompiler` is an interface; `ClaudeCompiler` is the first implementation (since
+  [ADR 0020](0020-llm-interface.md), `LlmCompiler` on any `LlmClient` from `packages/llm`). The LLM
   gateway ([ADR 0006](0006-llm-gateway.md)) will sit behind the same interface.
 
 ## Consequences
