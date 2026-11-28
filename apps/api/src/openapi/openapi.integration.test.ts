@@ -69,6 +69,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   it('matches the documented schema for every route', async () => {
     await call('GET', '/health', undefined, undefined);
     await call('GET', '/openapi.json', undefined, undefined);
+    await call('GET', '/v1/me');
 
     const token = (await call('POST', '/v1/tokens', { name: 'ci', role: 'runner', expiresInDays: 30 })).body as { id: string };
     await call('GET', '/v1/tokens?includeRevoked=true');
