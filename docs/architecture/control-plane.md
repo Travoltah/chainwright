@@ -80,6 +80,8 @@ curl -X POST 127.0.0.1:3000/v1/tokens -H "Authorization: Bearer $CW_BOOTSTRAP_TO
 | 401 | `unauthenticated` | No `Authorization` header, or not in the form `Bearer <token>` |
 | 401 | `invalid_token`, `token_revoked`, `token_expired` | The token is unknown, revoked or past its expiry |
 | 403 | `forbidden` | The token's role is too low, or it would create or revoke a token above its own role |
+| 403 | `no_role` | A signed-in person has no Chainwright role in Keycloak |
+| 503 | `sign_in_unavailable` | The API cannot read Keycloak's signing keys to check a sign-in token |
 | 400 | `invalid_request` | The body or query is not valid; `details.issues` lists each field and problem |
 | 404 | `token_not_found`, `project_not_found`, `environment_not_found` | Missing, or outside the caller's project |
 
@@ -89,6 +91,36 @@ Errors always look like this, with a plain `message`. Bodies that are not valid 
 ```json
 { "error": { "code": "environment_not_found", "message": "Environment \"staging\" does not exist in project \"payments\". Pick one of: dev, uat, or create it with PUT /v1/projects/payments/environments/staging." } }
 ```
+
+## Single sign-on (built in slice 4.1)
+
+With `CW_OIDC_ISSUER` set, the API also accepts Keycloak access tokens, which is how studio users call it
+([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md), [studio guide](../guides/studio.md)). A bearer value that
+looks like a JWT is checked against the realm's signing keys, issuer, audience (`chainwright-api` by default) and
+expiry; anything else is treated as an API token, as before.
+
+- **Role:** the highest client role of `chainwright-api` in the token (`viewer` ... `owner`). No role: 403 `no_role`.
+  The role covers every project.
+- **Audit:** changes are recorded with the actor `user:<username>`.
+- **Actions:** each route that needs more than Viewer declares an action from `apps/api/src/auth/permissions.ts`:
+
+| Action | Lowest role | Routes |
+|---|---|---|
+| `projects.create`, `projects.update` | admin | `POST /v1/projects`, `PATCH /v1/projects/:projectId` |
+| `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
+| `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
+| `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |
+| `schedules.write` | admin | `POST`, `PATCH` and `DELETE` on schedules |
+| `schedules.trigger` | runner | `POST /v1/projects/:projectId/schedules/:scheduleId/trigger` |
+| `tokens.manage` | admin | every `/v1/tokens` route |
+
+`GET /v1/me` (any role) says who is calling and returns this table as `can`, for example
+`{"role": "viewer", "can": {"environments.write": false, ...}}`. The studio hides actions from it; the API still
+checks every request.
+
+Sign-in tokens need care with addresses: the issuer in tokens is the address browsers use
+(`http://localhost:8080/realms/chainwright` in Compose), while the API fetches keys from inside the network
+(`CW_OIDC_JWKS_URL=http://keycloak:8080/...`).
 
 ## Projects and environments (built in slice 1.5)
 
@@ -374,4 +406,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_ARTIFACTS_BUCKET`, `CW_ARTIFACTS_REGION` | Bucket (default `chainwright-evidence`, created on first use) and region (default `us-east-1`) |
 | `CW_ARTIFACTS_LINK_SECONDS` | How long download links work, 60 to 604800 seconds (default 900) |
 | `CW_RUN_EXECUTOR` | `in-process` (default) or `temporal` (default in Compose): where runs execute |
+| `CW_OIDC_ISSUER` | Optional. Turns on single sign-on: the issuer every Keycloak token must name, e.g. `http://localhost:8080/realms/chainwright` |
+| `CW_OIDC_JWKS_URL` | Where the API reads the issuer's signing keys (default: Keycloak's `/protocol/openid-connect/certs` under the issuer; in Compose, the `keycloak:8080` address) |
+| `CW_OIDC_AUDIENCE` | The audience tokens must carry, and the Keycloak client whose roles count (default `chainwright-api`) |
 | `CW_TEMPORAL_ADDRESS`, `CW_TEMPORAL_NAMESPACE` | Temporal frontend (`host:port`, default `localhost:7233`; `temporal:7233` in Compose) and namespace (default `default`), in `temporal` mode. The API retries for about a minute at start, then exits with a plain message |

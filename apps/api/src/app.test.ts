@@ -46,6 +46,12 @@ describe('API app', () => {
     assert.equal(body.error.code, 'unauthenticated');
   });
 
+  it('explains a sign-in token when single sign-on is not set up', async () => {
+    const res = await fetch(`${base}/v1/me`, { headers: { authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln' } });
+    assert.equal(res.status, 401);
+    assert.match(((await res.json()) as ErrorBody).error.message, /not set up for single sign-on \(CW_OIDC_ISSUER is not set\)/);
+  });
+
   it('explains a malformed Authorization header', async () => {
     const res = await fetch(`${base}/v1/tokens`, { headers: { authorization: 'Basic dXNlcjpwYXNz' } });
     assert.equal(res.status, 401);
@@ -133,6 +139,20 @@ describe('loadConfig', () => {
     assert.equal(config.db.port, 6543);
     assert.equal(config.db.database, 'cw');
     assert.equal(config.secretsDir, '/run/secrets');
+  });
+
+  it('reads single sign-on settings, with Keycloak defaults', () => {
+    assert.equal(loadConfig(baseEnv).oidc, undefined);
+    assert.deepEqual(loadConfig({ ...baseEnv, CW_OIDC_ISSUER: 'http://localhost:8080/realms/chainwright/' }).oidc, {
+      issuer: 'http://localhost:8080/realms/chainwright',
+      jwksUrl: 'http://localhost:8080/realms/chainwright/protocol/openid-connect/certs',
+      audience: 'chainwright-api',
+    });
+    const inCompose = loadConfig({ ...baseEnv, CW_OIDC_ISSUER: 'http://localhost:8080/realms/cw', CW_OIDC_JWKS_URL: 'http://keycloak:8080/realms/cw/protocol/openid-connect/certs', CW_OIDC_AUDIENCE: 'cw-api' }).oidc;
+    assert.equal(inCompose?.jwksUrl, 'http://keycloak:8080/realms/cw/protocol/openid-connect/certs');
+    assert.equal(inCompose?.audience, 'cw-api');
+    assert.throws(() => loadConfig({ ...baseEnv, CW_OIDC_AUDIENCE: 'cw-api' }), /CW_OIDC_ISSUER is not\. Set CW_OIDC_ISSUER to turn on single sign-on/);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_OIDC_ISSUER: 'keycloak' }), /CW_OIDC_ISSUER is "keycloak"; set it to a URL/);
   });
 
   it('lists every problem at once, in plain words', () => {

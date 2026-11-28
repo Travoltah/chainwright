@@ -8,7 +8,8 @@ import { ApiError } from '../errors.js';
 import { DATABASE } from '../injection.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
-import { canAccessProject, canGrant, CurrentPrincipal, RequireRole, type Principal } from './principal.js';
+import { canAccessProject, canGrant, CurrentPrincipal, type Principal } from './principal.js';
+import { RequireAction } from './permissions.js';
 import { displayPrefix, generateToken, hashToken } from './tokens.js';
 
 export const CreateTokenBody = z.strictObject({
@@ -47,7 +48,7 @@ const iso = (d: Date | null): string | null => (d === null ? null : d.toISOStrin
 
 /** POST, GET and DELETE /v1/tokens (build plan slice 1.4). */
 @Controller('tokens')
-@RequireRole('admin')
+@RequireAction('tokens.manage')
 export class TokensController {
   constructor(@Inject(DATABASE) private readonly db: Db) {}
 

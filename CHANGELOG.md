@@ -7,9 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Web studio (`apps/studio`, Next.js) with Keycloak sign-in ([ADR 0026](docs/adr/0026-studio-sign-in-with-keycloak.md), [guide](docs/guides/studio.md)): projects, their environments, and editing an environment for Admins and Owners. Sign-in uses the authorization code flow with PKCE; tokens stay in an encrypted httpOnly cookie on the studio's side. Docker Compose adds a `studio` service on port 3001 (`CW_STUDIO_SESSION_SECRET`) and imports a `chainwright` realm into Keycloak; `npm run keycloak:dev-users` creates local test users with random passwords.
+- The API accepts Keycloak access tokens when `CW_OIDC_ISSUER` is set (`CW_OIDC_JWKS_URL`, `CW_OIDC_AUDIENCE`); the role is the highest `chainwright-api` client role. `GET /v1/me` says who is calling and which actions their role allows; routes declare their action from one table (`auth/permissions.ts`), so the studio hides exactly what the API refuses.
+
 - 29 more built-in gateway models, free and low cost ([ADR 0025](docs/adr/0025-free-and-low-cost-models.md)): NVIDIA (Nemotron 3 Ultra, Nemotron 3.5 Lightning, Mistral Large 4, Kimi K3.1 Pro; free), Google Gemini 3.8 Flash and Flash-Lite (free tier), Groq gpt-oss-120b and 20b (free tier), OpenRouter (four free models plus DeepSeek, Qwen, GLM, GPT-5 nano, GPT-5.6 Luna, Mistral, Gemini, Grok and Llama at low cost) and xAI Grok 4.3 and 4.7. New key variables `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `XAI_API_KEY`, passed only to the gateway. Models have a `group` and a `note` (also in the gateway file); the dashboard groups them by provider, tags free ones, shows rate limits and data-use notes, and can hide models without a key. The startup log says how many models are ready.
 
 ### Fixed
+
+- Docker Compose: Keycloak 25 now gets an admin user (`KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`; the Keycloak 26 names were ignored).
+- Docker Compose: Grafana (profile `observability`) moved to port 3002, because the studio uses 3001.
 
 - The built-in free NVIDIA model is now `nvidia-nemotron-3.5-super` (`nvidia/nemotron-3.5-super-vl-120b-a12b`), and the example Compose gateway file routes to it. NVIDIA retired `openai/gpt-oss-120b` on 2026-09-03, so `nvidia-gpt-oss-120b` failed every call with HTTP 410. A saved dashboard choice of the old model is skipped with a warning at startup.
 - OpenAI-compatible servers: a retired model (HTTP 410) now says "... no longer offers model ... Choose another model", and errors include the `detail` of problem+json bodies such as NVIDIA's.

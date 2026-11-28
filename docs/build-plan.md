@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
-- **Next slice:** 4.1
-- **Last completed:** 3.6 Free and low-cost models in the gateway catalogue (ADR 0025); M3 done
+- **Milestone:** M4 Web studio (M1 Control-plane API, M2 Temporal orchestrator and M3 LLM gateway are complete)
+- **Next slice:** 4.2
+- **Last completed:** 4.1 Studio scaffold and Keycloak sign-in, roles enforced by the API (ADR 0026)
 
 ### Waiting on you
 
@@ -188,7 +188,7 @@ audit log ([ADR 0006](adr/0006-llm-gateway.md)).
 
 Goal: the no-code interface from the [prototype](design/README.md): Next.js, talking only to the API.
 
-- [ ] **4.1 Scaffold and login.** Next.js app, Keycloak OIDC login, API accepts Keycloak tokens mapped onto
+- [x] **4.1 Scaffold and login.** Next.js app, Keycloak OIDC login, API accepts Keycloak tokens mapped onto
   the security model's roles (Owner, Admin, Author, Runner, Viewer), enforced by the API.
   *Done when:* a viewer cannot change an environment (API returns 403, UI hides the action).
 - [ ] **4.2 Projects and environments screens.**
@@ -275,6 +275,12 @@ Broken into slices when Phase 1 is done. Rough order:
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
+- **Roles per project for signed-in people** (found in 4.1): Keycloak roles cover every project; map project
+  membership (for example Keycloak groups per project) onto the principal's project scope, as API tokens have.
+- **Keycloak 26 and production mode** (found in 4.1): Compose runs Keycloak 25 in development mode; upgrading renames
+  the admin settings (`KC_BOOTSTRAP_ADMIN_*`).
+- **Studio end-to-end test in CI** (found in 4.1): the sign-in was checked live with Playwright against real
+  Keycloak; CI covers it with unit tests. The milestone's Playwright test (4.7) should start Keycloak in CI.
 - **Slim the orchestrator image** (735 MB): Temporal's native package ships binaries for every platform; keep only
   linux-x64 and linux-arm64 in the image (found in 2.3).
 - **Postgres host port in Compose:** `127.0.0.1:5432` clashes with a locally installed Postgres. Consider making the host

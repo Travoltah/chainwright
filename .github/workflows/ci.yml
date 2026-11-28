@@ -52,6 +52,10 @@ jobs:
           CW_TEST_S3_SECRET_KEY: ci-only-not-secret
       - name: Validate example flows
         run: npm run validate:examples
+      - name: Build the web studio (Next.js, including its type check)
+        run: npm run build -w @chainwright/studio
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
 
   api-guide:
     # Starts Postgres and the API with Docker Compose and runs every curl example in docs/guides/api.md.

@@ -1,4 +1,6 @@
 import { resolve } from 'node:path';
+import type { JWTVerifyGetKey } from 'jose';
+import { keycloakJwksUrl, type OidcSettings } from './auth/oidc.js';
 import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
 
 /** Settings for the API service, read from environment variables (ADR 0016). */
@@ -23,6 +25,10 @@ export interface ApiConfig {
   temporal: { address: string; namespace: string };
   /** Evidence storage (CW_ARTIFACTS_*): download links, and uploads from in-process runs. */
   artifacts?: ArtifactSettings;
+  /** Single sign-on through Keycloak (CW_OIDC_*), so studio users can call the API (ADR 0026). */
+  oidc?: OidcSettings;
+  /** Signing keys to use instead of fetching them from oidc.jwksUrl. Tests only. */
+  oidcKeys?: JWTVerifyGetKey;
 }
 
 /** Thrown when environment variables are missing or invalid; lists every problem at once. */
@@ -96,6 +102,16 @@ export function loadConfig(env: Env): ApiConfig {
   const executor = readOptional(env, 'CW_RUN_EXECUTOR') ?? 'in-process';
   if (executor === 'in-process' || executor === 'temporal') config.runExecutor = executor;
   else problems.push(`CW_RUN_EXECUTOR is "${executor}"; set it to in-process or temporal.`);
+  const issuer = readOptional(env, 'CW_OIDC_ISSUER');
+  if (issuer !== undefined) {
+    const jwksUrl = readOptional(env, 'CW_OIDC_JWKS_URL') ?? keycloakJwksUrl(issuer);
+    for (const [name, value] of [['CW_OIDC_ISSUER', issuer], ['CW_OIDC_JWKS_URL', jwksUrl]] as const) {
+      if (!/^https?:\/\/[^\s/]+/.test(value)) problems.push(`${name} is "${value}"; set it to a URL such as http://keycloak:8080/realms/chainwright.`);
+    }
+    config.oidc = { issuer: issuer.replace(/\/$/, ''), jwksUrl, audience: readOptional(env, 'CW_OIDC_AUDIENCE') ?? 'chainwright-api' };
+  } else if (readOptional(env, 'CW_OIDC_JWKS_URL') !== undefined || readOptional(env, 'CW_OIDC_AUDIENCE') !== undefined) {
+    problems.push('CW_OIDC_JWKS_URL or CW_OIDC_AUDIENCE is set, but CW_OIDC_ISSUER is not. Set CW_OIDC_ISSUER to turn on single sign-on, or unset the others.');
+  }
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);
   if (artifacts.settings) config.artifacts = artifacts.settings;

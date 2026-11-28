@@ -76,10 +76,18 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:25.0
     restart: unless-stopped
-    command: start-dev
+    # Imports the chainwright realm (clients and roles, no users) on first start. Add dev users with
+    # npm run keycloak:dev-users (docs/guides/studio.md).
+    command: start-dev --import-realm
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Keycloak 25 names; Keycloak 26 renames them KC_BOOTSTRAP_ADMIN_USERNAME and KC_BOOTSTRAP_ADMIN_PASSWORD.
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # Tokens always name http://localhost:8080 as issuer, even when the studio and API reach Keycloak as keycloak:8080.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -111,6 +119,9 @@ services:
       CW_ARTIFACTS_PUBLIC_ENDPOINT: ${CW_ARTIFACTS_PUBLIC_ENDPOINT:-http://127.0.0.1:8333}
       CW_ARTIFACTS_ACCESS_KEY: ${EVIDENCE_ACCESS_KEY}
       CW_ARTIFACTS_SECRET_KEY: ${EVIDENCE_SECRET_KEY}
+      # Studio users call the API with Keycloak tokens: check them against the chainwright realm (ADR 0026).
+      CW_OIDC_ISSUER: http://localhost:8080/realms/chainwright
+      CW_OIDC_JWKS_URL: http://keycloak:8080/realms/chainwright/protocol/openid-connect/certs
     volumes:
       - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
       - ./secrets:/run/chainwright/secrets:ro
@@ -148,6 +159,9 @@ services:
       CW_ARTIFACTS_PUBLIC_ENDPOINT: ${CW_ARTIFACTS_PUBLIC_ENDPOINT:-http://127.0.0.1:8333}
       CW_ARTIFACTS_ACCESS_KEY: ${EVIDENCE_ACCESS_KEY}
       CW_ARTIFACTS_SECRET_KEY: ${EVIDENCE_SECRET_KEY}
+      # Studio users call the API with Keycloak tokens: check them against the chainwright realm (ADR 0026).
+      CW_OIDC_ISSUER: http://localhost:8080/realms/chainwright
+      CW_OIDC_JWKS_URL: http://keycloak:8080/realms/chainwright/protocol/openid-connect/certs
     volumes:
       - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
       - ./secrets:/run/chainwright/secrets:ro
@@ -158,6 +172,29 @@ services:
         condition: service_started
       evidence:
         condition: service_healthy
+
+  studio:
+    # The web studio (ADR 0026): sign in with Keycloak, then everything goes through the API.
+    build:
+      context: ../..
+      dockerfile: apps/studio/Dockerfile
+    image: chainwright/studio:dev
+    restart: unless-stopped
+    environment:
+      CW_STUDIO_URL: http://localhost:3001
+      CW_STUDIO_OIDC_ISSUER: http://localhost:8080/realms/chainwright
+      CW_STUDIO_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/chainwright
+      CW_STUDIO_OIDC_CLIENT_ID: chainwright-studio
+      CW_STUDIO_API_URL: http://api:3000
+      # Encrypts the sign-in cookie: at least 32 random characters.
+      CW_STUDIO_SESSION_SECRET: ${CW_STUDIO_SESSION_SECRET}
+    depends_on:
+      api:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    ports:
+      - "127.0.0.1:3001:3000"
 
   llm-gateway:
     # Every AI call goes through here: routing by task, provider credentials (ADR 0006, ADR 0021).
@@ -213,7 +250,7 @@ services:
     image: grafana/grafana:11.2.0
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:3002:3000"
 
 volumes:
   pg-data:

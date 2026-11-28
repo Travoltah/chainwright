@@ -50,6 +50,16 @@ Roles, lowest first: `viewer` (read), `runner` (start runs), `author`, `admin` (
 `owner` (delete projects, create owner tokens). A token works for one project or for all projects, and nobody can
 create a token above their own role.
 
+Ask the API who you are and what you may do. The studio uses `can` to hide actions your role does not allow:
+
+```bash
+curl -s $API/v1/me -H "$AUTH" | jq '{actor, role, canEditEnvironments: .can["environments.write"]}'
+```
+
+People signed in to the studio call the API with their Keycloak access token instead of an API token, when the API
+has `CW_OIDC_ISSUER` set. Their role comes from the Keycloak client roles of `chainwright-api`
+([studio guide](studio.md)).
+
 ## 3. Create a project
 
 A project points at a folder of flows inside the API's flows folder. In Compose, `flows` is the repository's

@@ -1,0 +1,92 @@
+# Web studio
+
+The studio is the web interface for business testers and test leads (`apps/studio`, Next.js). People sign in with
+Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
+([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
+
+This first version signs people in, lists projects and their environments, and lets Admins and Owners edit an
+environment. Tests, runs, the plain-English editor and the visual builder follow in M4.
+
+## Start it locally
+
+1. In `deploy/compose/.env`, set `KEYCLOAK_ADMIN_PASSWORD` and `CW_STUDIO_SESSION_SECRET` (at least 32 random
+   characters, for example from `openssl rand -base64 32`), with the other values from `.env.example`.
+2. Start the stack:
+
+   ```
+   docker compose -f deploy/compose/docker-compose.yml up -d --build postgres keycloak temporal evidence orchestrator api studio
+   ```
+
+   On its first start Keycloak imports the `chainwright` realm from `deploy/compose/keycloak/`: the
+   `chainwright-studio` and `chainwright-api` clients and the five roles. It has no users.
+3. Create test users, one per role, each with a new random password shown once:
+
+   ```
+   npm run keycloak:dev-users                  # dev-viewer, dev-runner, dev-author, dev-admin, dev-owner
+   npm run keycloak:dev-users -- viewer admin  # only these
+   ```
+
+   Running it again resets the passwords. These users are for local development only.
+4. Open http://localhost:3001 and sign in.
+
+To work on the studio itself, run Keycloak and the API in Compose and the studio with hot reload:
+
+```
+cd apps/studio
+CW_STUDIO_OIDC_ISSUER=http://localhost:8080/realms/chainwright CW_STUDIO_SESSION_SECRET=<32+ characters> npm run dev
+```
+
+## Roles
+
+A person's role is the highest client role of `chainwright-api` they have in Keycloak. Give roles in the Keycloak
+admin console (http://localhost:8080, user `admin`): Users, the user, Role mapping, Assign role, filter by clients,
+`chainwright-api`.
+
+| Role | Can |
+|---|---|
+| Viewer | See projects, environments, flows and runs |
+| Runner | Also start, cancel and trigger runs |
+| Author | Also write tests (coming with the editor) |
+| Admin | Also create and change projects, environments, schedules and API tokens |
+| Owner | Also delete projects |
+
+The studio shows only the actions the API allows for your role: it asks `GET /v1/me`, whose `can` list comes from
+the same table the API enforces. A Viewer sees no Edit button for an environment, and if they open the edit page by
+link they are told their role cannot change environments; the API would answer 403 anyway. A person with no
+Chainwright role can sign in but is refused by the API with a message saying an admin must give them one.
+
+In this version a role covers every project. Roles per project for signed-in people are planned.
+
+## Settings
+
+| Variable | Meaning |
+|---|---|
+| `CW_STUDIO_URL` | The studio's address as browsers reach it. Default `http://localhost:3001` |
+| `CW_STUDIO_OIDC_ISSUER` | Required. The Keycloak realm as browsers reach it, e.g. `http://localhost:8080/realms/chainwright` |
+| `CW_STUDIO_OIDC_INTERNAL_ISSUER` | The same realm as the studio server reaches it (Compose: `http://keycloak:8080/realms/chainwright`). Default: the issuer |
+| `CW_STUDIO_OIDC_CLIENT_ID` | The Keycloak client. Default `chainwright-studio` |
+| `CW_STUDIO_API_URL` | The API as the studio server reaches it. Default `http://localhost:3000` |
+| `CW_STUDIO_SESSION_SECRET` | Required, at least 32 random characters. Encrypts the sign-in cookie; changing it signs everyone out |
+
+The API needs `CW_OIDC_ISSUER` (and, in Compose, `CW_OIDC_JWKS_URL`) to accept studio sign-ins; see the
+[control plane](../architecture/control-plane.md#single-sign-on-built-in-slice-41).
+
+## How sign-in works
+
+1. **Sign in** sends the browser to Keycloak with a PKCE challenge. The studio remembers the verifier in a
+   short-lived encrypted cookie.
+2. Keycloak sends the browser back to `/auth/callback` with a code. The studio server swaps it for tokens.
+3. The tokens stay on the server side, in an encrypted, httpOnly cookie that page scripts cannot read. The studio
+   server calls the API with the access token, and renews it with the refresh token when it expires (5 minutes in
+   the example realm).
+4. **Sign out** forgets the cookie and ends the Keycloak session, so the next sign-in asks for the password again.
+
+## Problems
+
+| Message | What to do |
+|---|---|
+| The studio cannot start because of its configuration | It lists each missing or wrong setting; fix them and restart |
+| Keycloak refused the admin password (from `keycloak:dev-users`) | `KEYCLOAK_ADMIN_PASSWORD` must match the value Keycloak first started with; or recreate the keycloak container |
+| The sign-in took too long or started in another browser | Sign in again from the same browser within 10 minutes |
+| Your account has no Chainwright role | An admin gives you a `chainwright-api` client role in Keycloak |
+| This sign-in token was issued by another server | `CW_OIDC_ISSUER` on the API must equal the issuer in tokens (`http://localhost:8080/realms/chainwright` in Compose) |

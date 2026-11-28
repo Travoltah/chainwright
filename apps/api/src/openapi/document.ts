@@ -59,6 +59,15 @@ export const ROUTES: RouteDoc[] = [
     responses: { 200: { description: 'OpenAPI 3.1 document', contentType: 'application/json' } },
   },
   {
+    method: 'get',
+    path: '/v1/me',
+    tag: 'Tokens',
+    summary: 'Who is calling, and what they may do',
+    description: 'The studio uses `can` to show only the actions the API would allow.',
+    role: 'viewer',
+    responses: { 200: ok('The caller, their role and allowed actions', S.Me) },
+  },
+  {
     method: 'post',
     path: '/v1/tokens',
     tag: 'Tokens',
@@ -416,7 +425,7 @@ export function buildOpenApiDocument(version: string): Json {
     tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs', 'Schedules'].map((name) => ({ name })),
     paths,
     components: {
-      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...) or the bootstrap token' } },
+      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...), the bootstrap token, or a Keycloak access token when CW_OIDC_ISSUER is set' } },
       schemas: { ...responses.schemas, ...requests.schemas },
     },
   };

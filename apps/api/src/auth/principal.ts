@@ -3,16 +3,18 @@ import type { Request } from 'express';
 import type { Role } from '../db/types.js';
 import { roleAtLeast } from './tokens.js';
 
-/** Who is calling: a stored API token or the bootstrap token from CW_BOOTSTRAP_TOKEN. */
+/** Who is calling: a stored API token, the bootstrap token from CW_BOOTSTRAP_TOKEN, or a person signed in through Keycloak. */
 export interface Principal {
-  kind: 'token' | 'bootstrap';
-  /** Token id, or `bootstrap`. */
+  kind: 'token' | 'bootstrap' | 'user';
+  /** Token id, `bootstrap`, or the user's subject id. */
   id: string;
   role: Role;
   /** Null means every project. */
   projectId: string | null;
-  /** How the audit log names this caller, for example `token:6f1c…` or `bootstrap`. */
+  /** How the audit log names this caller, for example `token:6f1c…`, `bootstrap` or `user:alice`. */
   actor: string;
+  /** A signed-in person's display name. */
+  name?: string;
 }
 
 export interface AuthenticatedRequest extends Request {

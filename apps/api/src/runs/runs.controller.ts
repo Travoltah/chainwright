@@ -4,7 +4,8 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { withDownloadLinks, type ArtifactStore } from '@chainwright/runs';
 import { writeAudit } from '../audit.js';
-import { canAccessProject, CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
+import { canAccessProject, CurrentPrincipal, type Principal } from '../auth/principal.js';
+import { RequireAction } from '../auth/permissions.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
 import type { Run, RunStep } from '../db/types.js';
@@ -123,7 +124,7 @@ export class ProjectRunsController {
 
   /** Answers 202 straight away, or 200 with the finished run when `wait` is true. */
   @Post()
-  @RequireRole('runner')
+  @RequireAction('runs.start')
   async start(
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
@@ -213,7 +214,7 @@ export class RunsController {
    * remaining steps are skipped, cleanup (teardown) steps still run, and the run then ends `cancelled`.
    */
   @Post(':runId/cancel')
-  @RequireRole('runner')
+  @RequireAction('runs.cancel')
   @HttpCode(202)
   async cancel(@CurrentPrincipal() principal: Principal, @Param('runId') runId: string): Promise<RunView> {
     const { run, slug } = await this.find(principal, runId);

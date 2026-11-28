@@ -9,7 +9,8 @@ import { projectFolder, QUEUES, WORKFLOWS, type ScheduledRunInput } from '@chain
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
-import { CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
+import { RequireAction } from '../auth/permissions.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
 import type { Project, Run, Schedule } from '../db/types.js';
@@ -141,7 +142,7 @@ export class SchedulesController {
   ) {}
 
   @Post()
-  @RequireRole('admin')
+  @RequireAction('schedules.write')
   async create(
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
@@ -215,7 +216,7 @@ export class SchedulesController {
   }
 
   @Patch(':scheduleId')
-  @RequireRole('admin')
+  @RequireAction('schedules.write')
   async update(
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
@@ -270,7 +271,7 @@ export class SchedulesController {
   }
 
   @Delete(':scheduleId')
-  @RequireRole('admin')
+  @RequireAction('schedules.write')
   @HttpCode(204)
   async remove(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('scheduleId') id: string): Promise<void> {
     const project = await findProject(this.db, ref, principal);
@@ -291,7 +292,7 @@ export class SchedulesController {
 
   /** Starts a run now, even when the schedule is paused or its last run is still going. */
   @Post(':scheduleId/trigger')
-  @RequireRole('runner')
+  @RequireAction('schedules.trigger')
   @HttpCode(202)
   async trigger(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('scheduleId') id: string): Promise<ScheduleView> {
     const project = await findProject(this.db, ref, principal);

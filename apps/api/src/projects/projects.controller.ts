@@ -3,7 +3,8 @@ import type { Client } from '@temporalio/client';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
-import { CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
+import { RequireAction } from '../auth/permissions.js';
 import type { Db } from '../db/database.js';
 import type { Project } from '../db/types.js';
 import { ApiError } from '../errors.js';
@@ -65,7 +66,7 @@ export class ProjectsController {
   ) {}
 
   @Post()
-  @RequireRole('admin')
+  @RequireAction('projects.create')
   async create(
     @CurrentPrincipal() principal: Principal,
     @Body(new ZodPipe(CreateProjectBody)) body: CreateProjectBody,
@@ -110,7 +111,7 @@ export class ProjectsController {
   }
 
   @Patch(':projectId')
-  @RequireRole('admin')
+  @RequireAction('projects.update')
   async update(
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
@@ -146,7 +147,7 @@ export class ProjectsController {
    * entries. Its Temporal schedules are deleted too; one left behind starts no run, because its row is gone.
    */
   @Delete(':projectId')
-  @RequireRole('owner')
+  @RequireAction('projects.delete')
   @HttpCode(204)
   async remove(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string): Promise<void> {
     const project = await findProject(this.db, ref, principal);

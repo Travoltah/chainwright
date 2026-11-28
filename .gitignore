@@ -25,3 +25,7 @@ reports/
 .DS_Store
 Thumbs.db
 *.log
+
+# Next.js build output
+.next/
+next-env.d.ts

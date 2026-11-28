@@ -31,3 +31,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0023](0023-gateway-budgets-audit-cache.md) | Project budgets, audit log and response cache in the LLM gateway | Accepted |
 | [0024](0024-model-catalogue-and-usage-dashboard.md) | Model catalogue, model choice and usage dashboard in the LLM gateway | Accepted |
 | [0025](0025-free-and-low-cost-models.md) | Free and low-cost models in the gateway catalogue | Accepted |
+| [0026](0026-studio-sign-in-with-keycloak.md) | Studio sign-in with Keycloak, roles enforced by the API | Accepted |

@@ -2,7 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put, Res } from
 import type { Response } from 'express';
 import { sql } from 'kysely';
 import { writeAudit } from '../audit.js';
-import { CurrentPrincipal, RequireRole, type Principal } from '../auth/principal.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
+import { RequireAction } from '../auth/permissions.js';
 import type { Db } from '../db/database.js';
 import type { Environment } from '../db/types.js';
 import { ApiError } from '../errors.js';
@@ -69,7 +70,7 @@ export class EnvironmentsController {
 
   /** Creates the environment (201) or replaces all of its content (200). */
   @Put(':name')
-  @RequireRole('admin')
+  @RequireAction('environments.write')
   async put(
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
@@ -135,7 +136,7 @@ export class EnvironmentsController {
   }
 
   @Delete(':name')
-  @RequireRole('admin')
+  @RequireAction('environments.write')
   @HttpCode(204)
   async remove(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('name') name: string): Promise<void> {
     const project = await findProject(this.db, ref, principal);

@@ -3,6 +3,7 @@
  * openapi.integration.test.ts, so the document cannot drift from what the API returns.
  */
 import { z } from 'zod';
+import { ACTIONS } from '../auth/permissions.js';
 import { ROLES, RUN_STATUSES, STEP_STATUSES, PHASES } from '../db/types.js';
 
 const Timestamp = z.iso.datetime({ offset: true }).describe('ISO 8601 date and time');
@@ -40,6 +41,17 @@ export const Token = z
     lastUsedAt: Timestamp.nullable(),
     revokedAt: Timestamp.nullable(),
   });
+
+export const Me = z.strictObject({
+  kind: z.enum(['token', 'bootstrap', 'user']).describe('An API token, the bootstrap token, or a person signed in through Keycloak'),
+  actor: z.string().describe('How the audit log names the caller, for example user:alice'),
+  name: z.string().nullable().describe("A signed-in person's display name"),
+  role: z.enum(ROLES),
+  projectId: Id.nullable().describe('Null: every project'),
+  can: z
+    .strictObject(Object.fromEntries(Object.keys(ACTIONS).map((a) => [a, z.boolean()])) as Record<keyof typeof ACTIONS, z.ZodBoolean>)
+    .describe('Each action that needs more than the viewer role, and whether the caller may take it'),
+});
 
 export const CreatedToken = Token.extend({ token: z.string().describe('The token itself. Shown only in this response') });
 export const TokenList = z.strictObject({ tokens: z.array(Token) });

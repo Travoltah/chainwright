@@ -83,6 +83,8 @@ Page snapshots contain whatever text the page shows. Point `--page` at test envi
 |---|---|
 | Personal data (emails, phone numbers, national IDs, accounts, cards, labelled names) is replaced with keyed placeholders by the LLM gateway before any provider call, and restored only in the answer the caller reads ([ADR 0022](../adr/0022-pii-redaction.md)) | Built |
 | Calls straight to a provider (`cw author` without `--gateway`) are not redacted | Known limit |
+| Studio sign-in through Keycloak (OIDC, authorization code with PKCE); tokens kept server-side in an encrypted httpOnly cookie; the API verifies Keycloak tokens and enforces roles from one action table ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)) | Built |
+| Roles per project for signed-in people (API tokens can be project-limited) | Planned |
 | Some free tiers in the gateway catalogue (Gemini, OpenRouter `:free`) may use prompts to train models; their dashboard notes say so, and redaction runs first ([ADR 0025](../adr/0025-free-and-low-cost-models.md)) | Known limit |
 | Names without a title, label or role word, postal addresses and dates of birth are not detected | Known limit |
 | Every gateway call is written to an audit log with its prompt and reply after redaction, project, tokens and outcome ([ADR 0023](../adr/0023-gateway-budgets-audit-cache.md)) | Built |

@@ -1,0 +1,67 @@
+{
+  "realm": "chainwright",
+  "displayName": "Chainwright",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "client": {
+      "chainwright-api": [
+        { "name": "viewer", "description": "Read projects, environments, flows and runs" },
+        { "name": "runner", "description": "Viewer, plus start and cancel runs" },
+        { "name": "author", "description": "Runner, plus write tests" },
+        { "name": "admin", "description": "Author, plus manage projects, environments, schedules and tokens" },
+        { "name": "owner", "description": "Admin, plus delete projects" }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "chainwright-api",
+      "name": "Chainwright API",
+      "description": "The audience of studio tokens. Its client roles are Chainwright roles.",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "chainwright-studio",
+      "name": "Chainwright Studio",
+      "description": "The web studio. Public client: the authorization code flow with PKCE, no client secret.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3001/auth/callback"],
+      "webOrigins": ["http://localhost:3001"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3001/"
+      },
+      "protocolMappers": [
+        {
+          "name": "chainwright-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "chainwright-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

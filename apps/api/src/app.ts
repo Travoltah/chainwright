@@ -15,6 +15,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { ApiConfig } from './config.js';
 import type { Db } from './db/database.js';
 import { AuthGuard } from './auth/auth.guard.js';
+import { MeController } from './auth/me.controller.js';
 import { TokensController } from './auth/tokens.controller.js';
 import { EnvironmentsController } from './environments/environments.controller.js';
 import { ErrorFilter } from './errors.js';
@@ -57,6 +58,7 @@ class DatabaseLifecycle implements OnApplicationShutdown {
 /** Every controller the app serves; openapi.test.ts checks each route is in the OpenAPI document. */
 export const CONTROLLERS = [
   HealthController,
+  MeController,
   TokensController,
   ProjectsController,
   EnvironmentsController,
