@@ -84,11 +84,13 @@ Page snapshots contain whatever text the page shows. Point `--page` at test envi
 | Personal data (emails, phone numbers, national IDs, accounts, cards, labelled names) is replaced with keyed placeholders by the LLM gateway before any provider call, and restored only in the answer the caller reads ([ADR 0022](../adr/0022-pii-redaction.md)) | Built |
 | Calls straight to a provider (`cw author` without `--gateway`) are not redacted | Known limit |
 | Names without a title, label or role word, postal addresses and dates of birth are not detected | Known limit |
+| Every gateway call is written to an audit log with its prompt and reply after redaction, project, tokens and outcome ([ADR 0023](../adr/0023-gateway-budgets-audit-cache.md)) | Built |
+| Token budgets per project; calls over budget are refused. Teams can get project tokens so they cannot spend each other's budget | Built |
+| The shared gateway token can name any project | Known limit: keep it to Chainwright services and operators |
 
 Planned:
 
 - Agents act only through allow-listed tools; no raw shell or secrets access.
-- Prompts and outputs are audited in the platform.
 - Customer data is not used for model training. Self-hosted models are supported for air-gapped installs.
 
 ## Runtime isolation (planned)

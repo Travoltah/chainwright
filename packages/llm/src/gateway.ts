@@ -9,13 +9,15 @@ export interface GatewayClientOptions {
   url: string;
   /** CW_GATEWAY_TOKEN, sent as a bearer token. */
   token?: string;
+  /** The project the calls are for, sent as X-Chainwright-Project; budgets and the audit log use it. */
+  project?: string;
   /** Give up after this long. Default 10 minutes. */
   timeoutMs?: number;
   /** Inject fetch (tests). */
   fetch?: typeof fetch;
 }
 
-const CODES: LlmErrorCode[] = ['no_credentials', 'auth', 'permission', 'not_found', 'rate_limit', 'bad_request', 'connection', 'provider'];
+const CODES: LlmErrorCode[] = ['no_credentials', 'auth', 'permission', 'not_found', 'rate_limit', 'bad_request', 'connection', 'provider', 'budget_reached'];
 
 export class GatewayClient implements LlmClient {
   readonly provider = 'gateway';
@@ -24,6 +26,7 @@ export class GatewayClient implements LlmClient {
   readonly model: string;
   private readonly endpoint: string;
   private readonly token: string | undefined;
+  private readonly project: string | undefined;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
@@ -41,6 +44,7 @@ export class GatewayClient implements LlmClient {
     this.label = `The LLM gateway at ${base.host}`;
     this.model = `the gateway at ${base.host}`;
     this.token = options.token;
+    this.project = options.project;
     this.timeoutMs = options.timeoutMs ?? 600_000;
     this.fetchImpl = options.fetch ?? fetch;
   }
@@ -50,7 +54,11 @@ export class GatewayClient implements LlmClient {
     try {
       res = await this.fetchImpl(this.endpoint, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+        headers: {
+          'content-type': 'application/json',
+          ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          ...(this.project ? { 'x-chainwright-project': this.project } : {}),
+        },
         body: JSON.stringify(request),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -79,7 +87,7 @@ export class GatewayClient implements LlmClient {
     if (res.status === 401) {
       throw new LlmError('auth', `${this.label} rejected the gateway token. Set CW_GATEWAY_TOKEN to the token the gateway was started with.`, this.provider);
     }
-    const code = CODES.find((c) => c === error?.code) ?? (res.status === 400 || res.status === 413 ? 'bad_request' : 'provider');
+    const code = CODES.find((c) => c === error?.code) ?? (res.status === 400 || res.status === 413 ? 'bad_request' : res.status === 403 ? 'permission' : 'provider');
     throw new LlmError(code, message, this.provider);
   }
 }

@@ -39,7 +39,8 @@ budgets and the audit log (3.4) are added to it next.
   provider key.
 - The API and agents will call the gateway with the same `GatewayClient` when they start using models.
 - One shared token means the gateway cannot yet tell callers apart. Per-project budgets (3.4) will need the
-  caller's project; that slice will add it to the request or move to per-caller tokens.
+  caller's project; that slice will add it to the request or move to per-caller tokens. (Resolved in
+  [ADR 0023](0023-gateway-budgets-audit-cache.md): a project header, plus optional project tokens.)
 - Docker Compose starts the gateway by default; `.env` gains `CW_GATEWAY_TOKEN`.
 
 ## Alternatives considered

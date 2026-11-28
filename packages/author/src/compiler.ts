@@ -131,6 +131,8 @@ export interface CompilerOptions {
   baseUrl?: string;
   /** Send calls through the LLM gateway at this URL (it chooses provider and model). */
   gateway?: string;
+  /** With `gateway`: the project the calls count against (budgets, audit log). */
+  project?: string;
   effort?: Effort;
 }
 
@@ -144,6 +146,7 @@ export function createCompiler(options: CompilerOptions, env?: Record<string, st
         ...(options.model ? { model: options.model } : {}),
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
         ...(options.gateway ? { gateway: options.gateway } : {}),
+        ...(options.project ? { project: options.project } : {}),
       },
       env,
     );

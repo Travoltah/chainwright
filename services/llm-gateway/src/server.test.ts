@@ -96,7 +96,7 @@ describe('LLM gateway server', () => {
     for (const token of [null, 'wrong-token']) {
       const res = await post(request(), token);
       assert.equal(res.status, 401);
-      assert.deepEqual(await res.json(), { error: { code: 'unauthorized', message: 'Missing or wrong gateway token. Send Authorization: Bearer <CW_GATEWAY_TOKEN>.' } });
+      assert.deepEqual(await res.json(), { error: { code: 'unauthorized', message: 'Missing or wrong gateway token. Send Authorization: Bearer <CW_GATEWAY_TOKEN> or your project token.' } });
     }
   });
 

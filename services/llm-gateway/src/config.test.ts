@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ClaudeProvider, OpenAiCompatibleProvider } from '@chainwright/llm';
-import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseGatewayFile } from './config.js';
+import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseGatewayFile, resolveProjectTokens } from './config.js';
 
 const TOKEN = 'a'.repeat(24);
+const EMPTY = { routes: {}, redaction: {}, budget: {}, projectTokens: {}, audit: {}, cache: {} };
 
 describe('gateway settings', () => {
   it('reads the port, host, token and routes file, with defaults', () => {
@@ -14,6 +15,7 @@ describe('gateway settings', () => {
       token: TOKEN,
       configFile: '/etc/gw.yaml',
     });
+    assert.equal(loadConfig({ CW_GATEWAY_TOKEN: TOKEN, CW_GATEWAY_DATA_DIR: '/data' }).dataDir, '/data');
   });
 
   it('lists every problem at once', () => {
@@ -28,8 +30,8 @@ describe('gateway settings', () => {
   });
 
   it('parses routes, and treats an empty file as "everything to Claude"', () => {
-    assert.deepEqual(parseGatewayFile(undefined), { routes: {}, redaction: {} });
-    assert.deepEqual(parseGatewayFile('# nothing yet\n'), { routes: {}, redaction: {} });
+    assert.deepEqual(parseGatewayFile(undefined), EMPTY);
+    assert.deepEqual(parseGatewayFile('# nothing yet\n'), EMPTY);
     assert.deepEqual(
       parseGatewayFile('routes:\n  default: { provider: claude, model: claude-sonnet-5-5 }\n  author: { provider: openai-compatible, baseUrl: "http://ollama:11434/v1", model: qwen3 }\n'),
       {
@@ -38,6 +40,10 @@ describe('gateway settings', () => {
           author: { provider: 'openai-compatible', baseUrl: 'http://ollama:11434/v1', model: 'qwen3' },
         },
         redaction: {},
+        budget: {},
+        projectTokens: {},
+        audit: {},
+        cache: {},
       },
     );
     assert.deepEqual(parseGatewayFile('redaction:\n  disable: [name]\n  allow: ["+254700000000"]\n').redaction, { disable: ['name'], allow: ['+254700000000'] });
@@ -50,7 +56,49 @@ describe('gateway settings', () => {
     assert.throws(() => parseGatewayFile('routes: [\n', 'gw.yaml'), /gw\.yaml is not valid YAML/);
     assert.throws(() => parseGatewayFile('redaction:\n  disable: [address]\n', 'gw.yaml'), /gw\.yaml: redaction\.disable\.0: /);
     assert.throws(() => parseGatewayFile('redaction:\n  skip: true\n', 'gw.yaml'), /redaction has unknown key\(s\) skip\. Redaction has enabled, disable and allow/);
-    assert.throws(() => parseGatewayFile('budgets: {}\n', 'gw.yaml'), /the top level has unknown key\(s\) budgets\. The file has routes and redaction/);
+    assert.throws(() => parseGatewayFile('budgets: {}\n', 'gw.yaml'), /the top level has unknown key\(s\) budgets\. The file has routes, redaction, budget, projectTokens, audit and cache/);
+    assert.throws(() => parseGatewayFile('budget:\n  default: { tokens: 1000, per: week }\n', 'gw.yaml'), /gw\.yaml: budget\.default\.per: /);
+    assert.throws(() => parseGatewayFile('budget:\n  default: { tokens: -5, per: day }\n', 'gw.yaml'), /budget\.default\.tokens: /);
+    assert.throws(() => parseGatewayFile('budget:\n  limit: 5\n', 'gw.yaml'), /budget has unknown key\(s\) limit\. The budget section has default and projects/);
+    assert.throws(() => parseGatewayFile('budget:\n  projects:\n    "my project": { tokens: 5, per: day }\n', 'gw.yaml'), /is not a project slug/);
+    assert.throws(() => parseGatewayFile('projectTokens:\n  payments: sk-real-token-here\n', 'gw.yaml'), /must be the name of an environment variable/);
+    assert.throws(() => parseGatewayFile('cache:\n  ttl: 5\n', 'gw.yaml'), /cache has unknown key\(s\) ttl\. Cache has enabled, ttlSeconds and maxEntries/);
+  });
+
+  it('parses budgets, project tokens, audit and cache settings', () => {
+    const file = parseGatewayFile(
+      [
+        'budget:',
+        '  default: { tokens: 2000000, per: month }',
+        '  projects:',
+        '    payments: { tokens: 5000, per: day }',
+        'projectTokens:',
+        '  payments: CW_GATEWAY_TOKEN_PAYMENTS',
+        'audit: { content: false, keepDays: 7 }',
+        'cache: { enabled: true, ttlSeconds: 60 }',
+        '',
+      ].join('\n'),
+    );
+    assert.deepEqual(file.budget, { default: { tokens: 2000000, per: 'month' }, projects: { payments: { tokens: 5000, per: 'day' } } });
+    assert.deepEqual(file.projectTokens, { payments: 'CW_GATEWAY_TOKEN_PAYMENTS' });
+    assert.deepEqual(file.audit, { content: false, keepDays: 7 });
+    assert.deepEqual(file.cache, { enabled: true, ttlSeconds: 60 });
+  });
+
+  it('reads project tokens from the environment and stops when one cannot work', () => {
+    const own = 'p'.repeat(24);
+    assert.deepEqual([...resolveProjectTokens({ payments: 'TOK_P' }, { TOK_P: own }, TOKEN)], [[own, 'payments']]);
+    assert.throws(
+      () => resolveProjectTokens({ a: 'TOK_A', b: 'TOK_B', c: 'TOK_C', d: 'TOK_D' }, { TOK_B: 'short', TOK_C: TOKEN, TOK_D: own }, TOKEN),
+      (e: unknown) => {
+        assert.ok(e instanceof GatewayConfigError);
+        assert.match(e.message, /projectTokens\.a: TOK_A is not set/);
+        assert.match(e.message, /projectTokens\.b: TOK_B is too short/);
+        assert.match(e.message, /projectTokens\.c: TOK_C has the same value as another token/);
+        assert.doesNotMatch(e.message, /projectTokens\.d/);
+        return true;
+      },
+    );
   });
 
   it('routes each task to its own client, else the default, else Claude', () => {

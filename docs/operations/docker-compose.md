@@ -28,7 +28,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | evidence | `chrislusf/seaweedfs:4.52` | 8333 (S3 API) | Screenshots and transcripts of runs ([ADR 0018](../adr/0018-evidence-storage.md)). The API and the orchestrator upload to it; download links point at `127.0.0.1:8333` |
 | keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode) |
 | api | built from `apps/api/Dockerfile` | 3000 | Control-plane API ([control plane](../architecture/control-plane.md)); `curl 127.0.0.1:3000/health`. Starts runs as Temporal workflows (`CW_RUN_EXECUTOR=temporal`) |
-| llm-gateway | built from `services/llm-gateway/Dockerfile` | 8090 | Every AI call: routes each task to a provider and holds the provider keys ([LLM gateway](llm-gateway.md)); routes in `deploy/compose/llm-gateway.yaml`. `cw author --gateway http://127.0.0.1:8090` |
+| llm-gateway | built from `services/llm-gateway/Dockerfile` | 8090 | Every AI call: routes each task to a provider, holds the provider keys, redacts personal data, keeps budgets and the audit log ([LLM gateway](llm-gateway.md)); settings in `deploy/compose/llm-gateway.yaml`, usage and audit log in the `llm-gateway-data` volume. `cw author --gateway http://127.0.0.1:8090` |
 | orchestrator | built from `services/orchestrator/Dockerfile` | none | Temporal worker that runs flows one activity per step ([orchestrated runs](../architecture/engine.md#orchestrated-runs)); uses the control-plane Postgres, reads `deploy/compose/secrets/`, and reads the same flows as the API (`/flows`) for runs started by schedules. `CW_WORKER_QUEUES` in `.env` limits the queues it serves |
 
 Optional profiles:

@@ -106,6 +106,7 @@ The Author also knows your flow's context values, the dataset's columns, and wha
 | `--page <url or /path>` | Ground web steps in the real page |
 | `--spec <file>` | Ground API steps in an API definition |
 | `--gateway <url>` | Send every request through the [LLM gateway](../operations/llm-gateway.md); it chooses the model. Needs `CW_GATEWAY_TOKEN`, not a provider key |
+| `--project <slug>` | With `--gateway`: the project the calls count against, for its token budget and the audit log |
 | `--provider <name>` | `claude` (default) or `openai-compatible`. See [Other models](#other-models) |
 | `--base-url <url>` | API root of an OpenAI-compatible server, e.g. `http://localhost:11434/v1`. Only with `--provider openai-compatible` |
 | `--model <id>` | Model, default `claude-opus-5-5` for Claude. Required for `openai-compatible` |
@@ -163,6 +164,10 @@ The gateway chooses the provider and model for the Author (its `author` route), 
 The gateway also replaces personal data (phone numbers, emails, ID and account numbers, names) with
 placeholders before the model sees the request, and puts the values back into the steps it returns. Use
 `--gateway` when flows, pages or API definitions may contain real customer data; direct calls are not redacted.
+
+Add `--project <slug>` so the calls count against your project's token budget. When the budget is used up,
+`cw author` stops with a "Budget reached" message that says when it resets and which gateway setting raises
+it. If your team gave you a project token, set it as `CW_GATEWAY_TOKEN`; the project then comes with it.
 
 ## Costs
 

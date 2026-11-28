@@ -25,7 +25,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [ ] Video and trace recording for web steps
 - [x] AI Author: compile plain-English intents into validated steps with Claude (`cw author`), grounded by page snapshots and API definitions
 - [ ] Author explorer: replay earlier steps to ground multi-page web flows on every page
-- [ ] LLM gateway with PII redaction, budgets and pluggable providers
+- [x] LLM gateway with PII redaction, budgets, audit log and pluggable providers
 - [ ] Web studio: plain-English editor, visual builder, run viewer
 - [ ] Git sync (GitHub first), Jira defects
 

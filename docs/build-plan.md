@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
-- **Next slice:** 3.4
-- **Last completed:** 3.3 PII redaction in the gateway: keyed placeholders, values restored in answers (ADR 0022)
+- **Next slice:** 4.1
+- **Last completed:** 3.4 Gateway budgets per project, redacted audit log, opt-in response cache (ADR 0023); M3 done
 
 ### Waiting on you
 
@@ -168,7 +168,7 @@ audit log ([ADR 0006](adr/0006-llm-gateway.md)).
 - [x] **3.3 PII redaction.** Detectors for phone numbers (MSISDN), national IDs, account numbers,
   emails and names in free text. Values are replaced with placeholders that are restored in the reply where safe.
   *Done when:* table-driven tests show no detectable PII in any outgoing request.
-- [ ] **3.4 Budgets and audit.** Per-project token budgets with plain "budget reached" errors, an audit log of
+- [x] **3.4 Budgets and audit.** Per-project token budgets with plain "budget reached" errors, an audit log of
   requests and replies (redacted), and response caching.
   *Done when:* a project over its budget is refused with a message that says how to raise the limit.
 

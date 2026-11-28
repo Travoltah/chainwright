@@ -30,6 +30,17 @@ describe('createLlmClient', () => {
     );
   });
 
+  it('names the project to the gateway, and only to the gateway', async () => {
+    let sent: Headers | undefined;
+    const fake = (async (_url: string, init: RequestInit) => {
+      sent = new Headers(init.headers);
+      return new Response(JSON.stringify({ text: 'ok', stop: 'end', provider: 'p', model: 'm', usage: { inputTokens: 1, outputTokens: 1 } }));
+    }) as unknown as typeof fetch;
+    await new GatewayClient({ url: 'http://localhost:8090', token: 't', project: 'payments', fetch: fake }).complete({ task: 'author', system: 's', messages: [{ role: 'user', content: 'u' }] });
+    assert.equal(sent?.get('x-chainwright-project'), 'payments');
+    assert.throws(() => createLlmClient({ project: 'payments' }, {}), /A project is only used with the LLM gateway/);
+  });
+
   it('refuses settings that cannot work, saying what to add', () => {
     assert.throws(() => createLlmClient({ provider: 'openai-compatible', model: 'qwen3' }, {}), /needs a base URL and a model/);
     assert.throws(() => createLlmClient({ provider: 'openai-compatible', baseUrl: 'http://x/v1' }, {}), /needs a base URL and a model/);

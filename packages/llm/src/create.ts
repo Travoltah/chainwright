@@ -15,6 +15,8 @@ export interface LlmSettings {
   baseUrl?: string;
   /** Send every call through the LLM gateway at this URL; it chooses provider and model. */
   gateway?: string;
+  /** With `gateway`: the project the calls are for (budgets, audit log). */
+  project?: string;
 }
 
 /**
@@ -27,7 +29,10 @@ export function createLlmClient(settings: LlmSettings, env: Record<string, strin
       throw new LlmError('bad_request', "The LLM gateway chooses the provider and model for each task, so leave out the provider, model and base URL; change the gateway's routes instead.", 'gateway');
     }
     const token = env.CW_GATEWAY_TOKEN?.trim();
-    return new GatewayClient({ url: settings.gateway, ...(token ? { token } : {}) });
+    return new GatewayClient({ url: settings.gateway, ...(token ? { token } : {}), ...(settings.project ? { project: settings.project } : {}) });
+  }
+  if (settings.project) {
+    throw new LlmError('bad_request', 'A project is only used with the LLM gateway, which keeps budgets and the audit log per project. Add --gateway, or leave out --project.', settings.provider ?? 'claude');
   }
   const provider = settings.provider ?? 'claude';
   if (provider === 'claude') {

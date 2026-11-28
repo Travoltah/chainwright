@@ -42,6 +42,7 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/llm-gateway && n
 COPY --from=build /repo/packages/llm/dist packages/llm/dist
 COPY --from=build /repo/services/llm-gateway/dist services/llm-gateway/dist
 ENV CW_GATEWAY_HOST=0.0.0.0
+RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8090
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \

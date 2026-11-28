@@ -116,8 +116,11 @@ chainwright/
 │  ├─ llm-gateway/            LLM gateway HTTP service (@chainwright/llm-gateway, ADR 0021)
 │  │  ├─ Dockerfile
 │  │  └─ src/
-│  │     ├─ config.ts         CW_GATEWAY_* settings, gateway file (routes, redaction), buildRouting(), credential warnings
-│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, token check, redaction, error mapping, call log
+│  │     ├─ config.ts         CW_GATEWAY_* settings, gateway file (routes, redaction, budget, projectTokens, audit, cache), buildRouting()
+│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, tokens and projects, redaction, cache, budgets, audit, call log
+│  │     ├─ budgets.ts        createBudgets(): tokens per project per UTC day or month, refusal messages, usage file
+│  │     ├─ audit.ts          createAuditLog(): one JSON line per call (redacted), daily files, retention
+│  │     ├─ cache.ts          createCache(): in-memory answers keyed on project, route and redacted request
 │  │     ├─ redaction/
 │  │     │  ├─ detectors.ts   findPii(): email, phone, national_id, account, card, name detectors with checks
 │  │     │  └─ redactor.ts    createRedactor(): keyed placeholders in requests, values restored in answers
@@ -137,7 +140,7 @@ chainwright/
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)
 │  └─ env/                    Example environment files
-├─ deploy/compose/            Docker Compose stack, .env.example, llm-gateway.yaml routes and the secrets/ folder
+├─ deploy/compose/            Docker Compose stack, .env.example, llm-gateway.yaml (gateway settings) and the secrets/ folder
 ├─ scripts/check-api-guide.mjs  Runs the API guide's curl examples against a running API
 ├─ docs/                      Documentation (start at docs/README.md)
 ├─ .github/workflows/ci.yml   CI: build, test, validate examples, check Compose, run the API guide

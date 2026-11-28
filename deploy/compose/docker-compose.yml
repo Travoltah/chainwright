@@ -171,11 +171,14 @@ services:
       # Callers (cw author --gateway, later the API and agents) send this as a bearer token.
       CW_GATEWAY_TOKEN: ${CW_GATEWAY_TOKEN}
       CW_GATEWAY_CONFIG: /etc/chainwright/llm-gateway.yaml
+      # Budget usage and the audit log (redacted) are kept here (ADR 0023).
+      CW_GATEWAY_DATA_DIR: /data
       # Provider credentials live only here. Leave unset for providers you do not route to.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - ./llm-gateway.yaml:/etc/chainwright/llm-gateway.yaml:ro
+      - llm-gateway-data:/data
     extra_hosts:
       # Lets a route reach a model server on the Docker host (Linux needs this; Docker Desktop has it already).
       - "host.docker.internal:host-gateway"
@@ -210,3 +213,4 @@ volumes:
   pg-data:
   evidence-data:
   ch-data:
+  llm-gateway-data:

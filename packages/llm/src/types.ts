@@ -66,7 +66,9 @@ export type LlmErrorCode =
   | 'rate_limit'
   | 'bad_request'
   | 'connection'
-  | 'provider';
+  | 'provider'
+  /** The LLM gateway refused the call because the project has used its token budget. Do not retry. */
+  | 'budget_reached';
 
 /** A problem talking to a model, explained in plain words. `code` lets callers decide whether to retry. */
 export class LlmError extends Error {
