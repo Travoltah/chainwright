@@ -6,16 +6,26 @@
  *
  * A call is for a project: the one its project token belongs to, or the one the shared token names in
  * X-Chainwright-Project. Order per call: redact, cache, budget, provider, then count, audit and log.
+ *
+ * Dashboard (ADR 0024), shared token only:
+ *   GET  /dashboard              the page (no token needed to load it; it asks for one)
+ *   GET  /v1/admin/models        the model catalogue and the model each route uses
+ *   PUT  /v1/admin/routes/:route `{ "model": "<name>" | null }` changes a route
+ *   GET  /v1/admin/usage?view=   tokens, remaining budget and cost for today, month or 30d
  */
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { EFFORTS, LlmError, type LlmErrorCode, type LlmRequest, type LlmResponse } from '@chainwright/llm';
 import { z } from 'zod';
 import { auditRequest, type AuditEntry, type AuditLog } from './audit.js';
 import { NO_PROJECT, type Budgets } from './budgets.js';
 import type { ResponseCache } from './cache.js';
-import { PROJECT_PATTERN, type Routing } from './config.js';
+import { PROJECT_PATTERN, ROUTE_NAMES, type RouteName } from './config.js';
+import { dashboardCsp, dashboardHtml } from './dashboard.js';
+import type { Ledger } from './ledger.js';
+import { costOf, isModelRouting, ModelChoiceError, type Routing } from './models.js';
 import type { Redactor } from './redaction/redactor.js';
+import { usageReport, USAGE_VIEWS, type UsageView } from './report.js';
 
 /** Largest request body accepted. API definitions sent for grounding can be large. */
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -72,6 +82,10 @@ export interface CallLog {
   error?: string;
   /** Distinct values replaced, per kind. */
   redacted?: Record<string, number>;
+  /** The catalogue name of the model, when routing knows it. */
+  modelName?: string;
+  /** US dollars, when the model has a price. */
+  cost?: number;
 }
 
 export interface GatewayOptions {
@@ -87,6 +101,8 @@ export interface GatewayOptions {
   audit?: AuditLog;
   /** Reuses answers to identical requests. Without it every call goes to the provider. */
   cache?: ResponseCache;
+  /** Tokens and cost per day, project and model, for the dashboard. Without it usage is not reported. */
+  ledger?: Ledger;
   /** One entry per call; default prints a line. Prompts and answers are never logged. */
   log?: (entry: CallLog) => void;
   /** The clock (tests). */
@@ -147,12 +163,80 @@ export function createGateway(options: GatewayOptions): Server {
     return match;
   };
 
+  /** The dashboard's API: shared token only, because it changes routes and shows every project. */
+  const admin = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
+    const header = req.headers.authorization ?? '';
+    const who = identify(header.startsWith('Bearer ') ? header.slice(7).trim() : '');
+    if (who === null) return fail(res, 401, 'unauthorized', 'Missing or wrong gateway token. Send Authorization: Bearer <CW_GATEWAY_TOKEN>.');
+    if (who !== undefined) return fail(res, 403, 'admin_only', `A project token (${who}) cannot open the dashboard. Use the shared CW_GATEWAY_TOKEN.`);
+    const routing = options.routing;
+
+    if (path === '/v1/admin/models') {
+      if (req.method !== 'GET') return fail(res, 405, 'method_not_allowed', 'Use GET /v1/admin/models.');
+      if (!isModelRouting(routing)) return fail(res, 404, 'not_available', 'This gateway was started without a model catalogue.');
+      return send(res, 200, { models: routing.models(), routes: routing.routes() });
+    }
+
+    const routeMatch = /^\/v1\/admin\/routes\/([a-z]+)$/.exec(path);
+    if (routeMatch) {
+      if (req.method !== 'PUT') return fail(res, 405, 'method_not_allowed', 'Use PUT /v1/admin/routes/<route> with { "model": "<name>" }.');
+      if (!isModelRouting(routing)) return fail(res, 404, 'not_available', 'This gateway was started without a model catalogue.');
+      const route = routeMatch[1] as RouteName;
+      let model: unknown;
+      try {
+        model = (JSON.parse(await readBody(req)) as { model?: unknown }).model;
+      } catch {
+        return fail(res, 400, 'invalid_request', 'Send JSON such as { "model": "nvidia-gpt-oss-120b" }, or { "model": null } to use the default.');
+      }
+      if (model !== null && typeof model !== 'string') {
+        return fail(res, 400, 'invalid_request', 'Send JSON such as { "model": "nvidia-gpt-oss-120b" }, or { "model": null } to use the default.');
+      }
+      if (!(ROUTE_NAMES as readonly string[]).includes(route)) {
+        return fail(res, 404, 'not_found', `There is no route "${route}". Routes are ${ROUTE_NAMES.join(', ')}.`);
+      }
+      try {
+        const routes = routing.select(route, model);
+        console.log(`Route ${route} now uses ${model ?? 'the default model'} (changed from the dashboard).`);
+        return send(res, 200, { routes });
+      } catch (e) {
+        if (e instanceof ModelChoiceError) return fail(res, 400, 'invalid_request', e.message);
+        throw e;
+      }
+    }
+
+    if (path === '/v1/admin/usage') {
+      if (req.method !== 'GET') return fail(res, 405, 'method_not_allowed', 'Use GET /v1/admin/usage.');
+      const view = (new URL(req.url ?? '', 'http://gateway').searchParams.get('view') ?? 'month') as UsageView;
+      if (!USAGE_VIEWS.includes(view)) return fail(res, 400, 'invalid_request', `view must be one of ${USAGE_VIEWS.join(', ')}.`);
+      if (!options.ledger) return fail(res, 404, 'not_available', 'This gateway does not record usage.');
+      return send(res, 200, usageReport(options.ledger, view, now(), options.budgets, isModelRouting(routing) ? routing.models() : []));
+    }
+    return fail(res, 404, 'not_found', `No route ${req.method} ${path}.`);
+  };
+
   return createServer(async (req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path === '/health') {
       if (req.method !== 'GET') return fail(res, 405, 'method_not_allowed', 'Use GET /health.');
       return send(res, 200, { status: 'ok' });
     }
+    if (path === '/' && req.method === 'GET') {
+      res.writeHead(302, { location: '/dashboard' });
+      return res.end();
+    }
+    if (path === '/dashboard') {
+      if (req.method !== 'GET') return fail(res, 405, 'method_not_allowed', 'Use GET /dashboard.');
+      const nonce = randomBytes(16).toString('base64');
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy': dashboardCsp(nonce),
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+        'cache-control': 'no-store',
+      });
+      return res.end(dashboardHtml(nonce));
+    }
+    if (path?.startsWith('/v1/admin/')) return admin(req, res, path);
     if (path !== '/v1/complete') return fail(res, 404, 'not_found', `No route ${req.method} ${path}. The gateway serves POST /v1/complete and GET /health.`);
     if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed', 'Use POST /v1/complete.');
 
@@ -185,7 +269,8 @@ export function createGateway(options: GatewayOptions): Server {
       return fail(res, 400, 'invalid_request', 'The request body is not JSON.');
     }
 
-    const client = options.routing.clientFor(request.task);
+    const choice = options.routing.routeFor?.(request.task);
+    const client = choice?.client ?? options.routing.clientFor(request.task);
     const redacted = options.redactor?.redact(request);
     const sent = redacted?.request ?? request;
     const counts = redacted?.counts ?? {};
@@ -195,7 +280,29 @@ export function createGateway(options: GatewayOptions): Server {
 
     /** Audit (awaited, so the record exists before the caller hears back), then the call log. */
     const finish = async (entry: Omit<AuditEntry, 'time' | 'id' | 'project' | 'task' | 'ms' | 'request' | 'redacted'>, reply?: LlmResponse): Promise<void> => {
-      const base = { id, project, task: request.task, ms: Date.now() - started, redacted: counts, ...entry };
+      const ok = entry.status === 200;
+      const cost = ok ? (entry.cached ? 0 : costOf(choice?.price, entry.inputTokens ?? 0, entry.outputTokens ?? 0)) : undefined;
+      const base = {
+        id,
+        project,
+        task: request.task,
+        ms: Date.now() - started,
+        redacted: counts,
+        ...entry,
+        ...(choice ? { modelName: choice.name } : {}),
+        ...(cost !== undefined ? { cost } : {}),
+      };
+      await options.ledger
+        ?.record({
+          time: now(),
+          project,
+          model: choice?.name ?? entry.model ?? client.model,
+          ...(ok ? { inputTokens: entry.inputTokens ?? 0, outputTokens: entry.outputTokens ?? 0 } : {}),
+          ...(cost !== undefined ? { cost } : {}),
+          ...(entry.cached ? { cached: true } : {}),
+          ...(ok ? {} : { failed: true }),
+        })
+        .catch((e: Error) => console.error(`Could not save the usage ledger: ${e.message}`));
       if (options.audit) {
         await options
           .audit.write({

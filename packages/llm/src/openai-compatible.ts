@@ -10,11 +10,21 @@ export interface OpenAiCompatibleOptions {
   model: string;
   /** Sent as a bearer token when set. Self-hosted servers often need none. */
   apiKey?: string;
+  /** The environment variable the key came from, named in error messages. Default OPENAI_API_KEY. */
+  apiKeyName?: string;
+  /**
+   * How a JSON answer is asked for. `schema` (default) sends a strict JSON Schema and falls back to `object`
+   * when the server does not accept one; `object` asks for any JSON object and puts the schema in the prompt.
+   */
+  jsonMode?: JsonMode;
   /** Give up after this long. Default 10 minutes. */
   timeoutMs?: number;
   /** Inject fetch (tests). */
   fetch?: typeof fetch;
 }
+
+export const JSON_MODES = ['schema', 'object'] as const;
+export type JsonMode = (typeof JSON_MODES)[number];
 
 interface ChatCompletion {
   model?: string;
@@ -28,6 +38,8 @@ export class OpenAiCompatibleProvider implements LlmClient {
   readonly model: string;
   private readonly url: string;
   private readonly apiKey: string | undefined;
+  private readonly apiKeyName: string;
+  private jsonMode: JsonMode;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
@@ -45,17 +57,40 @@ export class OpenAiCompatibleProvider implements LlmClient {
     this.label = `The model server at ${base.host}`;
     this.model = options.model;
     this.apiKey = options.apiKey;
+    this.apiKeyName = options.apiKeyName ?? 'OPENAI_API_KEY';
+    this.jsonMode = options.jsonMode ?? 'schema';
     this.timeoutMs = options.timeoutMs ?? 600_000;
     this.fetchImpl = options.fetch ?? fetch;
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
+    try {
+      return await this.send(request, this.jsonMode);
+    } catch (e) {
+      // Some servers (and some models on them) reject strict JSON Schemas; ask for a plain JSON object instead,
+      // and remember that for later calls. The caller validates the answer either way.
+      if (request.json && this.jsonMode === 'schema' && e instanceof LlmError && e.code === 'bad_request') {
+        const answer = await this.send(request, 'object');
+        this.jsonMode = 'object';
+        return answer;
+      }
+      throw e;
+    }
+  }
+
+  private async send(request: LlmRequest, mode: JsonMode): Promise<LlmResponse> {
+    const system =
+      request.json && mode === 'object'
+        ? `${request.system}\n\nAnswer with one JSON object, and nothing else, that matches this JSON Schema:\n${JSON.stringify(request.json.schema)}`
+        : request.system;
     const body = {
       model: this.model,
       max_tokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
-      messages: [{ role: 'system', content: request.system }, ...request.messages.map((m) => ({ role: m.role, content: m.content }))],
+      messages: [{ role: 'system', content: system }, ...request.messages.map((m) => ({ role: m.role, content: m.content }))],
       ...(request.json
-        ? { response_format: { type: 'json_schema', json_schema: { name: request.json.name, schema: request.json.schema, strict: true } } }
+        ? mode === 'schema'
+          ? { response_format: { type: 'json_schema', json_schema: { name: request.json.name, schema: request.json.schema, strict: true } } }
+          : { response_format: { type: 'json_object' } }
         : {}),
     };
 
@@ -84,7 +119,8 @@ export class OpenAiCompatibleProvider implements LlmClient {
     if (!choice) throw this.error('provider', `${this.label} returned no answer.`);
     const refused = Boolean(choice.message?.refusal) || choice.finish_reason === 'content_filter';
     return {
-      text: choice.message?.content ?? '',
+      // Some hosted gpt-oss deployments leave a trailing end-of-turn marker such as <|return|> in the text.
+      text: (choice.message?.content ?? '').replace(/(?:\s*<\|[a-z_]+\|>)+\s*$/, ''),
       stop: refused ? 'refusal' : choice.finish_reason === 'length' ? 'max_tokens' : 'end',
       provider: this.provider,
       model: data.model ?? this.model,
@@ -99,7 +135,7 @@ export class OpenAiCompatibleProvider implements LlmClient {
   private httpError(status: number, text: string): LlmError {
     const detail = errorDetail(text);
     const suffix = detail ? `: ${detail}` : '';
-    if (status === 401) return this.error('auth', `${this.label} rejected the credentials${suffix}. Check OPENAI_API_KEY.`);
+    if (status === 401) return this.error('auth', `${this.label} rejected the credentials${suffix}. Check ${this.apiKeyName}.`);
     if (status === 403) return this.error('permission', `${this.label} refused the request${suffix}. Check the key's access to model "${this.model}".`);
     if (status === 404) return this.error('not_found', `${this.label} has no model "${this.model}" (or no /chat/completions)${suffix}. Check --model and --base-url.`);
     if (status === 429) return this.error('rate_limit', `${this.label} rate limit was reached. Wait a moment and try again.`);

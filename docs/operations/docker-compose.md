@@ -28,7 +28,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | evidence | `chrislusf/seaweedfs:4.52` | 8333 (S3 API) | Screenshots and transcripts of runs ([ADR 0018](../adr/0018-evidence-storage.md)). The API and the orchestrator upload to it; download links point at `127.0.0.1:8333` |
 | keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode) |
 | api | built from `apps/api/Dockerfile` | 3000 | Control-plane API ([control plane](../architecture/control-plane.md)); `curl 127.0.0.1:3000/health`. Starts runs as Temporal workflows (`CW_RUN_EXECUTOR=temporal`) |
-| llm-gateway | built from `services/llm-gateway/Dockerfile` | 8090 | Every AI call: routes each task to a provider, holds the provider keys, redacts personal data, keeps budgets and the audit log ([LLM gateway](llm-gateway.md)); settings in `deploy/compose/llm-gateway.yaml`, usage and audit log in the `llm-gateway-data` volume. `cw author --gateway http://127.0.0.1:8090` |
+| llm-gateway | built from `services/llm-gateway/Dockerfile` | 8090 | Every AI call: routes each task to a provider, holds the provider keys, redacts personal data, keeps budgets and the audit log ([LLM gateway](llm-gateway.md)); settings in `deploy/compose/llm-gateway.yaml`, usage, model choices and audit log in the `llm-gateway-data` volume. Dashboard at `http://127.0.0.1:8090/dashboard`. `cw author --gateway http://127.0.0.1:8090` |
 | orchestrator | built from `services/orchestrator/Dockerfile` | none | Temporal worker that runs flows one activity per step ([orchestrated runs](../architecture/engine.md#orchestrated-runs)); uses the control-plane Postgres, reads `deploy/compose/secrets/`, and reads the same flows as the API (`/flows`) for runs started by schedules. `CW_WORKER_QUEUES` in `.env` limits the queues it serves |
 
 Optional profiles:
@@ -48,7 +48,7 @@ Optional profiles:
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | api, orchestrator | Optional. The evidence service's address in download links (default `http://127.0.0.1:8333`); change it when browsers reach the stack by another name |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin` |
 | `CW_GATEWAY_TOKEN` | llm-gateway | At least 24 random characters. Callers of the gateway send it; `cw author --gateway` reads it from `CW_GATEWAY_TOKEN` |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | llm-gateway | Optional. Provider keys for the gateway's routes; no other service receives them |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY` | llm-gateway | Optional. Provider keys for the gateway's models; no other service receives them. The example `llm-gateway.yaml` routes everything to NVIDIA's free `gpt-oss-120b`, which needs `NVIDIA_API_KEY` |
 | `CW_FLOWS_DIR` | api, orchestrator | Optional. Folder of flows mounted read-only at `/flows` (default `../../examples`, relative to `deploy/compose`) ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
 | `CW_RUN_EXECUTOR` | api | Optional. `temporal` (default): runs execute in the orchestrator. `in-process`: the API runs them itself, without Temporal |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |

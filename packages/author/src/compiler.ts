@@ -133,6 +133,8 @@ export interface CompilerOptions {
   gateway?: string;
   /** With `gateway`: the project the calls count against (budgets, audit log). */
   project?: string;
+  /** For openai-compatible: the environment variable holding the key. Default OPENAI_API_KEY. */
+  apiKeyEnv?: string;
   effort?: Effort;
 }
 
@@ -147,6 +149,7 @@ export function createCompiler(options: CompilerOptions, env?: Record<string, st
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
         ...(options.gateway ? { gateway: options.gateway } : {}),
         ...(options.project ? { project: options.project } : {}),
+        ...(options.apiKeyEnv ? { apiKeyEnv: options.apiKeyEnv } : {}),
       },
       env,
     );

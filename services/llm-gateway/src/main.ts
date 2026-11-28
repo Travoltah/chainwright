@@ -1,10 +1,12 @@
 /** The LLM gateway process: `node dist/main.js` (ADR 0021). */
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAuditLog, type AuditLog } from './audit.js';
 import { createBudgets, fileUsage, memoryUsage } from './budgets.js';
 import { createCache } from './cache.js';
-import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseGatewayFile, resolveProjectTokens } from './config.js';
+import { GatewayConfigError, loadConfig, parseGatewayFile, resolveProjectTokens, ROUTE_NAMES, type RouteName } from './config.js';
+import { fileLedger, memoryLedger, type Ledger } from './ledger.js';
+import { buildRouting, credentialWarnings } from './models.js';
 import { createRedactor, redactionKey } from './redaction/redactor.js';
 import { createGateway } from './server.js';
 
@@ -16,9 +18,36 @@ try {
       throw new GatewayConfigError([`CW_GATEWAY_CONFIG is "${config.configFile}", but that file cannot be read. Check the path, or unset it to send every task to Claude.`]);
     });
   }
-  const { routes, redaction, budget, projectTokens, audit: auditSettings, cache: cacheSettings } = parseGatewayFile(text, config.configFile ?? 'the gateway file');
-  const routing = buildRouting(routes, process.env);
-  for (const w of credentialWarnings(routes, process.env)) console.warn(w);
+  const { models, routes, redaction, budget, projectTokens, audit: auditSettings, cache: cacheSettings } = parseGatewayFile(
+    text,
+    config.configFile ?? 'the gateway file',
+  );
+
+  // Model choices made on the dashboard are saved next to the usage data and win over the file.
+  const choicesFile = config.dataDir !== undefined ? join(config.dataDir, 'routes.json') : undefined;
+  let selected: Partial<Record<RouteName, string | null>> = {};
+  if (choicesFile !== undefined) {
+    try {
+      const saved: unknown = JSON.parse(await readFile(choicesFile, 'utf8'));
+      if (saved && typeof saved === 'object') {
+        selected = Object.fromEntries(
+          Object.entries(saved).filter(([k, v]) => (ROUTE_NAMES as readonly string[]).includes(k) && (v === null || typeof v === 'string')),
+        ) as Partial<Record<RouteName, string | null>>;
+      }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`Ignoring saved model choices in ${choicesFile}: ${(e as Error).message}`);
+    }
+  }
+  const saveChoices = (choices: Record<RouteName, string | null>): void => {
+    if (choicesFile === undefined) return;
+    const tmp = `${choicesFile}.tmp`;
+    void mkdir(config.dataDir as string, { recursive: true })
+      .then(() => writeFile(tmp, JSON.stringify(choices, null, 1)))
+      .then(() => rename(tmp, choicesFile))
+      .catch((e: Error) => console.error(`Could not save the model choices in ${choicesFile}: ${e.message}`));
+  };
+  const routing = buildRouting(routes, process.env, { models, selected, onChange: saveChoices });
+  for (const w of [...routing.warnings, ...credentialWarnings(routing)]) console.warn(w);
 
   const redactor = createRedactor(redactionKey(config.token), redaction);
   const tokens = resolveProjectTokens(projectTokens, process.env, config.token);
@@ -29,7 +58,9 @@ try {
   const hasBudgets = budget.default !== undefined || Object.keys(budget.projects ?? {}).length > 0;
   let usage = memoryUsage();
   let audit: AuditLog | undefined;
+  let ledger: Ledger = memoryLedger();
   try {
+    if (config.dataDir !== undefined) ledger = await fileLedger(join(config.dataDir, 'ledger.json'));
     if (config.dataDir !== undefined && hasBudgets) usage = await fileUsage(join(config.dataDir, 'usage.json'));
     if (config.dataDir !== undefined && auditSettings.enabled !== false) audit = await createAuditLog(join(config.dataDir, 'audit'), auditSettings);
   } catch (e) {
@@ -48,6 +79,7 @@ try {
     routing,
     redactor,
     projectTokens: tokens,
+    ledger,
     ...(budgets ? { budgets } : {}),
     ...(audit ? { audit } : {}),
     ...(cache ? { cache } : {}),
@@ -78,6 +110,9 @@ try {
     audit
       ? `Audit log: ${audit.dir} (${audit.content ? 'redacted prompts and replies' : 'calls only, no content'}, kept ${auditSettings.keepDays ?? 30} days)`
       : 'Audit log: off (set CW_GATEWAY_DATA_DIR to keep one).',
+  );
+  console.log(
+    `Dashboard: http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}/dashboard${config.dataDir === undefined ? ' (usage and model choices are kept in memory: set CW_GATEWAY_DATA_DIR to keep them)' : ''}`,
   );
   if (cache) console.log(`Response cache: on, ${cacheSettings.ttlSeconds ?? 3600} s, up to ${cacheSettings.maxEntries ?? 500} answers`);
 

@@ -416,6 +416,17 @@ describe('cw', () => {
         assert.equal(bodies[0]?.model, 'local-model');
         assert.equal(auth, 'Bearer local-test-key');
         assert.match(await readFile(join(dir, 'author-o.flow.yaml'), 'utf8'), /Chainwright Author \(local-model\)/);
+
+        // A server whose key lives in another variable, such as NVIDIA's free API.
+        await writeFile(join(dir, 'author-n.flow.yaml'), FLOW.replace('cli.author', 'cli.author-n'));
+        const nv = fakeIo(dir, { NVIDIA_API_KEY: 'nvapi-test-key' });
+        const nvArgs = ['author', 'author-n.flow.yaml', '--env-file', 'author-env.yaml', '--provider', 'openai-compatible', '--base-url', `http://127.0.0.1:${port}/v1`, '--model', 'openai/gpt-oss-120b', '--api-key-env', 'NVIDIA_API_KEY'];
+        assert.equal(await main(nvArgs, nv), EXIT.ok, [...nv.lines, ...nv.errors].join('\n'));
+        assert.equal(auth, 'Bearer nvapi-test-key');
+        const pasted = fakeIo(dir);
+        assert.equal(await main([...nvArgs.slice(0, -1), 'nvapi-abc123'], pasted), EXIT.usage);
+        assert.match(pasted.errors.join('\n'), /--api-key-env takes the name of an environment variable/);
+
         const run = fakeIo(dir);
         assert.equal(await main(['run', 'author-o.flow.yaml', '--env-file', 'author-env.yaml'], run), EXIT.ok, run.lines.join('\n'));
       } finally {

@@ -30,6 +30,10 @@ export interface AuditEntry {
   cached?: boolean;
   error?: string;
   redacted?: Record<string, number>;
+  /** The catalogue name of the model. */
+  modelName?: string;
+  /** US dollars, when the model has a price. */
+  cost?: number;
   /** What the provider was sent, after redaction. `replay` data is left out. */
   request?: { system: string; messages: { role: string; content: string }[]; json?: string; maxTokens?: number; effort?: string };
   /** The provider's reply, before values were put back. */

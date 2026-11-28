@@ -1,5 +1,5 @@
 /** Settings for the LLM gateway: the process from environment variables, the routes from an optional YAML file. */
-import { createLlmClient, LlmError, PROVIDERS, type LlmClient, type LlmSettings, type LlmTask } from '@chainwright/llm';
+import { JSON_MODES, PROVIDERS } from '@chainwright/llm';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { PII_KINDS } from './redaction/detectors.js';
@@ -60,13 +60,29 @@ export function loadConfig(env: Env): GatewayConfig {
 export const ROUTE_NAMES = ['default', 'author', 'heal', 'triage'] as const;
 export type RouteName = (typeof ROUTE_NAMES)[number];
 
-const RouteSchema = z
+const EnvName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/, 'must be the name of an environment variable, such as CW_GATEWAY_TOKEN_PAYMENTS');
+
+/** Names of models in the catalogue, e.g. nvidia-gpt-oss-120b. */
+export const MODEL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const ModelName = z.string().regex(MODEL_NAME_PATTERN, 'is not a model name (lower-case letters, digits, ".", "_" and "-")');
+
+/** US dollars per million tokens. */
+const PriceSchema = z.object({ input: z.number().min(0), output: z.number().min(0) }).strict();
+
+const ModelSchema = z
   .object({
     provider: z.enum(PROVIDERS),
     model: z.string().min(1).optional(),
     baseUrl: z.string().min(1).optional(),
+    apiKeyEnv: EnvName.optional(),
+    jsonMode: z.enum(JSON_MODES).optional(),
+    label: z.string().min(1).optional(),
+    price: PriceSchema.optional(),
   })
   .strict();
+
+/** A route names a model in the catalogue, or describes one inline. */
+const RouteSchema = z.union([ModelName, ModelSchema]);
 
 const RedactionSchema = z
   .object({
@@ -98,10 +114,9 @@ const CacheSchema = z
   })
   .strict();
 
-const EnvName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/, 'must be the name of an environment variable, such as CW_GATEWAY_TOKEN_PAYMENTS');
-
 const FileSchema = z
   .object({
+    models: z.record(ModelName, ModelSchema).optional(),
     redaction: RedactionSchema.optional(),
     budget: BudgetSectionSchema.optional(),
     projectTokens: z.record(ProjectSlug, EnvName).optional(),
@@ -114,12 +129,13 @@ const FileSchema = z
   })
   .strict();
 
+export type Price = z.infer<typeof PriceSchema>;
+export type ModelEntry = z.infer<typeof ModelSchema>;
 export type Route = z.infer<typeof RouteSchema>;
 
-/** The route every task uses unless the file says otherwise. */
-export const DEFAULT_ROUTE: Route = { provider: 'claude' };
-
 export interface GatewayFile {
+  /** Models added to (or replacing) the built-in catalogue, by name. */
+  models: Record<string, ModelEntry>;
   routes: Partial<Record<RouteName, Route>>;
   redaction: RedactionSettings;
   budget: BudgetSettings;
@@ -129,14 +145,15 @@ export interface GatewayFile {
   cache: CacheSettings;
 }
 
-const emptyFile = (): GatewayFile => ({ routes: {}, redaction: {}, budget: {}, projectTokens: {}, audit: {}, cache: {} });
+const emptyFile = (): GatewayFile => ({ models: {}, routes: {}, redaction: {}, budget: {}, projectTokens: {}, audit: {}, cache: {} });
 
 const HINTS: Record<string, string> = {
   redaction: 'Redaction has enabled, disable and allow.',
   budget: 'The budget section has default and projects; each budget has tokens and per (day or month).',
   audit: 'Audit has enabled, content and keepDays.',
   cache: 'Cache has enabled, ttlSeconds and maxEntries.',
-  'the top level': 'The file has routes, redaction, budget, projectTokens, audit and cache.',
+  models: 'A model has provider, model, baseUrl, apiKeyEnv, jsonMode, label and price (input and output, US dollars per million tokens).',
+  'the top level': 'The file has models, routes, redaction, budget, projectTokens, audit and cache.',
 };
 
 /**
@@ -154,12 +171,23 @@ export function parseGatewayFile(text: string | undefined, where = 'the gateway 
   if (data === null || data === undefined) return emptyFile();
   const parsed = FileSchema.safeParse(data);
   if (!parsed.success) {
+    // A route is a model name or a model; report the problems of the form that was written.
+    const flatten = (issues: z.core.$ZodIssue[]): z.core.$ZodIssue[] =>
+      issues.flatMap((i) => {
+        if (i.code !== 'invalid_union') return [i];
+        let value: unknown = data;
+        for (const key of i.path) value = (value as Record<PropertyKey, unknown> | undefined)?.[key];
+        const branch = i.errors[typeof value === 'object' && value !== null ? 1 : 0] ?? i.errors[0] ?? [];
+        return flatten(branch.map((b) => ({ ...b, path: [...i.path, ...b.path] }) as z.core.$ZodIssue));
+      });
     throw new GatewayConfigError(
-      parsed.error.issues.map((i) => {
+      flatten(parsed.error.issues).map((i) => {
         const path = i.path.join('.') || 'the top level';
         if (i.code === 'unrecognized_keys') {
           const section = path === 'the top level' ? path : (path.split('.')[0] ?? '');
-          const hint = HINTS[section] ?? `Routes are ${ROUTE_NAMES.join(', ')}; each has provider, model and baseUrl.`;
+          const hint =
+            HINTS[section] ??
+            `Routes are ${ROUTE_NAMES.join(', ')}; each names a model from the catalogue, or describes one with provider, model, baseUrl, apiKeyEnv, jsonMode, label and price.`;
           return `${where}: ${path} has unknown key(s) ${i.keys.join(', ')}. ${hint}`;
         }
         if (i.code === 'invalid_key') {
@@ -174,6 +202,7 @@ export function parseGatewayFile(text: string | undefined, where = 'the gateway 
   if (d.budget?.default) budget.default = d.budget.default;
   if (d.budget?.projects) budget.projects = d.budget.projects;
   return {
+    models: d.models ?? {},
     routes: d.routes ?? {},
     redaction: d.redaction ?? {},
     budget,
@@ -204,54 +233,4 @@ export function resolveProjectTokens(projectTokens: Record<string, string>, env:
   }
   if (problems.length > 0) throw new GatewayConfigError(problems);
   return byToken;
-}
-
-export interface Routing {
-  /** The client for a task: its own route, else `default`, else Claude. */
-  clientFor(task: LlmTask): LlmClient;
-  /** One line per route, for the startup log. */
-  describe(): string[];
-}
-
-/** Builds one client per route up front, so a route that cannot work stops the gateway at startup. */
-export function buildRouting(
-  routes: Partial<Record<RouteName, Route>>,
-  env: Env,
-  make: (settings: LlmSettings, env: Env) => LlmClient = createLlmClient,
-): Routing {
-  const problems: string[] = [];
-  const clients = new Map<RouteName, LlmClient>();
-  const settingsOf = new Map<RouteName, Route>();
-  for (const name of ROUTE_NAMES) {
-    const route = routes[name] ?? (name === 'default' ? DEFAULT_ROUTE : undefined);
-    if (!route) continue;
-    try {
-      clients.set(name, make(route, env));
-      settingsOf.set(name, route);
-    } catch (e) {
-      problems.push(`routes.${name}: ${e instanceof LlmError || e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-  if (problems.length > 0) throw new GatewayConfigError(problems);
-  const fallback = clients.get('default') as LlmClient;
-  return {
-    clientFor: (task) => clients.get(task) ?? fallback,
-    describe: () =>
-      ROUTE_NAMES.map((name) => {
-        const client = clients.get(name);
-        if (!client) return `${name}: as default`;
-        const where = settingsOf.get(name)?.baseUrl ? ` at ${settingsOf.get(name)?.baseUrl}` : '';
-        return `${name}: ${client.provider} ${client.model}${where}`;
-      }),
-  };
-}
-
-/** Warnings about credentials the routes will need, so a missing key shows at startup rather than on first use. */
-export function credentialWarnings(routes: Partial<Record<RouteName, Route>>, env: Env): string[] {
-  const used = new Set(ROUTE_NAMES.map((n) => (routes[n] ?? (n === 'default' ? DEFAULT_ROUTE : undefined))?.provider).filter(Boolean));
-  const warnings: string[] = [];
-  if (used.has('claude') && !read(env, 'ANTHROPIC_API_KEY') && !read(env, 'ANTHROPIC_AUTH_TOKEN')) {
-    warnings.push('ANTHROPIC_API_KEY is not set, so calls routed to Claude will fail unless an `ant auth login` profile is available.');
-  }
-  return warnings;
 }

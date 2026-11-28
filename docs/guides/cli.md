@@ -128,7 +128,8 @@ by default; `--write` saves it. Options: `--write`, `--step <id>` (repeatable), 
 chooses the model; reads `CW_GATEWAY_TOKEN`; not with `--provider`, `--model` or `--base-url`), `--project <slug>`
 (with `--gateway`: the project whose token budget the calls count against),
 `--provider <claude|openai-compatible>` (default `claude`), `--base-url <url>` (OpenAI-compatible
-server, with `--provider openai-compatible`), `--model <id>` (default `claude-opus-5-5`; required for
+server, with `--provider openai-compatible`), `--api-key-env <NAME>` (the variable holding that server's key,
+default `OPENAI_API_KEY`, e.g. `NVIDIA_API_KEY`), `--model <id>` (default `claude-opus-5-5`; required for
 `openai-compatible`), `--effort <level>` (default `high`, Claude only), `--json`. Claude needs
 `ANTHROPIC_API_KEY` or an `ant auth login` profile; an OpenAI-compatible server reads `OPENAI_API_KEY` when set. Exit codes: `0` compiled or nothing to do, `1` a step
 failed, `2` usage error, `3` a step needs information. Full guide: [AI Author](ai-author.md).

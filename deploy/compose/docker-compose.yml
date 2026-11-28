@@ -176,6 +176,8 @@ services:
       # Provider credentials live only here. Leave unset for providers you do not route to.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Free NVIDIA API key (build.nvidia.com) for the nvidia-gpt-oss-120b model.
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
     volumes:
       - ./llm-gateway.yaml:/etc/chainwright/llm-gateway.yaml:ro
       - llm-gateway-data:/data

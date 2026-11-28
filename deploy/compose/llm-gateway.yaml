@@ -10,7 +10,12 @@
 #   projects:
 #     payments: { tokens: 5000000, per: month }
 # The audit log (redacted) is kept in the llm-gateway-data volume for 30 days; set audit: { keepDays: 90 } to change it.
+# Choose models on the dashboard (http://localhost:8090/dashboard) or here. Built-in models: claude-opus-5-5,
+# claude-sonnet-5-5, claude-haiku-5-5 and nvidia-gpt-oss-120b (free tier; set NVIDIA_API_KEY in .env).
+# Add your own, or change a price (US dollars per million tokens), under models:
+# models:
+#   local-qwen: { provider: openai-compatible, baseUrl: "http://host.docker.internal:11434/v1", model: qwen3, price: { input: 0, output: 0 } }
 routes:
-  default: { provider: claude, model: claude-opus-5-5 }
+  default: nvidia-gpt-oss-120b
   # A self-hosted model for the Author, for example Ollama running on the Docker host:
   # author: { provider: openai-compatible, baseUrl: "http://host.docker.internal:11434/v1", model: qwen3 }

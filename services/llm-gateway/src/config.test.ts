@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ClaudeProvider, OpenAiCompatibleProvider } from '@chainwright/llm';
-import { buildRouting, credentialWarnings, GatewayConfigError, loadConfig, parseGatewayFile, resolveProjectTokens } from './config.js';
+import { GatewayConfigError, loadConfig, parseGatewayFile, resolveProjectTokens } from './config.js';
 
 const TOKEN = 'a'.repeat(24);
-const EMPTY = { routes: {}, redaction: {}, budget: {}, projectTokens: {}, audit: {}, cache: {} };
+const EMPTY = { models: {}, routes: {}, redaction: {}, budget: {}, projectTokens: {}, audit: {}, cache: {} };
 
 describe('gateway settings', () => {
   it('reads the port, host, token and routes file, with defaults', () => {
@@ -35,6 +34,7 @@ describe('gateway settings', () => {
     assert.deepEqual(
       parseGatewayFile('routes:\n  default: { provider: claude, model: claude-sonnet-5-5 }\n  author: { provider: openai-compatible, baseUrl: "http://ollama:11434/v1", model: qwen3 }\n'),
       {
+        models: {},
         routes: {
           default: { provider: 'claude', model: 'claude-sonnet-5-5' },
           author: { provider: 'openai-compatible', baseUrl: 'http://ollama:11434/v1', model: 'qwen3' },
@@ -56,7 +56,7 @@ describe('gateway settings', () => {
     assert.throws(() => parseGatewayFile('routes: [\n', 'gw.yaml'), /gw\.yaml is not valid YAML/);
     assert.throws(() => parseGatewayFile('redaction:\n  disable: [address]\n', 'gw.yaml'), /gw\.yaml: redaction\.disable\.0: /);
     assert.throws(() => parseGatewayFile('redaction:\n  skip: true\n', 'gw.yaml'), /redaction has unknown key\(s\) skip\. Redaction has enabled, disable and allow/);
-    assert.throws(() => parseGatewayFile('budgets: {}\n', 'gw.yaml'), /the top level has unknown key\(s\) budgets\. The file has routes, redaction, budget, projectTokens, audit and cache/);
+    assert.throws(() => parseGatewayFile('budgets: {}\n', 'gw.yaml'), /the top level has unknown key\(s\) budgets\. The file has models, routes, redaction, budget, projectTokens, audit and cache/);
     assert.throws(() => parseGatewayFile('budget:\n  default: { tokens: 1000, per: week }\n', 'gw.yaml'), /gw\.yaml: budget\.default\.per: /);
     assert.throws(() => parseGatewayFile('budget:\n  default: { tokens: -5, per: day }\n', 'gw.yaml'), /budget\.default\.tokens: /);
     assert.throws(() => parseGatewayFile('budget:\n  limit: 5\n', 'gw.yaml'), /budget has unknown key\(s\) limit\. The budget section has default and projects/);
@@ -101,34 +101,21 @@ describe('gateway settings', () => {
     );
   });
 
-  it('routes each task to its own client, else the default, else Claude', () => {
-    const routing = buildRouting({ author: { provider: 'openai-compatible', baseUrl: 'http://ollama:11434/v1', model: 'qwen3' } }, {});
-    assert.ok(routing.clientFor('author') instanceof OpenAiCompatibleProvider);
-    assert.ok(routing.clientFor('heal') instanceof ClaudeProvider);
-    assert.equal(routing.clientFor('triage').model, 'claude-opus-5-5');
-    assert.deepEqual(routing.describe(), [
-      'default: claude claude-opus-5-5',
-      'author: openai-compatible qwen3 at http://ollama:11434/v1',
-      'heal: as default',
-      'triage: as default',
-    ]);
-  });
-
-  it('stops at startup for a route that cannot work', () => {
-    assert.throws(
-      () => buildRouting({ heal: { provider: 'openai-compatible', model: 'qwen3' }, triage: { provider: 'claude', baseUrl: 'http://x' } }, {}),
-      (e: unknown) => {
-        assert.ok(e instanceof GatewayConfigError);
-        assert.match(e.message, /routes\.heal: The openai-compatible provider needs a base URL and a model/);
-        assert.match(e.message, /routes\.triage: A base URL is only used with the openai-compatible provider/);
-        return true;
-      },
+  it('parses a model catalogue, and routes that name a model', () => {
+    const file = parseGatewayFile(
+      [
+        'models:',
+        '  local-qwen: { provider: openai-compatible, baseUrl: "http://ollama:11434/v1", model: qwen3, price: { input: 0, output: 0 } }',
+        '  nvidia-gpt-oss-120b: { provider: openai-compatible, baseUrl: "https://integrate.api.nvidia.com/v1", model: openai/gpt-oss-120b, apiKeyEnv: NVIDIA_API_KEY, jsonMode: object }',
+        'routes:',
+        '  default: claude-opus-5-5',
+        '  author: local-qwen',
+        '',
+      ].join('\n'),
     );
-  });
-
-  it('warns when Claude routes have no key', () => {
-    assert.equal(credentialWarnings({}, {}).length, 1);
-    assert.deepEqual(credentialWarnings({}, { ANTHROPIC_API_KEY: 'k' }), []);
-    assert.deepEqual(credentialWarnings({ default: { provider: 'openai-compatible', baseUrl: 'http://x/v1', model: 'm' } }, {}), []);
+    assert.deepEqual(file.routes, { default: 'claude-opus-5-5', author: 'local-qwen' });
+    assert.equal(file.models['nvidia-gpt-oss-120b']?.apiKeyEnv, 'NVIDIA_API_KEY');
+    assert.throws(() => parseGatewayFile('models:\n  x: { provider: claude, price: { input: -1, output: 0 } }\n'), /models\.x\.price\.input/);
+    assert.throws(() => parseGatewayFile('models:\n  x: { provider: openai-compatible, apiKey: nvapi-123 }\n', 'gw.yaml'), /models\.x has unknown key\(s\) apiKey\. A model has provider, model, baseUrl, apiKeyEnv/);
   });
 });

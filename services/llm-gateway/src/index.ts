@@ -5,3 +5,7 @@ export * from './audit.js';
 export * from './cache.js';
 export * from './redaction/detectors.js';
 export * from './redaction/redactor.js';
+export * from './models.js';
+export * from './ledger.js';
+export * from './report.js';
+export * from './dashboard.js';

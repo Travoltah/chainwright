@@ -87,6 +87,7 @@ Page snapshots contain whatever text the page shows. Point `--page` at test envi
 | Every gateway call is written to an audit log with its prompt and reply after redaction, project, tokens and outcome ([ADR 0023](../adr/0023-gateway-budgets-audit-cache.md)) | Built |
 | Token budgets per project; calls over budget are refused. Teams can get project tokens so they cannot spend each other's budget | Built |
 | The shared gateway token can name any project | Known limit: keep it to Chainwright services and operators |
+| The gateway dashboard (model choice, usage) needs the shared token, is served with a strict Content-Security-Policy and keeps the token in the tab's session storage ([ADR 0024](../adr/0024-model-catalogue-and-usage-dashboard.md)) | Built; per-user sign-in comes with the studio |
 
 Planned:
 

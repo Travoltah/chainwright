@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { GatewayClient, LlmError, type LlmClient, type LlmRequest, type LlmResponse, type LlmTask } from '@chainwright/llm';
-import type { Routing } from './config.js';
+import type { Routing } from './models.js';
 import { createGateway, MAX_BODY_BYTES, type CallLog } from './server.js';
 
 const TOKEN = 'gateway-test-token-0123456789';

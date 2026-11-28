@@ -117,7 +117,11 @@ chainwright/
 │  │  ├─ Dockerfile
 │  │  └─ src/
 │  │     ├─ config.ts         CW_GATEWAY_* settings, gateway file (routes, redaction, budget, projectTokens, audit, cache), buildRouting()
-│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, tokens and projects, redaction, cache, budgets, audit, call log
+│  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, /dashboard, /v1/admin/*, tokens and projects, redaction, cache, budgets, audit, call log
+│  │     ├─ models.ts         Model catalogue (built-in Claude and NVIDIA models), buildRouting(), route changes, costOf()
+│  │     ├─ ledger.ts         Usage ledger: calls, tokens and cost per day, project and model
+│  │     ├─ report.ts         usageReport(): tokens used, remaining, cost, by project, model and day
+│  │     ├─ dashboard.ts      The dashboard page (GET /dashboard) and its Content-Security-Policy
 │  │     ├─ budgets.ts        createBudgets(): tokens per project per UTC day or month, refusal messages, usage file
 │  │     ├─ audit.ts          createAuditLog(): one JSON line per call (redacted), daily files, retention
 │  │     ├─ cache.ts          createCache(): in-memory answers keyed on project, route and redacted request

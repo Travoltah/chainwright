@@ -143,4 +143,35 @@ describe('OpenAiCompatibleProvider', () => {
     await assert.rejects(slow.complete(request()), /did not answer within 0 s/);
     assert.throws(() => new OpenAiCompatibleProvider({ baseUrl: 'localhost:11434', model: 'm' }), /is not a URL/);
   });
+
+  it('asks for a JSON object, with the schema in the prompt, in object mode', async () => {
+    reply = () => ({ status: 200, body: completion('{"a":"b"}') });
+    const llm = new OpenAiCompatibleProvider({ baseUrl: base, model: 'openai/gpt-oss-120b', apiKey: 'nvapi-x', apiKeyName: 'NVIDIA_API_KEY', jsonMode: 'object' });
+    await llm.complete(request({ json: { name: 'step', schema: SCHEMA } }));
+    const body = seen.at(-1)?.body as { response_format: unknown; messages: { content: string }[] };
+    assert.deepEqual(body.response_format, { type: 'json_object' });
+    assert.match(body.messages[0]?.content ?? '', /^You compile steps\.\n\nAnswer with one JSON object, and nothing else, that matches this JSON Schema:\n\{"type":"object"/);
+    assert.equal(seen.at(-1)?.auth, 'Bearer nvapi-x');
+  });
+
+  it('falls back to a JSON object when the server rejects a strict schema, and remembers it', async () => {
+    const before = seen.length;
+    let calls = 0;
+    reply = () => (++calls === 1 ? { status: 400, body: { error: { message: 'response_format json_schema is not supported' } } } : { status: 200, body: completion('{"a":"b"}') });
+    const llm = new OpenAiCompatibleProvider({ baseUrl: base, model: 'm' });
+    assert.equal((await llm.complete(request({ json: { name: 'step', schema: SCHEMA } }))).text, '{"a":"b"}');
+    await llm.complete(request({ json: { name: 'step', schema: SCHEMA } }));
+    const formats = seen.slice(before).map((s) => (s.body.response_format as { type: string }).type);
+    assert.deepEqual(formats, ['json_schema', 'json_object', 'json_object']);
+
+    reply = () => ({ status: 400, body: { error: { message: 'bad' } } });
+    await assert.rejects(new OpenAiCompatibleProvider({ baseUrl: base, model: 'm' }).complete(request()), /did not accept the request: bad/, 'no fallback without a JSON request');
+  });
+
+  it('removes a trailing end-of-turn marker and names the right key in errors', async () => {
+    reply = () => ({ status: 200, body: completion('{"a":"b"} <|return|>') });
+    assert.equal((await new OpenAiCompatibleProvider({ baseUrl: base, model: 'm' }).complete(request())).text, '{"a":"b"}');
+    reply = () => ({ status: 401, body: { error: { message: 'Unauthorized' } } });
+    await assert.rejects(new OpenAiCompatibleProvider({ baseUrl: base, model: 'm', apiKeyName: 'NVIDIA_API_KEY' }).complete(request()), /Check NVIDIA_API_KEY\./);
+  });
 });

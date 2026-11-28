@@ -105,6 +105,19 @@ export interface Budgets {
   record(project: string, tokens: number, now?: Date): Promise<void>;
   /** One line per budget, for the startup log. */
   describe(): string[];
+  /** Where a project stands in its current period, if it has a budget. */
+  status(project: string, now?: Date): BudgetStatus | undefined;
+  /** Projects with a budget of their own. */
+  named(): string[];
+}
+
+export interface BudgetStatus extends Budget {
+  /** The current period, e.g. 2026-11 or 2026-11-27. */
+  period: string;
+  used: number;
+  remaining: number;
+  /** When the period ends, ISO time. */
+  resets: string;
 }
 
 export function createBudgets(settings: BudgetSettings, store: UsageStore = memoryUsage()): Budgets {
@@ -139,6 +152,19 @@ export function createBudgets(settings: BudgetSettings, store: UsageStore = memo
       if (!budget || tokens <= 0) return;
       await store.add(keyOf(project, budget.per, now), tokens);
     },
+    status(project, now = new Date()) {
+      const budget = budgetFor(project);
+      if (!budget) return undefined;
+      const used = store.get(keyOf(project, budget.per, now));
+      return {
+        ...budget,
+        period: periodKey(budget.per, now),
+        used,
+        remaining: Math.max(0, budget.tokens - used),
+        resets: periodEnd(budget.per, now).toISOString(),
+      };
+    },
+    named: () => Object.keys(settings.projects ?? {}),
     describe() {
       const lines: string[] = [];
       if (settings.default) lines.push(`default: ${number(settings.default.tokens)} tokens per ${settings.default.per}`);

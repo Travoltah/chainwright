@@ -106,6 +106,7 @@ The Author also knows your flow's context values, the dataset's columns, and wha
 | `--page <url or /path>` | Ground web steps in the real page |
 | `--spec <file>` | Ground API steps in an API definition |
 | `--gateway <url>` | Send every request through the [LLM gateway](../operations/llm-gateway.md); it chooses the model. Needs `CW_GATEWAY_TOKEN`, not a provider key |
+| `--api-key-env <NAME>` | With `--provider openai-compatible`: the environment variable holding the key (default `OPENAI_API_KEY`), e.g. `NVIDIA_API_KEY` |
 | `--project <slug>` | With `--gateway`: the project the calls count against, for its token budget and the audit log |
 | `--provider <name>` | `claude` (default) or `openai-compatible`. See [Other models](#other-models) |
 | `--base-url <url>` | API root of an OpenAI-compatible server, e.g. `http://localhost:11434/v1`. Only with `--provider openai-compatible` |
@@ -140,10 +141,16 @@ cw author flows/login.flow.yaml --provider openai-compatible --base-url http://l
 # OpenAI
 export OPENAI_API_KEY=sk-...
 cw author flows/login.flow.yaml --provider openai-compatible --base-url https://api.openai.com/v1 --model gpt-5
+
+# NVIDIA's free hosted gpt-oss-120b (key from build.nvidia.com)
+export NVIDIA_API_KEY=nvapi-...
+cw author flows/login.flow.yaml --provider openai-compatible --base-url https://integrate.api.nvidia.com/v1 \
+  --model openai/gpt-oss-120b --api-key-env NVIDIA_API_KEY
 ```
 
-The model must support structured output (`response_format` with a strict JSON Schema); most current servers
-do. Refusal fallback, prompt caching and `--effort` are Claude features and do not apply. Smaller models get
+`--api-key-env` names the variable that holds the key when it is not `OPENAI_API_KEY`. The Author asks for a
+strict JSON Schema; when a server does not accept one, it asks for a plain JSON object with the schema in the
+prompt instead, and checks the answer either way. Refusal fallback, prompt caching and `--effort` are Claude features and do not apply. Smaller models get
 more steps wrong; every proposal is still validated before it is accepted, so the cost is failed steps, not
 broken files.
 

@@ -3,9 +3,10 @@
 Every AI call in Chainwright can go through one service, `services/llm-gateway`. It decides which provider and
 model answers each kind of call, it is the only place that holds provider keys, and it replaces personal data
 with placeholders before anything reaches a model. It also keeps token budgets per project, an audit log of
-every call, and an optional cache of answers ([ADR 0006](../adr/0006-llm-gateway.md),
+every call, and an optional cache of answers. Its [dashboard](#dashboard) lets you choose the model for each
+kind of call and shows tokens used, tokens remaining and cost ([ADR 0006](../adr/0006-llm-gateway.md),
 [ADR 0021](../adr/0021-llm-gateway-service.md), [ADR 0022](../adr/0022-pii-redaction.md),
-[ADR 0023](../adr/0023-gateway-budgets-audit-cache.md)).
+[ADR 0023](../adr/0023-gateway-budgets-audit-cache.md), [ADR 0024](../adr/0024-model-catalogue-and-usage-dashboard.md)).
 
 ## Use it from the CLI
 
@@ -38,28 +39,70 @@ It prints its routes when it starts, and stops with a list of problems if a sett
 | `CW_GATEWAY_CONFIG` | Optional gateway file: routes, redaction, budgets, project tokens, audit and cache (below). Without it every task goes to Claude, with all redaction on and no budgets |
 | `CW_GATEWAY_DATA_DIR` | Optional directory for budget usage (`usage.json`) and the audit log (`audit/`). Without it usage is kept in memory and there is no audit log. Compose sets `/data`, a volume |
 | `ANTHROPIC_API_KEY` | Key for routes to Claude. The gateway warns at startup when a Claude route has none |
-| `OPENAI_API_KEY` | Key for routes to OpenAI-compatible servers, when they need one |
+| `OPENAI_API_KEY` | Key for OpenAI-compatible models that do not name another variable |
+| `NVIDIA_API_KEY` | Free key from [build.nvidia.com](https://build.nvidia.com) for the built-in `nvidia-gpt-oss-120b` model |
 
-## Routes
+## Models and routes
 
-A route says which provider and model answers a task. Tasks: `author` (the AI Author), `heal` and `triage`
-(coming with the healing and triage agents). A task without a route uses `default`; with no `default`, Claude
-with `claude-opus-5-5`.
+A route says which model answers a task. Tasks: `author` (the AI Author), `heal` and `triage` (coming with the
+healing and triage agents). A task without a route uses `default`; with no `default`, `claude-opus-5-5`.
+Choose routes on the [dashboard](#dashboard), or in the gateway file:
 
 ```yaml
 routes:
-  default: { provider: claude, model: claude-opus-5-5 }
-  author: { provider: openai-compatible, baseUrl: "http://host.docker.internal:11434/v1", model: qwen3 }
+  default: claude-opus-5-5
+  author: nvidia-gpt-oss-120b
+```
+
+Built-in models (prices in US dollars per million tokens, as published in November 2026):
+
+| Name | Model | Price in / out | Key |
+|---|---|---|---|
+| `claude-opus-5-5` | Claude Opus 5.5 | $4 / $20 | `ANTHROPIC_API_KEY` |
+| `claude-sonnet-5-5` | Claude Sonnet 5.5 | $2 / $10 | `ANTHROPIC_API_KEY` |
+| `claude-haiku-5-5` | Claude Haiku 5.5 | $0.10 / $0.50 (prompts up to 100K tokens) | `ANTHROPIC_API_KEY` |
+| `nvidia-gpt-oss-120b` | OpenAI gpt-oss-120b, hosted free by NVIDIA | free | `NVIDIA_API_KEY` |
+
+Add models, or replace a built-in one (for example when a price changes), under `models:`:
+
+```yaml
+models:
+  local-qwen:
+    provider: openai-compatible
+    baseUrl: "http://host.docker.internal:11434/v1"
+    model: qwen3
+    label: Qwen 3 on our GPU box
+    price: { input: 0, output: 0 }
+  claude-opus-5-5: { provider: claude, model: claude-opus-5-5, label: Claude Opus 5.5, price: { input: 4, output: 20 } }
+routes:
+  author: local-qwen
 ```
 
 | Field | Meaning |
 |---|---|
-| `provider` | `claude` or `openai-compatible` (OpenAI, vLLM, Ollama, LM Studio, ...) |
+| `provider` | `claude` or `openai-compatible` (OpenAI, NVIDIA, vLLM, Ollama, LM Studio, ...) |
 | `model` | Model id. Optional for Claude (default `claude-opus-5-5`); required for `openai-compatible` |
 | `baseUrl` | API root of an OpenAI-compatible server, usually ending in `/v1`. Only for `openai-compatible` |
+| `apiKeyEnv` | The environment variable holding the key, set on the gateway (default `OPENAI_API_KEY`). Never the key itself |
+| `jsonMode` | `schema` (default: a strict JSON Schema, falling back to `object` if the server rejects it) or `object` (any JSON object, schema in the prompt) |
+| `label` | Name shown on the dashboard |
+| `price` | `input` and `output`, US dollars per million tokens. Without it, usage shows tokens but no cost |
 
-Keys never go in this file. In Docker Compose the file is `deploy/compose/llm-gateway.yaml`; restart the
-gateway after changing it (`docker compose ... restart llm-gateway`).
+A route can also describe a model inline (`author: { provider: openai-compatible, baseUrl: ..., model: qwen3 }`).
+Keys never go in this file. In Docker Compose the file is `deploy/compose/llm-gateway.yaml`; restart the gateway
+after changing it (`docker compose ... restart llm-gateway`). Choices made on the dashboard win over the file.
+
+### The free NVIDIA model
+
+1. Create a free account at [build.nvidia.com](https://build.nvidia.com), open the `gpt-oss-120b` model and get an
+   API key (it starts with `nvapi-`).
+2. Put it in `deploy/compose/.env` as `NVIDIA_API_KEY=nvapi-...` (or the gateway's environment), and restart the
+   gateway.
+3. Choose **gpt-oss-120b on NVIDIA** on the dashboard, or set `routes: { default: nvidia-gpt-oss-120b }`.
+
+The free tier is rate-limited (about 40 requests a minute) and is meant for trying things out, not production.
+Personal data is still redacted before anything is sent. gpt-oss gets more Author steps wrong than Claude Opus;
+every answer is validated, so the cost is steps to retry, not broken files.
 
 ## Redaction
 
@@ -167,12 +210,35 @@ cache:
 Send `Cache-Control: no-cache` to ask the provider again. Responses carry `X-Cw-Cache: hit` or `miss`. It is
 off by default because asking again after a poor answer would return the same answer.
 
+## Dashboard
+
+Open `http://localhost:8090/dashboard` (Compose) and enter the shared `CW_GATEWAY_TOKEN`. The token stays in that
+browser tab only.
+
+- **AI model:** choose the model for the default route, the Author, the healing agent and the triage agent. A
+  change applies to the next call and is saved in `routes.json` in `CW_GATEWAY_DATA_DIR`. Models whose key is not
+  set on the gateway are marked.
+- **Usage:** for today, this month or the last 30 days (UTC): tokens used (in and out), tokens remaining in each
+  project's current budget period, cost in US dollars, calls (from cache, failed or refused), tokens per day, and
+  tables by project (with a budget bar) and by model.
+
+Usage is recorded per day, project and model in `ledger.json` in `CW_GATEWAY_DATA_DIR` (kept 400 days). Cost is
+worked out when each call is made, from the model's price at that time. Models without a price count tokens but
+add no cost, and the dashboard then says the cost is a minimum.
+
+The page needs the shared token; project tokens cannot open it. It is for operators: keep the gateway port on a
+trusted network until per-user sign-in arrives with the web studio.
+
 ## HTTP API
 
 | Method and path | Token | Answer |
 |---|---|---|
 | `GET /health` | no | `{ "status": "ok" }` |
 | `POST /v1/complete` | yes | An `LlmRequest` in, an `LlmResponse` out (`packages/llm/src/types.ts`) |
+| `GET /dashboard` | no (the page asks for it) | The dashboard page |
+| `GET /v1/admin/models` | shared | `{ models: [{ name, label, provider, model, price, keyEnv, available }], routes }` |
+| `PUT /v1/admin/routes/<route>` | shared | `{ "model": "<name>" }`, or `{ "model": null }` to follow the default; answers `{ routes }` |
+| `GET /v1/admin/usage?view=today\|month\|30d` | shared | `{ totals: { tokens, inputTokens, outputTokens, cost, calls, remaining, budgeted }, projects, models, days }` |
 
 Request headers: `Authorization: Bearer <token>` (shared or project token), `X-Chainwright-Project: <slug>`
 (optional), `Cache-Control: no-cache` (optional). Response headers: `X-Request-Id`, and `X-Cw-Cache` when the
@@ -190,6 +256,7 @@ Errors are `{ "error": { "code", "message" } }`:
 | 400 | `invalid_request` | `X-Chainwright-Project` is not a project slug |
 | 401 | `unauthorized` | Missing or wrong gateway token |
 | 403 | `wrong_project` | A project token was used for another project |
+| 403 | `admin_only` | A project token was used on a dashboard endpoint |
 | 413 | `too_large` | Body over 5 MB |
 | 429 | `rate_limit` | The provider's rate limit; wait and retry |
 | 429 | `budget_reached` | The project has used its budget; the message says when it resets and how to raise it |
@@ -199,7 +266,8 @@ Errors are `{ "error": { "code", "message" } }`:
 ## Logs
 
 One line per call: task, provider, model, HTTP status, input and output tokens, time, `cached`, the project,
-redaction counts, the error code if any, and the request id. For example
+redaction counts, the error code if any, and the request id. The audit log also records the model's catalogue
+name and the cost. For example
 `author claude claude-opus-5-5 200 in=5210 out=840 9120 ms project=payments redacted=phone:1 id=4f0c...`.
 Prompts and answers are never written to the console; they go only to the audit log, redacted.
 
