@@ -116,6 +116,9 @@ describe('gateway settings', () => {
     assert.deepEqual(file.routes, { default: 'claude-opus-5-5', author: 'local-qwen' });
     assert.equal(file.models['nvidia-nemotron-3.5-super']?.apiKeyEnv, 'NVIDIA_API_KEY');
     assert.throws(() => parseGatewayFile('models:\n  x: { provider: claude, price: { input: -1, output: 0 } }\n'), /models\.x\.price\.input/);
+    const grouped = parseGatewayFile('models:\n  gpu: { provider: openai-compatible, baseUrl: "http://gpu:8000/v1", model: m, group: Our GPU box, note: Office hours only. }\n');
+    assert.equal(grouped.models.gpu?.group, 'Our GPU box');
+    assert.throws(() => parseGatewayFile(`models:\n  x: { provider: claude, note: "${'n'.repeat(401)}" }\n`), /models\.x\.note/);
     assert.throws(() => parseGatewayFile('models:\n  x: { provider: openai-compatible, apiKey: nvapi-123 }\n', 'gw.yaml'), /models\.x has unknown key\(s\) apiKey\. A model has provider, model, baseUrl, apiKeyEnv/);
   });
 });

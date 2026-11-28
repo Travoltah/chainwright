@@ -6,7 +6,7 @@ import { createBudgets, fileUsage, memoryUsage } from './budgets.js';
 import { createCache } from './cache.js';
 import { GatewayConfigError, loadConfig, parseGatewayFile, resolveProjectTokens, ROUTE_NAMES, type RouteName } from './config.js';
 import { fileLedger, memoryLedger, type Ledger } from './ledger.js';
-import { buildRouting, credentialWarnings } from './models.js';
+import { buildRouting, credentialWarnings, readySummary } from './models.js';
 import { createRedactor, redactionKey } from './redaction/redactor.js';
 import { createGateway } from './server.js';
 
@@ -95,6 +95,7 @@ try {
   });
   console.log(`Chainwright LLM gateway listening on ${config.host}:${config.port}. Routes:`);
   for (const line of routing.describe()) console.log(`  ${line}`);
+  console.log(readySummary(routing));
   const allowed = redaction.allow?.length ? ` (${redaction.allow.length} allowed value(s))` : '';
   console.log(
     redactor.kinds.length > 0

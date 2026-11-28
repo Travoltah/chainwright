@@ -77,6 +77,10 @@ const ModelSchema = z
     apiKeyEnv: EnvName.optional(),
     jsonMode: z.enum(JSON_MODES).optional(),
     label: z.string().min(1).optional(),
+    /** Heading it is listed under on the dashboard, e.g. "NVIDIA" or "Our GPU box". */
+    group: z.string().min(1).max(40).optional(),
+    /** Shown beside the model on the dashboard: limits, data use, speed. */
+    note: z.string().min(1).max(400).optional(),
     price: PriceSchema.optional(),
   })
   .strict();
@@ -152,7 +156,7 @@ const HINTS: Record<string, string> = {
   budget: 'The budget section has default and projects; each budget has tokens and per (day or month).',
   audit: 'Audit has enabled, content and keepDays.',
   cache: 'Cache has enabled, ttlSeconds and maxEntries.',
-  models: 'A model has provider, model, baseUrl, apiKeyEnv, jsonMode, label and price (input and output, US dollars per million tokens).',
+  models: 'A model has provider, model, baseUrl, apiKeyEnv, jsonMode, label, group, note and price (input and output, US dollars per million tokens).',
   'the top level': 'The file has models, routes, redaction, budget, projectTokens, audit and cache.',
 };
 

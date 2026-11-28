@@ -40,7 +40,11 @@ It prints its routes when it starts, and stops with a list of problems if a sett
 | `CW_GATEWAY_DATA_DIR` | Optional directory for budget usage (`usage.json`) and the audit log (`audit/`). Without it usage is kept in memory and there is no audit log. Compose sets `/data`, a volume |
 | `ANTHROPIC_API_KEY` | Key for routes to Claude. The gateway warns at startup when a Claude route has none |
 | `OPENAI_API_KEY` | Key for OpenAI-compatible models that do not name another variable |
-| `NVIDIA_API_KEY` | Free key from [build.nvidia.com](https://build.nvidia.com) for the built-in `nvidia-nemotron-3.5-super` model |
+| `NVIDIA_API_KEY` | Free key from [build.nvidia.com](https://build.nvidia.com) for the NVIDIA models |
+| `GEMINI_API_KEY` | Key from [Google AI Studio](https://aistudio.google.com) for the Gemini models (free tier) |
+| `GROQ_API_KEY` | Key from [console.groq.com](https://console.groq.com) for the Groq models (free tier) |
+| `OPENROUTER_API_KEY` | Key from [openrouter.ai](https://openrouter.ai) for the OpenRouter models, free and paid |
+| `XAI_API_KEY` | Key from [console.x.ai](https://console.x.ai) for Grok (paid only) |
 
 ## Models and routes
 
@@ -54,14 +58,50 @@ routes:
   author: nvidia-nemotron-3.5-super
 ```
 
-Built-in models (prices in US dollars per million tokens, as published in November 2026):
+Built-in models ([ADR 0025](../adr/0025-free-and-low-cost-models.md); prices in US dollars per million input /
+output tokens for the tier described, as listed in November 2026; free tiers cost 0). Set the key for a group and
+its models become ready on the dashboard; the startup log says how many are ready.
 
-| Name | Model | Price in / out | Key |
+| Group and key | Name | Model | Price in / out |
 |---|---|---|---|
-| `claude-opus-5-5` | Claude Opus 5.5 | $4 / $20 | `ANTHROPIC_API_KEY` |
-| `claude-sonnet-5-5` | Claude Sonnet 5.5 | $2 / $10 | `ANTHROPIC_API_KEY` |
-| `claude-haiku-5-5` | Claude Haiku 5.5 | $0.10 / $0.50 (prompts up to 100K tokens) | `ANTHROPIC_API_KEY` |
-| `nvidia-nemotron-3.5-super` | NVIDIA Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl-120b-a12b`), hosted free by NVIDIA | free | `NVIDIA_API_KEY` |
+| Anthropic, `ANTHROPIC_API_KEY` | `claude-opus-5-5` | Claude Opus 5.5 | $4 / $20 |
+| | `claude-sonnet-5-5` | Claude Sonnet 5.5 | $2 / $10 |
+| | `claude-haiku-5-5` | Claude Haiku 5.5 | $0.10 / $0.50 |
+| NVIDIA, `NVIDIA_API_KEY` | `nvidia-nemotron-3.5-super` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | free |
+| | `nvidia-nemotron-3-ultra` | `nvidia/nemotron-3-ultra-550b-a55b` | free |
+| | `nvidia-nemotron-3.5-lightning` | `nvidia/nemotron-3.5-lightning-30b-a3b` | free |
+| | `nvidia-mistral-large-4` | `mistralai/mistral-large-4-1t-a52b` | free |
+| | `nvidia-kimi-k3.1-pro` | `moonshotai/kimi-k3.1-pro` (slow: minutes per answer) | free |
+| Google Gemini, `GEMINI_API_KEY` | `gemini-3.8-flash` | `gemini-3.8-flash` | free tier ($0.825 / $4.125 with billing) |
+| | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` | free tier ($0.30 / $2.50 with billing) |
+| | `gemini-3.1-flash-lite` | `gemini-3.1-flash-lite` | free tier ($0.25 / $1.50 with billing) |
+| Groq, `GROQ_API_KEY` | `groq-gpt-oss-120b` | `openai/gpt-oss-120b` | free tier |
+| | `groq-gpt-oss-20b` | `openai/gpt-oss-20b` | free tier |
+| OpenRouter, `OPENROUTER_API_KEY` | `openrouter-nemotron-3.5-super-free` | `nvidia/nemotron-3.5-super-vl:free` | free |
+| | `openrouter-nemotron-3-ultra-free` | `nvidia/nemotron-3-ultra-550b-a55b:free` | free |
+| | `openrouter-gemma-4-31b-free` | `google/gemma-4-31b-it:free` | free |
+| | `openrouter-ernie-5.5-flash-free` | `baidu/ernie-5.5-flash-preview:free` | free |
+| | `openrouter-deepseek-v4.1-flash` | `deepseek/deepseek-v4.1-flash` | $0.051 / $0.567 |
+| | `openrouter-deepseek-v4-pro` | `deepseek/deepseek-v4-pro` | $0.89 / $1.507 |
+| | `openrouter-qwen3.8-flash` | `qwen/qwen3.8-flash` | $0.15 / $0.47 |
+| | `openrouter-qwen3.7-plus` | `qwen/qwen3.7-plus` | $0.32 / $1.28 |
+| | `openrouter-glm-5.3` | `z-ai/glm-5.3` | $0.07 / $1.40 |
+| | `openrouter-glm-5.3-flash` | `z-ai/glm-5.3-flash` | $0.15 / $0.50 |
+| | `openrouter-gpt-5-nano` | `openai/gpt-5-nano` | $0.05 / $0.40 |
+| | `openrouter-gpt-5.6-luna` | `openai/gpt-5.6-luna` | $0.20 / $1.20 |
+| | `openrouter-mistral-small` | `mistralai/mistral-small-2603` | $0.15 / $0.60 |
+| | `openrouter-mistral-large-4` | `mistralai/mistral-large-4-0` | $0.70 / $2.10 |
+| | `openrouter-gemini-3.8-flash` | `google/gemini-3.8-flash` | $0.825 / $4.125 |
+| | `openrouter-grok-4.3` | `x-ai/grok-4.3` | $1.25 / $2.50 |
+| | `openrouter-llama-4-scout` | `meta-llama/llama-4-scout` | $0.10 / $0.30 |
+| xAI, `XAI_API_KEY` | `xai-grok-4.3` | `grok-4.3` | $1.25 / $2.50 |
+| | `xai-grok-4.7` | `grok-4.7` | $2 / $6 |
+
+Free tiers have small quotas: NVIDIA about 40 requests a minute; Gemini about 20 requests a day on Flash (more on
+Flash-Lite); Groq about 30 a minute and 1,000 a day; OpenRouter `:free` models 20 a minute and 50 a day (1,000 a
+day after buying $10 of credit). **Google uses Gemini free-tier prompts to improve its products, and OpenRouter's
+free providers may train on prompts.** Redaction still removes personal data first, but do not send anything else
+you would not share. xAI has no free tier. The dashboard shows these notes beside each model.
 
 Add models, or replace a built-in one (for example when a price changes), under `models:`:
 
@@ -86,6 +126,8 @@ routes:
 | `apiKeyEnv` | The environment variable holding the key, set on the gateway (default `OPENAI_API_KEY`). Never the key itself |
 | `jsonMode` | `schema` (default: a strict JSON Schema, falling back to `object` if the server rejects it) or `object` (any JSON object, schema in the prompt) |
 | `label` | Name shown on the dashboard |
+| `group` | Heading it is listed under on the dashboard (default: the replaced built-in model's group, or "From the gateway file") |
+| `note` | Shown beside it on the dashboard: limits, data use, speed (up to 400 characters) |
 | `price` | `input` and `output`, US dollars per million tokens. Without it, usage shows tokens but no cost |
 
 A route can also describe a model inline (`author: { provider: openai-compatible, baseUrl: ..., model: qwen3 }`).

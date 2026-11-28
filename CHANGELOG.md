@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- 29 more built-in gateway models, free and low cost ([ADR 0025](docs/adr/0025-free-and-low-cost-models.md)): NVIDIA (Nemotron 3 Ultra, Nemotron 3.5 Lightning, Mistral Large 4, Kimi K3.1 Pro; free), Google Gemini 3.8 Flash and Flash-Lite (free tier), Groq gpt-oss-120b and 20b (free tier), OpenRouter (four free models plus DeepSeek, Qwen, GLM, GPT-5 nano, GPT-5.6 Luna, Mistral, Gemini, Grok and Llama at low cost) and xAI Grok 4.3 and 4.7. New key variables `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `XAI_API_KEY`, passed only to the gateway. Models have a `group` and a `note` (also in the gateway file); the dashboard groups them by provider, tags free ones, shows rate limits and data-use notes, and can hide models without a key. The startup log says how many models are ready.
+
 ### Fixed
 
 - The built-in free NVIDIA model is now `nvidia-nemotron-3.5-super` (`nvidia/nemotron-3.5-super-vl-120b-a12b`), and the example Compose gateway file routes to it. NVIDIA retired `openai/gpt-oss-120b` on 2026-09-03, so `nvidia-gpt-oss-120b` failed every call with HTTP 410. A saved dashboard choice of the old model is skipped with a warning at startup.

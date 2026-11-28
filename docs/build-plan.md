@@ -51,15 +51,14 @@ A slice is finished only when all of these are true, in one commit:
 
 - **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
 - **Next slice:** 4.1
-- **Last completed:** 3.5 Gateway model choice and usage dashboard (ADR 0024); M3 done. Fix: the built-in NVIDIA
-  model is now Nemotron 3.5 Super, because NVIDIA retired gpt-oss-120b
+- **Last completed:** 3.6 Free and low-cost models in the gateway catalogue (ADR 0025); M3 done
 
 ### Waiting on you
 
 - [ ] **Live Author check.** Add a Claude API key (`$env:ANTHROPIC_API_KEY = "sk-ant-..."` or
   `ant auth login`), then ask a session to run `cw author` on
   `examples/flows/payments/cash-out.flow.yaml` and review the real output. This can happen at any time; it does not block other work.
-- [ ] **Live NVIDIA check.** Get a free key at build.nvidia.com, set `NVIDIA_API_KEY`, then ask a session to run
+- [x] **Live NVIDIA check** (done 2026-11-28: `cw author` through the gateway on Nemotron 3.5 Super). Get a free key at build.nvidia.com, set `NVIDIA_API_KEY`, then ask a session to run
   `cw author` through the gateway with the Author on `nvidia-nemotron-3.5-super` and review the output and the dashboard.
 
 ## Order of milestones
@@ -179,6 +178,11 @@ audit log ([ADR 0006](adr/0006-llm-gateway.md)).
   tokens used, tokens remaining and cost (ADR 0024).
   *Done when:* choosing NVIDIA gpt-oss-120b on the dashboard sends the next `cw author` call to it, and the
   dashboard shows tokens used, tokens remaining and cost.
+
+- [x] **3.6 Free and low-cost models** (added on request). 32 built-in models in six groups (Anthropic, NVIDIA,
+  Google Gemini, Groq, OpenRouter, xAI), with free-tier limits and data-use notes on the dashboard (ADR 0025).
+  *Done when:* the dashboard lists free and low-cost models grouped by provider with their notes, and the NVIDIA
+  models answer through the gateway with the key that is set.
 
 ### M4 Web studio (`apps/studio`)
 

@@ -118,7 +118,8 @@ chainwright/
 │  │  └─ src/
 │  │     ├─ config.ts         CW_GATEWAY_* settings, gateway file (routes, redaction, budget, projectTokens, audit, cache), buildRouting()
 │  │     ├─ server.ts         createGateway(): GET /health, POST /v1/complete, /dashboard, /v1/admin/*, tokens and projects, redaction, cache, budgets, audit, call log
-│  │     ├─ models.ts         Model catalogue (built-in Claude and NVIDIA models), buildRouting(), route changes, costOf()
+│  │     ├─ catalogue.ts      Built-in models: Anthropic, NVIDIA, Gemini, Groq, OpenRouter and xAI, with prices and notes
+│  │     ├─ models.ts         Model catalogue (built-in plus the gateway file's), buildRouting(), route changes, costOf()
 │  │     ├─ ledger.ts         Usage ledger: calls, tokens and cost per day, project and model
 │  │     ├─ report.ts         usageReport(): tokens used, remaining, cost, by project, model and day
 │  │     ├─ dashboard.ts      The dashboard page (GET /dashboard) and its Content-Security-Policy

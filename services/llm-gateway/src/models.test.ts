@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ClaudeProvider, OpenAiCompatibleProvider } from '@chainwright/llm';
 import { GatewayConfigError } from './config.js';
-import { BUILTIN_MODELS, buildRouting, costOf, credentialWarnings, ModelChoiceError } from './models.js';
+import { BUILTIN_MODELS, buildRouting, costOf, credentialWarnings, ModelChoiceError, readySummary } from './models.js';
 
 describe('model catalogue and routing', () => {
   it('routes each task to its own model, else the default, else Claude Opus 5.5', () => {
@@ -28,12 +28,14 @@ describe('model catalogue and routing', () => {
       model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
       baseUrl: 'https://integrate.api.nvidia.com/v1',
       price: { input: 0, output: 0 },
+      group: 'NVIDIA',
+      note: 'Free for development on build.nvidia.com, about 40 requests a minute. Not for production.',
       keyEnv: 'NVIDIA_API_KEY',
       available: true,
       builtIn: true,
     });
     assert.equal(routing.models().find((m) => m.name === 'claude-opus-5-5')?.available, false, 'no Anthropic key here');
-    assert.deepEqual(Object.keys(BUILTIN_MODELS), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'nvidia-nemotron-3.5-super']);
+    assert.deepEqual(Object.keys(BUILTIN_MODELS).slice(0, 4), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'nvidia-nemotron-3.5-super']);
   });
 
   it('routes by catalogue name, and file models can replace built-in prices', () => {
@@ -83,6 +85,27 @@ describe('model catalogue and routing', () => {
     assert.match(credentialWarnings(buildRouting({}, {})).join('\n'), /ANTHROPIC_API_KEY is not set, so calls routed to claude-opus-5-5 \(default\) will fail/);
     assert.deepEqual(credentialWarnings(buildRouting({}, { ANTHROPIC_API_KEY: 'k' })), []);
     assert.match(credentialWarnings(buildRouting({ default: 'nvidia-nemotron-3.5-super' }, {})).join('\n'), /NVIDIA_API_KEY is not set, so calls routed to nvidia-nemotron-3.5-super \(default\) will fail\. Set it on the gateway/);
+  });
+
+  it('says at startup how many models are ready and which keys would add more', () => {
+    const total = Object.keys(BUILTIN_MODELS).length;
+    const nvidia = Object.values(BUILTIN_MODELS).filter((m) => m.apiKeyEnv === 'NVIDIA_API_KEY').length;
+    assert.equal(
+      readySummary(buildRouting({}, { NVIDIA_API_KEY: 'nvapi-x' })),
+      `Models: ${nvidia} of ${total} ready to choose on the dashboard. Set ANTHROPIC_API_KEY, GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, XAI_API_KEY on the gateway to use more.`,
+    );
+  });
+
+  it('lists a model from the gateway file under its own group, the group of the built-in model it replaces, or "From the gateway file"', () => {
+    const routing = buildRouting({}, {}, { models: { gpu: { provider: 'openai-compatible', baseUrl: 'http://gpu:8000/v1', model: 'm', group: 'Our GPU box', note: 'Office hours only.' }, plain: { provider: 'openai-compatible', baseUrl: 'http://x/v1', model: 'm' } } });
+    const byName = new Map(routing.models().map((m) => [m.name, m]));
+    assert.equal(byName.get('gpu')?.group, 'Our GPU box');
+    assert.equal(byName.get('gpu')?.note, 'Office hours only.');
+    assert.equal(byName.get('plain')?.group, 'From the gateway file');
+    const replaced = buildRouting({}, {}, { models: { 'gemini-3.8-flash': { provider: 'openai-compatible', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash', apiKeyEnv: 'GEMINI_API_KEY', price: { input: 0.825, output: 4.125 } } } });
+    const paid = replaced.models().find((m) => m.name === 'gemini-3.8-flash');
+    assert.equal(paid?.group, 'Google Gemini', 'keeps its group');
+    assert.equal(paid?.note, undefined, 'drops the free-tier note');
   });
 
   it('prices tokens in US dollars per million', () => {

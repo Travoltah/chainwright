@@ -4,29 +4,13 @@
  * runs, and the choice is saved so it survives a restart.
  */
 import { createLlmClient, LlmError, type LlmClient, type LlmSettings, type LlmTask } from '@chainwright/llm';
+import { BUILTIN_MODELS } from './catalogue.js';
 import { GatewayConfigError, ROUTE_NAMES, type ModelEntry, type Price, type Route, type RouteName } from './config.js';
 
 type Env = Record<string, string | undefined>;
 
-/**
- * Models offered out of the box. Prices are US dollars per million tokens, as published when this was written;
- * override them under `models:` in the gateway file when they change.
- */
-export const BUILTIN_MODELS: Record<string, ModelEntry> = {
-  'claude-opus-5-5': { provider: 'claude', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', price: { input: 4, output: 20 } },
-  'claude-sonnet-5-5': { provider: 'claude', model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', price: { input: 2, output: 10 } },
-  'claude-haiku-5-5': { provider: 'claude', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', price: { input: 0.1, output: 0.5 } },
-  // NVIDIA's hosted API catalogue (build.nvidia.com) is free for development, rate-limited. Its models are
-  // retired from time to time (openai/gpt-oss-120b went on 2026-09-03); add a replacement under `models:`.
-  'nvidia-nemotron-3.5-super': {
-    provider: 'openai-compatible',
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-    apiKeyEnv: 'NVIDIA_API_KEY',
-    label: 'Nemotron 3.5 Super on NVIDIA',
-    price: { input: 0, output: 0 },
-  },
-};
+/** Models offered out of the box (catalogue.ts). */
+export { BUILTIN_MODELS };
 
 /** The model the default route uses unless the file or the dashboard says otherwise. */
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -44,6 +28,10 @@ export interface ModelInfo {
   model: string;
   baseUrl?: string;
   price?: Price;
+  /** The provider or service it is listed under on the dashboard, e.g. "NVIDIA". */
+  group: string;
+  /** Free-tier limits, data use or other things to know before choosing it. */
+  note?: string;
   /** The environment variable holding its key, when it needs one. */
   keyEnv?: string;
   /** False when the key it needs is not set on the gateway. */
@@ -189,6 +177,9 @@ export function buildRouting(routes: Partial<Record<RouteName, Route>>, env: Env
           model: client.model,
           ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}),
           ...(entry.price ? { price: entry.price } : {}),
+          // A file entry that replaces a built-in model stays under the built-in model's group.
+          group: entry.group ?? BUILTIN_MODELS[name]?.group ?? 'From the gateway file',
+          ...(entry.note ? { note: entry.note } : {}),
           ...(keyEnv ? { keyEnv } : {}),
           available: hasKey(entry, env),
           builtIn,
@@ -222,6 +213,15 @@ export function buildRouting(routes: Partial<Record<RouteName, Route>>, env: Env
 }
 
 /** Warnings about keys the current routes need, so a missing key shows at startup rather than on first use. */
+/** One startup line: how many models can be used, and which key variables would add more. */
+export function readySummary(routing: ModelRouting): string {
+  const models = routing.models();
+  const ready = models.filter((m) => m.available).length;
+  const missing = [...new Set(models.filter((m) => !m.available && m.keyEnv).map((m) => m.keyEnv as string))].sort();
+  const more = missing.length > 0 ? ` Set ${missing.join(', ')} on the gateway to use more.` : '';
+  return `Models: ${ready} of ${models.length} ready to choose on the dashboard.${more}`;
+}
+
 export function credentialWarnings(routing: ModelRouting): string[] {
   const byName = new Map(routing.models().map((m) => [m.name, m]));
   const warnings: string[] = [];

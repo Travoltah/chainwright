@@ -176,8 +176,12 @@ services:
       # Provider credentials live only here. Leave unset for providers you do not route to.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      # Free NVIDIA API key (build.nvidia.com) for the nvidia-nemotron-3.5-super model.
+      # Keys for the built-in free and low-cost models (see docs/operations/llm-gateway.md). Set only those you use.
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
     volumes:
       - ./llm-gateway.yaml:/etc/chainwright/llm-gateway.yaml:ro
       - llm-gateway-data:/data

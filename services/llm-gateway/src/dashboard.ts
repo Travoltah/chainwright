@@ -58,7 +58,7 @@ td.num, th.num { text-align: right; }
 .meter > span { display: block; height: 100%; background: var(--good); }
 .meter.warn > span { background: var(--warn); }
 .meter.over > span { background: var(--bad); }
-.tag { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.tag { display: inline-block; white-space: nowrap; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
 .tag.bad { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
 .status { min-height: 20px; font-size: 13px; color: var(--muted); }
 .status.error { color: var(--bad); }
@@ -66,12 +66,21 @@ td.num, th.num { text-align: right; }
 #chart rect { fill: var(--bar); }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; }
 td select { width: 100%; max-width: 440px; }
+tr.group th { padding-top: 14px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+table.catalogue td.hint { min-width: 220px; }
+.nowrap { white-space: nowrap; }
+td .hint { margin: 4px 0 0; }
+.row .hint { margin: 0; }
 @media (max-width: 600px) {
   table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
   table.stack thead { display: none; }
   table.stack td { border-bottom: 0; padding: 4px 0; }
   table.stack tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
   table.stack td:first-child { font-weight: 600; }
+  table.stack td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 13px; }
+  table.stack td.empty { display: none; }
+  table.catalogue td.hint { min-width: 0; }
+  table.stack tr.group th { display: block; }
 }
 .hidden { display: none; }
 .mt { margin-top: 16px; }
@@ -110,12 +119,23 @@ const SCRIPT = `
       });
     });
   }
+  function isFree(m) { return Boolean(m.price) && m.price.input === 0 && m.price.output === 0; }
   function priceText(m) {
     if (!m.price) return 'no price set';
-    if (m.price.input === 0 && m.price.output === 0) return 'free';
+    if (isFree(m)) return 'free';
     return '$' + m.price.input + ' in / $' + m.price.output + ' out per million tokens';
   }
-  function optionText(m) { return m.label + ' (' + priceText(m) + ')' + (m.available ? '' : ' - key missing'); }
+  function shortPrice(m) { return !m.price ? 'no price' : isFree(m) ? 'free' : '$' + m.price.input + ' / $' + m.price.output; }
+  function optionText(m) { return m.label + ' (' + shortPrice(m) + ')' + (m.available ? '' : ' - key missing'); }
+  // Groups in the order they first appear, each with its models.
+  function grouped(list) {
+    var order = [], by = {};
+    list.forEach(function (m) {
+      if (!by[m.group]) { by[m.group] = []; order.push(m.group); }
+      by[m.group].push(m);
+    });
+    return order.map(function (g) { return { group: g, models: by[g] }; });
+  }
 
   function renderModels(data) {
     models = data.models;
@@ -124,10 +144,14 @@ const SCRIPT = `
       var current = data.routes[route];
       var select = el('select', { 'aria-label': 'Model for ' + ROUTE_LABELS[route] });
       if (route !== 'default') select.appendChild(el('option', { value: '', text: 'Same as default' }));
-      models.forEach(function (m) {
-        var o = el('option', { value: m.name, text: optionText(m) });
-        if (m.name === current) o.selected = true;
-        select.appendChild(o);
+      grouped(models).forEach(function (g) {
+        var og = el('optgroup', { label: g.group });
+        g.models.forEach(function (m) {
+          var o = el('option', { value: m.name, text: optionText(m) });
+          if (m.name === current) o.selected = true;
+          og.appendChild(o);
+        });
+        select.appendChild(og);
       });
       select.addEventListener('change', function () {
         var chosen = select.value || null;
@@ -138,16 +162,28 @@ const SCRIPT = `
       });
       var m = current ? models.filter(function (x) { return x.name === current; })[0] : null;
       var note = m && !m.available ? el('span', { class: 'tag bad', text: 'Set ' + m.keyEnv + ' on the gateway' }) : null;
-      body.appendChild(el('tr', {}, [el('td', { text: ROUTE_LABELS[route] }), el('td', {}, [select, ' ', note])]));
+      var about = m && m.note ? el('div', { class: 'hint', text: m.note }) : null;
+      body.appendChild(el('tr', {}, [el('td', { text: ROUTE_LABELS[route] }), el('td', {}, [select, ' ', note, about])]));
     });
+    renderCatalogue();
+  }
+  function renderCatalogue() {
+    var onlyReady = $('only-ready').checked;
+    var shown = models.filter(function (m) { return m.available || !onlyReady; });
+    var ready = models.filter(function (m) { return m.available; }).length;
+    $('catalogue-count').textContent = ready + ' of ' + models.length + ' models have their key set';
     var list = $('catalogue'); list.textContent = '';
-    models.forEach(function (m) {
-      list.appendChild(el('tr', {}, [
-        el('td', {}, [el('strong', { text: m.label })]),
-        el('td', { text: m.provider + ' / ' + m.model }),
-        el('td', { text: priceText(m) }),
-        el('td', {}, [m.available ? el('span', { class: 'tag', text: 'ready' }) : el('span', { class: 'tag bad', text: (m.keyEnv || 'key') + ' not set' })]),
-      ]));
+    if (shown.length === 0) list.appendChild(el('tr', {}, [el('td', { colspan: '4', text: 'No model has its key set on the gateway yet.' })]));
+    grouped(shown).forEach(function (g) {
+      list.appendChild(el('tr', { class: 'group' }, [el('th', { colspan: '4', scope: 'colgroup', text: g.group })]));
+      g.models.forEach(function (m) {
+        list.appendChild(el('tr', {}, [
+          el('td', {}, [el('strong', { text: m.label }), isFree(m) ? ' ' : null, isFree(m) ? el('span', { class: 'tag', text: 'free' }) : null, el('div', { class: 'hint', text: m.model })]),
+          el('td', { 'data-label': 'Price per million tokens, in / out', class: 'nowrap', text: shortPrice(m) }),
+          el('td', { 'data-label': 'Key' }, [m.available ? el('span', { class: 'tag', text: 'ready' }) : el('span', { class: 'tag bad', text: (m.keyEnv || 'key') + ' not set' })]),
+          m.note ? el('td', { class: 'hint', text: m.note }) : el('td', { class: 'empty' }),
+        ]));
+      });
     });
   }
   function labelOf(name) { var m = models.filter(function (x) { return x.name === name; })[0]; return m ? m.label : name; }
@@ -230,6 +266,7 @@ const SCRIPT = `
     try { sessionStorage.setItem(KEY, $('token').value.trim()); } catch (e) { /* private mode: keep for this page only */ }
     $('token').value = ''; status(''); load();
   });
+  $('only-ready').addEventListener('change', function () { if (models.length) renderCatalogue(); });
   $('token').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('connect').click(); });
   $('signout').addEventListener('click', function () { try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ } load(); });
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
@@ -270,7 +307,8 @@ export function dashboardHtml(nonce: string): string {
       <p class="hint">Choose the model that answers each kind of call. Changes apply to the next call and are saved on the gateway.</p>
       <div class="table-wrap"><table class="stack"><thead><tr><th>Used for</th><th>Model</th></tr></thead><tbody id="routes"></tbody></table></div>
       <details class="mt"><summary>All models</summary>
-        <div class="table-wrap"><table><thead><tr><th>Model</th><th>Provider / id</th><th>Price</th><th>Key</th></tr></thead><tbody id="catalogue"></tbody></table></div>
+        <div class="row spread mt"><span class="hint" id="catalogue-count"></span><label class="hint"><input type="checkbox" id="only-ready"> Only models whose key is set</label></div>
+        <div class="table-wrap"><table class="catalogue stack"><thead><tr><th>Model</th><th>Price per million tokens (in / out)</th><th>Key</th><th>Good to know</th></tr></thead><tbody id="catalogue"></tbody></table></div>
         <p class="hint">Add models or change prices under <code>models:</code> in the gateway file. Keys are set on the gateway, never here.</p>
       </details>
     </section>

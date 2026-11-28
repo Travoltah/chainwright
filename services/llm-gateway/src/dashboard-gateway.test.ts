@@ -119,7 +119,7 @@ describe('dashboard: choose a model, see tokens and cost', () => {
     const html = await res.text();
     assert.ok(html.includes(`<script nonce="${nonce}">`));
     assert.ok(!/style="/.test(html), 'no inline style attributes (the policy would block them)');
-    for (const text of ['AI model', 'Tokens remaining', 'Cost', 'By project', 'By model']) assert.ok(html.includes(text), text);
+    for (const text of ['AI model', 'Tokens remaining', 'Cost', 'By project', 'By model', 'Only models whose key is set', 'Good to know', 'optgroup']) assert.ok(html.includes(text), text);
     assert.ok(!html.includes(TOKEN));
     const root = await fetch(`${url}/`, { redirect: 'manual' });
     assert.equal(root.status, 302);
@@ -137,6 +137,8 @@ describe('dashboard: choose a model, see tokens and cost', () => {
     const models = (await (await admin('GET', '/v1/admin/models')).json()) as { models: { name: string; available: boolean; price?: unknown }[]; routes: Record<string, string | null> };
     assert.deepEqual(models.routes, { default: 'claude-opus-5-5', author: null, heal: null, triage: null });
     assert.deepEqual(models.models.find((m) => m.name === 'nvidia-nemotron-3.5-super')?.available, true);
+    assert.equal(models.models.find((m) => m.name === 'gemini-3.8-flash')?.available, false, 'no Gemini key in this test');
+    assert.deepEqual([...new Set(models.models.map((m) => (m as { group?: string }).group))], ['Anthropic', 'NVIDIA', 'Google Gemini', 'Groq', 'OpenRouter', 'xAI']);
 
     // Before: the Author is answered by Claude Opus 5.5.
     assert.match(await author('before.flow.yaml'), /Chainwright Author \(claude-opus-5-5\)/);
