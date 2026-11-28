@@ -18,14 +18,14 @@ describe('model catalogue and routing', () => {
     ]);
   });
 
-  it('offers built-in models, with NVIDIA gpt-oss-120b free and keyed by NVIDIA_API_KEY', () => {
+  it('offers built-in models, with NVIDIA Nemotron 3.5 Super free and keyed by NVIDIA_API_KEY', () => {
     const routing = buildRouting({}, { NVIDIA_API_KEY: 'nvapi-test' });
-    const nvidia = routing.models().find((m) => m.name === 'nvidia-gpt-oss-120b');
+    const nvidia = routing.models().find((m) => m.name === 'nvidia-nemotron-3.5-super');
     assert.deepEqual(nvidia, {
-      name: 'nvidia-gpt-oss-120b',
-      label: 'gpt-oss-120b on NVIDIA',
+      name: 'nvidia-nemotron-3.5-super',
+      label: 'Nemotron 3.5 Super on NVIDIA',
       provider: 'openai-compatible',
-      model: 'openai/gpt-oss-120b',
+      model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
       baseUrl: 'https://integrate.api.nvidia.com/v1',
       price: { input: 0, output: 0 },
       keyEnv: 'NVIDIA_API_KEY',
@@ -33,16 +33,16 @@ describe('model catalogue and routing', () => {
       builtIn: true,
     });
     assert.equal(routing.models().find((m) => m.name === 'claude-opus-5-5')?.available, false, 'no Anthropic key here');
-    assert.deepEqual(Object.keys(BUILTIN_MODELS), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'nvidia-gpt-oss-120b']);
+    assert.deepEqual(Object.keys(BUILTIN_MODELS), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'nvidia-nemotron-3.5-super']);
   });
 
   it('routes by catalogue name, and file models can replace built-in prices', () => {
     const routing = buildRouting(
-      { default: 'nvidia-gpt-oss-120b', author: 'cheap' },
+      { default: 'nvidia-nemotron-3.5-super', author: 'cheap' },
       {},
       { models: { cheap: { provider: 'claude', model: 'claude-haiku-5-5', price: { input: 0.1, output: 0.5 } }, 'claude-opus-5-5': { provider: 'claude', price: { input: 3, output: 15 } } } },
     );
-    assert.equal(routing.routeFor('heal').name, 'nvidia-gpt-oss-120b');
+    assert.equal(routing.routeFor('heal').name, 'nvidia-nemotron-3.5-super');
     assert.deepEqual(routing.routeFor('author').price, { input: 0.1, output: 0.5 });
     assert.deepEqual(routing.models().find((m) => m.name === 'claude-opus-5-5')?.price, { input: 3, output: 15 });
     assert.throws(() => buildRouting({ author: 'gpt-9' }, {}), /routes\.author: there is no model named "gpt-9"\. Known models: claude-opus-5-5/);
@@ -51,8 +51,8 @@ describe('model catalogue and routing', () => {
   it('changes routes while running, tells the caller, and refuses unknown models', () => {
     const saved: unknown[] = [];
     const routing = buildRouting({}, {}, { onChange: (r) => saved.push(r) });
-    assert.deepEqual(routing.select('author', 'nvidia-gpt-oss-120b'), { default: 'claude-opus-5-5', author: 'nvidia-gpt-oss-120b', heal: null, triage: null });
-    assert.equal(routing.routeFor('author').name, 'nvidia-gpt-oss-120b');
+    assert.deepEqual(routing.select('author', 'nvidia-nemotron-3.5-super'), { default: 'claude-opus-5-5', author: 'nvidia-nemotron-3.5-super', heal: null, triage: null });
+    assert.equal(routing.routeFor('author').name, 'nvidia-nemotron-3.5-super');
     assert.equal(saved.length, 1);
     routing.select('author', null);
     assert.equal(routing.routeFor('author').name, 'claude-opus-5-5');
@@ -61,8 +61,8 @@ describe('model catalogue and routing', () => {
   });
 
   it('applies saved choices over the file, and skips ones that no longer exist', () => {
-    const routing = buildRouting({ author: 'claude-sonnet-5-5' }, {}, { selected: { author: 'nvidia-gpt-oss-120b', heal: 'gone-model' } });
-    assert.equal(routing.routeFor('author').name, 'nvidia-gpt-oss-120b');
+    const routing = buildRouting({ author: 'claude-sonnet-5-5' }, {}, { selected: { author: 'nvidia-nemotron-3.5-super', heal: 'gone-model' } });
+    assert.equal(routing.routeFor('author').name, 'nvidia-nemotron-3.5-super');
     assert.equal(routing.routeFor('heal').name, 'claude-opus-5-5');
     assert.match(routing.warnings[0] ?? '', /sends heal to "gone-model", which is no longer in the catalogue/);
   });
@@ -82,7 +82,7 @@ describe('model catalogue and routing', () => {
   it('warns about keys the current routes need', () => {
     assert.match(credentialWarnings(buildRouting({}, {})).join('\n'), /ANTHROPIC_API_KEY is not set, so calls routed to claude-opus-5-5 \(default\) will fail/);
     assert.deepEqual(credentialWarnings(buildRouting({}, { ANTHROPIC_API_KEY: 'k' })), []);
-    assert.match(credentialWarnings(buildRouting({ default: 'nvidia-gpt-oss-120b' }, {})).join('\n'), /NVIDIA_API_KEY is not set, so calls routed to nvidia-gpt-oss-120b \(default\) will fail\. Set it on the gateway/);
+    assert.match(credentialWarnings(buildRouting({ default: 'nvidia-nemotron-3.5-super' }, {})).join('\n'), /NVIDIA_API_KEY is not set, so calls routed to nvidia-nemotron-3.5-super \(default\) will fail\. Set it on the gateway/);
   });
 
   it('prices tokens in US dollars per million', () => {

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The built-in free NVIDIA model is now `nvidia-nemotron-3.5-super` (`nvidia/nemotron-3.5-super-vl-120b-a12b`), and the example Compose gateway file routes to it. NVIDIA retired `openai/gpt-oss-120b` on 2026-09-03, so `nvidia-gpt-oss-120b` failed every call with HTTP 410. A saved dashboard choice of the old model is skipped with a warning at startup.
+- OpenAI-compatible servers: a retired model (HTTP 410) now says "... no longer offers model ... Choose another model", and errors include the `detail` of problem+json bodies such as NVIDIA's.
+
 ### Changed
 
 - The AI Author calls its model through the new `packages/llm` interface ([ADR 0020](docs/adr/0020-llm-interface.md)). Requests to Claude are unchanged. `ClaudeCompiler` is replaced by `LlmCompiler` (any `LlmClient`) and `createCompiler`; `describeApiError` moved to `describeClaudeError` in `@chainwright/llm`.

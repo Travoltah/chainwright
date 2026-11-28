@@ -106,7 +106,7 @@ describe('gateway settings', () => {
       [
         'models:',
         '  local-qwen: { provider: openai-compatible, baseUrl: "http://ollama:11434/v1", model: qwen3, price: { input: 0, output: 0 } }',
-        '  nvidia-gpt-oss-120b: { provider: openai-compatible, baseUrl: "https://integrate.api.nvidia.com/v1", model: openai/gpt-oss-120b, apiKeyEnv: NVIDIA_API_KEY, jsonMode: object }',
+        '  nvidia-nemotron-3.5-super: { provider: openai-compatible, baseUrl: "https://integrate.api.nvidia.com/v1", model: nvidia/nemotron-3.5-super-vl-120b-a12b, apiKeyEnv: NVIDIA_API_KEY, jsonMode: object }',
         'routes:',
         '  default: claude-opus-5-5',
         '  author: local-qwen',
@@ -114,7 +114,7 @@ describe('gateway settings', () => {
       ].join('\n'),
     );
     assert.deepEqual(file.routes, { default: 'claude-opus-5-5', author: 'local-qwen' });
-    assert.equal(file.models['nvidia-gpt-oss-120b']?.apiKeyEnv, 'NVIDIA_API_KEY');
+    assert.equal(file.models['nvidia-nemotron-3.5-super']?.apiKeyEnv, 'NVIDIA_API_KEY');
     assert.throws(() => parseGatewayFile('models:\n  x: { provider: claude, price: { input: -1, output: 0 } }\n'), /models\.x\.price\.input/);
     assert.throws(() => parseGatewayFile('models:\n  x: { provider: openai-compatible, apiKey: nvapi-123 }\n', 'gw.yaml'), /models\.x has unknown key\(s\) apiKey\. A model has provider, model, baseUrl, apiKeyEnv/);
   });

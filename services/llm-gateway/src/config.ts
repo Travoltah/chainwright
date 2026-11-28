@@ -62,7 +62,7 @@ export type RouteName = (typeof ROUTE_NAMES)[number];
 
 const EnvName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/, 'must be the name of an environment variable, such as CW_GATEWAY_TOKEN_PAYMENTS');
 
-/** Names of models in the catalogue, e.g. nvidia-gpt-oss-120b. */
+/** Names of models in the catalogue, e.g. nvidia-nemotron-3.5-super. */
 export const MODEL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const ModelName = z.string().regex(MODEL_NAME_PATTERN, 'is not a model name (lower-case letters, digits, ".", "_" and "-")');
 

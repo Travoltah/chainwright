@@ -1,5 +1,5 @@
 /**
- * Build plan slice 3.5, done when: choosing NVIDIA gpt-oss-120b on the dashboard sends the next `cw author` call
+ * Build plan slice 3.5, done when: choosing NVIDIA Nemotron 3.5 Super on the dashboard sends the next `cw author` call
  * to it, and the dashboard shows tokens used, tokens remaining and cost for the calls made.
  */
 import assert from 'node:assert/strict';
@@ -40,13 +40,13 @@ describe('dashboard: choose a model, see tokens and cost', () => {
 
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), 'cw-dashboard-'));
-    // Stands in for integrate.api.nvidia.com: an OpenAI-compatible server that answers like gpt-oss.
+    // Stands in for integrate.api.nvidia.com: an OpenAI-compatible server that answers like Nemotron.
     nvidia = createServer(async (req, res) => {
       let text = '';
       for await (const c of req) text += String(c);
       nvidiaSeen.push({ ...(req.headers.authorization ? { auth: req.headers.authorization } : {}), body: JSON.parse(text) });
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ model: 'openai/gpt-oss-120b', choices: [{ finish_reason: 'stop', message: { content: `${GOOD}<|return|>` } }], usage: { prompt_tokens: 900, completion_tokens: 100 } }));
+      res.end(JSON.stringify({ model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', choices: [{ finish_reason: 'stop', message: { content: GOOD } }], usage: { prompt_tokens: 900, completion_tokens: 100 } }));
     });
     await new Promise<void>((ok) => nvidia.listen(0, '127.0.0.1', ok));
     const nvidiaUrl = `http://127.0.0.1:${(nvidia.address() as AddressInfo).port}/v1`;
@@ -64,13 +64,12 @@ describe('dashboard: choose a model, see tokens and cost', () => {
     const routing = buildRouting({}, env, {
       // The built-in NVIDIA entry, pointed at the stand-in server.
       models: {
-        'nvidia-gpt-oss-120b': {
+        'nvidia-nemotron-3.5-super': {
           provider: 'openai-compatible',
           baseUrl: nvidiaUrl,
-          model: 'openai/gpt-oss-120b',
+          model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
           apiKeyEnv: 'NVIDIA_API_KEY',
-          jsonMode: 'object',
-          label: 'gpt-oss-120b on NVIDIA',
+          label: 'Nemotron 3.5 Super on NVIDIA',
           price: { input: 0, output: 0 },
         },
       },
@@ -134,10 +133,10 @@ describe('dashboard: choose a model, see tokens and cost', () => {
     assert.match(((await res.json()) as { error: { message: string } }).error.message, /A project token \(mobile\) cannot open the dashboard/);
   });
 
-  it('switches the Author to NVIDIA gpt-oss-120b and shows tokens, remaining budget and cost (done when)', async () => {
+  it('switches the Author to NVIDIA Nemotron 3.5 Super and shows tokens, remaining budget and cost (done when)', async () => {
     const models = (await (await admin('GET', '/v1/admin/models')).json()) as { models: { name: string; available: boolean; price?: unknown }[]; routes: Record<string, string | null> };
     assert.deepEqual(models.routes, { default: 'claude-opus-5-5', author: null, heal: null, triage: null });
-    assert.deepEqual(models.models.find((m) => m.name === 'nvidia-gpt-oss-120b')?.available, true);
+    assert.deepEqual(models.models.find((m) => m.name === 'nvidia-nemotron-3.5-super')?.available, true);
 
     // Before: the Author is answered by Claude Opus 5.5.
     assert.match(await author('before.flow.yaml'), /Chainwright Author \(claude-opus-5-5\)/);
@@ -146,17 +145,17 @@ describe('dashboard: choose a model, see tokens and cost', () => {
     const bad = await admin('PUT', '/v1/admin/routes/author', { model: 'gpt-9' });
     assert.equal(bad.status, 400);
     assert.match(((await bad.json()) as { error: { message: string } }).error.message, /no model named "gpt-9"/);
-    const chosen = await admin('PUT', '/v1/admin/routes/author', { model: 'nvidia-gpt-oss-120b' });
+    const chosen = await admin('PUT', '/v1/admin/routes/author', { model: 'nvidia-nemotron-3.5-super' });
     assert.equal(chosen.status, 200);
-    assert.equal(((await chosen.json()) as { routes: Record<string, string> }).routes.author, 'nvidia-gpt-oss-120b');
+    assert.equal(((await chosen.json()) as { routes: Record<string, string> }).routes.author, 'nvidia-nemotron-3.5-super');
 
-    // After: the next call goes to NVIDIA with the NVIDIA key, asking for a JSON object.
-    assert.match(await author('after.flow.yaml'), /Chainwright Author \(openai\/gpt-oss-120b\)/);
+    // After: the next call goes to NVIDIA with the NVIDIA key, asking for JSON that matches the step schema.
+    assert.match(await author('after.flow.yaml'), /Chainwright Author \(nvidia\/nemotron-3\.5-super-vl-120b-a12b\)/);
     assert.equal(claudeCalls, 1);
     assert.equal(nvidiaSeen.length, 1);
     assert.equal(nvidiaSeen[0]?.auth, 'Bearer nvapi-test-key');
-    assert.equal(nvidiaSeen[0]?.body.model, 'openai/gpt-oss-120b');
-    assert.deepEqual(nvidiaSeen[0]?.body.response_format, { type: 'json_object' });
+    assert.equal(nvidiaSeen[0]?.body.model, 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+    assert.equal((nvidiaSeen[0]?.body.response_format as { type?: string } | undefined)?.type, 'json_schema');
 
     const usage = (await (await admin('GET', '/v1/admin/usage?view=month')).json()) as UsageReport;
     assert.equal(usage.totals.tokens, 1500 + 1000);
@@ -167,7 +166,7 @@ describe('dashboard: choose a model, see tokens and cost', () => {
       usage.models.map((m) => [m.model, m.tokens, m.cost]),
       [
         ['claude-opus-5-5', 1500, 0.014],
-        ['nvidia-gpt-oss-120b', 1000, 0],
+        ['nvidia-nemotron-3.5-super', 1000, 0],
       ],
     );
     const payments = usage.projects.find((p) => p.project === 'payments');

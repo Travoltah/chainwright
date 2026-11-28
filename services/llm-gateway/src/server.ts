@@ -186,10 +186,10 @@ export function createGateway(options: GatewayOptions): Server {
       try {
         model = (JSON.parse(await readBody(req)) as { model?: unknown }).model;
       } catch {
-        return fail(res, 400, 'invalid_request', 'Send JSON such as { "model": "nvidia-gpt-oss-120b" }, or { "model": null } to use the default.');
+        return fail(res, 400, 'invalid_request', 'Send JSON such as { "model": "nvidia-nemotron-3.5-super" }, or { "model": null } to use the default.');
       }
       if (model !== null && typeof model !== 'string') {
-        return fail(res, 400, 'invalid_request', 'Send JSON such as { "model": "nvidia-gpt-oss-120b" }, or { "model": null } to use the default.');
+        return fail(res, 400, 'invalid_request', 'Send JSON such as { "model": "nvidia-nemotron-3.5-super" }, or { "model": null } to use the default.');
       }
       if (!(ROUTE_NAMES as readonly string[]).includes(route)) {
         return fail(res, 404, 'not_found', `There is no route "${route}". Routes are ${ROUTE_NAMES.join(', ')}.`);

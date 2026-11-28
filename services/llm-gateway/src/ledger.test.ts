@@ -16,7 +16,7 @@ describe('usage ledger and report', () => {
     await ledger.record({ time: NOW, project: 'payments', model: 'claude-opus-5-5', inputTokens: 1000, outputTokens: 200, cost: 0.008 });
     await ledger.record({ time: NOW, project: 'payments', model: 'claude-opus-5-5', inputTokens: 0, outputTokens: 0, cost: 0, cached: true });
     await ledger.record({ time: NOW, project: 'payments', model: 'claude-opus-5-5', failed: true });
-    await ledger.record({ time: new Date('2026-11-01T10:00:00Z'), project: 'mobile', model: 'nvidia-gpt-oss-120b', inputTokens: 5000, outputTokens: 900, cost: 0 });
+    await ledger.record({ time: new Date('2026-11-01T10:00:00Z'), project: 'mobile', model: 'nvidia-nemotron-3.5-super', inputTokens: 5000, outputTokens: 900, cost: 0 });
     assert.deepEqual(ledger.rows('2026-11-27', '2026-11-27'), [
       { day: '2026-11-27', project: 'payments', model: 'claude-opus-5-5', calls: 3, cachedCalls: 1, failedCalls: 1, inputTokens: 1000, outputTokens: 200, cost: 0.008 },
     ]);
@@ -47,7 +47,7 @@ describe('usage ledger and report', () => {
     const budgets = createBudgets({ projects: { payments: { tokens: 10_000, per: 'month' }, idle: { tokens: 500, per: 'day' } } });
     await ledger.record({ time: NOW, project: 'payments', model: 'claude-opus-5-5', inputTokens: 3000, outputTokens: 1000, cost: 0.032 });
     await budgets.record('payments', 4000, NOW);
-    await ledger.record({ time: NOW, project: 'mobile', model: 'nvidia-gpt-oss-120b', inputTokens: 2000, outputTokens: 500, cost: 0 });
+    await ledger.record({ time: NOW, project: 'mobile', model: 'nvidia-nemotron-3.5-super', inputTokens: 2000, outputTokens: 500, cost: 0 });
     await ledger.record({ time: NOW, project: 'mobile', model: 'mystery', inputTokens: 10, outputTokens: 10 });
 
     const report = usageReport(ledger, 'month', NOW, budgets, buildRouting({}, {}).models());
@@ -68,7 +68,7 @@ describe('usage ledger and report', () => {
       report.models.map((m) => [m.label, m.tokens, m.priced]),
       [
         ['Claude Opus 5.5', 4000, true],
-        ['gpt-oss-120b on NVIDIA', 2500, true],
+        ['Nemotron 3.5 Super on NVIDIA', 2500, true],
         ['mystery', 20, false],
       ],
     );

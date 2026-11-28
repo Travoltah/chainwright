@@ -142,10 +142,10 @@ cw author flows/login.flow.yaml --provider openai-compatible --base-url http://l
 export OPENAI_API_KEY=sk-...
 cw author flows/login.flow.yaml --provider openai-compatible --base-url https://api.openai.com/v1 --model gpt-5
 
-# NVIDIA's free hosted gpt-oss-120b (key from build.nvidia.com)
+# NVIDIA's free hosted Nemotron 3.5 Super (key from build.nvidia.com)
 export NVIDIA_API_KEY=nvapi-...
 cw author flows/login.flow.yaml --provider openai-compatible --base-url https://integrate.api.nvidia.com/v1 \
-  --model openai/gpt-oss-120b --api-key-env NVIDIA_API_KEY
+  --model nvidia/nemotron-3.5-super-vl-120b-a12b --api-key-env NVIDIA_API_KEY
 ```
 
 `--api-key-env` names the variable that holds the key when it is not `OPENAI_API_KEY`. The Author asks for a

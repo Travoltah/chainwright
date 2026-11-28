@@ -119,7 +119,7 @@ export class OpenAiCompatibleProvider implements LlmClient {
     if (!choice) throw this.error('provider', `${this.label} returned no answer.`);
     const refused = Boolean(choice.message?.refusal) || choice.finish_reason === 'content_filter';
     return {
-      // Some hosted gpt-oss deployments leave a trailing end-of-turn marker such as <|return|> in the text.
+      // Some hosted open-weight models (gpt-oss, for one) leave a trailing end-of-turn marker such as <|return|> in the text.
       text: (choice.message?.content ?? '').replace(/(?:\s*<\|[a-z_]+\|>)+\s*$/, ''),
       stop: refused ? 'refusal' : choice.finish_reason === 'length' ? 'max_tokens' : 'end',
       provider: this.provider,
@@ -137,6 +137,8 @@ export class OpenAiCompatibleProvider implements LlmClient {
     const suffix = detail ? `: ${detail}` : '';
     if (status === 401) return this.error('auth', `${this.label} rejected the credentials${suffix}. Check ${this.apiKeyName}.`);
     if (status === 403) return this.error('permission', `${this.label} refused the request${suffix}. Check the key's access to model "${this.model}".`);
+    if (status === 410)
+      return this.error('not_found', `${this.label} no longer offers model "${this.model}"${suffix}. Choose another model (on the gateway dashboard, or with --model).`);
     if (status === 404) return this.error('not_found', `${this.label} has no model "${this.model}" (or no /chat/completions)${suffix}. Check --model and --base-url.`);
     if (status === 429) return this.error('rate_limit', `${this.label} rate limit was reached. Wait a moment and try again.`);
     if (status === 400 || status === 422) return this.error('bad_request', `${this.label} did not accept the request${suffix}`);
@@ -144,11 +146,11 @@ export class OpenAiCompatibleProvider implements LlmClient {
   }
 }
 
-/** The `error.message` of an OpenAI-style error body, if there is one. */
+/** The `error.message` of an OpenAI-style error body, or the `detail` of a problem+json body, if there is one. */
 function errorDetail(text: string): string | undefined {
   try {
-    const parsed = JSON.parse(text) as { error?: { message?: unknown } | string };
-    const message = typeof parsed.error === 'string' ? parsed.error : parsed.error?.message;
+    const parsed = JSON.parse(text) as { error?: { message?: unknown } | string; detail?: unknown };
+    const message = typeof parsed.error === 'string' ? parsed.error : (parsed.error?.message ?? parsed.detail);
     return typeof message === 'string' && message ? message.replace(/\.$/, '') : undefined;
   } catch {
     return text.trim().slice(0, 200) || undefined;

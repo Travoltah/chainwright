@@ -51,7 +51,8 @@ A slice is finished only when all of these are true, in one commit:
 
 - **Milestone:** M3 LLM gateway (M1 Control-plane API and M2 Temporal orchestrator are complete)
 - **Next slice:** 4.1
-- **Last completed:** 3.5 Gateway model choice and usage dashboard, NVIDIA gpt-oss-120b (ADR 0024); M3 done
+- **Last completed:** 3.5 Gateway model choice and usage dashboard (ADR 0024); M3 done. Fix: the built-in NVIDIA
+  model is now Nemotron 3.5 Super, because NVIDIA retired gpt-oss-120b
 
 ### Waiting on you
 
@@ -59,7 +60,7 @@ A slice is finished only when all of these are true, in one commit:
   `ant auth login`), then ask a session to run `cw author` on
   `examples/flows/payments/cash-out.flow.yaml` and review the real output. This can happen at any time; it does not block other work.
 - [ ] **Live NVIDIA check.** Get a free key at build.nvidia.com, set `NVIDIA_API_KEY`, then ask a session to run
-  `cw author` through the gateway with the Author on `nvidia-gpt-oss-120b` and review the output and the dashboard.
+  `cw author` through the gateway with the Author on `nvidia-nemotron-3.5-super` and review the output and the dashboard.
 
 ## Order of milestones
 
@@ -174,7 +175,7 @@ audit log ([ADR 0006](adr/0006-llm-gateway.md)).
   requests and replies (redacted), and response caching.
   *Done when:* a project over its budget is refused with a message that says how to raise the limit.
 - [x] **3.5 Model choice and usage dashboard** (added on request). Model catalogue with built-in Claude models and
-  NVIDIA's free gpt-oss-120b, routes changed from a dashboard served by the gateway, and a usage ledger showing
+  NVIDIA's free gpt-oss-120b (since replaced by Nemotron 3.5 Super, after NVIDIA retired gpt-oss-120b), routes changed from a dashboard served by the gateway, and a usage ledger showing
   tokens used, tokens remaining and cost (ADR 0024).
   *Done when:* choosing NVIDIA gpt-oss-120b on the dashboard sends the next `cw author` call to it, and the
   dashboard shows tokens used, tokens remaining and cost.

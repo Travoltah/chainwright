@@ -40,7 +40,7 @@ It prints its routes when it starts, and stops with a list of problems if a sett
 | `CW_GATEWAY_DATA_DIR` | Optional directory for budget usage (`usage.json`) and the audit log (`audit/`). Without it usage is kept in memory and there is no audit log. Compose sets `/data`, a volume |
 | `ANTHROPIC_API_KEY` | Key for routes to Claude. The gateway warns at startup when a Claude route has none |
 | `OPENAI_API_KEY` | Key for OpenAI-compatible models that do not name another variable |
-| `NVIDIA_API_KEY` | Free key from [build.nvidia.com](https://build.nvidia.com) for the built-in `nvidia-gpt-oss-120b` model |
+| `NVIDIA_API_KEY` | Free key from [build.nvidia.com](https://build.nvidia.com) for the built-in `nvidia-nemotron-3.5-super` model |
 
 ## Models and routes
 
@@ -51,7 +51,7 @@ Choose routes on the [dashboard](#dashboard), or in the gateway file:
 ```yaml
 routes:
   default: claude-opus-5-5
-  author: nvidia-gpt-oss-120b
+  author: nvidia-nemotron-3.5-super
 ```
 
 Built-in models (prices in US dollars per million tokens, as published in November 2026):
@@ -61,7 +61,7 @@ Built-in models (prices in US dollars per million tokens, as published in Novemb
 | `claude-opus-5-5` | Claude Opus 5.5 | $4 / $20 | `ANTHROPIC_API_KEY` |
 | `claude-sonnet-5-5` | Claude Sonnet 5.5 | $2 / $10 | `ANTHROPIC_API_KEY` |
 | `claude-haiku-5-5` | Claude Haiku 5.5 | $0.10 / $0.50 (prompts up to 100K tokens) | `ANTHROPIC_API_KEY` |
-| `nvidia-gpt-oss-120b` | OpenAI gpt-oss-120b, hosted free by NVIDIA | free | `NVIDIA_API_KEY` |
+| `nvidia-nemotron-3.5-super` | NVIDIA Nemotron 3.5 Super (`nvidia/nemotron-3.5-super-vl-120b-a12b`), hosted free by NVIDIA | free | `NVIDIA_API_KEY` |
 
 Add models, or replace a built-in one (for example when a price changes), under `models:`:
 
@@ -94,15 +94,21 @@ after changing it (`docker compose ... restart llm-gateway`). Choices made on th
 
 ### The free NVIDIA model
 
-1. Create a free account at [build.nvidia.com](https://build.nvidia.com), open the `gpt-oss-120b` model and get an
-   API key (it starts with `nvapi-`).
+1. Create a free account at [build.nvidia.com](https://build.nvidia.com) and get an API key (it starts with
+   `nvapi-`).
 2. Put it in `deploy/compose/.env` as `NVIDIA_API_KEY=nvapi-...` (or the gateway's environment), and restart the
-   gateway.
-3. Choose **gpt-oss-120b on NVIDIA** on the dashboard, or set `routes: { default: nvidia-gpt-oss-120b }`.
+   gateway. The key belongs in `.env`, which git ignores, never in `.env.example`.
+3. Choose **Nemotron 3.5 Super on NVIDIA** on the dashboard, or set `routes: { default: nvidia-nemotron-3.5-super }`.
 
 The free tier is rate-limited (about 40 requests a minute) and is meant for trying things out, not production.
-Personal data is still redacted before anything is sent. gpt-oss gets more Author steps wrong than Claude Opus;
-every answer is validated, so the cost is steps to retry, not broken files.
+Personal data is still redacted before anything is sent. Nemotron 3.5 Super is a reasoning model: its thinking
+counts as output tokens, so a call uses more tokens than the answer suggests. Expect more Author steps to need a
+retry than with Claude Opus; every answer is validated, so the cost is steps to retry, not broken files.
+
+NVIDIA retires hosted models from time to time (`openai/gpt-oss-120b`, the earlier built-in model, went on
+3 September 2026). A retired model's calls fail with "... no longer offers model ...". Choose another model on the
+dashboard, or add the replacement under `models:`; the models a key can use are listed by
+`GET https://integrate.api.nvidia.com/v1/models`.
 
 ## Redaction
 

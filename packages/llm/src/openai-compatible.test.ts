@@ -168,6 +168,15 @@ describe('OpenAiCompatibleProvider', () => {
     await assert.rejects(new OpenAiCompatibleProvider({ baseUrl: base, model: 'm' }).complete(request()), /did not accept the request: bad/, 'no fallback without a JSON request');
   });
 
+  it('says plainly when the server has retired the model', async () => {
+    reply = () => ({ status: 410, body: { type: 'about:blank', title: 'Gone', status: 410, detail: "The model 'openai/gpt-oss-120b' has reached its end of life on 2026-09-03T08:00:00Z and is no longer available." } });
+    await assert.rejects(
+      new OpenAiCompatibleProvider({ baseUrl: base, model: 'openai/gpt-oss-120b' }).complete(request()),
+      (e: Error & { code?: string }) =>
+        e.code === 'not_found' && /no longer offers model "openai\/gpt-oss-120b": The model .* end of life on 2026-09-03.*\. Choose another model/.test(e.message),
+    );
+  });
+
   it('removes a trailing end-of-turn marker and names the right key in errors', async () => {
     reply = () => ({ status: 200, body: completion('{"a":"b"} <|return|>') });
     assert.equal((await new OpenAiCompatibleProvider({ baseUrl: base, model: 'm' }).complete(request())).text, '{"a":"b"}');

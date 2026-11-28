@@ -2,6 +2,9 @@
 
 - Status: Accepted
 - Date: 2026-11-28
+- Amended 2026-11-28: NVIDIA retired `openai/gpt-oss-120b` on 2026-09-03. The built-in NVIDIA model is now
+  `nvidia-nemotron-3.5-super` (`nvidia/nemotron-3.5-super-vl-120b-a12b`), which enforces strict JSON Schemas, so it
+  uses the default `jsonMode`. The text below keeps the original decision.
 
 ## Context
 

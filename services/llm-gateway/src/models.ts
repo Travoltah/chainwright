@@ -16,13 +16,14 @@ export const BUILTIN_MODELS: Record<string, ModelEntry> = {
   'claude-opus-5-5': { provider: 'claude', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', price: { input: 4, output: 20 } },
   'claude-sonnet-5-5': { provider: 'claude', model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', price: { input: 2, output: 10 } },
   'claude-haiku-5-5': { provider: 'claude', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', price: { input: 0.1, output: 0.5 } },
-  'nvidia-gpt-oss-120b': {
+  // NVIDIA's hosted API catalogue (build.nvidia.com) is free for development, rate-limited. Its models are
+  // retired from time to time (openai/gpt-oss-120b went on 2026-09-03); add a replacement under `models:`.
+  'nvidia-nemotron-3.5-super': {
     provider: 'openai-compatible',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
-    model: 'openai/gpt-oss-120b',
+    model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
     apiKeyEnv: 'NVIDIA_API_KEY',
-    jsonMode: 'object',
-    label: 'gpt-oss-120b on NVIDIA',
+    label: 'Nemotron 3.5 Super on NVIDIA',
     price: { input: 0, output: 0 },
   },
 };
