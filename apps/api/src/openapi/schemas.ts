@@ -91,9 +91,30 @@ export const FlowListing = z
     z.strictObject({ file: z.string(), invalid: z.string().describe('The first error'), issues: z.array(Issue) }),
   ]);
 export const FlowList = z.strictObject({ flows: z.array(FlowListing) });
+export const AuthorOutcome = z.strictObject({
+  source: z.string().describe('The flow text with every accepted proposal written in; not saved'),
+  changed: z.boolean(),
+  model: z.string(),
+  results: z.array(
+    z.strictObject({
+      id: z.string(),
+      phase: z.enum(['setup', 'steps', 'teardown']),
+      status: z.enum(['compiled', 'needs_info', 'failed']),
+      yaml: z.string().optional().describe('The step as written into the source (compiled only)'),
+      questions: z.array(z.string()),
+      notes: z.string(),
+      confidence: z.number().optional(),
+      model: z.string().optional(),
+      attempts: z.number().int(),
+      errors: z.array(z.string()),
+      warnings: z.array(z.string()),
+    }),
+  ),
+});
 export const FlowSource = z.strictObject({
   file: z.string().describe('Path inside the project folder, with forward slashes'),
   content: z.string().describe('The file as it is on disk'),
+  hash: z.string().describe('SHA-256 of the content; send it back when saving'),
   listing: FlowListing,
   description: z.string().nullable(),
   requirement: z.string().nullable().describe('The requirement the flow covers, such as JIRA:PAY-412'),

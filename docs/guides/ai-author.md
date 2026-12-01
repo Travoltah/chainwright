@@ -84,6 +84,13 @@ The Author also knows your flow's context values, the dataset's columns, and wha
 
 - Review with `git diff`, run the flow, and commit. Compiling a step again replaces the comment.
 
+## In the studio
+
+The studio's plain-English editor uses the same Author through the LLM gateway: write each step as a sentence,
+choose its channel, and select **Ask the Author to write the steps**. Answer a question in the box under it; the
+answer is added to the sentence and the Author tries again. Nothing is saved until you select **Save** (see the
+[studio guide](studio.md#writing-tests-in-plain-english)).
+
 ## What the Author does when it is unsure
 
 - **It asks instead of guessing.** If the intent leaves out something it cannot infer (which fee, which

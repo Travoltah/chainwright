@@ -109,6 +109,8 @@ expiry; anything else is treated as an API token, as before.
 | `projects.create`, `projects.update` | admin | `POST /v1/projects`, `PATCH /v1/projects/:projectId` |
 | `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
 | `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
+| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source` |
+| `flows.author` | author | `POST /v1/projects/:projectId/flows/author` |
 | `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |
 | `schedules.write` | admin | `POST`, `PATCH` and `DELETE` on schedules |
 | `schedules.trigger` | runner | `POST /v1/projects/:projectId/schedules/:scheduleId/trigger` |
@@ -192,6 +194,32 @@ teardown step with its `id`, `name`, `channel`, `intent` and the `line` where it
 - A file that does not exist, or a path that leads outside the project folder (with `..` or a symbolic link),
   answers `404 flow_not_found`, so the API never says what exists elsewhere on its machine.
 - Files over 1 MB answer `413 flow_too_large`.
+- The answer includes `hash`, the SHA-256 of `content`; send it back when saving.
+
+### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
+
+`PUT /v1/projects/:projectId/flows/source` (Author role) saves a flow file from the studio's editor. Body: `file`
+(a path inside the project folder ending in `.flow.yaml`), `content`, and `hash`: the hash the file had when it was
+loaded, or `null` to create a new file. It answers `201` (created) or `200` with the saved file, as
+`GET .../flows/source` does.
+
+- Only valid flows are saved; a step with only a plain-English `intent` is valid. Otherwise `400 invalid_flow`, with
+  `details.issues` (field, message, line).
+- `409 flow_changed`: the file changed (or was deleted) since it was loaded; nothing is overwritten.
+  `409 flow_exists`: `hash` is null but the file exists. `409 flows_read_only`: the API cannot write to the folder.
+- Paths outside the project folder (also through links) answer `404 flow_not_found`; folders inside it are created
+  as needed. The file is written to a temporary file and renamed. Audit log: `flow.create` or `flow.update`.
+
+`POST /v1/projects/:projectId/flows/author` (Author role) runs the AI Author on a draft through the LLM gateway and
+answers `200` with `source` (the text with accepted steps written in), `changed`, `model` and `results` (per step:
+`status` compiled, needs_info or failed, `questions`, `notes`, `confidence`, `yaml`, `errors`, `warnings`). Nothing
+is saved. Body: `file` (where the draft is or will be, so datasets next to it are found), `content`, optional
+`stepIds` (default: every step that only has an intent) and `environment` (its setting and secret names are
+offered to the Author). The studio sends one step per request.
+
+- `400 invalid_flow`: the draft has errors. `400 author_request`: a step id that does not exist.
+- `503 author_unavailable`: the API has no `CW_GATEWAY_URL`.
+- The calls count against the project's budget on the gateway (ADR 0023).
 
 ## Runs (built in slice 1.7)
 
@@ -417,6 +445,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_ARTIFACTS_BUCKET`, `CW_ARTIFACTS_REGION` | Bucket (default `chainwright-evidence`, created on first use) and region (default `us-east-1`) |
 | `CW_ARTIFACTS_LINK_SECONDS` | How long download links work, 60 to 604800 seconds (default 900) |
 | `CW_RUN_EXECUTOR` | `in-process` (default) or `temporal` (default in Compose): where runs execute |
+| `CW_GATEWAY_URL`, `CW_GATEWAY_TOKEN` | Optional. The LLM gateway the studio's editor uses for the AI Author (`http://llm-gateway:8090` in Compose) and its token. Without them `POST .../flows/author` answers 503 |
 | `CW_OIDC_ISSUER` | Optional. Turns on single sign-on: the issuer every Keycloak token must name, e.g. `http://localhost:8080/realms/chainwright` |
 | `CW_OIDC_JWKS_URL` | Where the API reads the issuer's signing keys (default: Keycloak's `/protocol/openid-connect/certs` under the issuer; in Compose, the `keycloak:8080` address) |
 | `CW_OIDC_AUDIENCE` | The audience tokens must carry, and the Keycloak client whose roles count (default `chainwright-api`) |

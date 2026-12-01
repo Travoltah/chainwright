@@ -107,6 +107,13 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
         <span className={`pill ${status.tone}`}>{status.label}</span>
       </div>
 
+      {can(me, 'flows.write') ? (
+        <p>
+          <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/editor?file=${encodeURIComponent(source.file)}`}>
+            Edit in plain English
+          </a>
+        </p>
+      ) : null}
       {mayRun ? (
         <section className="card" aria-label="Run this test">
           <RunForm project={project.slug} environments={environments} paths={[source.file]} label="Run this test" back={here} many={false} />

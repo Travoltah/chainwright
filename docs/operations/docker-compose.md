@@ -49,9 +49,9 @@ Optional profiles:
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | api, orchestrator | Optional. The evidence service's address in download links (default `http://127.0.0.1:8333`); change it when browsers reach the stack by another name |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin`. `npm run keycloak:dev-users` uses it to create local test users |
 | `CW_STUDIO_SESSION_SECRET` | studio | At least 32 random characters; encrypts the studio's sign-in cookie |
-| `CW_GATEWAY_TOKEN` | llm-gateway | At least 24 random characters. Callers of the gateway send it; `cw author --gateway` reads it from `CW_GATEWAY_TOKEN` |
+| `CW_GATEWAY_TOKEN` | llm-gateway, api | At least 24 random characters. Callers of the gateway send it; `cw author --gateway` reads it from `CW_GATEWAY_TOKEN` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY` | llm-gateway | Optional. Provider keys for the gateway's models ([list](llm-gateway.md#models-and-routes)); no other service receives them. The example `llm-gateway.yaml` routes everything to NVIDIA's free Nemotron 3.5 Super (`nvidia-nemotron-3.5-super`), which needs `NVIDIA_API_KEY` |
-| `CW_FLOWS_DIR` | api, orchestrator | Optional. Folder of flows mounted read-only at `/flows` (default `../../examples`, relative to `deploy/compose`) ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
+| `CW_FLOWS_DIR` | api, orchestrator | Optional. Folder of flows mounted at `/flows` (default `../../examples`, relative to `deploy/compose`): writable for the API, so the studio's editor can save tests there (ADR 0027), read-only for the orchestrator. Point it at your own tests folder; with the default, studio edits change the repository's examples ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
 | `CW_RUN_EXECUTOR` | api | Optional. `temporal` (default): runs execute in the orchestrator. `in-process`: the API runs them itself, without Temporal |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |
 

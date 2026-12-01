@@ -46,6 +46,9 @@ COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
 COPY --from=build /repo/packages/engine/dist packages/engine/dist
 COPY --from=build /repo/packages/store/dist packages/store/dist
 COPY --from=build /repo/packages/runs/dist packages/runs/dist
+# The studio's plain-English editor runs the AI Author through the LLM gateway (ADR 0027).
+COPY --from=build /repo/packages/llm/dist packages/llm/dist
+COPY --from=build /repo/packages/author/dist packages/author/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
 # Projects' flowsPath values are folders inside CW_FLOWS_ROOT; mount your flows here.
 ENV CW_FLOWS_ROOT=/flows

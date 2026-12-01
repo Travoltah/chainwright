@@ -13,6 +13,8 @@ export const ACTIONS = {
   'projects.update': 'admin',
   'projects.delete': 'owner',
   'environments.write': 'admin',
+  'flows.write': 'author',
+  'flows.author': 'author',
   'runs.start': 'runner',
   'runs.cancel': 'runner',
   'schedules.write': 'admin',

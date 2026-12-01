@@ -22,11 +22,12 @@ chainwright/
 │  │     ├─ app/              Pages (projects, tests, runs, environments, settings), the /auth/* routes,
 │  │     │                    /stream/runs/<id> (live events passed through) and a JUnit download route
 │  │     ├─ components/       Shell.tsx (sidebar frame), forms.tsx (project and environment forms),
-│  │     │                    runs.tsx (run form, live run view)
+│  │     │                    runs.tsx (run form, live run view), FlowEditor.tsx (plain-English editor)
 │  │     ├─ lib/              Settings, Keycloak sign-in with PKCE, the session cookie, permissions,
 │  │     │                    forms.ts (form rows <-> API bodies, API issues placed by field), format.ts,
 │  │     │                    flows.ts (tests grouped by folder or tag, filters, issues placed on YAML lines),
-│  │     │                    runs.ts (live run events, step grouping, evidence, run words)
+│  │     │                    runs.ts (live run events, step grouping, evidence, run words),
+│  │     │                    editor.ts (a flow as sentences and back, keeping the YAML's comments)
 │  │     └─ server/           studio.ts (session, API calls as the signed-in person), actions.ts (form actions)
 │  └─ api/                    Control-plane API (NestJS); see docs/architecture/control-plane.md
 │     ├─ Dockerfile           Image for Compose (build from the repo root)

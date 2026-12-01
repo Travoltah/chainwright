@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio plain-English editor (build plan 4.5, [ADR 0027](docs/adr/0027-studio-edits-flow-files.md)): Authors and above create or change a test as sentences with a channel each; the AI Author writes each step through the LLM gateway, one step at a time, with its confidence, notes and questions; answers are added to the sentence and the Author asks again; saving checks the test is valid and never overwrites someone else's newer change. The YAML's comments and untouched steps are kept exactly.
+- `PUT /v1/projects/:projectId/flows/source` saves a flow file (Author role, valid flows only, inside the project folder, audit log, `hash` against lost updates); `GET .../flows/source` now returns `hash`. `POST /v1/projects/:projectId/flows/author` runs the AI Author on a draft through the gateway without saving (`CW_GATEWAY_URL`, `CW_GATEWAY_TOKEN`). New actions `flows.write` and `flows.author`.
+
 - Studio runs (build plan 4.4): Runners and above start a run from the tests list (the tests shown) or a test's page, choosing the environment. The run page updates live (the API's event stream, passed through the studio so the browser never holds the token): steps grouped by test and data row, the chosen step's message, checks with expected and actual values, saved values and evidence (requests, responses as readable JSON, transcripts, logs and screenshots from evidence storage), and a summary with Cancel run and Download JUnit report. A Runs page lists a project's runs. Viewers can read runs but not start or cancel them.
 
 - Studio tests list and flow view (build plan 4.3): a project's tests grouped by folder or by tag, with a tag filter, search, channels, steps, data rows and a Ready, warnings or Broken status; a page per test with its details, its problems linked to their lines, the flow file with line numbers and each error or warning under its line, and its steps in order linked to where they start. Projects now open on their tests.
@@ -21,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Docker Compose: the orchestrator no longer gets the API's sign-in settings (added to it by mistake in 4.1).
+
 - Docker Compose: Keycloak 25 now gets an admin user (`KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`; the Keycloak 26 names were ignored).
 - Docker Compose: Grafana (profile `observability`) moved to port 3002, because the studio uses 3001.
 
@@ -28,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - OpenAI-compatible servers: a retired model (HTTP 410) now says "... no longer offers model ... Choose another model", and errors include the `detail` of problem+json bodies such as NVIDIA's.
 
 ### Changed
+
+- Docker Compose mounts the flows folder writable for the API (the studio saves tests there); the orchestrator keeps it read-only.
 
 - The AI Author calls its model through the new `packages/llm` interface ([ADR 0020](docs/adr/0020-llm-interface.md)). Requests to Claude are unchanged. `ClaudeCompiler` is replaced by `LlmCompiler` (any `LlmClient`) and `createCompiler`; `describeApiError` moved to `describeClaudeError` in `@chainwright/llm`.
 - The orchestrator reads the flows folder (`CW_FLOWS_ROOT`) to prepare scheduled runs; Docker Compose mounts the same `/flows` into it as into the API. Choosing flows for a run (`prepareRun`, `projectFolder`) moved from the API to `packages/runs`.

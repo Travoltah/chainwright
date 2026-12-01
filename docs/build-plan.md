@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M4 Web studio (M1 Control-plane API, M2 Temporal orchestrator and M3 LLM gateway are complete)
-- **Next slice:** 4.5
-- **Last completed:** 4.4 Studio run viewer: start, live timeline, evidence, cancel, JUnit
+- **Next slice:** 4.6
+- **Last completed:** 4.5 Studio plain-English editor with the AI Author (ADR 0027)
 
 ### Waiting on you
 
@@ -201,8 +201,10 @@ Goal: the no-code interface from the [prototype](design/README.md): Next.js, tal
 - [x] **4.4 Run viewer.** Start a run, live step timeline over SSE, evidence (screenshots, transcripts, responses).
   *Done when:* a Runner starts a run from the studio, watches its steps appear live without reloading, and opens a
   step's evidence (a screenshot from evidence storage and a response); a Viewer can read runs but not start one.
-- [ ] **4.5 Plain-English editor.** Write steps as sentences; the API calls the Author through the gateway;
-  answer its questions; accept proposals into the flow.
+- [x] **4.5 Plain-English editor.** Write steps as sentences; the API calls the Author through the gateway;
+  answer its questions; accept proposals into the flow (ADR 0027).
+  *Done when:* an Author creates a test in plain English, the AI Author writes its steps through the gateway,
+  a question is answered in the studio, and the saved file is a valid flow; a save over a newer change is refused.
 - [ ] **4.6 Visual builder.** React Flow view of a flow, two-way with the YAML (edits in either show in the other).
 - [ ] **4.7 Dashboard.** Recent runs, pass rate by business process, failing flows.
   *Done when (whole milestone):* a business tester can create, run and read a cash-out test without touching YAML; an end-to-end Playwright test covers it in CI.
@@ -282,6 +284,10 @@ Broken into slices when Phase 1 is done. Rough order:
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
+- **Catch Author mistakes that pass validation** (found in 4.5): live runs with the free NVIDIA model wrote steps
+  that were valid but failed when run: a matcher with a space after its colon (`"eq: KES"` compares against
+  `" KES"`), and an assert path written as a reference (`${body.balance}`). Either reject these in validation (so
+  the Author corrects them in its second attempt) or accept `eq: KES` as `eq:KES`; both change the flow format.
 - **Roles per project for signed-in people** (found in 4.1): Keycloak roles cover every project; map project
   membership (for example Keycloak groups per project) onto the principal's project scope, as API tokens have.
 - **Keycloak 26 and production mode** (found in 4.1): Compose runs Keycloak 25 in development mode; upgrading renames

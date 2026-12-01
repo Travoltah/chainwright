@@ -11,6 +11,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/author"
+    },
+    {
       "path": "../../packages/flow-schema"
     },
     {

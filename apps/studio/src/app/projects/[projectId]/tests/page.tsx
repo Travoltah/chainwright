@@ -70,6 +70,12 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             {all ? `: ${count(all.length, 'flow')}${broken > 0 ? `, ${broken} broken` : ''}.` : '.'}
           </p>
         </div>
+        <div className="actions">
+          {can(me, 'flows.write') ? (
+            <a className="btn primary" href={`/projects/${encodeURIComponent(project.slug)}/editor`}>
+              New test
+            </a>
+          ) : null}
         <nav className="seg" aria-label="Group by">
           <a href={link({ by: 'folder' })} aria-current={view === 'folder' ? 'true' : undefined}>
             By folder
@@ -78,6 +84,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
             By tag
           </a>
         </nav>
+        </div>
       </div>
 
       {!all ? (

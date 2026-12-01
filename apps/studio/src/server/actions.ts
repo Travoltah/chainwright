@@ -117,3 +117,50 @@ export async function cancelRun(_prev: FormState, data: FormData): Promise<FormS
   if (res.status !== 202) return { errors: errorsFromApi(res.status, res.body) };
   redirect(`${here}?cancelled=1`);
 }
+
+/** One step's result from the AI Author, as POST /v1/projects/:p/flows/author returns it. */
+export interface AuthorStepResult {
+  id: string;
+  status: 'compiled' | 'needs_info' | 'failed';
+  yaml?: string;
+  questions: string[];
+  notes: string;
+  confidence?: number;
+  model?: string;
+  errors: string[];
+  warnings: string[];
+}
+
+export type AuthorAnswer = { ok: true; source: string; changed: boolean; model: string; results: AuthorStepResult[] } | { ok: false; problem: string };
+
+/** Asks the Author to write one step of the draft (one at a time, so each answer comes back within minutes). */
+export async function authorStep(input: { project: string; file: string; content: string; stepId: string; environment?: string }): Promise<AuthorAnswer> {
+  const body = { file: input.file, content: input.content, stepIds: [input.stepId], ...(input.environment ? { environment: input.environment } : {}) };
+  const res = await callApi<{ source: string; changed: boolean; model: string; results: AuthorStepResult[]; error?: { message: string } }>(
+    `/v1/projects/${enc(input.project)}/flows/author`,
+    `/projects/${enc(input.project)}/editor`,
+    { method: 'POST', body },
+  );
+  if (res.status !== 200) return { ok: false, problem: res.body.error?.message ?? `The Author could not be reached (HTTP ${res.status}).` };
+  return { ok: true, source: res.body.source, changed: res.body.changed, model: res.body.model, results: res.body.results };
+}
+
+export type SaveAnswer =
+  | { ok: true; file: string; hash: string; content: string; created: boolean }
+  | { ok: false; problem: string; issues?: { field: string; message: string; line: number | null }[]; conflict?: boolean };
+
+/** Saves the draft to its flow file; `hash` is the version that was loaded (null for a new file). */
+export async function saveFlow(input: { project: string; file: string; content: string; hash: string | null }): Promise<SaveAnswer> {
+  const res = await callApi<{ file: string; hash: string; content: string; error?: { code: string; message: string; details?: { issues?: { field: string; message: string; line: number | null }[] } } }>(
+    `/v1/projects/${enc(input.project)}/flows/source`,
+    `/projects/${enc(input.project)}/editor`,
+    { method: 'PUT', body: { file: input.file, content: input.content, hash: input.hash } },
+  );
+  if (res.status === 200 || res.status === 201) return { ok: true, file: res.body.file, hash: res.body.hash, content: res.body.content, created: res.status === 201 };
+  return {
+    ok: false,
+    problem: res.body.error?.message ?? `The test could not be saved (HTTP ${res.status}).`,
+    ...(res.body.error?.details?.issues ? { issues: res.body.error.details.issues } : {}),
+    ...(res.body.error?.code === 'flow_changed' || res.body.error?.code === 'flow_exists' ? { conflict: true } : {}),
+  };
+}

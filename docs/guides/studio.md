@@ -4,7 +4,7 @@ The studio is the web interface for business testers and test leads (`apps/studi
 Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
 ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
 
-The studio has projects, their tests, runs and environments so far. Tests, runs, the plain-English editor and the visual
+The studio has projects, their tests (to read, run and write in plain English), runs and environments. Tests, runs, the plain-English editor and the visual
 builder follow in M4.
 
 ## Start it locally
@@ -74,8 +74,33 @@ Open a test to see it:
 - its steps in order (before the test, steps, afterwards), each with its channel and plain-English description,
   linked to the line where it starts.
 
-The studio shows tests; it does not change them yet. Fix a broken test in its flow file; the plain-English editor
-(4.5) and visual builder (4.6) come next.
+Authors, Admins and Owners change a test with **Edit in plain English** (below); a broken test has to be fixed in
+its file first. The visual builder (4.6) comes next.
+
+## Writing tests in plain English
+
+Authors, Admins and Owners write tests without YAML ([ADR 0027](../adr/0027-studio-edits-flow-files.md)):
+
+1. **New test** on the Tests page (or **Edit in plain English** on a test's page) opens the editor.
+2. Give the test a name, what it checks and its tags. Its id and file name are suggested from the name (change them
+   under **Id and file**).
+3. Write each step as a sentence and choose its channel (API, Web, DB, USSD, SMS, Mobile), for example "Dial *123#,
+   choose Withdraw cash, enter agent 40211, amount 500 and the customer PIN". Add steps, move them up or down, or
+   remove them; steps can also run before the test or afterwards (clean-up).
+4. **Ask the Author to write the steps.** The AI Author writes the technical part of each step that is still in plain
+   English, one step at a time, through the AI gateway. Choose the environment whose setting names it may use. Each
+   step then shows **Written** (with how sure the Author is, its notes, and what it wrote), **The Author has a
+   question**, or why it could not write the step.
+5. **Answer questions** in the box under the step: the answer is added to the sentence and the Author tries again.
+6. **Save test.** Nothing is saved before this. Saving checks the test is valid and refuses to overwrite a change
+   someone else made since you opened it (reload to see theirs).
+
+Changing the sentence or channel of a written step sends it back to the Author: its old technical part is removed
+when you save, so the test never runs a step that no longer matches its sentence. Relabelling a hand-written step
+(one with a `name` but no `intent`) keeps its details. **See the file that will be saved** shows the YAML.
+
+Check what the Author wrote before relying on it, and run the test: a model can write a step that is valid but
+checks the wrong thing.
 
 ## Runs
 

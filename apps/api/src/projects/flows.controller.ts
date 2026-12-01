@@ -1,14 +1,20 @@
-import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { createCompiler, type StepCompiler } from '@chainwright/author';
 import { projectFolder } from '@chainwright/runs';
 import { findFlowFiles, listingOf, loadFlowFile, type FlowListing } from '@chainwright/engine';
 import { matchesTags, parseTagFilter } from '@chainwright/flow-schema';
 import { z } from 'zod';
+import { writeAudit } from '../audit.js';
+import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
+import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { ZodPipe } from '../validation.js';
-import { readFlowSource, type FlowSource } from './flow-file.js';
+import { authorDraft, type DraftOutcome } from './author-draft.js';
+import { readFlowSource, writeFlowSource, type FlowSource } from './flow-file.js';
 import { findProject } from './lookup.js';
 
 const TagList = z.union([z.string(), z.array(z.string())]).optional();
@@ -16,6 +22,23 @@ export const FlowsQuery = z.strictObject({ tags: TagList, excludeTags: TagList }
 type FlowsQuery = z.infer<typeof FlowsQuery>;
 export const FlowSourceQuery = z.strictObject({ file: z.string().min(1, 'give the flow file, for example payments/cash-out.flow.yaml') });
 type FlowSourceQuery = z.infer<typeof FlowSourceQuery>;
+
+const FlowFile = z.string().min(1, 'give the flow file, for example payments/cash-out.flow.yaml').max(500);
+/** Body of PUT /v1/projects/:projectId/flows/source (ADR 0027). */
+export const SaveFlowBody = z.strictObject({
+  file: FlowFile,
+  content: z.string(),
+  hash: z.string().regex(/^[0-9a-f]{64}$/, 'send the hash the flow had when you loaded it, or null for a new file').nullable(),
+});
+type SaveFlowBody = z.infer<typeof SaveFlowBody>;
+/** Body of POST /v1/projects/:projectId/flows/author. */
+export const AuthorDraftBody = z.strictObject({
+  file: FlowFile,
+  content: z.string(),
+  stepIds: z.array(z.string().min(1)).max(20).optional(),
+  environment: z.string().min(1).optional(),
+});
+type AuthorDraftBody = z.infer<typeof AuthorDraftBody>;
 
 const asList = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
@@ -54,5 +77,60 @@ export class FlowsController {
     const project = await findProject(this.db, ref, principal);
     const folder = await projectFolder(this.config.flowsRoot, project);
     return readFlowSource(folder, this.config.flowsRoot, query.file);
+  }
+
+  /** PUT /v1/projects/:projectId/flows/source (build plan slice 4.5): saves a flow file from the studio's editor. */
+  @Put('source')
+  @RequireAction('flows.write')
+  async save(
+    @CurrentPrincipal() principal: Principal,
+    @Param('projectId') ref: string,
+    @Body(new ZodPipe(SaveFlowBody)) body: SaveFlowBody,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<FlowSource> {
+    const project = await findProject(this.db, ref, principal);
+    const folder = await projectFolder(this.config.flowsRoot, project);
+    const { created, source } = await writeFlowSource(folder, this.config.flowsRoot, body.file, body.content, body.hash);
+    await writeAudit(this.db, principal, {
+      action: created ? 'flow.create' : 'flow.update',
+      targetType: 'flow',
+      targetId: `${project.slug}/${source.file}`,
+      details: { project: project.slug, file: source.file, bytes: Buffer.byteLength(source.content, 'utf8'), hash: source.hash },
+    });
+    res.status(created ? 201 : 200);
+    return source;
+  }
+
+  /**
+   * POST /v1/projects/:projectId/flows/author (build plan slice 4.5): the AI Author compiles plain-English steps of
+   * a draft through the LLM gateway. Nothing is saved.
+   */
+  @Post('author')
+  @HttpCode(200)
+  @RequireAction('flows.author')
+  async author(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(AuthorDraftBody)) body: AuthorDraftBody): Promise<DraftOutcome> {
+    const project = await findProject(this.db, ref, principal);
+    const folder = await projectFolder(this.config.flowsRoot, project);
+    const values = { envKeys: [] as string[], secretNames: [] as string[] };
+    if (body.environment) {
+      const env = await this.db
+        .selectFrom('environments')
+        .select(['config', 'secret_names'])
+        .where('project_id', '=', project.id)
+        .where('name', '=', body.environment)
+        .executeTakeFirst();
+      if (!env) throw new ApiError(404, 'environment_not_found', `Environment "${body.environment}" does not exist in project "${project.slug}".`);
+      values.envKeys = Object.keys((env.config as { env?: Record<string, unknown> }).env ?? {});
+      values.secretNames = env.secret_names;
+    }
+    return authorDraft(folder, this.config.flowsRoot, body, values, this.compilerFor(project.slug));
+  }
+
+  private compilerFor(project: string): StepCompiler {
+    if (this.config.makeCompiler) return this.config.makeCompiler(project);
+    if (!this.config.gatewayUrl) {
+      throw new ApiError(503, 'author_unavailable', 'The AI Author is not set up on this API. Set CW_GATEWAY_URL and CW_GATEWAY_TOKEN so it can reach the LLM gateway.');
+    }
+    return createCompiler({ gateway: this.config.gatewayUrl, project }, process.env);
   }
 }

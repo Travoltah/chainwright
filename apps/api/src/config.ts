@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import type { StepCompiler } from '@chainwright/author';
 import type { JWTVerifyGetKey } from 'jose';
 import { keycloakJwksUrl, type OidcSettings } from './auth/oidc.js';
 import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
@@ -29,6 +30,10 @@ export interface ApiConfig {
   oidc?: OidcSettings;
   /** Signing keys to use instead of fetching them from oidc.jwksUrl. Tests only. */
   oidcKeys?: JWTVerifyGetKey;
+  /** The LLM gateway the studio's plain-English editor uses for the AI Author (CW_GATEWAY_URL, ADR 0027). */
+  gatewayUrl?: string;
+  /** The Author's compiler for a project, instead of one through the gateway. Tests only. */
+  makeCompiler?: (project: string) => StepCompiler;
 }
 
 /** Thrown when environment variables are missing or invalid; lists every problem at once. */
@@ -111,6 +116,12 @@ export function loadConfig(env: Env): ApiConfig {
     config.oidc = { issuer: issuer.replace(/\/$/, ''), jwksUrl, audience: readOptional(env, 'CW_OIDC_AUDIENCE') ?? 'chainwright-api' };
   } else if (readOptional(env, 'CW_OIDC_JWKS_URL') !== undefined || readOptional(env, 'CW_OIDC_AUDIENCE') !== undefined) {
     problems.push('CW_OIDC_JWKS_URL or CW_OIDC_AUDIENCE is set, but CW_OIDC_ISSUER is not. Set CW_OIDC_ISSUER to turn on single sign-on, or unset the others.');
+  }
+  const gatewayUrl = readOptional(env, 'CW_GATEWAY_URL');
+  if (gatewayUrl !== undefined) {
+    if (!/^https?:\/\/[^\s/]+/.test(gatewayUrl)) problems.push(`CW_GATEWAY_URL is "${gatewayUrl}"; set it to the LLM gateway's address, such as http://llm-gateway:8090.`);
+    if (readOptional(env, 'CW_GATEWAY_TOKEN') === undefined) problems.push('CW_GATEWAY_URL is set, but CW_GATEWAY_TOKEN is not. Set it to the gateway token, so the API can call the AI Author.');
+    config.gatewayUrl = gatewayUrl.replace(/\/+$/, '');
   }
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);

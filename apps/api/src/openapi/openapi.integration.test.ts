@@ -93,6 +93,12 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal(((await call('GET', '/v1/projects/demo/flows/source?file=ping.flow.yaml')).body as { outline: unknown[] }).outline.length, 1);
     await call('GET', '/v1/projects/demo/flows/source?file=bad.flow.yaml');
     assert.equal((await call('GET', '/v1/projects/demo/flows/source?file=../flows/missing.flow.yaml')).status, 404);
+    const draft = 'flow: Draft\nid: t.draft\nsteps:\n  - id: ping\n    channel: api\n    intent: Check the service answers\n';
+    assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/draft.flow.yaml', content: draft, hash: null })).status, 201);
+    assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/draft.flow.yaml', content: draft, hash: null })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/bad.flow.yaml', content: 'flow: Bad\nsteps: 3\n', hash: null })).status, 400);
+    // No gateway in this test: the Author is not set up.
+    assert.equal((await call('POST', '/v1/projects/demo/flows/author', { file: 'drafts/draft.flow.yaml', content: draft })).status, 503);
 
     const queued = (await call('POST', '/v1/projects/demo/runs', { paths: ['ping.flow.yaml'], environment: 'local' })).body as { id: string };
     const run = (await call('POST', '/v1/projects/demo/runs', { environment: 'local', wait: true })).body as { id: string };

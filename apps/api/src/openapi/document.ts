@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
 import { EnvironmentBody } from '../environments/content.js';
-import { FlowSourceQuery, FlowsQuery } from '../projects/flows.controller.js';
+import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
 import { StartRunBody } from '../runs/selection.js';
@@ -180,6 +180,37 @@ export const ROUTES: RouteDoc[] = [
       200: ok('The flow file', S.FlowSource),
       404: ok('No such flow file in the project folder', S.ErrorResponse),
       413: ok('The file is larger than 1 MB', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/flows/source',
+    tag: 'Flows',
+    summary: 'Save a flow file from the studio editor',
+    description:
+      'Send the `hash` the file had when you loaded it, or null to create a new file. The text must be a valid flow; steps with only a plain-English intent are fine. Written to the audit log (ADR 0027).',
+    role: 'author',
+    body: SaveFlowBody,
+    responses: {
+      200: ok('Saved', S.FlowSource),
+      201: ok('Created', S.FlowSource),
+      400: ok('The flow has errors (details.issues, with lines)', S.ErrorResponse),
+      409: ok('The file changed since it was loaded, already exists, or the folder is read-only', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/flows/author',
+    tag: 'Flows',
+    summary: 'Ask the AI Author to compile plain-English steps of a draft',
+    description:
+      'Runs the Author through the LLM gateway on the draft and returns the text with accepted proposals, plus questions where it needs more detail. Nothing is saved. `environment` lends its setting and secret names to the Author.',
+    role: 'author',
+    body: AuthorDraftBody,
+    responses: {
+      200: ok('Proposals, questions and the updated text', S.AuthorOutcome),
+      400: ok('The draft has errors, or names a step that does not exist', S.ErrorResponse),
+      503: ok('The API has no LLM gateway set up (CW_GATEWAY_URL)', S.ErrorResponse),
     },
   },
   {

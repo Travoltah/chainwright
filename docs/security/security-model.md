@@ -85,6 +85,8 @@ Page snapshots contain whatever text the page shows. Point `--page` at test envi
 | Calls straight to a provider (`cw author` without `--gateway`) are not redacted | Known limit |
 | Studio sign-in through Keycloak (OIDC, authorization code with PKCE); tokens kept server-side in an encrypted httpOnly cookie; the API verifies Keycloak tokens and enforces roles from one action table ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)) | Built |
 | Roles per project for signed-in people (API tokens can be project-limited) | Planned |
+| Studio edits of flow files: Author role, only valid `*.flow.yaml` files inside the project folder (links followed), refused when the file changed since it was loaded, every save in the audit log ([ADR 0027](../adr/0027-studio-edits-flow-files.md)) | Built |
+| The studio's AI Author calls go through the LLM gateway, so redaction, budgets and the audit log apply | Built |
 | Some free tiers in the gateway catalogue (Gemini, OpenRouter `:free`) may use prompts to train models; their dashboard notes say so, and redaction runs first ([ADR 0025](../adr/0025-free-and-low-cost-models.md)) | Known limit |
 | Names without a title, label or role word, postal addresses and dates of birth are not detected | Known limit |
 | Every gateway call is written to an audit log with its prompt and reply after redaction, project, tokens and outcome ([ADR 0023](../adr/0023-gateway-budgets-audit-cache.md)) | Built |

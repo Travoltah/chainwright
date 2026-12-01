@@ -122,8 +122,12 @@ services:
       # Studio users call the API with Keycloak tokens: check them against the chainwright realm (ADR 0026).
       CW_OIDC_ISSUER: http://localhost:8080/realms/chainwright
       CW_OIDC_JWKS_URL: http://keycloak:8080/realms/chainwright/protocol/openid-connect/certs
+      # The studio's plain-English editor runs the AI Author through the gateway (ADR 0027).
+      CW_GATEWAY_URL: http://llm-gateway:8090
+      CW_GATEWAY_TOKEN: ${CW_GATEWAY_TOKEN}
     volumes:
-      - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
+      # Writable: the studio's editor saves flow files here (ADR 0027). Point CW_FLOWS_DIR at your own tests folder.
+      - ${CW_FLOWS_DIR:-../../examples}:/flows
       - ./secrets:/run/chainwright/secrets:ro
     depends_on:
       postgres:
@@ -159,9 +163,6 @@ services:
       CW_ARTIFACTS_PUBLIC_ENDPOINT: ${CW_ARTIFACTS_PUBLIC_ENDPOINT:-http://127.0.0.1:8333}
       CW_ARTIFACTS_ACCESS_KEY: ${EVIDENCE_ACCESS_KEY}
       CW_ARTIFACTS_SECRET_KEY: ${EVIDENCE_SECRET_KEY}
-      # Studio users call the API with Keycloak tokens: check them against the chainwright realm (ADR 0026).
-      CW_OIDC_ISSUER: http://localhost:8080/realms/chainwright
-      CW_OIDC_JWKS_URL: http://keycloak:8080/realms/chainwright/protocol/openid-connect/certs
     volumes:
       - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
       - ./secrets:/run/chainwright/secrets:ro
