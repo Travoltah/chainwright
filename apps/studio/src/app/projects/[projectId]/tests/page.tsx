@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
+import { RunForm } from '../../../../components/runs';
+import { can } from '../../../../lib/access';
 import { count } from '../../../../lib/format';
 import { channelName, filterFlows, flowHref, groupByFolder, groupByTag, isBroken, statusOf, tagCounts, titleOf, type FlowListing } from '../../../../lib/flows';
-import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
+import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +49,12 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
   const groups = view === 'tag' ? groupByTag(flows, tag) : groupByFolder(flows);
   const tags = all ? tagCounts(all) : [];
   const broken = all ? all.filter((f) => statusOf(f).tone === 'bad').length : 0;
+  const mayRun = can(me, 'runs.start');
+  const environments = mayRun ? await environmentNames(project.slug, here) : [];
+  // Only tests that can run; with a filter, exactly the ones shown.
+  const runnable = flows.filter((f) => !isBroken(f) && statusOf(f).tone !== 'bad');
+  const filtered = Boolean(tag || q);
+  const runLabel = filtered ? `Run the ${count(runnable.length, 'test')} shown` : `Run all ${count(runnable.length, 'test')}`;
 
   return (
     <Shell me={me} project={project} current="tests">
@@ -78,6 +86,12 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
         </p>
       ) : (
         <>
+          {mayRun && runnable.length > 0 ? (
+            <section className="card" aria-label="Run tests">
+              <RunForm project={project.slug} environments={environments} paths={runnable.map((f) => f.file)} label={runLabel} back={here} many={runnable.length > 1} />
+              {broken > 0 ? <p className="hint">Broken tests are left out of runs until they are fixed.</p> : null}
+            </section>
+          ) : null}
           <section className="card" aria-label="Filters">
             <form className="searchform" method="get" action={base} role="search">
               {view === 'tag' ? <input type="hidden" name="by" value="tag" /> : null}

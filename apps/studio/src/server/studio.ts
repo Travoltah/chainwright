@@ -6,8 +6,9 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Me } from '../lib/access';
 import { loadStudioConfig, type StudioConfig } from '../lib/config';
-import { needsRefresh } from '../lib/oidc';
-import { SESSION_COOKIE, unseal, type Session } from '../lib/session';
+import { needsRefresh, refreshSession } from '../lib/oidc';
+import type { NextRequest, NextResponse } from 'next/server';
+import { seal, SESSION_COOKIE, unseal, type Session } from '../lib/session';
 
 let cached: StudioConfig | undefined;
 
@@ -75,9 +76,39 @@ export interface Project {
   updatedAt: string;
 }
 
+/** The names of a project's environments, for choosing where to run; empty when they cannot be read. */
+export async function environmentNames(project: string, returnTo: string): Promise<string[]> {
+  const res = await callApi<{ environments: { name: string }[] }>(`/v1/projects/${encodeURIComponent(project)}/environments`, returnTo);
+  return res.status === 200 ? res.body.environments.map((e) => e.name) : [];
+}
+
 /** The project a page is about, or the API's plain message when it cannot be read (missing, or outside your access). */
 export async function loadProject(ref: string, returnTo: string): Promise<{ project?: Project; problem?: string }> {
   const res = await callApi<Project | ApiErrorBody>(`/v1/projects/${encodeURIComponent(ref)}`, returnTo);
   if (res.status === 200) return { project: res.body as Project };
   return { problem: (res.body as ApiErrorBody).error?.message ?? `The project could not be loaded (HTTP ${res.status}).` };
+}
+
+/**
+ * The session for a route handler (streams, downloads), renewed when its access token has expired. Pass the response
+ * to `keep` so a renewed session is saved in the cookie.
+ */
+export async function routeSession(request: NextRequest): Promise<{ session?: Session; keep: (response: NextResponse) => Promise<NextResponse> }> {
+  const config = studioConfig();
+  const current = await unseal<Session>(request.cookies.get(SESSION_COOKIE)?.value, config.sessionSecret);
+  const unchanged = async (response: NextResponse) => response;
+  if (!current) return { keep: unchanged };
+  if (!needsRefresh(current)) return { session: current, keep: unchanged };
+  try {
+    const fresh = await refreshSession(config, current);
+    return {
+      session: fresh,
+      keep: async (response) => {
+        response.cookies.set(SESSION_COOKIE, await seal(fresh, config.sessionSecret, fresh.refreshExpires), cookieOptions(fresh.refreshExpires));
+        return response;
+      },
+    };
+  } catch {
+    return { keep: unchanged };
+  }
 }

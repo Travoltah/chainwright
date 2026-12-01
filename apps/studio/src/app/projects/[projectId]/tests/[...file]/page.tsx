@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { Shell } from '../../../../../components/Shell';
+import { RunForm } from '../../../../../components/runs';
+import { can } from '../../../../../lib/access';
 import { count } from '../../../../../lib/format';
 import { annotate, channelName, folderOf, isBroken, issueCounts, statusOf, titleOf, yamlTokens, type FlowListing, type Issue } from '../../../../../lib/flows';
-import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
+import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +92,8 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
   const { errors, warnings } = issueCounts(flow.issues);
   const { lines, unplaced } = annotate(source.content, flow.issues);
   const phases = (['setup', 'steps', 'teardown'] as const).filter((p) => source.outline.some((s) => s.phase === p));
+  const mayRun = can(me, 'runs.start') && status.tone !== 'bad';
+  const environments = mayRun ? await environmentNames(project.slug, here) : [];
 
   return (
     <Shell me={me} project={project} current="tests">
@@ -103,6 +107,11 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
         <span className={`pill ${status.tone}`}>{status.label}</span>
       </div>
 
+      {mayRun ? (
+        <section className="card" aria-label="Run this test">
+          <RunForm project={project.slug} environments={environments} paths={[source.file]} label="Run this test" back={here} many={false} />
+        </section>
+      ) : null}
       <section className="card">
         <dl className="kv">
           <dt>File</dt>

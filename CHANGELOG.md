@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio runs (build plan 4.4): Runners and above start a run from the tests list (the tests shown) or a test's page, choosing the environment. The run page updates live (the API's event stream, passed through the studio so the browser never holds the token): steps grouped by test and data row, the chosen step's message, checks with expected and actual values, saved values and evidence (requests, responses as readable JSON, transcripts, logs and screenshots from evidence storage), and a summary with Cancel run and Download JUnit report. A Runs page lists a project's runs. Viewers can read runs but not start or cancel them.
+
 - Studio tests list and flow view (build plan 4.3): a project's tests grouped by folder or by tag, with a tag filter, search, channels, steps, data rows and a Ready, warnings or Broken status; a page per test with its details, its problems linked to their lines, the flow file with line numbers and each error or warning under its line, and its steps in order linked to where they start. Projects now open on their tests.
 - `GET /v1/projects/:projectId/flows/source?file=...` returns one flow file: its text, its listing and issues with line numbers, and an outline of its steps with the line each starts on. Only `*.flow.yaml` files inside the project folder are served.
 

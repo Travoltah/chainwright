@@ -1,0 +1,280 @@
+/**
+ * The run viewer (build plan slice 4.4): runs and their steps as the API returns them, the live events of a run,
+ * and what the studio shows for each.
+ */
+
+export const RUN_STATUSES = ['queued', 'running', 'passed', 'failed', 'incomplete', 'cancelled', 'error'] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export type StepStatus = 'passed' | 'failed' | 'error' | 'skipped' | 'not_compiled' | 'running';
+export type Phase = 'setup' | 'steps' | 'teardown';
+
+export interface Assertion {
+  path: string;
+  expected: unknown;
+  actual: unknown;
+  pass: boolean;
+  message: string;
+}
+
+export interface Evidence {
+  kind: 'request' | 'response' | 'transcript' | 'query' | 'message' | 'log' | 'screenshot';
+  label: string;
+  content: string;
+  contentType?: string;
+  omitted?: string;
+  artifact?: { key: string; bytes: number };
+  download?: { url: string; expiresAt: string } | null;
+}
+
+export interface RunStep {
+  position: number;
+  file: string | null;
+  flowId: string;
+  row: number | null;
+  rowLabel: string | null;
+  phase: Phase;
+  stepId: string;
+  label: string | null;
+  channel: string;
+  status: StepStatus;
+  attempts: number;
+  startedAt: string | null;
+  durationMs: number;
+  message: string | null;
+  assertions: Assertion[];
+  extracted: Record<string, unknown>;
+  evidence: Evidence[];
+}
+
+export interface RunSummary {
+  steps?: { total: number; passed: number; failed: number; error: number; skipped: number; notCompiled: number };
+  flows?: { file: string; flowId: string; flowName: string; status: string; durationMs: number }[];
+  problems?: { file: string; message: string }[];
+  notRun?: { file: string; reason?: string }[];
+  durationMs?: number;
+}
+
+export interface Run {
+  id: string;
+  project: { id: string; slug: string };
+  environment: string | null;
+  status: RunStatus;
+  selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null; failFast?: boolean | null };
+  trigger: string;
+  scheduleId: string | null;
+  createdBy: string;
+  queuedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  message: string | null;
+  summary: RunSummary | null;
+}
+
+export interface RunDetail extends Run {
+  steps: RunStep[];
+}
+
+export const isFinished = (status: RunStatus): boolean => !['queued', 'running'].includes(status);
+
+const RUN_LABELS: Record<RunStatus, [string, 'good' | 'warn' | 'bad' | 'muted' | 'accent']> = {
+  queued: ['Waiting to start', 'muted'],
+  running: ['Running', 'accent'],
+  passed: ['Passed', 'good'],
+  failed: ['Failed', 'bad'],
+  incomplete: ['Incomplete', 'warn'],
+  cancelled: ['Cancelled', 'muted'],
+  error: ['Could not finish', 'bad'],
+};
+export const runStatus = (s: RunStatus): { label: string; tone: string } => ({ label: RUN_LABELS[s]?.[0] ?? s, tone: RUN_LABELS[s]?.[1] ?? 'muted' });
+
+const STEP_LABELS: Record<StepStatus, [string, string, string]> = {
+  passed: ['Passed', 'good', '✓'],
+  failed: ['Failed', 'bad', '✗'],
+  error: ['Error', 'bad', '!'],
+  skipped: ['Skipped', 'muted', '–'],
+  not_compiled: ['Not written yet', 'warn', '…'],
+  running: ['Running', 'accent', '●'],
+};
+export const stepStatus = (s: StepStatus): { label: string; tone: string; symbol: string } => {
+  const [label, tone, symbol] = STEP_LABELS[s] ?? [s, 'muted', '?'];
+  return { label, tone, symbol };
+};
+
+/** "350 ms", "4.2 s", "2 min 05 s", "1 h 03 min". */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const s = ms / 1000;
+  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${String(Math.round(s - m * 60)).padStart(2, '0')} s`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
+
+/** The heading of a run: the flow's name for a run of one test, else what it covered. */
+export function runTitle(run: Run): string {
+  if (run.summary?.flows?.length === 1 && run.summary.flows[0]?.flowName) return run.summary.flows[0].flowName;
+  const what = describeSelection(run.selection);
+  return `Run of ${what}`;
+}
+
+/** What a run covers, in words: "payments/cash-out.flow.yaml", "3 files", "tags smoke", "all tests". */
+export function describeSelection(sel: Run['selection']): string {
+  const parts: string[] = [];
+  if (sel.paths && sel.paths.length === 1) parts.push(sel.paths[0] as string);
+  else if (sel.paths && sel.paths.length > 1) parts.push(`${sel.paths.length} files`);
+  if (sel.tags && sel.tags.length > 0) parts.push(`tags ${sel.tags.join(' and ')}`);
+  if (sel.excludeTags && sel.excludeTags.length > 0) parts.push(`not ${sel.excludeTags.join(', ')}`);
+  if (typeof sel.row === 'number') parts.push(`row ${sel.row}`);
+  return parts.length > 0 ? parts.join(', ') : 'all tests';
+}
+
+export interface RowGroup {
+  row: number | null;
+  rowLabel: string | null;
+  steps: RunStep[];
+}
+
+export interface FlowGroup {
+  key: string;
+  file: string | null;
+  flowId: string;
+  rows: RowGroup[];
+}
+
+/** Steps grouped by flow, then by data row, in the order they ran. */
+export function groupSteps(steps: RunStep[]): FlowGroup[] {
+  const flows: FlowGroup[] = [];
+  for (const step of [...steps].sort((a, b) => a.position - b.position)) {
+    const key = `${step.file ?? ''}#${step.flowId}`;
+    let flow = flows.find((f) => f.key === key);
+    if (!flow) {
+      flow = { key, file: step.file, flowId: step.flowId, rows: [] };
+      flows.push(flow);
+    }
+    let row = flow.rows.find((r) => r.row === step.row);
+    if (!row) {
+      row = { row: step.row, rowLabel: step.rowLabel, steps: [] };
+      flow.rows.push(row);
+    }
+    row.steps.push(step);
+  }
+  return flows;
+}
+
+/** One event from GET /v1/runs/:runId/events. */
+export type RunEvent =
+  | { type: 'run:queued' | 'run:started'; data: { status: RunStatus } }
+  | { type: 'step:start'; data: Omit<RunStep, 'status' | 'attempts' | 'durationMs' | 'message' | 'assertions' | 'extracted' | 'evidence' | 'startedAt'> }
+  | { type: 'step:end'; data: Omit<RunStep, 'evidence' | 'startedAt'> }
+  | { type: 'run:finished'; data: { status: RunStatus; finishedAt: string; message: string | null; summary: RunSummary | null } };
+
+/**
+ * The run with one live event applied. A step that started shows as running; when it ends its result replaces
+ * it. Evidence is not in events: it arrives when the run is read again.
+ */
+export function applyEvent(run: RunDetail, event: RunEvent): RunDetail {
+  switch (event.type) {
+    case 'run:queued':
+    case 'run:started':
+      return isFinished(run.status) ? run : { ...run, status: event.data.status };
+    case 'run:finished':
+      return { ...run, status: event.data.status, finishedAt: event.data.finishedAt, message: event.data.message, summary: event.data.summary };
+    case 'step:start':
+    case 'step:end': {
+      const existing = run.steps.find((s) => s.position === event.data.position);
+      if (event.type === 'step:start' && existing) return run;
+      const base: RunStep = existing ?? { ...event.data, status: 'running', attempts: 0, durationMs: 0, message: null, assertions: [], extracted: {}, evidence: [], startedAt: null };
+      const next: RunStep = event.type === 'step:end' ? { ...base, ...event.data } : base;
+      const steps = existing ? run.steps.map((s) => (s.position === next.position ? next : s)) : [...run.steps, next];
+      return { ...run, status: run.status === 'queued' ? 'running' : run.status, steps };
+    }
+  }
+}
+
+/**
+ * Fresh data from the API merged with what live events already showed. The API's steps win (they carry evidence),
+ * except a step the API has not stored yet; a finished status is never undone by older data.
+ */
+export function mergeRun(server: RunDetail, live: RunDetail): RunDetail {
+  if (server.id !== live.id) return server;
+  const known = new Set(server.steps.map((s) => s.position));
+  const steps = [...server.steps, ...live.steps.filter((s) => !known.has(s.position))].sort((a, b) => a.position - b.position);
+  const keepLive = isFinished(live.status) && !isFinished(server.status);
+  return keepLive ? { ...server, status: live.status, finishedAt: live.finishedAt, message: live.message, summary: live.summary, steps } : { ...server, steps };
+}
+
+/** Counts for the summary: from the finished summary, else from the steps so far. */
+export function stepCounts(run: RunDetail): { total: number; passed: number; failed: number; skipped: number; running: number } {
+  const steps = run.steps;
+  return {
+    total: run.summary?.steps?.total ?? steps.length,
+    passed: steps.filter((s) => s.status === 'passed').length,
+    failed: steps.filter((s) => s.status === 'failed' || s.status === 'error').length,
+    skipped: steps.filter((s) => s.status === 'skipped' || s.status === 'not_compiled').length,
+    running: steps.filter((s) => s.status === 'running').length,
+  };
+}
+
+/** The step to show first: the first failure, else the running step, else the last one. */
+export function firstToShow(run: RunDetail): number | null {
+  const steps = [...run.steps].sort((a, b) => a.position - b.position);
+  return (steps.find((s) => s.status === 'failed' || s.status === 'error') ?? steps.find((s) => s.status === 'running') ?? steps.at(-1))?.position ?? null;
+}
+
+export interface EvidenceView {
+  kind: Evidence['kind'];
+  label: string;
+  /** Text to show, pretty-printed when it is JSON. */
+  text?: string;
+  /** An image to show: a signed link, or the inline image. */
+  image?: string;
+  /** A link to download the file. */
+  link?: string;
+  /** Why the file is not available. */
+  missing?: string;
+}
+
+/** How a piece of evidence is shown. Screenshots come from evidence storage through their signed link. */
+export function viewEvidence(e: Evidence): EvidenceView {
+  const base = { kind: e.kind, label: e.label };
+  if (e.omitted) return { ...base, missing: e.omitted };
+  if (e.kind === 'screenshot') {
+    if (e.download?.url) return { ...base, image: e.download.url, link: e.download.url };
+    if (e.content && /^image\//.test(e.contentType ?? 'image/png')) return { ...base, image: `data:${e.contentType ?? 'image/png'};base64,${e.content}` };
+    return { ...base, missing: 'The screenshot is not available. Evidence storage may not be set up (CW_ARTIFACTS_*).' };
+  }
+  if (e.artifact) {
+    if (e.download?.url) return { ...base, link: e.download.url, ...(e.content ? { text: e.content } : {}) };
+    return { ...base, missing: 'The file is kept in evidence storage, but this API cannot make download links.' };
+  }
+  return { ...base, text: pretty(e.content, e.contentType) };
+}
+
+function pretty(text: string, contentType: string | undefined): string {
+  // A response is often "HTTP 200\n\n{json}": pretty-print JSON that starts a line (or the text, for JSON types).
+  const line = /(^|\n)\s*[{[]/.exec(text);
+  const at = line ? line.index + line[0].length - 1 : /json/i.test(contentType ?? '') ? text.search(/[{[]/) : -1;
+  if (at < 0) return text;
+  try {
+    return `${text.slice(0, at)}${JSON.stringify(JSON.parse(text.slice(at)), null, 2)}`;
+  } catch {
+    return text;
+  }
+}
+
+/** A value from a step (expected, actual, extracted) as short text. */
+export function showValue(value: unknown): string {
+  if (value === undefined) return '(nothing)';
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value);
+}
+
+/** The body of POST /v1/projects/:p/runs from the run form. */
+export function startRunBody(input: { environment: string; paths?: string[]; tags?: string[]; failFast?: boolean }): { body?: Record<string, unknown>; problem?: string } {
+  if (!input.environment) return { problem: 'Choose the environment to run against.' };
+  const body: Record<string, unknown> = { environment: input.environment };
+  if (input.paths && input.paths.length > 0) body['paths'] = input.paths;
+  if (input.tags && input.tags.length > 0) body['tags'] = input.tags;
+  if (input.failFast) body['failFast'] = true;
+  return { body };
+}

@@ -5,6 +5,7 @@
  */
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
+import { startRunBody } from '../lib/runs';
 import { callApi } from './studio';
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -87,4 +88,32 @@ export async function deleteEnvironment(_prev: FormState, data: FormData): Promi
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/environments/${enc(name)}`, `/projects/${enc(project)}/environments/${enc(name)}`, { method: 'DELETE' });
   if (res.status !== 204) return { errors: errorsFromApi(res.status, res.body) };
   redirect(`/projects/${enc(project)}?deleted=${enc(name)}`);
+}
+
+export async function startRun(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const back = text(data, 'back') || `/projects/${enc(project)}/tests`;
+  const built = startRunBody({
+    environment: text(data, 'environment'),
+    paths: data.getAll('path').map(String),
+    tags: data.getAll('tag').map(String),
+    failFast: data.get('failFast') === 'on',
+  });
+  if (!built.body) {
+    const errors = noErrors();
+    errors.fields['environment'] = built.problem ?? 'Choose the environment to run against.';
+    return { errors };
+  }
+  const res = await callApi<{ id?: string }>(`/v1/projects/${enc(project)}/runs`, back, { method: 'POST', body: built.body });
+  if (res.status !== 202 && res.status !== 200) return { errors: errorsFromApi(res.status, res.body) };
+  redirect(`/projects/${enc(project)}/runs/${enc(String(res.body.id))}`);
+}
+
+export async function cancelRun(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const runId = text(data, 'runId');
+  const here = `/projects/${enc(project)}/runs/${enc(runId)}`;
+  const res = await callApi<unknown>(`/v1/runs/${enc(runId)}/cancel`, here, { method: 'POST' });
+  if (res.status !== 202) return { errors: errorsFromApi(res.status, res.body) };
+  redirect(`${here}?cancelled=1`);
 }

@@ -1,0 +1,382 @@
+'use client';
+/** Starting a run, and the live run view (build plan slice 4.4). */
+import { useRouter } from 'next/navigation';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useFormStatus } from 'react-dom';
+import type { FormState } from '../lib/forms';
+import { count } from '../lib/format';
+import { channelName } from '../lib/flows';
+import {
+  applyEvent,
+  describeSelection,
+  firstToShow,
+  formatDuration,
+  groupSteps,
+  isFinished,
+  mergeRun,
+  runStatus,
+  showValue,
+  stepCounts,
+  stepStatus,
+  viewEvidence,
+  type RunDetail,
+  type RunEvent,
+  type RunStep,
+} from '../lib/runs';
+import { cancelRun, startRun } from '../server/actions';
+
+const initial: FormState = {};
+
+function Submit({ children, busy, className = 'btn primary' }: { children: React.ReactNode; busy: string; className?: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className={className} disabled={pending}>
+      {pending ? busy : children}
+    </button>
+  );
+}
+
+/** Starts a run of some tests (or all) against an environment, then opens it. */
+export function RunForm({ project, environments, paths = [], tags = [], label, back, many }: { project: string; environments: string[]; paths?: string[]; tags?: string[]; label: string; back: string; many: boolean }) {
+  const [state, action] = useActionState(startRun, initial);
+  const envError = state.errors?.fields['environment'];
+  const general = state.errors?.general ?? [];
+  if (environments.length === 0) {
+    return <p className="hint">Add an environment to this project before running its tests.</p>;
+  }
+  return (
+    <form action={action} className="runform">
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="back" value={back} />
+      {paths.map((p) => (
+        <input key={p} type="hidden" name="path" value={p} />
+      ))}
+      {tags.map((t) => (
+        <input key={t} type="hidden" name="tag" value={t} />
+      ))}
+      <label htmlFor="run-env" className="fieldlbl">
+        Environment
+      </label>
+      <select id="run-env" name="environment" defaultValue={environments[0]} aria-invalid={Boolean(envError)}>
+        {environments.map((e) => (
+          <option key={e} value={e}>
+            {e}
+          </option>
+        ))}
+      </select>
+      {many ? (
+        <label className="check">
+          <input type="checkbox" name="failFast" /> Stop at the first failed test
+        </label>
+      ) : null}
+      <Submit busy="Starting…">{label}</Submit>
+      {envError ? <span className="err">{envError}</span> : null}
+      {general.map((m) => (
+        <span key={m} className="err" role="alert">
+          {m}
+        </span>
+      ))}
+    </form>
+  );
+}
+
+function CancelRun({ project, runId }: { project: string; runId: string }) {
+  const [state, action] = useActionState(cancelRun, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="runId" value={runId} />
+      <Submit className="btn danger" busy="Cancelling…">
+        Cancel run
+      </Submit>
+      {state.errors?.general.map((m) => (
+        <p key={m} className="err" role="alert">
+          {m}
+        </p>
+      ))}
+    </form>
+  );
+}
+
+const EVENTS = ['run:queued', 'run:started', 'step:start', 'step:end', 'run:finished'] as const;
+
+function StepDetail({ step }: { step: RunStep }) {
+  const status = stepStatus(step.status);
+  const values = Object.entries(step.extracted);
+  return (
+    <div className="stack wide">
+      <div className="cardhead">
+        <div>
+          <p className="eyebrow">
+            {step.phase === 'setup' ? 'Before the test' : step.phase === 'teardown' ? 'Afterwards' : 'Step'} · <span className="mono">{step.stepId}</span>
+          </p>
+          <h2>{step.label ?? step.stepId}</h2>
+        </div>
+        <span className={`pill ${status.tone}`}>{status.label}</span>
+      </div>
+      <p className="hint chips">
+        <span className={`ch ${step.channel}`}>{channelName(step.channel)}</span>
+        {step.status !== 'running' ? <span>{formatDuration(step.durationMs)}</span> : <span>Running now…</span>}
+        {step.attempts > 1 ? <span>{step.attempts} attempts</span> : null}
+        {step.rowLabel ? <span>Data row: {step.rowLabel}</span> : step.row !== null ? <span>Data row {step.row}</span> : null}
+      </p>
+      {step.message ? (
+        <p className={step.status === 'passed' ? 'notice' : 'problem'} role={step.status === 'passed' ? undefined : 'alert'}>
+          {step.message}
+        </p>
+      ) : null}
+      {step.assertions.length > 0 ? (
+        <section aria-label="Checks">
+          <h3 className="phase">Checks</h3>
+          <div className="tblwrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>Expected</th>
+                  <th>Actual</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {step.assertions.map((a, i) => (
+                  <tr key={i}>
+                    <td className="mono">{a.path}</td>
+                    <td className="mono wrap-any">{showValue(a.expected)}</td>
+                    <td className="mono wrap-any">{showValue(a.actual)}</td>
+                    <td>
+                      <span className={`pill ${a.pass ? 'good' : 'bad'}`} title={a.message}>
+                        {a.pass ? 'Passed' : 'Failed'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+      {values.length > 0 ? (
+        <section aria-label="Saved values">
+          <h3 className="phase">Saved for later steps</h3>
+          <dl className="kv">
+            {values.map(([k, v]) => (
+              <div className="kvrow" key={k}>
+                <dt className="mono">{k}</dt>
+                <dd className="mono">{showValue(v)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+      <section aria-label="Evidence">
+        <h3 className="phase">Evidence</h3>
+        {step.status === 'running' ? (
+          <p className="hint">Evidence appears when the step finishes.</p>
+        ) : step.evidence.length === 0 ? (
+          <p className="hint">This step kept no evidence.</p>
+        ) : (
+          <div className="stack">
+            {step.evidence.map((e, i) => {
+              const v = viewEvidence(e);
+              return (
+                <figure className="evidence" key={i}>
+                  <figcaption>
+                    <b>{v.label}</b> <span className="hint">{v.kind}</span>
+                    {v.link ? (
+                      <a className="hint" href={v.link} target="_blank" rel="noreferrer">
+                        Open file
+                      </a>
+                    ) : null}
+                  </figcaption>
+                  {v.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- signed links from evidence storage
+                    <img src={v.image} alt={`Screenshot: ${v.label}`} loading="lazy" />
+                  ) : null}
+                  {v.text !== undefined ? <pre className="code">{v.text}</pre> : null}
+                  {v.missing ? <p className="hint">{v.missing}</p> : null}
+                </figure>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** The run page: a timeline that updates live, the chosen step, and a summary. */
+export function RunView({ start, project, canCancel }: { start: RunDetail; project: string; canCancel: boolean }) {
+  const router = useRouter();
+  const [run, setRun] = useState(start);
+  const [chosen, setChosen] = useState<number | null>(() => firstToShow(start));
+  const [live, setLive] = useState<'on' | 'off' | 'lost'>(isFinished(start.status) ? 'off' : 'on');
+  const picked = useRef(false);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // New data from the server (after router.refresh) merges with what live events already showed.
+  useEffect(() => setRun((prev) => mergeRun(start, prev)), [start]);
+
+  useEffect(() => {
+    if (isFinished(start.status)) return;
+    const source = new EventSource(`/stream/runs/${encodeURIComponent(start.id)}`);
+    const refreshSoon = () => {
+      if (refreshTimer.current) return;
+      refreshTimer.current = setTimeout(() => {
+        refreshTimer.current = null;
+        router.refresh();
+      }, 800);
+    };
+    const handlers = EVENTS.map((type) => {
+      const handler = (msg: MessageEvent<string>) => {
+        const event = { type, data: JSON.parse(msg.data) } as RunEvent;
+        setRun((prev) => applyEvent(prev, event));
+        if (event.type === 'step:start' && !picked.current) setChosen(event.data.position);
+        if (event.type === 'step:end') refreshSoon();
+        if (event.type === 'run:finished') {
+          source.close();
+          setLive('off');
+          router.refresh();
+        }
+      };
+      source.addEventListener(type, handler as EventListener);
+      return [type, handler] as const;
+    });
+    source.onopen = () => setLive('on');
+    source.onerror = () => {
+      // The browser reconnects by itself; after a closed stream (sign-in ended) it gives up.
+      if (source.readyState === EventSource.CLOSED) setLive('lost');
+    };
+    return () => {
+      handlers.forEach(([type, handler]) => source.removeEventListener(type, handler as EventListener));
+      source.close();
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    };
+  }, [start.id, start.status, router]);
+
+  const groups = useMemo(() => groupSteps(run.steps), [run.steps]);
+  const counts = stepCounts(run);
+  const status = runStatus(run.status);
+  const step = run.steps.find((s) => s.position === chosen);
+  const finished = isFinished(run.status);
+  const done = counts.passed + counts.failed + counts.skipped;
+  const duration = run.startedAt ? (run.finishedAt ? Date.parse(run.finishedAt) : Date.now()) - Date.parse(run.startedAt) : 0;
+
+  return (
+    <div className="runlayout">
+      <section className="card" aria-label="Steps">
+        <div className="cardhead">
+          <h2>Steps</h2>
+          {live === 'on' ? (
+            <span className="pill accent" role="status">
+              <span className="dot" aria-hidden="true" /> Live
+            </span>
+          ) : live === 'lost' ? (
+            <span className="pill warn" role="status">
+              Live updates stopped. Reload the page.
+            </span>
+          ) : null}
+        </div>
+        {run.steps.length === 0 ? (
+          <p className="hint">{finished ? 'No steps ran.' : 'Waiting for the first step…'}</p>
+        ) : (
+          groups.map((g) => (
+            <div key={g.key} className="stack">
+              <p className="phase wrap-any">{g.file ?? g.flowId}</p>
+              {g.rows.map((r) => (
+                <div key={String(r.row)} className="stack">
+                  {r.row !== null ? <p className="hint">Data row {r.rowLabel ?? r.row}</p> : null}
+                  <ol className="tl">
+                    {r.steps.map((s) => {
+                      const st = stepStatus(s.status);
+                      return (
+                        <li key={s.position}>
+                          <button
+                            type="button"
+                            aria-current={s.position === chosen ? 'true' : undefined}
+                            onClick={() => {
+                              picked.current = true;
+                              setChosen(s.position);
+                            }}
+                          >
+                            <span className={`sym ${st.tone}`} aria-label={st.label}>
+                              {st.symbol}
+                            </span>
+                            <span className={`ch ${s.channel}`}>{channelName(s.channel)}</span>
+                            <span className="t">{s.label ?? s.stepId}</span>
+                            <span className="d">{s.status === 'running' ? '…' : formatDuration(s.durationMs)}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              ))}
+            </div>
+          ))
+        )}
+      </section>
+
+      <section className="card" aria-label="Step details">
+        {step ? <StepDetail step={step} /> : <p className="hint">Choose a step to see what happened.</p>}
+      </section>
+
+      <aside className="card summary" aria-label="Run summary">
+        <span className={`pill ${status.tone} big`}>{status.label}</span>
+        {!finished ? (
+          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={counts.total || 1} aria-valuenow={done} aria-label="Steps finished">
+            <i style={{ width: `${counts.total ? Math.round((done / counts.total) * 100) : 0}%` }} />
+          </div>
+        ) : null}
+        <dl className="ctx">
+          <div>
+            <dt>Steps</dt>
+            <dd>
+              {counts.passed} passed{counts.failed ? `, ${counts.failed} failed` : ''}
+              {counts.skipped ? `, ${counts.skipped} skipped` : ''}
+              {counts.running ? `, ${counts.running} running` : ''}
+            </dd>
+          </div>
+          <div>
+            <dt>Environment</dt>
+            <dd className="mono">{run.environment ?? '–'}</dd>
+          </div>
+          <div>
+            <dt>Tests</dt>
+            <dd className="wrap-any">{describeSelection(run.selection)}</dd>
+          </div>
+          <div>
+            <dt>Started by</dt>
+            <dd className="wrap-any">{run.trigger === 'schedule' ? 'A schedule' : run.createdBy.replace(/^user:/, '')}</dd>
+          </div>
+          <div>
+            <dt>Duration</dt>
+            <dd>{run.startedAt ? formatDuration(Math.max(0, duration)) : 'Not started'}</dd>
+          </div>
+        </dl>
+        {run.message ? <p className="problem">{run.message}</p> : null}
+        {run.summary?.problems && run.summary.problems.length > 0 ? (
+          <div className="problem">
+            <b>{count(run.summary.problems.length, 'file')} could not run</b>
+            <ul>
+              {run.summary.problems.map((p) => (
+                <li key={p.file}>
+                  <span className="mono">{p.file}</span>: {p.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {run.summary?.notRun && run.summary.notRun.length > 0 ? <p className="hint">{count(run.summary.notRun.length, 'test')} not run.</p> : null}
+        <div className="actions">
+          {finished && run.status !== 'error' ? (
+            <a className="btn" href={`/projects/${encodeURIComponent(project)}/runs/${encodeURIComponent(run.id)}/junit`}>
+              Download JUnit report
+            </a>
+          ) : null}
+          {!finished && canCancel ? <CancelRun project={project} runId={run.id} /> : null}
+        </div>
+      </aside>
+    </div>
+  );
+}

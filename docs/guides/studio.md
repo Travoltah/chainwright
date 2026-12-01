@@ -4,7 +4,7 @@ The studio is the web interface for business testers and test leads (`apps/studi
 Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
 ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
 
-The studio has projects, their tests and their environments so far. Tests, runs, the plain-English editor and the visual
+The studio has projects, their tests, runs and environments so far. Tests, runs, the plain-English editor and the visual
 builder follow in M4.
 
 ## Start it locally
@@ -76,6 +76,34 @@ Open a test to see it:
 
 The studio shows tests; it does not change them yet. Fix a broken test in its flow file; the plain-English editor
 (4.5) and visual builder (4.6) come next.
+
+## Runs
+
+Runners, Authors, Admins and Owners start runs from the studio:
+
+- On the **Tests** page, **Run all N tests** (or **Run the N tests shown**, when a tag or search narrows the list)
+  runs those tests against the environment you choose. With several tests you can stop at the first failure.
+  Broken tests are left out until they are fixed.
+- On a test's page, **Run this test**.
+
+Starting a run opens it. The run page updates live while the run goes on, with no need to reload:
+
+- **Steps**: every step in the order it runs, grouped by test and data row, each with its channel, a mark for passed,
+  failed, skipped or running, and how long it took. **Live** shows while updates are coming in.
+- **The chosen step** (the first failure opens by itself): its message, each check with what was expected and what
+  came back, the values it saved for later steps, and its evidence: requests and responses (JSON laid out to
+  read), queries, transcripts, logs and screenshots. Screenshots and transcripts come from evidence storage
+  through short-lived links; without storage settings the page says so.
+- **The summary**: the result, counts, environment, what ran, who started it and how long it took. While the run
+  goes on, Runners and above can **Cancel run** (the running step stops, cleanup steps still run, the rest are
+  skipped). When it has finished, **Download JUnit report**.
+
+**Runs** in the sidebar lists a project's runs, newest first. Viewers can open every run and its evidence, but do
+not see **Run** or **Cancel run**; the API refuses them anyway.
+
+The live updates come from the API's event stream (`GET /v1/runs/:runId/events`). The browser never holds the
+sign-in token: it follows `/stream/runs/<runId>` on the studio, which passes the stream through with the
+signed-in person's token and renews the token when it has expired.
 
 ## Roles
 

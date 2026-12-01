@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { applyEvent, mergeRun, runTitle, describeSelection, firstToShow, formatDuration, groupSteps, runStatus, startRunBody, stepCounts, viewEvidence, type RunDetail, type RunStep } from './runs.js';
+
+const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
+  position,
+  file: 'payments/cash-out.flow.yaml',
+  flowId: 'payments.cash-out',
+  row: null,
+  rowLabel: null,
+  phase: 'steps',
+  stepId: `s${position}`,
+  label: `Step ${position}`,
+  channel: 'api',
+  status: 'passed',
+  attempts: 1,
+  startedAt: null,
+  durationMs: 100,
+  message: null,
+  assertions: [],
+  extracted: {},
+  evidence: [],
+  ...over,
+});
+
+const run = (over: Partial<RunDetail> = {}): RunDetail => ({
+  id: 'r1',
+  project: { id: 'p1', slug: 'payments' },
+  environment: 'staging',
+  status: 'queued',
+  selection: {},
+  trigger: 'api',
+  scheduleId: null,
+  createdBy: 'user:dev-runner',
+  queuedAt: '2026-12-01T10:00:00Z',
+  startedAt: null,
+  finishedAt: null,
+  message: null,
+  summary: null,
+  steps: [],
+  ...over,
+});
+
+describe('live run timeline (done when)', () => {
+  it('shows a step running when it starts and replaces it with the result when it ends', () => {
+    let r = applyEvent(run(), { type: 'run:started', data: { status: 'running' } });
+    assert.equal(r.status, 'running');
+    const where = { position: 0, file: 'a.flow.yaml', flowId: 'a', row: null, rowLabel: null, phase: 'steps' as const, stepId: 'login', label: 'Log in', channel: 'web' };
+    r = applyEvent(r, { type: 'step:start', data: where });
+    assert.deepEqual([r.steps.length, r.steps[0]?.status], [1, 'running']);
+    r = applyEvent(r, { type: 'step:start', data: where });
+    assert.equal(r.steps.length, 1, 'a repeated event (after reconnecting) changes nothing');
+    r = applyEvent(r, { type: 'step:end', data: { ...where, status: 'failed', attempts: 2, durationMs: 1200, message: 'Expected 200, got 500', assertions: [], extracted: {} } });
+    assert.deepEqual([r.steps.length, r.steps[0]?.status, r.steps[0]?.message], [1, 'failed', 'Expected 200, got 500']);
+    r = applyEvent(r, { type: 'run:finished', data: { status: 'failed', finishedAt: '2026-12-01T10:01:00Z', message: null, summary: { steps: { total: 1, passed: 0, failed: 1, error: 0, skipped: 0, notCompiled: 0 } } } });
+    assert.equal(r.status, 'failed');
+    assert.equal(applyEvent(r, { type: 'run:started', data: { status: 'running' } }).status, 'failed', 'a late start event never reopens a finished run');
+  });
+
+  it('a step result that arrives without its start (runs followed through the database) is added', () => {
+    const where = { position: 3, file: 'a.flow.yaml', flowId: 'a', row: 2, rowLabel: 'Alice', phase: 'teardown' as const, stepId: 'cleanup', label: null, channel: 'api' };
+    const r = applyEvent(run({ status: 'running' }), { type: 'step:end', data: { ...where, status: 'passed', attempts: 1, durationMs: 5, message: null, assertions: [], extracted: {} } });
+    assert.deepEqual(r.steps.map((s) => [s.position, s.status, s.rowLabel]), [[3, 'passed', 'Alice']]);
+  });
+
+  it('merges fresh data from the API with newer live updates', () => {
+    const live = run({ status: 'failed', finishedAt: 'later', steps: [step(0), step(1, { status: 'failed' }), step(2, { status: 'running' })] });
+    const server = run({ status: 'running', steps: [step(0, { evidence: [{ kind: 'response', label: 'r', content: '{}' }] }), step(1, { status: 'failed', evidence: [{ kind: 'log', label: 'l', content: 'x' }] })] });
+    const merged = mergeRun(server, live);
+    assert.equal(merged.status, 'failed', 'a finished run stays finished');
+    assert.deepEqual(merged.steps.map((s) => [s.position, s.status, s.evidence.length]), [
+      [0, 'passed', 1],
+      [1, 'failed', 1],
+      [2, 'running', 0],
+    ]);
+    assert.equal(mergeRun(run({ status: 'passed' }), run({ status: 'running' })).status, 'passed');
+  });
+
+  it('groups steps by flow, then by data row, in the order they ran', () => {
+    const groups = groupSteps([step(3, { row: 2, rowLabel: 'Bob' }), step(0, { row: 1, rowLabel: 'Alice' }), step(1, { row: 1, rowLabel: 'Alice' }), step(2, { row: 2, rowLabel: 'Bob' }), step(4, { file: 'b.flow.yaml', flowId: 'b' })]);
+    assert.deepEqual(
+      groups.map((g) => [g.flowId, g.rows.map((r) => [r.rowLabel, r.steps.map((s) => s.position)])]),
+      [
+        ['payments.cash-out', [['Alice', [0, 1]], ['Bob', [2, 3]]]],
+        ['b', [[null, [4]]]],
+      ],
+    );
+  });
+
+  it('opens on the first failure, else the running step, else the last one', () => {
+    assert.equal(firstToShow(run({ steps: [step(0), step(1, { status: 'failed' }), step(2, { status: 'error' })] })), 1);
+    assert.equal(firstToShow(run({ steps: [step(0), step(1, { status: 'running' })] })), 1);
+    assert.equal(firstToShow(run({ steps: [step(0), step(1)] })), 1);
+    assert.equal(firstToShow(run()), null);
+    assert.deepEqual(stepCounts(run({ steps: [step(0), step(1, { status: 'failed' }), step(2, { status: 'skipped' }), step(3, { status: 'running' })] })), { total: 4, passed: 1, failed: 1, skipped: 1, running: 1 });
+  });
+});
+
+describe('evidence (done when)', () => {
+  it('shows screenshots from their signed link, and says why one is missing', () => {
+    assert.deepEqual(viewEvidence({ kind: 'screenshot', label: 'After login', content: '', artifact: { key: 'r1/0.png', bytes: 10 }, download: { url: 'https://evidence/r1/0.png?sig', expiresAt: '' } }), {
+      kind: 'screenshot',
+      label: 'After login',
+      image: 'https://evidence/r1/0.png?sig',
+      link: 'https://evidence/r1/0.png?sig',
+    });
+    assert.match(viewEvidence({ kind: 'screenshot', label: 's', content: '', omitted: 'Evidence storage is not set up.' }).missing ?? '', /not set up/);
+    assert.match(viewEvidence({ kind: 'screenshot', label: 's', content: '', artifact: { key: 'k', bytes: 1 }, download: null }).missing ?? '', /not available/);
+  });
+
+  it('pretty-prints JSON in requests and responses, and leaves other text alone', () => {
+    assert.equal(viewEvidence({ kind: 'response', label: 'Response', content: 'HTTP 200\n\n{"id":1,"ok":true}' }).text, 'HTTP 200\n\n{\n  "id": 1,\n  "ok": true\n}');
+    assert.equal(viewEvidence({ kind: 'transcript', label: 'USSD', content: 'CON Welcome\n1. Withdraw' }).text, 'CON Welcome\n1. Withdraw');
+    assert.equal(viewEvidence({ kind: 'response', label: 'r', content: '{not json' }).text, '{not json');
+  });
+});
+
+describe('run words', () => {
+  it('formats durations, statuses and what a run covers', () => {
+    assert.deepEqual([formatDuration(350), formatDuration(4200), formatDuration(42_000), formatDuration(125_000), formatDuration(3_780_000)], ['350 ms', '4.2 s', '42 s', '2 min 05 s', '1 h 03 min']);
+    assert.deepEqual(runStatus('error'), { label: 'Could not finish', tone: 'bad' });
+    assert.equal(describeSelection({ paths: ['a.flow.yaml'] }), 'a.flow.yaml');
+    assert.equal(describeSelection({ paths: ['a', 'b', 'c'], tags: ['smoke'], failFast: true }), '3 files, tags smoke');
+    assert.equal(describeSelection({}), 'all tests');
+    assert.equal(describeSelection({ paths: ['a', 'b'], tags: null, row: null, failFast: null }), '2 files', 'empty values from the API are ignored');
+    assert.equal(runTitle(run({ selection: { paths: ['a', 'b'] } })), 'Run of 2 files');
+    assert.equal(runTitle(run({ summary: { flows: [{ file: 'a', flowId: 'a', flowName: 'Agent cash-out', status: 'passed', durationMs: 1 }] } })), 'Agent cash-out');
+  });
+
+  it('builds the start request, and needs an environment', () => {
+    assert.deepEqual(startRunBody({ environment: '' }), { problem: 'Choose the environment to run against.' });
+    assert.deepEqual(startRunBody({ environment: 'staging', paths: ['a.flow.yaml'], failFast: true }).body, { environment: 'staging', paths: ['a.flow.yaml'], failFast: true });
+    assert.deepEqual(startRunBody({ environment: 'staging', tags: ['smoke'], paths: [] }).body, { environment: 'staging', tags: ['smoke'] });
+  });
+});

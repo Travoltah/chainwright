@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M4 Web studio (M1 Control-plane API, M2 Temporal orchestrator and M3 LLM gateway are complete)
-- **Next slice:** 4.4
-- **Last completed:** 4.3 Studio tests list and flow view (with `GET .../flows/source`)
+- **Next slice:** 4.5
+- **Last completed:** 4.4 Studio run viewer: start, live timeline, evidence, cancel, JUnit
 
 ### Waiting on you
 
@@ -198,7 +198,9 @@ Goal: the no-code interface from the [prototype](design/README.md): Next.js, tal
 - [x] **4.3 Tests list and flow view.** Flows grouped by folder and tag, YAML view with validation issues inline.
   *Done when:* the tests list groups a project's flows by folder and by tag (with a tag filter and search), and a
   broken flow's view shows each validation issue under the YAML line it is about.
-- [ ] **4.4 Run viewer.** Start a run, live step timeline over SSE, evidence (screenshots, transcripts, responses).
+- [x] **4.4 Run viewer.** Start a run, live step timeline over SSE, evidence (screenshots, transcripts, responses).
+  *Done when:* a Runner starts a run from the studio, watches its steps appear live without reloading, and opens a
+  step's evidence (a screenshot from evidence storage and a response); a Viewer can read runs but not start one.
 - [ ] **4.5 Plain-English editor.** Write steps as sentences; the API calls the Author through the gateway;
   answer its questions; accept proposals into the flow.
 - [ ] **4.6 Visual builder.** React Flow view of a flow, two-way with the YAML (edits in either show in the other).
