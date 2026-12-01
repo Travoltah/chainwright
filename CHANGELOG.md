@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio dashboard (build plan 4.7): a project now opens on its dashboard, with the runs of the last 7, 30 or 90 days in numbers, the tests failing now with the first step that failed and what it said, the pass rate of each business process (test) by folder with a strip of its latest results, and the recent runs. The environments list moved to **Environments** (`/projects/<slug>/environments`).
+- API: `GET /v1/projects/:projectId/dashboard?days=` gives recent runs, the pass rate by flow and the failing flows with their first failed step, worked out from the runs of the last 1 to 90 days.
+- Studio end-to-end test in CI (`npm run test:e2e`, the M4 done-when): with Keycloak, the API and the studio, a business tester creates, runs and reads a cash-out test in plain English without touching YAML, and finds it on the dashboard.
+
 - Studio visual builder (build plan 4.6, [ADR 0028](docs/adr/0028-visual-builder-yaml-source-of-truth.md)): a test as a React Flow diagram next to its YAML, with edits in either shown in the other straight away. Drag steps to reorder them or move them between sections; add, change, move and remove steps from the diagram; problems show on their step and line while typing (checked in the browser with the flow-schema package); the cursor in the YAML selects its step. Diagram changes leave every other line of the file exactly as it was. Viewers see the diagram read only. A broken test can be fixed in its YAML pane.
 
 - Studio plain-English editor (build plan 4.5, [ADR 0027](docs/adr/0027-studio-edits-flow-files.md)): Authors and above create or change a test as sentences with a channel each; the AI Author writes each step through the LLM gateway, one step at a time, with its confidence, notes and questions; answers are added to the sentence and the Author asks again; saving checks the test is valid and never overwrites someone else's newer change. The YAML's comments and untouched steps are kept exactly.

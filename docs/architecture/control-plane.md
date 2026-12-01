@@ -36,6 +36,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, row, fail-fast (built) | Runner | 1.7 |
 | `GET /projects/:projectId/runs` | List runs, newest first, with paging (built) | Viewer | 1.7 |
+| `GET /projects/:projectId/dashboard` | Recent runs, pass rate by flow (business process) and failing flows with their first failed step, from the runs of the last 1 to 90 days (built) | Viewer | 4.7 |
 | `GET /runs/:runId` | Run with its summary and every step result, masked (built) | Viewer | 1.7 |
 | `GET /runs/:runId/junit` | JUnit XML for a finished run (built) | Viewer | 1.7 |
 | `GET /runs/:runId/events` | Live progress as server-sent events (built) | Viewer | 1.8 |

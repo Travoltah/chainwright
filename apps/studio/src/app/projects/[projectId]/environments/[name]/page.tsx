@@ -31,7 +31,7 @@ export default async function EnvironmentPage({ params, searchParams }: { params
   const base = `/projects/${encodeURIComponent(project.slug)}`;
   const crumbs = (
     <p className="crumbs">
-      <Link href="/">Projects</Link> / <Link href={base}>{project.name}</Link> / {name}
+      <Link href="/">Projects</Link> / <Link href={base}>{project.name}</Link> / <Link href={`${base}/environments`}>Environments</Link> / {name}
     </p>
   );
   const res = await callApi<(EnvironmentView & { updatedAt: string }) | ApiErrorBody>(`/v1${base}/environments/${encodeURIComponent(name)}`, here);

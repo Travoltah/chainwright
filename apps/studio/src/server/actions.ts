@@ -87,7 +87,7 @@ export async function deleteEnvironment(_prev: FormState, data: FormData): Promi
   const name = text(data, 'name');
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/environments/${enc(name)}`, `/projects/${enc(project)}/environments/${enc(name)}`, { method: 'DELETE' });
   if (res.status !== 204) return { errors: errorsFromApi(res.status, res.body) };
-  redirect(`/projects/${enc(project)}?deleted=${enc(name)}`);
+  redirect(`/projects/${enc(project)}/environments?deleted=${enc(name)}`);
 }
 
 export async function startRun(_prev: FormState, data: FormData): Promise<FormState> {

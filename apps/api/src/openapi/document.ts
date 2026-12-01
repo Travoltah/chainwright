@@ -9,6 +9,7 @@ import type { Role } from '../db/types.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
+import { DashboardQuery } from '../runs/dashboard.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
 import { StartRunBody } from '../runs/selection.js';
 import { CreateScheduleBody, UpdateScheduleBody } from '../schedules/schedules.controller.js';
@@ -231,6 +232,16 @@ export const ROUTES: RouteDoc[] = [
     role: 'viewer',
     query: ListRunsQuery,
     responses: { 200: ok('A page of runs', S.RunList) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/dashboard',
+    tag: 'Runs',
+    summary: 'Recent runs, pass rate by business process and failing flows',
+    description: 'Worked out from the runs queued in the last days (default 30, at most 90).',
+    role: 'viewer',
+    query: DashboardQuery,
+    responses: { 200: ok('The dashboard', S.Dashboard) },
   },
   { method: 'get', path: '/v1/runs/:runId', tag: 'Runs', summary: 'Read a run with every step', role: 'viewer', responses: { 200: ok('The run', S.RunDetail) } },
   {

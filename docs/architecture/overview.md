@@ -72,7 +72,7 @@ flowchart TB
 
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
-| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI | CLI built; studio built up to the visual builder (sign-in, projects, environments, tests, runs, plain-English editor, visual builder); dashboard next |
+| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder) |
 | Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API, schedules and Keycloak sign-in built ([control plane](control-plane.md)); Git sync planned |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |

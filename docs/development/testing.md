@@ -45,6 +45,8 @@ Next to the code, as `*.test.ts`:
 | `services/llm-gateway/src/redaction/redactor.test.ts` | Placeholders: same value same placeholder, stable across requests, keyed; system prompt and earlier answers redacted, replay and schema not; restoring (JSON-safe, unknown placeholders kept); disabled kinds, allowed values, off |
 | `services/llm-gateway/src/redaction/gateway-redaction.test.ts` | Every detector table case through a real gateway, in the system prompt, messages, an API definition and an earlier answer: no original value or its digits reach the provider, nothing detectable remains, the caller gets the values back; non-PII text unchanged; counts in the log |
 | `apps/api/src/auth/oidc.test.ts` | Done-when for 4.1 (API): a Keycloak-signed viewer gets 403 changing an environment, before the database; admins pass; `GET /v1/me`; no role, expired, wrong audience or issuer, forged signature; fetching keys and an unreachable key set. A local key stands in for Keycloak |
+| `apps/studio/src/lib/dashboard.test.ts` | Dashboard view (4.7): pass rates rounded down and coloured, the 7, 30 and 90-day periods, business processes grouped by folder, result strips oldest first, the failed-step line and the headline numbers |
+| `apps/studio/e2e/cash-out.e2e.mjs` | **The M4 done-when, end to end** (`npm run test:e2e`, not part of `npm test`): Keycloak, the API, the studio and Chromium. A business tester signs in, writes an agent cash-out test in plain English (API and web steps), the AI Author writes the steps through a stand-in gateway and asks one question, which the tester answers; the test is saved as a valid flow, run against a stand-in core API and agent portal, and read (steps and evidence); after a failing run, the dashboard shows the pass rate, the failing test with its failed check and the recent runs, and a viewer reads it on a phone. See [Studio end-to-end test](#studio-end-to-end-test) |
 | `apps/studio/src/lib/builder.test.ts` | Done-when for 4.6 (logic): the diagram drawn from the YAML (columns, run order, summaries, problems on their step and line, unreadable YAML); steps dragged within and between columns, moved up, down and to another section, added, changed and removed, each written into the YAML with every other line unchanged; the step under the cursor. The builder was checked live in a browser (drag, add, type in the YAML, save, conflicts, viewer, phone, dark mode) |
 | `apps/studio/src/lib/editor.test.ts` | Done-when for 4.5 (logic): a flow as sentences with channels; an untouched file saved byte for byte (every example flow); swapping two steps only reorders lines; inline-list spacing kept; a changed intent clears the old details and the Author's comment; relabelling keeps hand-written details; adding, removing and reordering steps; a new test from sentences; ids and file names suggested; answers added to sentences. The editor was checked live with the real Author through the gateway |
 | `apps/api/src/projects/flow-write.test.ts` | Saving flows: create, refuse a second create, refuse a save over a newer change, only valid flows inside the folder, size limit, links; the Author on a draft (scripted model) with environment and dataset names, one step at a time, errors |
@@ -74,7 +76,7 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/environments/content.test.ts` | Secret-looking keys and credential-shaped values, the advice in each message, database passwords, `${secrets.x}` as a value, `databases`/`web` checks matching `--env-file` |
 | `apps/api/src/projects/projects.integration.test.ts` | Real Postgres: project create, duplicate slug, validation, update, owner-only delete; environment create and replace, secret values refused without echoing them, invalid settings, viewer read-only, project-limited tokens, audit entries (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/projects/flows.integration.test.ts` | Real Postgres: the flows listing equals `cw list --json` for `examples/flows`, with and without tag filters; missing folder, absolute and escaping `flowsPath` (skipped unless `CW_TEST_PG_HOST` is set) |
-| `apps/api/src/runs/runs.integration.test.ts` | Runs in both modes (in-process, and Temporal when `CW_TEST_TEMPORAL=1`). Real Postgres and a local HTTP server: a dataset flow run through the API gives the same steps and status as `cw run --json`; background runs store every step and a summary; no secret value in `runs` or `run_steps`; tag and row selection; selections refused before a run is created; JUnit download; paging; roles and scope; unfinished runs marked `error` after a restart (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/runs/runs.integration.test.ts` | Runs in both modes (in-process, and Temporal when `CW_TEST_TEMPORAL=1`). Real Postgres and a local HTTP server: a dataset flow run through the API gives the same steps and status as `cw run --json`; background runs store every step and a summary; no secret value in `runs` or `run_steps`; tag and row selection; selections refused before a run is created; JUnit download; paging; roles and scope; unfinished runs marked `error` after a restart; the dashboard's pass rate by flow and failing flows with their first failed step (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/runs/events.test.ts` | Event ids, replaying stored runs without evidence, the in-process event hub |
 | `apps/api/src/runs/events.integration.test.ts` | Both modes. Real Postgres: a client that connects mid-run gets every event in order and the stream ends after `run:finished`; no secret value in the stream; replay after the run equals the live stream; `Last-Event-ID`; 404 and 401 (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/runs/evidence.integration.test.ts` | Both modes. Real Postgres, S3 storage (`CW_TEST_S3_ENDPOINT`) and Chromium: a web flow's screenshots are stored and download through signed links |
@@ -101,6 +103,23 @@ npx playwright-core install chromium chromium-headless-shell
 ```
 
 CI installs it with `--with-deps` before running the tests.
+
+## Studio end-to-end test
+
+`npm run test:e2e` drives the studio in Chromium as a business tester would (`apps/studio/e2e/`). It starts the API
+and the studio itself (ports 3000 and 3001), with a fresh database, a temporary tests folder and one local server
+standing in for the LLM gateway, the core banking API and the agent portal, so it needs no model key. It needs
+Postgres (the `CW_TEST_PG_*` variables below) and Keycloak with the chainwright realm on http://localhost:8080
+(`KEYCLOAK_ADMIN_PASSWORD`); it creates the test users with `scripts/keycloak-dev-users.mjs`. Build first:
+
+```bash
+npm run build && npm run build -w @chainwright/studio
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d keycloak
+CW_TEST_PG_HOST=127.0.0.1 CW_TEST_PG_PORT=55432 CW_TEST_PG_USER=postgres CW_TEST_PG_PASSWORD=cw-local-test npm run test:e2e
+```
+
+Set `CW_E2E_SCREENSHOTS` to a folder to keep a screenshot of each stage. CI starts Keycloak 25 with the realm and
+runs the test after building the studio.
 
 ## Postgres integration tests
 
@@ -139,7 +158,8 @@ docker run -d --name cw-s3-test -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SE
 ## CI
 
 `.github/workflows/ci.yml` runs `npm ci`, `npm test` (with a Postgres service for the integration tests),
-`npm run validate:examples` and `npm run compose:check` on every push to `main` and every pull request.
+`npm run validate:examples`, the studio build, the studio end-to-end test (with Keycloak) and
+`npm run compose:check` on every push to `main` and every pull request.
 
 The `api-guide` job starts Postgres, Temporal, the orchestrator and the API with Docker Compose (runs go through
 Temporal) and runs every `bash` example in

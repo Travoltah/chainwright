@@ -12,6 +12,7 @@ import type { CreatedToken } from '../auth/tokens.controller.js';
 import type { ErrorBody } from '../errors.js';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { markInterruptedRuns } from './executor.js';
+import type { Dashboard } from './dashboard.js';
 import type { RunDetail, RunView } from './runs.controller.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
@@ -250,6 +251,22 @@ for (const mode of RUN_MODES) describe(`runs (integration, ${mode})`, { skip: pg
     assert.equal(new Set(ids).size, ids.length, 'no run appears twice');
     const times = [...first.runs, ...second.runs].map((r) => r.queuedAt);
     assert.deepEqual(times, [...times].sort().reverse());
+  });
+
+  it('shows pass rate by flow and the failing flows with their failed step on the dashboard (4.7)', async () => {
+    const res = await api.call('GET', '/v1/projects/team/dashboard?days=1', { token: viewer });
+    assert.equal(res.status, 200);
+    const d = res.body as Dashboard;
+    assert.ok(d.runs.total >= 6 && d.runs.byStatus.passed > 0 && d.runs.byStatus.failed > 0, JSON.stringify(d.runs));
+    const token = d.processes.find((p) => p.file === 'token.flow.yaml');
+    assert.deepEqual([token?.name, token?.passRate, token?.last.status], ['Token check', 1, 'passed']);
+    const users = d.failing.find((p) => p.file === 'users.flow.yaml');
+    assert.equal(users?.last.status, 'failed');
+    assert.ok((users?.passRate ?? 1) < 1);
+    assert.equal(users?.failedStep?.stepId, 'get_user', 'the first step that failed in its latest run');
+    assert.match(users?.failedStep?.message ?? '', /city/);
+    assert.ok(!d.failing.some((p) => p.file === 'token.flow.yaml'));
+    assert.equal((await api.call('GET', '/v1/projects/team/dashboard?days=91', { token: viewer })).status, 400);
   });
 
   it('checks roles and project scope', async () => {

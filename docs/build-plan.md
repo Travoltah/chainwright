@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M4 Web studio (M1 Control-plane API, M2 Temporal orchestrator and M3 LLM gateway are complete)
-- **Next slice:** 4.7
-- **Last completed:** 4.6 Studio visual builder, two-way with the YAML (ADR 0028)
+- **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
+- **Next slice:** 5.1
+- **Last completed:** 4.7 Studio dashboard, and the M4 end-to-end test in CI
 
 ### Waiting on you
 
@@ -209,7 +209,7 @@ Goal: the no-code interface from the [prototype](design/README.md): Next.js, tal
   (ADR 0028).
   *Done when:* a step added, moved or changed in the diagram appears in the YAML with every other line unchanged,
   a change typed in the YAML appears in the diagram, and the result saves as one valid file.
-- [ ] **4.7 Dashboard.** Recent runs, pass rate by business process, failing flows.
+- [x] **4.7 Dashboard.** Recent runs, pass rate by business process, failing flows.
   *Done when (whole milestone):* a business tester can create, run and read a cash-out test without touching YAML; an end-to-end Playwright test covers it in CI.
 
 ### M5 Git sync and Jira
@@ -295,8 +295,6 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   membership (for example Keycloak groups per project) onto the principal's project scope, as API tokens have.
 - **Keycloak 26 and production mode** (found in 4.1): Compose runs Keycloak 25 in development mode; upgrading renames
   the admin settings (`KC_BOOTSTRAP_ADMIN_*`).
-- **Studio end-to-end test in CI** (found in 4.1): the sign-in was checked live with Playwright against real
-  Keycloak; CI covers it with unit tests. The milestone's Playwright test (4.7) should start Keycloak in CI.
 - **Slim the orchestrator image** (735 MB): Temporal's native package ships binaries for every platform; keep only
   linux-x64 and linux-arm64 in the image (found in 2.3).
 - **Postgres host port in Compose:** `127.0.0.1:5432` clashes with a locally installed Postgres. Consider making the host

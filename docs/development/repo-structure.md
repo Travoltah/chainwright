@@ -18,8 +18,10 @@ chainwright/
 │  ├─ studio/                 Web studio (Next.js); see docs/guides/studio.md
 │  │  ├─ Dockerfile           Image for Compose (build from the repo root)
 │  │  ├─ tsconfig.json        For Next.js; tsconfig.lib.json compiles src/lib for the tests
+│  │  ├─ e2e/                 End-to-end test (npm run test:e2e): cash-out.e2e.mjs, stand-ins.mjs (gateway,
+│  │  │                       core API and agent portal stand-ins)
 │  │  └─ src/
-│  │     ├─ app/              Pages (projects, tests, runs, environments, settings), the /auth/* routes,
+│  │     ├─ app/              Pages (projects, dashboard, tests, runs, environments, settings), the /auth/* routes,
 │  │     │                    /stream/runs/<id> (live events passed through) and a JUnit download route
 │  │     ├─ components/       Shell.tsx (sidebar frame), forms.tsx (project and environment forms),
 │  │     │                    runs.tsx (run form, live run view), FlowEditor.tsx (plain-English editor),
@@ -29,7 +31,8 @@ chainwright/
 │  │     │                    flows.ts (tests grouped by folder or tag, filters, issues placed on YAML lines),
 │  │     │                    runs.ts (live run events, step grouping, evidence, run words),
 │  │     │                    editor.ts (a flow as sentences and back, keeping the YAML's comments),
-│  │     │                    builder.ts (a flow as a diagram, edits written back into the YAML)
+│  │     │                    builder.ts (a flow as a diagram, edits written back into the YAML),
+│  │     │                    dashboard.ts (the project dashboard as the studio shows it)
 │  │     └─ server/           studio.ts (session, API calls as the signed-in person), actions.ts (form actions)
 │  └─ api/                    Control-plane API (NestJS); see docs/architecture/control-plane.md
 │     ├─ Dockerfile           Image for Compose (build from the repo root)
@@ -63,6 +66,7 @@ chainwright/
 │        │  ├─ temporal-executor.ts  TemporalRunExecutor: snapshot, start suiteRun, wait
 │        │  ├─ watcher.ts     RunWatcher: LISTEN for run events, with polling
 │        │  ├─ events.ts      Run events, their ids, replay from the database, RunEventHub
+│        │  ├─ dashboard.ts   /v1/projects/:projectId/dashboard: recent runs, pass rate by flow, failing flows
 │        │  └─ runs.controller.ts  /v1/projects/:projectId/runs, /v1/runs/:runId[/junit|/events]
 │        ├─ schedules/
 │        │  ├─ cron.ts        cronProblem(), timezoneProblem(): plain messages per field

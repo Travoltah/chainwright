@@ -23,7 +23,7 @@ export default async function NewEnvironment({ params }: { params: Promise<{ pro
   return (
     <Shell me={me} project={project} current="environments">
       <p className="crumbs">
-        <Link href="/">Projects</Link> / <Link href={`/projects/${encodeURIComponent(project.slug)}`}>{project.name}</Link> / New environment
+        <Link href="/">Projects</Link> / <Link href={`/projects/${encodeURIComponent(project.slug)}`}>{project.name}</Link> / <Link href={`/projects/${encodeURIComponent(project.slug)}/environments`}>Environments</Link> / New environment
       </p>
       <div className="pagehead">
         <div>

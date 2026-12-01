@@ -154,6 +154,13 @@ curl -s "$API/v1/projects/examples/runs?limit=5" -H "$AUTH" | jq '{runs: [.runs[
 
 When `next` is set, pass it as `?before=<next>` for the next page.
 
+The project dashboard, as the studio shows it: recent runs, the pass rate of each flow (business process) and the
+flows whose latest result is not a pass, with the first step that failed. `days` is 1 to 90 (default 30):
+
+```bash
+curl -s "$API/v1/projects/examples/dashboard?days=7" -H "$AUTH" | jq '{runs: .runs.total, passRate: .runs.passRate, processes: [.processes[] | {name, passRate, last: .last.status}], failing: [.failing[] | {name, failedStep}]}'
+```
+
 ## 9. Cancel a run
 
 A runner can cancel a run that has not finished. The API answers `202` at once; the running step stops, the

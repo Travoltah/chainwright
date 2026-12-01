@@ -30,6 +30,7 @@ import type { Client } from '@temporalio/client';
 import { ARTIFACT_STORE, InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, SECRET_PROVIDER } from './runs/executor.js';
 import { TEMPORAL_CLIENT, TemporalRunExecutor } from './runs/temporal-executor.js';
 import { RunWatcher } from './runs/watcher.js';
+import { DashboardController } from './runs/dashboard.js';
 import { ProjectRunsController, RunsController } from './runs/runs.controller.js';
 import { SchedulesController } from './schedules/schedules.controller.js';
 
@@ -64,6 +65,7 @@ export const CONTROLLERS = [
   EnvironmentsController,
   FlowsController,
   ProjectRunsController,
+  DashboardController,
   RunsController,
   SchedulesController,
   OpenApiController,

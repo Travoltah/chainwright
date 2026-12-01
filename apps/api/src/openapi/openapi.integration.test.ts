@@ -103,6 +103,8 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     const queued = (await call('POST', '/v1/projects/demo/runs', { paths: ['ping.flow.yaml'], environment: 'local' })).body as { id: string };
     const run = (await call('POST', '/v1/projects/demo/runs', { environment: 'local', wait: true })).body as { id: string };
     await call('GET', '/v1/projects/demo/runs?limit=1');
+    await call('GET', '/v1/projects/demo/dashboard?days=7');
+    await call('GET', '/v1/projects/demo/dashboard?days=0'); // 400
     await call('GET', `/v1/runs/${run.id}`);
     await call('GET', `/v1/runs/${run.id}/junit`);
     await call('GET', `/v1/runs/${run.id}/events`);

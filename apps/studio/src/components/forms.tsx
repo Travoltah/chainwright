@@ -261,7 +261,7 @@ export function EnvironmentEditor({ project, mode, start }: { project: string; m
 
       <div className="actions">
         <Submit busy="Saving…">{mode === 'new' ? 'Create environment' : 'Save changes'}</Submit>
-        <a className="btn" href={`/projects/${encodeURIComponent(project)}`}>
+        <a className="btn" href={`/projects/${encodeURIComponent(project)}/environments`}>
           Cancel
         </a>
       </div>

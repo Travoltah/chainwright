@@ -190,6 +190,42 @@ export const Step = z
 export const RunDetail = Run.extend({ steps: z.array(Step) });
 export const RunList = z.strictObject({ runs: z.array(Run), next: Id.nullable().describe('Pass as before= to get the next page') });
 
+const ProcessResult = z.strictObject({ status: z.enum(['passed', 'failed', 'incomplete']), runId: Id, at: Timestamp });
+const Process = z.strictObject({
+  file: z.string(),
+  flowId: z.string(),
+  name: z.string().describe("The flow's name in its latest result"),
+  folder: z.string().describe('The folder the flow file is in; empty for the top folder'),
+  results: z.number().int().describe('Results in the window, one per run the flow was part of'),
+  passed: z.number().int(),
+  passRate: z.number().describe('passed / results, 0 to 1'),
+  last: ProcessResult,
+  lastPassedAt: Timestamp.nullable(),
+  history: z.array(ProcessResult).describe('Up to ten latest results, newest first'),
+});
+
+export const Dashboard = z
+  .strictObject({
+    days: z.number().int(),
+    since: Timestamp,
+    limited: z.boolean().describe('The window has more than 500 runs; the oldest are left out'),
+    runs: z.strictObject({
+      total: z.number().int(),
+      byStatus: z.record(z.enum(RUN_STATUSES), z.number().int()),
+      passRate: z.number().nullable().describe('Passed runs out of finished ones, cancelled left out; null when none finished'),
+    }),
+    recent: z.array(Run).describe('Up to eight newest runs'),
+    processes: z.array(Process).describe('Every flow (business process) that ran in the window, by folder then name'),
+    failing: z
+      .array(
+        Process.extend({
+          failedStep: z.strictObject({ stepId: z.string(), label: z.string().nullable(), message: z.string().nullable() }).nullable().describe('The first step that failed in its latest run'),
+        }),
+      )
+      .describe('Flows whose latest result is failed or incomplete, most recent first'),
+  })
+  .describe('Recent runs, pass rate by business process and failing flows');
+
 export const Schedule = z
   .strictObject({
     id: Id,

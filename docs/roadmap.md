@@ -26,7 +26,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] AI Author: compile plain-English intents into validated steps with Claude (`cw author`), grounded by page snapshots and API definitions
 - [ ] Author explorer: replay earlier steps to ground multi-page web flows on every page
 - [x] LLM gateway with PII redaction, budgets, audit log and pluggable providers
-- [x] Web studio: plain-English editor, visual builder, run viewer
+- [x] Web studio: plain-English editor, visual builder, run viewer, dashboard
 - [ ] Git sync (GitHub first), Jira defects
 
 ## Phase 2: Process power

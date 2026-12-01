@@ -65,7 +65,11 @@ export interface RunDetail extends RunView {
 
 const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
 
-function runView(r: Run, slug: string): RunView {
+/** The runs columns a RunView needs (not the JUnit report or the environment snapshot). */
+export const RUN_COLUMNS = ['id', 'project_id', 'environment_name', 'status', 'selection', 'trigger', 'schedule_id', 'created_by', 'queued_at', 'started_at', 'finished_at', 'message', 'summary'] as const;
+export type RunRow = Pick<Run, (typeof RUN_COLUMNS)[number]>;
+
+export function runView(r: RunRow, slug: string): RunView {
   return {
     id: r.id,
     project: { id: r.project_id, slug },

@@ -4,8 +4,8 @@ The studio is the web interface for business testers and test leads (`apps/studi
 Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
 ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
 
-The studio has projects, their tests (to read, run, write in plain English and arrange in a diagram next to their
-YAML), runs and environments. The dashboard follows in M4.
+The studio has projects, each with a dashboard, its tests (to read, run, write in plain English and arrange in a
+diagram next to their YAML), runs and environments.
 
 ## Start it locally
 
@@ -42,7 +42,7 @@ CW_STUDIO_OIDC_ISSUER=http://localhost:8080/realms/chainwright CW_STUDIO_SESSION
 a name, a slug (suggested from the name; it cannot change later) and the tests folder (suggested as
 `flows/<slug>`, inside the folder the API reads). **Project settings** changes the name and tests folder; only an
 Owner can delete a project, by typing its slug to confirm. Deleting a project removes its environments, schedules
-and run history in Chainwright, never the test files.
+and run history in Chainwright, never the test files. Opening a project opens its [dashboard](#dashboard).
 
 A project's **Environments** page lists where its tests run. Open one to see it; Admins and Owners change it in
 the same place:
@@ -57,6 +57,25 @@ When something is wrong, the studio keeps what you typed and puts each problem n
 about: a setting that holds a password (move it to Secrets), a secret name with capitals or spaces, two rows with
 the same name, YAML that does not parse, or a slug the API refuses. **New environment** never replaces an existing
 environment with the same name. Viewers, Runners and Authors see the same pages read-only.
+
+## Dashboard
+
+A project opens on its **Dashboard**: how its tests have done in the last 7, 30 or 90 days (30 unless you pick
+another), worked out from the runs started in that time. Everyone who can see the project sees it.
+
+- **In numbers**: how many runs, how many of the finished ones passed (cancelled runs are left out), how many
+  business processes passed on their latest run, and how many are failing now.
+- **Failing now**: every test whose latest run did not pass, most recent first, with the first step that failed and
+  what it said (for example `body.status: expected to be "Completed", got "Pending"`), when it last passed, and a
+  link to the run.
+- **Pass rate by business process**: each test is one business process. Grouped by folder, each shows its pass
+  rate (one result for each run it was part of), its latest results as a strip of marks, oldest on the left (select
+  a mark to open that run), and its latest result. Rates are rounded down, so a test that failed once never shows
+  100%.
+- **Recent runs**: the eight newest runs, with **All runs** for the rest.
+
+The numbers come from `GET /v1/projects/:projectId/dashboard` ([API guide](api.md#8-download-the-junit-report-and-list-runs)).
+When a period has more than 500 runs, the dashboard counts the newest 500 and says so.
 
 ## Tests
 
