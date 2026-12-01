@@ -73,7 +73,7 @@ flowchart TB
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
 | Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder) |
-| Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API, schedules and Keycloak sign-in built ([control plane](control-plane.md)); Git sync planned |
+| Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API, schedules and Keycloak sign-in built ([control plane](control-plane.md)); connector SDK built ([integrations](integrations.md)); Git sync planned |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |
 | Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API, Database (Postgres) and Web (Playwright) adapters built; each worker runs the engine |
@@ -88,6 +88,7 @@ flowchart TB
 | `packages/store` | The control-plane Postgres schema, migrations and connection helpers, shared by the API and the orchestrator. |
 | `packages/llm` | One provider-neutral interface for AI calls (`LlmClient`), with Claude and OpenAI-compatible providers. See [ADR 0020](../adr/0020-llm-interface.md). |
 | `packages/author` | The AI Author: compiles plain-English intents into validated steps through `packages/llm`. See [AI Author](../guides/ai-author.md). |
+| `packages/connector-sdk` | What every connector is built on: the connector interface, HMAC webhook verification, the outbox with retries and idempotency keys, and health checks. See [integrations](integrations.md) and [ADR 0029](../adr/0029-connector-sdk.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
 | `packages/runs` | Run records shared by the API and the orchestrator: flow snapshots, step rows, summaries, JUnit from stored steps, workflow names. |

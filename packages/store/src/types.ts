@@ -161,6 +161,31 @@ export interface AuditLogTable {
   details: JSONColumnType<Record<string, unknown>>;
 }
 
+export const OUTBOX_STATUSES = ['pending', 'delivering', 'delivered', 'dead'] as const;
+export type OutboxStatusValue = (typeof OUTBOX_STATUSES)[number];
+
+/** One write to an outside service, waiting, in progress, done or given up (ADR 0029). */
+export interface ConnectorOutboxTable {
+  id: Generated<string>;
+  connector: string;
+  operation: string;
+  idempotency_key: string;
+  project_id: string | null;
+  payload: JSONColumnType<Record<string, unknown>>;
+  status: ColumnType<OutboxStatusValue, OutboxStatusValue | undefined, OutboxStatusValue>;
+  attempts: ColumnType<number, number | undefined, number>;
+  max_attempts: number;
+  next_attempt_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  /** While a worker delivers the row; after this time another worker may claim it. */
+  locked_until: Timestamp | null;
+  last_error: string | null;
+  /** What the outside service answered, for example the Jira issue key. */
+  result: ColumnType<Record<string, unknown> | null, string | null | undefined, string | null>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+  delivered_at: Timestamp | null;
+}
+
 /** Every table the API owns. */
 export interface Database {
   projects: ProjectsTable;
@@ -171,6 +196,7 @@ export interface Database {
   api_tokens: ApiTokensTable;
   run_flows: RunFlowsTable;
   schedules: SchedulesTable;
+  connector_outbox: ConnectorOutboxTable;
 }
 
 export type Project = Selectable<ProjectsTable>;
@@ -183,3 +209,4 @@ export type AuditEntry = Selectable<AuditLogTable>;
 export type ApiToken = Selectable<ApiTokensTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
 export type Schedule = Selectable<SchedulesTable>;
+export type OutboxRow = Selectable<ConnectorOutboxTable>;

@@ -1,0 +1,25 @@
+{
+  "name": "@chainwright/connector-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What every Chainwright connector is built on: the connector interface, HMAC webhook verification, an outbox with retries and idempotency keys, and health checks.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@chainwright/store": "0.1.0",
+    "kysely": "^0.29.9"
+  }
+}

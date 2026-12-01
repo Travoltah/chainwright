@@ -1,7 +1,8 @@
 # Integrations
 
-> Status: planned. The connector SDK and connectors are not built yet. Today, CI tools integrate through
-> the `cw` CLI and JUnit reports ([CI guide](../guides/ci-integration.md)).
+> Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built;
+> the first connectors (GitHub, Jira) follow in M5. Today, CI tools integrate through the `cw` CLI and JUnit
+> reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
 
@@ -15,24 +16,50 @@ Every connector is built on one SDK and declares up to four capabilities:
 | Notify | Sends messages | Slack, Teams, email, PagerDuty |
 
 ```ts
+// packages/connector-sdk/src/connector.ts
 export interface Connector {
-  id: string;                                  // "figma", "jira", ...
-  auth: OAuth2Config | ApiTokenConfig;
-  triggers?: Record<string, TriggerHandler>;   // inbound webhooks -> runs
+  id: string;                                  // "jira", "github", ...
+  name: string;                                // "Jira"
+  auth: ConnectorAuth;                         // oauth2 | api-token | app | none, with secret names only
+  webhook?: WebhookScheme;                     // how the service signs webhooks; required with triggers
+  triggers?: Record<string, TriggerHandler>;   // verified webhook -> run, or ignore with a reason
   sources?: Record<string, SourceHandler>;     // pull specs, designs, requirements
-  sinks?: Record<string, SinkHandler>;         // push results, cases, defects
-  notify?: NotifyHandler;
-  verifyWebhook?(req: RawRequest, secret: string): boolean; // HMAC
-  health(ctx: ConnectorContext): Promise<HealthStatus>;
+  sinks?: Record<string, SinkHandler>;         // push results, cases, defects (through the outbox)
+  notify?: SinkHandler;                        // send messages (through the outbox)
+  health(ctx: ConnectorContext): Promise<HealthReport>;
 }
+
+export const jira = defineConnector({
+  id: 'jira',
+  name: 'Jira',
+  auth: { kind: 'api-token', secrets: ['JIRA_TOKEN'] },
+  sinks: { defect: async ({ payload, idempotencyKey }, ctx) => ({ issueKey: 'PAY-12' }) },
+  health: async (ctx) => ({ state: 'ok', message: 'Signed in.' }),
+});
 ```
 
-Rules every connector follows:
+Every handler gets a `ConnectorContext`: the connector's settings for the project (never secrets), `secret(name)`
+to read a credential from the secret store when it is needed, a logger and an abort signal.
+`defineConnector` checks a connector when it loads and says what is wrong in plain words.
 
-- Credentials use OAuth 2.0 where the service offers it and are stored in the vault, never in the database or test files.
-- Inbound webhooks are verified by HMAC signature.
-- Outbound writes go through an outbox with retries and idempotency keys, so a retry never creates a duplicate Jira defect.
-- Each connector reports its health, including token expiry, on the Integrations screen.
+Rules every connector follows (the SDK enforces them):
+
+- **Credentials by name.** A connector lists the secret names it needs; values live in the secret store (the vault),
+  never in the database or test files. OAuth 2.0 is used where the service offers it.
+- **Webhooks verified by HMAC** before anything in them is read. A connector declares its `WebhookScheme` (signature
+  header, prefix, algorithm, encoding, and optionally a signed timestamp that refuses replays); `receiveWebhook`
+  verifies in constant time, answers 401 for a bad signature and 400 for a body that is not JSON, and gives the
+  trigger an event with its name and delivery id. `GITHUB_WEBHOOK` ships with the SDK.
+- **Outside writes through the outbox.** Code calls `outbox.enqueue({ connector, operation, idempotencyKey,
+  payload })`; it never calls a sink itself. The same key twice returns the first entry, so a retry never creates a
+  duplicate Jira defect. A worker delivers due entries: a failure waits 30 seconds, then twice as long each time (up
+  to an hour), for up to 8 attempts, after which the entry is `dead` with its last error. Sinks throw
+  `PermanentDeliveryError` when retrying cannot help and `RetryLaterError` to wait as the service asks. Entries are
+  kept in the `connector_outbox` table; several workers can deliver at once without taking the same entry. Delivery
+  is at least once, so a sink looks for its earlier write (by the key) before writing again.
+- **Health reported.** `checkHealth` runs a connector's `health()` with a 10-second limit and turns errors into a
+  plain `down` message; a token that runs out within 7 days makes it `degraded`, and one that has run out `down`.
+  The Integrations screen shows these.
 
 ## Catalogue
 

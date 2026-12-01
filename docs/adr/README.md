@@ -34,3 +34,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0026](0026-studio-sign-in-with-keycloak.md) | Studio sign-in with Keycloak, roles enforced by the API | Accepted |
 | [0027](0027-studio-edits-flow-files.md) | The studio edits flow files through the API, with the AI Author | Accepted |
 | [0028](0028-visual-builder-yaml-source-of-truth.md) | The visual builder draws the YAML and writes back into it | Accepted |
+| [0029](0029-connector-sdk.md) | Connectors share one SDK, and every outside write goes through an outbox | Accepted |

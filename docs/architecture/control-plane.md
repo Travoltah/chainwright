@@ -391,6 +391,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0004_orchestration` (slice 2.4) adds `run_flows`, `runs.environment_config`, `runs.secret_names`,
 `run_steps.run_flow_id` and `run_steps.flow_step` for orchestrated runs ([ADR 0017](../adr/0017-orchestrated-runs.md)).
 `0005_schedules` (slice 2.8) adds `schedules` and `runs.schedule_id` ([ADR 0019](../adr/0019-schedules.md)).
+`0006_connector_outbox` (slice 5.1) adds `connector_outbox`, the connectors' outbox ([ADR 0029](../adr/0029-connector-sdk.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -405,6 +406,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
+| `connector_outbox` | `id`, `connector`, `operation`, `idempotency_key` (unique per connector), `project_id`, `payload` (jsonb), `status`, `attempts`, `max_attempts`, `next_attempt_at`, `locked_until`, `last_error`, `result` (jsonb), timestamps, `delivered_at` | One write to an outside service. `status`: `pending`, `delivering`, `delivered`, `dead`. Written and delivered by `packages/connector-sdk`; deleted with its project |
 | `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |
 
 Run status `error` means the platform could not finish the run (for example, the server restarted

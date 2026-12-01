@@ -80,6 +80,14 @@ chainwright/
 │           ├─ database.test.ts  Postgres integration tests (migrations, tables, constraints)
 │           └─ types.ts       Re-exports @chainwright/store
 ├─ packages/
+│  ├─ connector-sdk/          What every connector is built on (@chainwright/connector-sdk, ADR 0029)
+│  │  └─ src/
+│  │     ├─ connector.ts      Connector interface, defineConnector(), ConnectorRegistry
+│  │     ├─ webhooks.ts       WebhookScheme, GITHUB_WEBHOOK, verifyWebhook(), receiveWebhook()
+│  │     ├─ outbox.ts         Outbox (enqueue, deliverDue, poll), retries, MemoryOutboxStore
+│  │     ├─ postgres-outbox.ts  PostgresOutboxStore on connector_outbox (skip-locked claims)
+│  │     ├─ outbox-contract.ts  Tests every outbox store passes (memory and Postgres)
+│  │     └─ health.ts         checkHealth(): time limit, plain messages, token expiry
 │  ├─ runs/                   Run records (@chainwright/runs), shared by the API and the orchestrator
 │  │  └─ src/
 │  │     ├─ workflow-api.ts   Queue and workflow names, suiteRun and scheduledRun inputs; no imports (workflow-safe)
@@ -91,7 +99,7 @@ chainwright/
 │  │  └─ src/
 │  │     ├─ database.ts       Pool, waitForDatabase, migrateToLatest, plain startup errors
 │  │     ├─ types.ts          Kysely table types
-│  │     └─ migrations/       0001_initial … 0005_schedules, listed in index.ts
+│  │     └─ migrations/       0001_initial … 0006_connector_outbox, listed in index.ts
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/
 │  │     ├─ schema.ts         Zod schema for flows and steps, per channel
@@ -184,4 +192,4 @@ chainwright/
 
 Per the [architecture overview](../architecture/overview.md): in `apps/api`, one Nest module per resource; later
 migrations in `packages/store/src/migrations/`; `apps/studio` (web UI), `services/agents`, `runners/*` (one per channel),
-`packages/adapter-sdk`, `packages/connector-sdk`, `connectors/*` and `deploy/helm`.
+`packages/adapter-sdk`, `connectors/*` and `deploy/helm`.

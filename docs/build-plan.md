@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.1
-- **Last completed:** 4.7 Studio dashboard, and the M4 end-to-end test in CI
+- **Next slice:** 5.2
+- **Last completed:** 5.1 Connector SDK and ADR 0029
 
 ### Waiting on you
 
@@ -217,7 +217,7 @@ Goal: the no-code interface from the [prototype](design/README.md): Next.js, tal
 Goal: flows live in the team's Git repository ([ADR 0005](adr/0005-flows-as-yaml-in-git.md)) and
 failures reach Jira. Built on the connector model in [integrations](architecture/integrations.md).
 
-- [ ] **5.1 Connector SDK and ADR.** `packages/connector-sdk`: the connector interface, HMAC webhook
+- [x] **5.1 Connector SDK and ADR.** `packages/connector-sdk`: the connector interface, HMAC webhook
   verification, an outbox with retries and idempotency keys, and health checks.
 - [ ] **5.2 GitHub source.** A project links a repository (GitHub App). The API clones and pulls it, and flows come from Git instead of a folder.
 - [ ] **5.3 Studio edits as pull requests.** Saving in the studio commits to a branch and opens a PR; AI changes are labelled.

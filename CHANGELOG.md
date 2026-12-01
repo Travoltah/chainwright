@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Connector SDK (build plan 5.1, ADR 0029): `packages/connector-sdk`, what every connector (GitHub, Jira and later ones) is built on. It has the connector interface with plain checks when a connector loads, HMAC webhook verification (GitHub's scheme included; signed timestamps refuse replays), an outbox that delivers outside writes with doubling retries and idempotency keys so a retry never writes twice, and health checks that warn before a token runs out. New table `connector_outbox` (migration `0006`).
+
 - Studio dashboard (build plan 4.7): a project now opens on its dashboard, with the runs of the last 7, 30 or 90 days in numbers, the tests failing now with the first step that failed and what it said, the pass rate of each business process (test) by folder with a strip of its latest results, and the recent runs. The environments list moved to **Environments** (`/projects/<slug>/environments`).
 - API: `GET /v1/projects/:projectId/dashboard?days=` gives recent runs, the pass rate by flow and the failing flows with their first failed step, worked out from the runs of the last 1 to 90 days.
 - Studio end-to-end test in CI (`npm run test:e2e`, the M4 done-when): with Keycloak, the API and the studio, a business tester creates, runs and reads a cash-out test in plain English without touching YAML, and finds it on the dashboard.

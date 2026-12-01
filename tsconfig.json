@@ -20,6 +20,9 @@
       "path": "packages/author"
     },
     {
+      "path": "packages/connector-sdk"
+    },
+    {
       "path": "apps/cli"
     },
     {
