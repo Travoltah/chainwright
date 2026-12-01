@@ -91,6 +91,23 @@ export const FlowListing = z
     z.strictObject({ file: z.string(), invalid: z.string().describe('The first error'), issues: z.array(Issue) }),
   ]);
 export const FlowList = z.strictObject({ flows: z.array(FlowListing) });
+export const FlowSource = z.strictObject({
+  file: z.string().describe('Path inside the project folder, with forward slashes'),
+  content: z.string().describe('The file as it is on disk'),
+  listing: FlowListing,
+  description: z.string().nullable(),
+  requirement: z.string().nullable().describe('The requirement the flow covers, such as JIRA:PAY-412'),
+  outline: z.array(
+    z.strictObject({
+      phase: z.enum(['setup', 'steps', 'teardown']),
+      id: z.string(),
+      name: z.string().nullable(),
+      channel: z.string().nullable(),
+      intent: z.string().nullable(),
+      line: z.number().int().nullable().describe('1-based line where the step starts'),
+    }),
+  ),
+});
 
 export const Run = z
   .strictObject({

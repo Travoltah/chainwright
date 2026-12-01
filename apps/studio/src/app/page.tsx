@@ -85,7 +85,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
                 {projects.map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <Link className="name" href={`/projects/${encodeURIComponent(p.slug)}`}>
+                      <Link className="name" href={`/projects/${encodeURIComponent(p.slug)}/tests`}>
                         {p.name}
                       </Link>{' '}
                       <span className="hint mono">{p.slug}</span>

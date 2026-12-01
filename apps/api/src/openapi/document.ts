@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
 import { EnvironmentBody } from '../environments/content.js';
-import { FlowsQuery } from '../projects/flows.controller.js';
+import { FlowSourceQuery, FlowsQuery } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
 import { StartRunBody } from '../runs/selection.js';
@@ -167,6 +167,20 @@ export const ROUTES: RouteDoc[] = [
     role: 'viewer',
     query: FlowsQuery,
     responses: { 200: ok('Flows with tags, channels, rows and validation issues', S.FlowList), 409: ok('The flows folder is missing or outside CW_FLOWS_ROOT', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/flows/source',
+    tag: 'Flows',
+    summary: 'Read one flow file: its text, validation issues with lines, and an outline of its steps',
+    description: 'Only `*.flow.yaml` files inside the project folder are served. Use a `file` value from the flows list.',
+    role: 'viewer',
+    query: FlowSourceQuery,
+    responses: {
+      200: ok('The flow file', S.FlowSource),
+      404: ok('No such flow file in the project folder', S.ErrorResponse),
+      413: ok('The file is larger than 1 MB', S.ErrorResponse),
+    },
   },
   {
     method: 'post',

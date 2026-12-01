@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio tests list and flow view (build plan 4.3): a project's tests grouped by folder or by tag, with a tag filter, search, channels, steps, data rows and a Ready, warnings or Broken status; a page per test with its details, its problems linked to their lines, the flow file with line numbers and each error or warning under its line, and its steps in order linked to where they start. Projects now open on their tests.
+- `GET /v1/projects/:projectId/flows/source?file=...` returns one flow file: its text, its listing and issues with line numbers, and an outline of its steps with the line each starts on. Only `*.flow.yaml` files inside the project folder are served.
+
 - Studio projects and environments screens (build plan 4.2): a sidebar layout in the prototype's design; projects list, new project (slug and tests folder suggested from the name), project settings and deletion (Owners, confirmed by typing the slug); environments list, and one page per environment to view it or, for Admins and Owners, edit it as setting rows, secret names and a YAML box for test data, databases and web settings. Problems from the API appear next to the row or field they are about, and what was typed is kept. Viewers see the same pages read-only.
 
 - Web studio (`apps/studio`, Next.js) with Keycloak sign-in ([ADR 0026](docs/adr/0026-studio-sign-in-with-keycloak.md), [guide](docs/guides/studio.md)): projects, their environments, and editing an environment for Admins and Owners. Sign-in uses the authorization code flow with PKCE; tokens stay in an encrypted httpOnly cookie on the studio's side. Docker Compose adds a `studio` service on port 3001 (`CW_STUDIO_SESSION_SECRET`) and imports a `chainwright` realm into Keycloak; `npm run keycloak:dev-users` creates local test users with random passwords.

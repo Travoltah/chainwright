@@ -97,6 +97,13 @@ The same entries as `cw list --json`, with optional `tags` and `excludeTags` fil
 curl -s "$API/v1/projects/examples/flows?tags=example" -H "$AUTH" | jq '.flows[] | {file, name, tags, issues: (.issues | length)}'
 ```
 
+Read one flow file, as the studio's flow view does: its text, its issues with line numbers, and an outline of its
+steps with the line each starts on. Use a `file` value from the list:
+
+```bash
+curl -s "$API/v1/projects/examples/flows/source?file=public-api-smoke.flow.yaml" -H "$AUTH" | jq '{file, name: .listing.name, steps: [.outline[] | {id, channel, line}]}'
+```
+
 ## 6. Run a flow and wait for the result
 
 `wait: true` answers when the run has finished. Selection works like `cw run`: `paths`, `tags`, `excludeTags`,

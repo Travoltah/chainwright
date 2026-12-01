@@ -8,11 +8,14 @@ import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { ZodPipe } from '../validation.js';
+import { readFlowSource, type FlowSource } from './flow-file.js';
 import { findProject } from './lookup.js';
 
 const TagList = z.union([z.string(), z.array(z.string())]).optional();
 export const FlowsQuery = z.strictObject({ tags: TagList, excludeTags: TagList });
 type FlowsQuery = z.infer<typeof FlowsQuery>;
+export const FlowSourceQuery = z.strictObject({ file: z.string().min(1, 'give the flow file, for example payments/cash-out.flow.yaml') });
+type FlowSourceQuery = z.infer<typeof FlowSourceQuery>;
 
 const asList = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
@@ -39,5 +42,17 @@ export class FlowsController {
     const loaded = await Promise.all(files.map((f) => loadFlowFile(f, folder, { root: this.config.flowsRoot })));
     const matched = loaded.filter((l) => !l.flow || matchesTags(l.flow.tags, filter));
     return { flows: matched.map(listingOf) };
+  }
+
+  /** GET /v1/projects/:projectId/flows/source?file=... (build plan slice 4.3): one flow file for the flow view. */
+  @Get('source')
+  async source(
+    @CurrentPrincipal() principal: Principal,
+    @Param('projectId') ref: string,
+    @Query(new ZodPipe(FlowSourceQuery, 'query string')) query: FlowSourceQuery,
+  ): Promise<FlowSource> {
+    const project = await findProject(this.db, ref, principal);
+    const folder = await projectFolder(this.config.flowsRoot, project);
+    return readFlowSource(folder, this.config.flowsRoot, query.file);
   }
 }

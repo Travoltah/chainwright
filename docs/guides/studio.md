@@ -4,7 +4,7 @@ The studio is the web interface for business testers and test leads (`apps/studi
 Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
 ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
 
-The studio has projects and their environments so far. Tests, runs, the plain-English editor and the visual
+The studio has projects, their tests and their environments so far. Tests, runs, the plain-English editor and the visual
 builder follow in M4.
 
 ## Start it locally
@@ -57,6 +57,25 @@ When something is wrong, the studio keeps what you typed and puts each problem n
 about: a setting that holds a password (move it to Secrets), a secret name with capitals or spaces, two rows with
 the same name, YAML that does not parse, or a slug the API refuses. **New environment** never replaces an existing
 environment with the same name. Viewers, Runners and Authors see the same pages read-only.
+
+## Tests
+
+A project's **Tests** page lists the flow files in its tests folder, grouped **By folder** (the top folder first)
+or **By tag** (a test with two tags is in both groups; tests without tags, and broken ones, come last). Each test
+shows its channels, steps, data rows, tags and a status: **Ready**, a number of warnings, or **Broken** with its
+errors. Narrow the list with a tag, or search by name, id, file or tag (every word must match). The page address
+keeps the choices, so a filtered list can be shared as a link.
+
+Open a test to see it:
+
+- its details: id, file, channels, steps (and how many data rows it runs for), tags and the requirement it covers;
+- every problem, each with a link to its line;
+- the flow file with line numbers, keys and comments coloured, and each error or warning shown under its line;
+- its steps in order (before the test, steps, afterwards), each with its channel and plain-English description,
+  linked to the line where it starts.
+
+The studio shows tests; it does not change them yet. Fix a broken test in its flow file; the plain-English editor
+(4.5) and visual builder (4.6) come next.
 
 ## Roles
 

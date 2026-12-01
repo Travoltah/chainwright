@@ -90,6 +90,9 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', '/v1/projects/demo/environments/missing'); // 404
 
     await call('GET', '/v1/projects/demo/flows?tags=smoke');
+    assert.equal(((await call('GET', '/v1/projects/demo/flows/source?file=ping.flow.yaml')).body as { outline: unknown[] }).outline.length, 1);
+    await call('GET', '/v1/projects/demo/flows/source?file=bad.flow.yaml');
+    assert.equal((await call('GET', '/v1/projects/demo/flows/source?file=../flows/missing.flow.yaml')).status, 404);
 
     const queued = (await call('POST', '/v1/projects/demo/runs', { paths: ['ping.flow.yaml'], environment: 'local' })).body as { id: string };
     const run = (await call('POST', '/v1/projects/demo/runs', { environment: 'local', wait: true })).body as { id: string };

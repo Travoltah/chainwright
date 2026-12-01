@@ -22,7 +22,8 @@ chainwright/
 │  │     ├─ app/              Pages (projects, project settings, environments) and the /auth/* routes
 │  │     ├─ components/       Shell.tsx (sidebar frame), forms.tsx (project and environment forms)
 │  │     ├─ lib/              Settings, Keycloak sign-in with PKCE, the session cookie, permissions,
-│  │     │                    forms.ts (form rows <-> API bodies, API issues placed by field), format.ts
+│  │     │                    forms.ts (form rows <-> API bodies, API issues placed by field), format.ts,
+│  │     │                    flows.ts (tests grouped by folder or tag, filters, issues placed on YAML lines)
 │  │     └─ server/           studio.ts (session, API calls as the signed-in person), actions.ts (form actions)
 │  └─ api/                    Control-plane API (NestJS); see docs/architecture/control-plane.md
 │     ├─ Dockerfile           Image for Compose (build from the repo root)

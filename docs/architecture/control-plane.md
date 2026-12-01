@@ -182,6 +182,17 @@ CLI options: `?tags=smoke,payments` (repeat `tags` to require several groups) an
 - Datasets outside `CW_FLOWS_ROOT` are refused, so a flow cannot make the API read other files.
 - A folder with no flow files answers `200` with an empty list.
 
+`GET /v1/projects/:projectId/flows/source?file=payments/cash-out.flow.yaml` (built in slice 4.3) returns one flow
+file for the studio's flow view: `file`, `content` (the text as it is on disk), `listing` (the same entry as in the
+list, with its issues and their line numbers), `description`, `requirement`, and `outline`: each setup, main and
+teardown step with its `id`, `name`, `channel`, `intent` and the `line` where it starts. Any role can read it.
+
+- `file` is a path inside the project folder, as the list gives it. Absolute paths and drive letters answer
+  `400 invalid_request`, and so does a file that does not end in `.flow.yaml` (or `.flow.yml`).
+- A file that does not exist, or a path that leads outside the project folder (with `..` or a symbolic link),
+  answers `404 flow_not_found`, so the API never says what exists elsewhere on its machine.
+- Files over 1 MB answer `413 flow_too_large`.
+
 ## Runs (built in slice 1.7)
 
 ```bash
