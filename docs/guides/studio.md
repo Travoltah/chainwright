@@ -4,8 +4,8 @@ The studio is the web interface for business testers and test leads (`apps/studi
 Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
 ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
 
-The studio has projects, their tests (to read, run and write in plain English), runs and environments. Tests, runs, the plain-English editor and the visual
-builder follow in M4.
+The studio has projects, their tests (to read, run, write in plain English and arrange in a diagram next to their
+YAML), runs and environments. The dashboard follows in M4.
 
 ## Start it locally
 
@@ -74,8 +74,9 @@ Open a test to see it:
 - its steps in order (before the test, steps, afterwards), each with its channel and plain-English description,
   linked to the line where it starts.
 
-Authors, Admins and Owners change a test with **Edit in plain English** (below); a broken test has to be fixed in
-its file first. The visual builder (4.6) comes next.
+Authors, Admins and Owners change a test with **Edit in plain English** or **Open in the visual builder** (both
+below). A broken test is fixed in the visual builder's YAML pane (**Fix it in the visual builder**). Everyone else
+can **See it as a diagram**.
 
 ## Writing tests in plain English
 
@@ -101,6 +102,32 @@ when you save, so the test never runs a step that no longer matches its sentence
 
 Check what the Author wrote before relying on it, and run the test: a model can write a step that is valid but
 checks the wrong thing.
+
+## The visual builder
+
+The visual builder shows a test as a diagram next to its YAML ([ADR 0028](../adr/0028-visual-builder-yaml-source-of-truth.md)).
+A change in either shows in the other straight away; nothing is saved until you select **Save changes**.
+
+- **The diagram** has a column for each section: **Before the test**, **Steps** and **Afterwards (always runs)**.
+  Each step shows its number, channel, sentence, a one-line summary of its technical part (such as
+  `GET ${env.coreApi}/transactions/...`), how many checks it makes, what it saves, and its problems. Lines join the
+  steps in the order they run; the dashed line into **Afterwards** is the clean-up, which runs even after a failure.
+  Scroll to move down a long test; use the buttons (or ctrl and scroll) to zoom.
+- **Change it in the diagram:** drag a step up or down to reorder it, or into another column to move it to that
+  section. Select a step to change its sentence (**Apply**), channel, step name or section, move it up or down, or
+  remove it (the Delete key also removes the selected step). Type a sentence under the diagram and select **Add the
+  step** to add a plain-English step after the selected one (or at the end); the plain-English editor has the Author
+  write it. **Undo the last diagram change** steps back through diagram changes.
+- **Change it in the YAML:** type in the YAML pane and the diagram follows. Problems are listed under it with their
+  line (select **Line n** to go there) and shown on their step. While the YAML cannot be read at all, the diagram
+  shows the last version that could and cannot be changed until the text is fixed.
+- **Both stay in step:** selecting a step selects its lines in the YAML, and putting the cursor in the YAML selects
+  the step it is in.
+
+Changes made in the diagram change only what they are about: comments, blank lines and every other line keep their
+exact text. As in the plain-English editor, a new sentence or channel on a written step removes its technical part
+so the Author writes it again; change a step's request, query or screens in the YAML. Saving refuses to overwrite a
+change someone else made since you opened the test.
 
 ## Runs
 
@@ -140,7 +167,7 @@ admin console (http://localhost:8080, user `admin`): Users, the user, Role mappi
 |---|---|
 | Viewer | See projects, environments, flows and runs |
 | Runner | Also start, cancel and trigger runs |
-| Author | Also write tests (coming with the editor) |
+| Author | Also write and change tests (plain-English editor, visual builder) |
 | Admin | Also create and change projects, environments, schedules and API tokens |
 | Owner | Also delete projects |
 

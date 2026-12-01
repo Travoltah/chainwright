@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio visual builder (build plan 4.6, [ADR 0028](docs/adr/0028-visual-builder-yaml-source-of-truth.md)): a test as a React Flow diagram next to its YAML, with edits in either shown in the other straight away. Drag steps to reorder them or move them between sections; add, change, move and remove steps from the diagram; problems show on their step and line while typing (checked in the browser with the flow-schema package); the cursor in the YAML selects its step. Diagram changes leave every other line of the file exactly as it was. Viewers see the diagram read only. A broken test can be fixed in its YAML pane.
+
 - Studio plain-English editor (build plan 4.5, [ADR 0027](docs/adr/0027-studio-edits-flow-files.md)): Authors and above create or change a test as sentences with a channel each; the AI Author writes each step through the LLM gateway, one step at a time, with its confidence, notes and questions; answers are added to the sentence and the Author asks again; saving checks the test is valid and never overwrites someone else's newer change. The YAML's comments and untouched steps are kept exactly.
 - `PUT /v1/projects/:projectId/flows/source` saves a flow file (Author role, valid flows only, inside the project folder, audit log, `hash` against lost updates); `GET .../flows/source` now returns `hash`. `POST /v1/projects/:projectId/flows/author` runs the AI Author on a draft through the gateway without saving (`CW_GATEWAY_URL`, `CW_GATEWAY_TOKEN`). New actions `flows.write` and `flows.author`.
 
@@ -23,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - 29 more built-in gateway models, free and low cost ([ADR 0025](docs/adr/0025-free-and-low-cost-models.md)): NVIDIA (Nemotron 3 Ultra, Nemotron 3.5 Lightning, Mistral Large 4, Kimi K3.1 Pro; free), Google Gemini 3.8 Flash and Flash-Lite (free tier), Groq gpt-oss-120b and 20b (free tier), OpenRouter (four free models plus DeepSeek, Qwen, GLM, GPT-5 nano, GPT-5.6 Luna, Mistral, Gemini, Grok and Llama at low cost) and xAI Grok 4.3 and 4.7. New key variables `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` and `XAI_API_KEY`, passed only to the gateway. Models have a `group` and a `note` (also in the gateway file); the dashboard groups them by provider, tags free ones, shows rate limits and data-use notes, and can hide models without a key. The startup log says how many models are ready.
 
 ### Fixed
+
+- Studio plain-English editor: saving no longer rewraps long lines, re-flows `>` text, changes the spacing inside inline `{ }` and `[ ]` or before trailing comments, or drops the blank line above a moved step; untouched lines keep their exact text. Rows of fields sit side by side as intended, and the save bar no longer covers the page on phones.
 
 - Docker Compose: the orchestrator no longer gets the API's sign-in settings (added to it by mistake in 4.1).
 

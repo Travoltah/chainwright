@@ -159,6 +159,11 @@ export function applyDraft(source: string, draft: EditorDraft): Applied {
   }
   const before = readDraft(source);
   // Only what changed is set, so untouched lines keep their exact form.
+  const changedKeys = new Set<string>();
+  if (before.name !== draft.name.trim()) changedKeys.add('flow');
+  if (before.id !== draft.id.trim()) changedKeys.add('id');
+  if (before.description !== draft.description.trim()) changedKeys.add('description');
+  if (before.tags.join('\n') !== draft.tags.join('\n')) changedKeys.add('tags');
   if (before.name !== draft.name.trim()) doc.set('flow', draft.name.trim());
   if (before.id !== draft.id.trim()) doc.set('id', draft.id.trim());
   if (before.description !== draft.description.trim()) {
@@ -178,6 +183,9 @@ export function applyDraft(source: string, draft: EditorDraft): Applied {
 
   // The existing step nodes by their id, from every phase, so a step can keep its YAML.
   const nodes = new Map<string, YAMLMap>();
+  // Where each step node was, and whether each section separates its steps with blank lines.
+  const was = new Map<unknown, { phase: Phase; index: number }>();
+  const spaced: Record<Phase, boolean> = { setup: false, steps: false, teardown: false };
   for (const phase of PHASES) {
     const seq = phaseSeq(doc, phase);
     const first = seq?.items[0];
@@ -186,11 +194,16 @@ export function applyDraft(source: string, draft: EditorDraft): Applied {
       first.commentBefore = [seq.commentBefore, first.commentBefore].filter(Boolean).join('\n');
       seq.commentBefore = undefined;
     }
-    for (const item of seq?.items ?? []) {
+    (seq?.items ?? []).forEach((item, index) => {
       if (isMap(item)) nodes.set(text(item.get('id')), item);
-    }
+      was.set(item, { phase, index });
+      if (index > 0 && (item as { spaceBefore?: boolean }).spaceBefore) spaced[phase] = true;
+    });
   }
+  const spacedAnywhere = PHASES.some((p) => spaced[p]);
   const toWrite: string[] = [];
+  /** Steps whose YAML is unchanged, so their original text can be kept exactly. */
+  const untouched = new Set<string>();
 
   for (const phase of PHASES) {
     const steps = draft.steps.filter((s) => s.phase === phase);
@@ -206,7 +219,7 @@ export function applyDraft(source: string, draft: EditorDraft): Applied {
         toWrite.push(step.id);
         return doc.createNode({ id: step.id, channel: step.channel, intent: sentence });
       }
-      existing.set('id', step.id);
+      if (step.id !== step.origId) existing.set('id', step.id);
       const channelChanged = old.channel !== step.channel;
       const sentenceChanged = old.sentence.trim() !== sentence;
       if (channelChanged) existing.set('channel', step.channel);
@@ -220,7 +233,15 @@ export function applyDraft(source: string, draft: EditorDraft): Applied {
       if (rewrite || !old.written) {
         if (sentence) toWrite.push(step.id);
       }
+      if (!channelChanged && !sentenceChanged && step.id === step.origId) untouched.add(step.id);
       return existing;
+    });
+    // A step that moved or is new follows its section's blank-line style (or the file's, for a new section).
+    items.forEach((item, index) => {
+      const from = was.get(item);
+      if (!from || from.phase !== phase || from.index !== index) {
+        (item as { spaceBefore?: boolean }).spaceBefore = index > 0 && (phaseSeq(doc, phase) ? spaced[phase] : spacedAnywhere);
+      }
     });
     const seq = phaseSeq(doc, phase);
     if (seq) {
@@ -231,7 +252,87 @@ export function applyDraft(source: string, draft: EditorDraft): Applied {
       doc.set(phase, doc.createNode(items));
     }
   }
-  return { source: doc.toString({ flowCollectionPadding: false }), toWrite };
+  const printed = doc.toString({ flowCollectionPadding: false, lineWidth: 0 });
+  return { source: keepLines(source, keepUntouched(source, printed, untouched, changedKeys)), toWrite };
+}
+
+type Ranged = { range?: [number, number, number] | null };
+const columnOf = (s: string, at: number): number => at - (s.lastIndexOf('\n', at - 1) + 1);
+
+/**
+ * The YAML library prints every value again in its own way (wrapping long lines, re-flowing `>` text). For steps
+ * and top-level values that did not change, the original text is put back exactly. Only where it starts in the same
+ * column, and only if the result still reads as the same flow; otherwise the printed text stays.
+ */
+function keepUntouched(source: string, printed: string, untouched: Set<string>, changedKeys: Set<string>): string {
+  const a = parseDocument(source);
+  const b = parseDocument(printed);
+  if (!isMap(a.contents) || !isMap(b.contents)) return printed;
+  const keyOf = (pair: { key: unknown }): string => text((pair.key as { value?: unknown })?.value ?? pair.key);
+  const originalSteps = new Map<string, Ranged>();
+  for (const phase of PHASES) {
+    const seq = a.get(phase, true);
+    if (isSeq(seq)) for (const item of seq.items) if (isMap(item)) originalSteps.set(text(item.get('id')), item as Ranged);
+  }
+  const swaps: { from: number; to: number; text: string }[] = [];
+  const swap = (now: Ranged | undefined, then: Ranged | undefined) => {
+    const r = now?.range;
+    const o = then?.range;
+    if (!r || !o || columnOf(printed, r[0]) !== columnOf(source, o[0])) return;
+    swaps.push({ from: r[0], to: r[1], text: source.slice(o[0], o[1]) });
+  };
+  for (const pair of b.contents.items) {
+    const key = keyOf(pair);
+    if ((PHASES as string[]).includes(key)) {
+      if (!isSeq(pair.value)) continue;
+      for (const item of pair.value.items) {
+        const id = isMap(item) ? text(item.get('id')) : '';
+        if (untouched.has(id)) swap(item as Ranged, originalSteps.get(id));
+      }
+    } else if (!changedKeys.has(key)) {
+      const then = a.contents.items.find((p) => keyOf(p) === key);
+      swap(pair.value as Ranged, then?.value as Ranged);
+    }
+  }
+  let out = printed;
+  for (const s of swaps.sort((x, y) => y.from - x.from)) out = out.slice(0, s.from) + s.text + out.slice(s.to);
+  try {
+    const check = parseDocument(out);
+    if (check.errors.length === 0 && JSON.stringify(check.toJS()) === JSON.stringify(b.toJS())) return out;
+  } catch {
+    // Fall through to the printed text.
+  }
+  return printed;
+}
+
+/**
+ * A line in the shape the YAML library writes it: one space before a trailing comment, and no spaces inside inline
+ * [ ] and { } (on lines whose value is an inline list or map).
+ */
+function shapeOf(line: string): string {
+  const out = line.replace(/\s+#(?=[^"']*$)/, ' #');
+  return /(:|^\s*-)\s+[[{]/.test(out) ? out.replace(/([[{]) +/g, '$1').replace(/ +([\]}])/g, '$1') : out;
+}
+
+/**
+ * The YAML library writes every inline list and map in one style, but files mix them (`tags: [a, b]` next to
+ * `request: { method: GET }`), and it puts one space before a trailing comment. Lines that only differ from an
+ * original line in that spacing get the original back, so untouched lines keep their exact text.
+ */
+function keepLines(original: string, output: string): string {
+  const exact = new Set(original.split('\n'));
+  const byShape = new Map<string, string>();
+  for (const line of exact) {
+    const key = shapeOf(line);
+    if (key !== line && !byShape.has(key)) byShape.set(key, line);
+  }
+  return output
+    .split('\n')
+    .map((line) => {
+      if (exact.has(line)) return line;
+      return byShape.get(shapeOf(line)) ?? line;
+    })
+    .join('\n');
 }
 
 /** The text of a new flow from the editor. */

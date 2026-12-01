@@ -37,6 +37,8 @@ ticks it and updates Current position.
 5. **No secrets in the repo.** Never commit `.env` files or real credentials. Write database settings as separate
    fields (host, port, user, password), not as connection URLs with embedded credentials; the local secret
    scanner blocks those.
-6. **ESM with NodeNext**: relative imports end in `.js`. Strict TypeScript; avoid `any`.
+6. **ESM with NodeNext**: relative imports end in `.js`. Strict TypeScript; avoid `any`. Exception: files in
+   `apps/studio/src/lib` import each other with `.ts` endings (rewritten to `.js` when compiled), because Next's
+   bundler does not map `.js` imports to `.ts` files (ADR 0028).
 7. **Plain user-facing messages.** Errors say what went wrong and how to fix it, in plain words.
 8. **Push after each completed change**: commit, then `git push` to `origin main`.

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { applyDraft, checkDraft, fileFor, flowIdFor, newFlowSource, newKey, readDraft, stepIdFor, withAnswer, type EditorDraft } from './editor.js';
+import { applyDraft, checkDraft, fileFor, flowIdFor, newFlowSource, newKey, readDraft, stepIdFor, withAnswer, type EditorDraft, type EditorStep } from './editor.ts';
 
 const SOURCE = [
   '# Agent cash-out: the reference flow.',
@@ -57,6 +60,36 @@ describe('plain-English editor (done when, logic)', () => {
     assert.doesNotMatch(source, /Compiled from the intent/);
     assert.match(source, /^# Agent cash-out: the reference flow\./, 'other comments stay');
     assert.deepEqual(toWrite, ['dial', 'receipt']);
+  });
+
+  it('keeps the spacing of inline lists and maps on lines that did not change', () => {
+    const mixed = SOURCE.replace('    query: SELECT balance FROM wallets\n', '    query: SELECT balance FROM wallets\n    params: { msisdn: "254700000001" }\n');
+    const d = readDraft(mixed);
+    const receipt = d.steps.find((s) => s.id === 'receipt');
+    if (receipt) receipt.sentence = 'Wait for the SMS receipt from MPESA';
+    d.tags = ['payments', 'smoke'];
+    const { source } = applyDraft(mixed, d);
+    assert.match(source, /^ {4}params: \{ msisdn: "254700000001" \}$/m, 'a padded map stays padded');
+    assert.match(source, /^ {4}inputs: \["2", "500"\]$/m, 'a tight list stays tight');
+    assert.match(source, /^tags: \[payments, smoke\]$/m, 'changed lines use the tight style');
+  });
+
+  it('keeps every example flow byte for byte when nothing changed, and only the moved step changes when one moves', () => {
+    const root = fileURLToPath(new URL('../../../examples', import.meta.url));
+    const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.flow.yaml'));
+    assert.ok(files.length >= 5, `found ${files.length} example flows`);
+    for (const f of files) {
+      const src = readFileSync(join(root, f), 'utf8');
+      const d = readDraft(src);
+      assert.equal(applyDraft(src, d).source, src, `${f} is unchanged`);
+      const steps = d.steps.filter((s) => s.phase === 'steps');
+      if (steps.length < 2) continue;
+      const [a, b] = steps;
+      const swapped = { ...d, steps: d.steps.map((s) => (s === a ? (b as EditorStep) : s === b ? (a as EditorStep) : s)) };
+      const out = applyDraft(src, swapped).source;
+      const lines = (t: string) => t.split('\n').sort().join('\n');
+      assert.equal(lines(out), lines(src), `${f}: swapping two steps only reorders lines`);
+    }
   });
 
   it('relabelling a hand-written step keeps its details', () => {

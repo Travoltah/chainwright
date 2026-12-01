@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M4 Web studio (M1 Control-plane API, M2 Temporal orchestrator and M3 LLM gateway are complete)
-- **Next slice:** 4.6
-- **Last completed:** 4.5 Studio plain-English editor with the AI Author (ADR 0027)
+- **Next slice:** 4.7
+- **Last completed:** 4.6 Studio visual builder, two-way with the YAML (ADR 0028)
 
 ### Waiting on you
 
@@ -205,7 +205,10 @@ Goal: the no-code interface from the [prototype](design/README.md): Next.js, tal
   answer its questions; accept proposals into the flow (ADR 0027).
   *Done when:* an Author creates a test in plain English, the AI Author writes its steps through the gateway,
   a question is answered in the studio, and the saved file is a valid flow; a save over a newer change is refused.
-- [ ] **4.6 Visual builder.** React Flow view of a flow, two-way with the YAML (edits in either show in the other).
+- [x] **4.6 Visual builder.** React Flow view of a flow, two-way with the YAML (edits in either show in the other)
+  (ADR 0028).
+  *Done when:* a step added, moved or changed in the diagram appears in the YAML with every other line unchanged,
+  a change typed in the YAML appears in the diagram, and the result saves as one valid file.
 - [ ] **4.7 Dashboard.** Recent runs, pass rate by business process, failing flows.
   *Done when (whole milestone):* a business tester can create, run and read a cash-out test without touching YAML; an end-to-end Playwright test covers it in CI.
 

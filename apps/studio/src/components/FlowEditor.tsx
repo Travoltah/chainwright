@@ -445,10 +445,15 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
           <button type="button" className="btn primary" disabled={Boolean(busy) || (!dirty && Boolean(saved))} onClick={save}>
             {saved ? (dirty ? 'Save changes' : 'Saved') : 'Save test'}
           </button>
-          {viewHref ? (
-            <a className="btn link" href={viewHref}>
-              View the test
-            </a>
+          {viewHref && saved ? (
+            <>
+              <a className="btn link" href={viewHref}>
+                View the test
+              </a>
+              <a className="btn link" href={`/projects/${encodeURIComponent(project)}/builder?file=${encodeURIComponent(saved.file)}`}>
+                Open in the visual builder
+              </a>
+            </>
           ) : null}
         </div>
         <p className="hint">

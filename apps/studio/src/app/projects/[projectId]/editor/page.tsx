@@ -79,7 +79,10 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
       </div>
       {broken.length > 0 ? (
         <div className="problem" role="alert">
-          <b>This test has errors the editor cannot fix. Saving is refused until they are fixed in the file.</b>
+          <b>
+            This test has errors the editor cannot fix. Saving is refused until they are fixed in the file, for example in
+            the <a href={`/projects/${encodeURIComponent(project.slug)}/builder?file=${encodeURIComponent(file ?? '')}`}>visual builder</a>.
+          </b>
           <ul>
             {broken.map((b) => (
               <li key={b}>{b}</li>

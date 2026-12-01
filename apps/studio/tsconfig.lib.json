@@ -3,7 +3,9 @@
   "compilerOptions": {
     "rootDir": "src/lib",
     "outDir": "dist",
-    "lib": ["ES2023", "DOM"]
+    "lib": ["ES2023", "DOM"],
+    "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/lib"]
+  "include": ["src/lib"],
+  "references": [{ "path": "../../packages/flow-schema" }]
 }
