@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio projects and environments screens (build plan 4.2): a sidebar layout in the prototype's design; projects list, new project (slug and tests folder suggested from the name), project settings and deletion (Owners, confirmed by typing the slug); environments list, and one page per environment to view it or, for Admins and Owners, edit it as setting rows, secret names and a YAML box for test data, databases and web settings. Problems from the API appear next to the row or field they are about, and what was typed is kept. Viewers see the same pages read-only.
+
 - Web studio (`apps/studio`, Next.js) with Keycloak sign-in ([ADR 0026](docs/adr/0026-studio-sign-in-with-keycloak.md), [guide](docs/guides/studio.md)): projects, their environments, and editing an environment for Admins and Owners. Sign-in uses the authorization code flow with PKCE; tokens stay in an encrypted httpOnly cookie on the studio's side. Docker Compose adds a `studio` service on port 3001 (`CW_STUDIO_SESSION_SECRET`) and imports a `chainwright` realm into Keycloak; `npm run keycloak:dev-users` creates local test users with random passwords.
 - The API accepts Keycloak access tokens when `CW_OIDC_ISSUER` is set (`CW_OIDC_JWKS_URL`, `CW_OIDC_AUDIENCE`); the role is the highest `chainwright-api` client role. `GET /v1/me` says who is calling and which actions their role allows; routes declare their action from one table (`auth/permissions.ts`), so the studio hides exactly what the API refuses.
 

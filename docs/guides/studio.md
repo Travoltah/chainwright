@@ -4,8 +4,8 @@ The studio is the web interface for business testers and test leads (`apps/studi
 Keycloak, and everything they do goes through the [API](api.md), which checks their role on every request
 ([ADR 0026](../adr/0026-studio-sign-in-with-keycloak.md)).
 
-This first version signs people in, lists projects and their environments, and lets Admins and Owners edit an
-environment. Tests, runs, the plain-English editor and the visual builder follow in M4.
+The studio has projects and their environments so far. Tests, runs, the plain-English editor and the visual
+builder follow in M4.
 
 ## Start it locally
 
@@ -35,6 +35,28 @@ To work on the studio itself, run Keycloak and the API in Compose and the studio
 cd apps/studio
 CW_STUDIO_OIDC_ISSUER=http://localhost:8080/realms/chainwright CW_STUDIO_SESSION_SECRET=<32+ characters> npm run dev
 ```
+
+## Projects and environments
+
+**Projects** (the home page) lists every project you can see. Admins and Owners create one with **New project**:
+a name, a slug (suggested from the name; it cannot change later) and the tests folder (suggested as
+`flows/<slug>`, inside the folder the API reads). **Project settings** changes the name and tests folder; only an
+Owner can delete a project, by typing its slug to confirm. Deleting a project removes its environments, schedules
+and run history in Chainwright, never the test files.
+
+A project's **Environments** page lists where its tests run. Open one to see it; Admins and Owners change it in
+the same place:
+
+- **Settings**: name and value rows, used in tests as `${env.name}`. A value that was a number, true or false,
+  a list or a map stays one.
+- **Secrets**: names only, such as `login_pin`. The values stay in the secret store; tests use `${secrets.name}`.
+- **Test data, databases and web settings**: the `data:`, `databases:` and `web:` sections as YAML, as in an
+  env file.
+
+When something is wrong, the studio keeps what you typed and puts each problem next to the row or field it is
+about: a setting that holds a password (move it to Secrets), a secret name with capitals or spaces, two rows with
+the same name, YAML that does not parse, or a slug the API refuses. **New environment** never replaces an existing
+environment with the same name. Viewers, Runners and Authors see the same pages read-only.
 
 ## Roles
 

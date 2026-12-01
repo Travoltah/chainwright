@@ -65,3 +65,19 @@ export async function whoAmI(returnTo: string): Promise<Me> {
   if (res.status !== 200) throw new Error((res.body as ApiErrorBody).error?.message ?? `The API answered ${res.status}.`);
   return res.body as Me;
 }
+
+export interface Project {
+  id: string;
+  slug: string;
+  name: string;
+  flowsPath: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The project a page is about, or the API's plain message when it cannot be read (missing, or outside your access). */
+export async function loadProject(ref: string, returnTo: string): Promise<{ project?: Project; problem?: string }> {
+  const res = await callApi<Project | ApiErrorBody>(`/v1/projects/${encodeURIComponent(ref)}`, returnTo);
+  if (res.status === 200) return { project: res.body as Project };
+  return { problem: (res.body as ApiErrorBody).error?.message ?? `The project could not be loaded (HTTP ${res.status}).` };
+}

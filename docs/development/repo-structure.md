@@ -19,10 +19,11 @@ chainwright/
 │  │  ├─ Dockerfile           Image for Compose (build from the repo root)
 │  │  ├─ tsconfig.json        For Next.js; tsconfig.lib.json compiles src/lib for the tests
 │  │  └─ src/
-│  │     ├─ app/              Pages and the /auth/login, callback, refresh and logout routes
-│  │     ├─ components/       Shared page parts (top bar)
-│  │     ├─ lib/              Settings, Keycloak sign-in with PKCE, the encrypted session cookie, permissions
-│  │     └─ server/studio.ts  Session and API calls with the signed-in person's token (server only)
+│  │     ├─ app/              Pages (projects, project settings, environments) and the /auth/* routes
+│  │     ├─ components/       Shell.tsx (sidebar frame), forms.tsx (project and environment forms)
+│  │     ├─ lib/              Settings, Keycloak sign-in with PKCE, the session cookie, permissions,
+│  │     │                    forms.ts (form rows <-> API bodies, API issues placed by field), format.ts
+│  │     └─ server/           studio.ts (session, API calls as the signed-in person), actions.ts (form actions)
 │  └─ api/                    Control-plane API (NestJS); see docs/architecture/control-plane.md
 │     ├─ Dockerfile           Image for Compose (build from the repo root)
 │     └─ src/

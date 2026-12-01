@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M4 Web studio (M1 Control-plane API, M2 Temporal orchestrator and M3 LLM gateway are complete)
-- **Next slice:** 4.2
-- **Last completed:** 4.1 Studio scaffold and Keycloak sign-in, roles enforced by the API (ADR 0026)
+- **Next slice:** 4.3
+- **Last completed:** 4.2 Studio projects and environments screens
 
 ### Waiting on you
 
@@ -191,7 +191,10 @@ Goal: the no-code interface from the [prototype](design/README.md): Next.js, tal
 - [x] **4.1 Scaffold and login.** Next.js app, Keycloak OIDC login, API accepts Keycloak tokens mapped onto
   the security model's roles (Owner, Admin, Author, Runner, Viewer), enforced by the API.
   *Done when:* a viewer cannot change an environment (API returns 403, UI hides the action).
-- [ ] **4.2 Projects and environments screens.**
+- [x] **4.2 Projects and environments screens.** Projects list, create, settings and delete; environments list,
+  view, create, edit and delete with settings as rows, secret names and a YAML box.
+  *Done when:* an Admin creates a project and an environment through forms (no JSON), the API's validation
+  messages appear next to the field they are about, and a Viewer sees the same screens read-only.
 - [ ] **4.3 Tests list and flow view.** Flows grouped by folder and tag, YAML view with validation issues inline.
 - [ ] **4.4 Run viewer.** Start a run, live step timeline over SSE, evidence (screenshots, transcripts, responses).
 - [ ] **4.5 Plain-English editor.** Write steps as sentences; the API calls the Author through the gateway;

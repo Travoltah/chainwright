@@ -1,100 +1,115 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { TopBar } from '../../../../../components/TopBar';
-import { can, notAllowed } from '../../../../../lib/access';
-import { callApi, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
+import { Fragment } from 'react';
+import { Shell } from '../../../../../components/Shell';
+import { DeleteEnvironmentForm, EnvironmentEditor } from '../../../../../components/forms';
+import { can } from '../../../../../lib/access';
+import { formatDate } from '../../../../../lib/format';
+import { formFromEnvironment, type EnvironmentView } from '../../../../../lib/forms';
+import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
-interface Environment {
-  name: string;
-  env?: Record<string, unknown>;
-  data?: Record<string, unknown>;
-  databases?: Record<string, unknown>;
-  web?: Record<string, unknown>;
-  secrets: string[];
+function show(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-/** Saves the environment through the API, which checks the role again. */
-async function save(formData: FormData): Promise<void> {
-  'use server';
-  const projectId = String(formData.get('projectId'));
-  const name = String(formData.get('name'));
-  const back = `/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(name)}`;
-  let body: unknown;
-  try {
-    body = JSON.parse(String(formData.get('content')));
-  } catch {
-    redirect(`${back}?problem=${encodeURIComponent('That is not valid JSON. Check for a missing comma or quote.')}`);
-  }
-  const res = await callApi<ApiErrorBody>(`/v1/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(name)}`, back, { method: 'PUT', body });
-  if (res.status >= 300) redirect(`${back}?problem=${encodeURIComponent(res.body.error?.message ?? `The API answered ${res.status}.`)}`);
-  redirect(`/projects/${encodeURIComponent(projectId)}?saved=${encodeURIComponent(name)}`);
-}
-
-export default async function EditEnvironment({ params, searchParams }: { params: Promise<{ projectId: string; name: string }>; searchParams: Promise<{ problem?: string }> }) {
+export default async function EnvironmentPage({ params, searchParams }: { params: Promise<{ projectId: string; name: string }>; searchParams: Promise<{ saved?: string }> }) {
   const { projectId, name } = await params;
-  const { problem } = await searchParams;
+  const { saved } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(name)}`;
   const me = await whoAmI(here);
+  const { project, problem } = await loadProject(projectId, here);
+  if (!project) {
+    return (
+      <Shell me={me} current="projects">
+        <p className="problem" role="alert">
+          {problem}
+        </p>
+      </Shell>
+    );
+  }
+  const base = `/projects/${encodeURIComponent(project.slug)}`;
   const crumbs = (
     <p className="crumbs">
-      <Link href="/">Projects</Link> / <Link href={`/projects/${encodeURIComponent(projectId)}`}>{projectId}</Link> / {name}
+      <Link href="/">Projects</Link> / <Link href={base}>{project.name}</Link> / {name}
     </p>
   );
-
-  if (!can(me, 'environments.write')) {
-    return (
-      <>
-        <TopBar me={me} />
-        <main>
-          {crumbs}
-          <p className="problem" role="alert">{notAllowed(me, 'change environments')}</p>
-        </main>
-      </>
-    );
-  }
-
-  const res = await callApi<Environment | ApiErrorBody>(`/v1/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(name)}`, here);
+  const res = await callApi<(EnvironmentView & { updatedAt: string }) | ApiErrorBody>(`/v1${base}/environments/${encodeURIComponent(name)}`, here);
   if (res.status !== 200) {
     return (
-      <>
-        <TopBar me={me} />
-        <main>
-          {crumbs}
-          <p className="problem">{(res.body as ApiErrorBody).error?.message ?? `The environment could not be loaded (HTTP ${res.status}).`}</p>
-        </main>
-      </>
+      <Shell me={me} project={project} current="environments">
+        {crumbs}
+        <p className="problem" role="alert">
+          {(res.body as ApiErrorBody).error?.message ?? `The environment could not be loaded (HTTP ${res.status}).`}
+        </p>
+      </Shell>
     );
   }
-  const e = res.body as Environment;
-  const content = JSON.stringify({ env: e.env ?? {}, data: e.data, databases: e.databases, web: e.web, secrets: e.secrets }, null, 2);
+  const env = res.body as EnvironmentView & { updatedAt: string };
+  const mayEdit = can(me, 'environments.write');
+  const form = formFromEnvironment(env);
 
   return (
-    <>
-      <TopBar me={me} />
-      <main>
-        {crumbs}
-        {problem ? <p className="problem" role="alert">{problem}</p> : null}
-        <section className="panel">
-          <h1>Edit {name}</h1>
-          <p className="hint">Sections: env (addresses and settings), data, databases, web, and secrets (names only, never values).</p>
-        </section>
-        <form className="panel" action={save}>
-          <input type="hidden" name="projectId" value={projectId} />
-          <input type="hidden" name="name" value={name} />
-          <label htmlFor="content" className="hint">
-            Environment as JSON
-          </label>
-          <textarea id="content" name="content" defaultValue={content} spellCheck={false} />
-          <div className="row">
-            <button type="submit">Save</button>
-            <Link className="button quiet" href={`/projects/${encodeURIComponent(projectId)}`}>
-              Cancel
-            </Link>
-          </div>
-        </form>
-      </main>
-    </>
+    <Shell me={me} project={project} current="environments">
+      {crumbs}
+      {saved ? (
+        <p className="notice" role="status">
+          {saved === 'created' ? `Created environment ${name}.` : `Saved environment ${name}.`}
+        </p>
+      ) : null}
+      <div className="pagehead">
+        <div>
+          <p className="eyebrow">{project.name}</p>
+          <h1 className="mono">{name}</h1>
+          <p>Updated {formatDate(env.updatedAt)}.</p>
+        </div>
+      </div>
+      {mayEdit ? (
+        <>
+          <EnvironmentEditor project={project.slug} mode="edit" start={form} />
+          <DeleteEnvironmentForm project={project.slug} name={name} />
+        </>
+      ) : (
+        <>
+          <p className="hint">Your role can view this environment but not change it.</p>
+          <section className="card" aria-labelledby="settings-h">
+            <h2 id="settings-h">Settings</h2>
+            {form.settings.length === 0 ? (
+              <p className="hint">No settings.</p>
+            ) : (
+              <dl className="kv">
+                {form.settings.map((s) => (
+                  <Fragment key={s.key}>
+                    <dt className="mono">{s.key}</dt>
+                    <dd className="mono">{show(s.kind === 'json' ? JSON.parse(s.value) : s.value)}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            )}
+          </section>
+          <section className="card" aria-labelledby="secrets-h">
+            <h2 id="secrets-h">Secrets</h2>
+            {form.secrets.length === 0 ? (
+              <p className="hint">This environment needs no secrets.</p>
+            ) : (
+              <p className="chips">
+                {form.secrets.map((s) => (
+                  <span key={s} className="pill muted mono">
+                    {s}
+                  </span>
+                ))}
+              </p>
+            )}
+            <p className="hint">Names only. The values are kept in the secret store, never in Chainwright.</p>
+          </section>
+          {form.advanced ? (
+            <section className="card" aria-labelledby="adv-h">
+              <h2 id="adv-h">Test data, databases and web settings</h2>
+              <pre className="code">{form.advanced}</pre>
+            </section>
+          ) : null}
+        </>
+      )}
+    </Shell>
   );
 }

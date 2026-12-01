@@ -1,0 +1,291 @@
+'use client';
+/**
+ * Project and environment forms. They keep what the person typed when the API refuses it, and show each problem
+ * next to its field (build plan slice 4.2).
+ */
+import { useActionState, useState, type ReactNode } from 'react';
+import { useFormStatus } from 'react-dom';
+import { secretField, settingField, slugify, type EnvironmentForm, type FormErrors, type FormState, type SettingRow } from '../lib/forms';
+import { createProject, deleteEnvironment, deleteProject, saveEnvironment, updateProject } from '../server/actions';
+
+const initial: FormState = {};
+
+function Submit({ children, className = 'btn primary', busy }: { children: ReactNode; className?: string; busy: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className={className} disabled={pending}>
+      {pending ? busy : children}
+    </button>
+  );
+}
+
+/** Problems that belong to no single field, at the top of the form. */
+export function Problems({ errors }: { errors?: FormErrors }) {
+  if (!errors) return null;
+  const count = errors.general.length + Object.keys(errors.fields).length;
+  if (count === 0) return null;
+  return (
+    <div className="problem" role="alert">
+      <b>{count === 1 ? 'There is a problem to fix.' : `There are ${count} problems to fix.`}</b>
+      {errors.general.length > 0 ? (
+        <ul>
+          {errors.general.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="hint">Each one is shown next to its field below.</p>
+      )}
+    </div>
+  );
+}
+
+function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children}
+      {error ? (
+        <span className="err" id={`${id}-err`}>
+          {error}
+        </span>
+      ) : hint ? (
+        <span className="hint" id={`${id}-hint`}>
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** The id of the message under a field: its error, or else its hint when it has one. */
+const describedBy = (id: string, error?: string, hasHint = false) => (error ? `${id}-err` : hasHint ? `${id}-hint` : undefined);
+
+export function NewProjectForm() {
+  const [state, action] = useActionState(createProject, initial);
+  const [name, setName] = useState(state.values?.['name'] ?? '');
+  const [slug, setSlug] = useState(state.values?.['slug'] ?? '');
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [flows, setFlows] = useState(state.values?.['flowsPath'] ?? '');
+  const [flowsEdited, setFlowsEdited] = useState(false);
+  const f = state.errors?.fields ?? {};
+  const shownSlug = slugEdited ? slug : slugify(name);
+  const shownFlows = flowsEdited ? flows : shownSlug ? `flows/${shownSlug}` : '';
+  const slugHint = 'Short name used in addresses and the API. Lowercase letters, digits and dashes. It cannot change later.';
+  const flowsHint = 'The folder with this project\'s test files, inside the flows folder the API reads.';
+  return (
+    <form action={action} className="card" noValidate>
+      <Problems errors={state.errors} />
+      <Field id="name" label="Name" hint="For example Payments or Agent network." error={f['name']}>
+        <input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required aria-invalid={Boolean(f['name'])} aria-describedby={describedBy('name', f['name'], true)} />
+      </Field>
+      <Field id="slug" label="Slug" hint={slugHint} error={f['slug']}>
+        <input
+          id="slug"
+          name="slug"
+          value={shownSlug}
+          onChange={(e) => {
+            setSlugEdited(true);
+            setSlug(e.target.value);
+          }}
+          className="mono"
+          autoComplete="off"
+          required
+          aria-invalid={Boolean(f['slug'])}
+          aria-describedby={describedBy('slug', f['slug'], true)}
+        />
+      </Field>
+      <Field id="flowsPath" label="Tests folder" hint={flowsHint} error={f['flowsPath']}>
+        <input
+          id="flowsPath"
+          name="flowsPath"
+          value={shownFlows}
+          onChange={(e) => {
+            setFlowsEdited(true);
+            setFlows(e.target.value);
+          }}
+          className="mono"
+          autoComplete="off"
+          required
+          aria-invalid={Boolean(f['flowsPath'])}
+          aria-describedby={describedBy('flowsPath', f['flowsPath'], true)}
+        />
+      </Field>
+      <div className="actions">
+        <Submit busy="Creating…">Create project</Submit>
+        <a className="btn" href="/">
+          Cancel
+        </a>
+      </div>
+    </form>
+  );
+}
+
+export function ProjectSettingsForm({ project, name, flowsPath }: { project: string; name: string; flowsPath: string }) {
+  const [state, action] = useActionState(updateProject, initial);
+  const f = state.errors?.fields ?? {};
+  return (
+    <form action={action} className="card" noValidate>
+      <h2>Details</h2>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="name" label="Name" error={f['name']}>
+        <input id="name" name="name" defaultValue={state.values?.['name'] ?? name} required aria-invalid={Boolean(f['name'])} aria-describedby={describedBy('name', f['name'])} />
+      </Field>
+      <Field id="flowsPath" label="Tests folder" hint="The folder with this project's test files, inside the flows folder the API reads." error={f['flowsPath']}>
+        <input id="flowsPath" name="flowsPath" className="mono" defaultValue={state.values?.['flowsPath'] ?? flowsPath} required aria-invalid={Boolean(f['flowsPath'])} aria-describedby={describedBy('flowsPath', f['flowsPath'], true)} />
+      </Field>
+      <div className="actions">
+        <Submit busy="Saving…">Save changes</Submit>
+      </div>
+    </form>
+  );
+}
+
+export function DeleteProjectForm({ project }: { project: string }) {
+  const [state, action] = useActionState(deleteProject, initial);
+  const f = state.errors?.fields ?? {};
+  return (
+    <form action={action} className="card danger-zone" noValidate>
+      <h2>Delete this project</h2>
+      <p className="hint">This deletes the project, its environments, schedules and run history in Chainwright. The test files in its folder are not touched.</p>
+      <Problems errors={state.errors && state.errors.general.length > 0 ? state.errors : undefined} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="confirm" label={`Type ${project} to confirm`} error={f['confirm']}>
+        <input id="confirm" name="confirm" className="mono" autoComplete="off" defaultValue={state.values?.['confirm'] ?? ''} aria-invalid={Boolean(f['confirm'])} aria-describedby={describedBy('confirm', f['confirm'])} />
+      </Field>
+      <div className="actions">
+        <Submit className="btn danger solid" busy="Deleting…">
+          Delete project
+        </Submit>
+      </div>
+    </form>
+  );
+}
+
+const blankRow = (): SettingRow => ({ key: '', value: '', kind: 'text' });
+
+/** Create or change an environment: settings as rows, secret names as a list, other sections as YAML. */
+export function EnvironmentEditor({ project, mode, start }: { project: string; mode: 'new' | 'edit'; start: EnvironmentForm }) {
+  const [state, action] = useActionState(saveEnvironment, initial);
+  const [form, setForm] = useState<EnvironmentForm>(() => ({
+    ...start,
+    settings: start.settings.length > 0 ? start.settings : [blankRow()],
+    secrets: start.secrets.length > 0 ? start.secrets : [''],
+  }));
+  // The form keeps its own state, so a refused save shows exactly what was typed.
+  const current = form;
+  const f = state.errors?.fields ?? {};
+  const update = (next: Partial<EnvironmentForm>) => setForm({ ...current, ...next });
+  const setRow = (i: number, change: Partial<SettingRow>) => update({ settings: current.settings.map((r, j) => (j === i ? { ...r, ...change } : r)) });
+  const setSecret = (i: number, value: string) => update({ secrets: current.secrets.map((s, j) => (j === i ? value : s)) });
+
+  return (
+    <form action={action} className="card" noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="mode" value={mode} />
+      <input type="hidden" name="form" value={JSON.stringify(current)} />
+
+      {mode === 'new' ? (
+        <Field id="env-name" label="Name" hint="For example dev, uat or staging. It cannot change later." error={f['name']}>
+          <input id="env-name" value={current.name} onChange={(e) => update({ name: e.target.value })} className="mono" autoComplete="off" aria-invalid={Boolean(f['name'])} aria-describedby={describedBy('env-name', f['name'], true)} />
+        </Field>
+      ) : f['name'] ? (
+        <p className="err">{f['name']}</p>
+      ) : null}
+
+      <section className="rows" aria-labelledby="settings-h">
+        <h2 id="settings-h">Settings</h2>
+        <p className="hint">Addresses and values the tests use, as {'${env.name}'}. Passwords and keys go under Secrets, not here.</p>
+        <div className="rowgrid" aria-hidden="true">
+          <span className="rowhead">Name</span>
+          <span className="rowhead">Value</span>
+          <span />
+        </div>
+        {current.settings.map((row, i) => {
+          const err = f[settingField(i)];
+          const n = i + 1;
+          return (
+            <div className="rowgrid" key={i}>
+              <input aria-label={`Setting ${n} name`} value={row.key} onChange={(e) => setRow(i, { key: e.target.value })} className="mono" autoComplete="off" placeholder="baseUrl" aria-invalid={Boolean(err)} />
+              <input aria-label={`Setting ${n} value`} value={row.value} onChange={(e) => setRow(i, { value: e.target.value })} className={row.kind === 'json' ? 'mono' : undefined} autoComplete="off" placeholder="https://staging.example.com" aria-invalid={Boolean(err)} />
+              <button type="button" className="btn sm link" onClick={() => update({ settings: current.settings.filter((_, j) => j !== i) })} aria-label={`Remove setting ${n}`}>
+                Remove
+              </button>
+              {err ? <span className="err">{err}</span> : null}
+            </div>
+          );
+        })}
+        <div>
+          <button type="button" className="btn sm" onClick={() => update({ settings: [...current.settings, blankRow()] })}>
+            Add a setting
+          </button>
+        </div>
+      </section>
+
+      <section className="rows" aria-labelledby="secrets-h">
+        <h2 id="secrets-h">Secrets</h2>
+        <p className="hint">Names only, such as login_pin. Values are never stored in Chainwright; runs read them from the secret store. Tests use them as {'${secrets.name}'}.</p>
+        {current.secrets.map((name, i) => {
+          const err = f[secretField(i)];
+          return (
+            <div className="rowgrid one" key={i}>
+              <input aria-label={`Secret ${i + 1} name`} value={name} onChange={(e) => setSecret(i, e.target.value)} className="mono" autoComplete="off" placeholder="login_pin" aria-invalid={Boolean(err)} />
+              <button type="button" className="btn sm link" onClick={() => update({ secrets: current.secrets.filter((_, j) => j !== i) })} aria-label={`Remove secret ${i + 1}`}>
+                Remove
+              </button>
+              {err ? <span className="err">{err}</span> : null}
+            </div>
+          );
+        })}
+        <div>
+          <button type="button" className="btn sm" onClick={() => update({ secrets: [...current.secrets, ''] })}>
+            Add a secret
+          </button>
+        </div>
+      </section>
+
+      <details className="adv" open={Boolean(f['advanced']) || current.advanced.trim() !== ''}>
+        <summary>Test data, databases and web settings</summary>
+        <div className="field wide">
+          <label htmlFor="advanced">As YAML, the same as in an env file</label>
+          <textarea id="advanced" value={current.advanced} onChange={(e) => update({ advanced: e.target.value })} spellCheck={false} placeholder={'data:\n  customer: { msisdn: "254700000001" }\ndatabases:\n  core: { engine: postgres, host: db, passwordSecret: core_db_password }'} aria-invalid={Boolean(f['advanced'])} aria-describedby={f['advanced'] ? 'advanced-err' : undefined} />
+          {f['advanced'] ? (
+            <span className="err" id="advanced-err">
+              {f['advanced']}
+            </span>
+          ) : null}
+        </div>
+      </details>
+
+      <div className="actions">
+        <Submit busy="Saving…">{mode === 'new' ? 'Create environment' : 'Save changes'}</Submit>
+        <a className="btn" href={`/projects/${encodeURIComponent(project)}`}>
+          Cancel
+        </a>
+      </div>
+    </form>
+  );
+}
+
+export function DeleteEnvironmentForm({ project, name }: { project: string; name: string }) {
+  const [state, action] = useActionState(deleteEnvironment, initial);
+  return (
+    <form action={action} className="card danger-zone">
+      <h2>Delete this environment</h2>
+      <p className="hint">Runs and schedules that use {name} will stop working until they use another environment.</p>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="name" value={name} />
+      <details>
+        <summary className="btn danger">Delete {name}…</summary>
+        <div className="actions mt">
+          <Submit className="btn danger solid" busy="Deleting…">
+            Yes, delete {name}
+          </Submit>
+        </div>
+      </details>
+    </form>
+  );
+}
