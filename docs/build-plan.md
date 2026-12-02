@@ -219,7 +219,14 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 
 - [x] **5.1 Connector SDK and ADR.** `packages/connector-sdk`: the connector interface, HMAC webhook
   verification, an outbox with retries and idempotency keys, and health checks.
-- [ ] **5.2 GitHub source.** A project links a repository (GitHub App). The API clones and pulls it, and flows come from Git instead of a folder.
+- [ ] **5.2 GitHub source (API).** A project links a repository through the GitHub App. The API clones and pulls it,
+  each commit checked out in its own folder, and flows come from Git instead of a folder: listings, runs and
+  schedules (the orchestrator reads the same checkouts). Saving a flow of a linked project is refused until 5.3.
+  *Done when:* with a stand-in GitHub in the tests, linking a repository lists its flows, a new commit shows after a
+  sync, a run uses the synced commit, and unlinking goes back to the folder.
+- [ ] **5.2b GitHub source in the studio and Compose.** Link, sync and unlink a repository from the studio; the
+  tests page says where flows come from; Compose shares the checkouts between the API and the orchestrator; a guide
+  to creating the GitHub App.
 - [ ] **5.3 Studio edits as pull requests.** Saving in the studio commits to a branch and opens a PR; AI changes are labelled.
 - [ ] **5.4 GitHub trigger.** A pull request webhook runs the selected suite and reports a commit status check.
 - [ ] **5.5 Jira defects.** On a failed run, create or update a Jira issue with the failing step,
