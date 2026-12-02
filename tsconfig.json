@@ -23,6 +23,9 @@
       "path": "packages/connector-sdk"
     },
     {
+      "path": "connectors/github"
+    },
+    {
       "path": "apps/cli"
     },
     {

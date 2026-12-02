@@ -21,6 +21,8 @@ export interface WorkersOptions {
   artifacts?: ArtifactStore;
   /** The flows folder, for runs started by schedules. Without it, scheduled runs end in error. */
   flowsRoot?: string;
+  /** CW_REPOS_DIR: checkouts of linked repositories. */
+  reposDir?: string;
   /** Queues to serve. Default: all of them. */
   queues?: QueueName[];
   /** A name for this worker, used in its own queue. Default: host name, process id and random letters. */
@@ -48,6 +50,7 @@ export async function createWorkers(options: WorkersOptions): Promise<RunningWor
     ...(options.secrets ? { secrets: options.secrets } : {}),
     ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     ...(options.flowsRoot !== undefined ? { flowsRoot: options.flowsRoot } : {}),
+    ...(options.reposDir !== undefined ? { reposDir: options.reposDir } : {}),
     ...(workerQueue !== undefined ? { workerQueue } : {}),
   });
 

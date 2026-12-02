@@ -5,6 +5,7 @@ import * as m0003 from './0003_run_results.js';
 import * as m0004 from './0004_orchestration.js';
 import * as m0005 from './0005_schedules.js';
 import * as m0006 from './0006_connector_outbox.js';
+import * as m0007 from './0007_project_repositories.js';
 
 /**
  * Every migration, in order. Listed here instead of read from a folder, so the compiled app needs no
@@ -17,6 +18,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   '0004_orchestration': m0004,
   '0005_schedules': m0005,
   '0006_connector_outbox': m0006,
+  '0007_project_repositories': m0007,
 };
 
 export const migrationProvider: MigrationProvider = {

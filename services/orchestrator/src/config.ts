@@ -16,6 +16,8 @@ export interface OrchestratorConfig {
   artifacts?: ArtifactSettings;
   /** The flows folder (CW_FLOWS_ROOT), the same one the API reads; scheduled runs read their flows from it. */
   flowsRoot?: string;
+  /** The repositories folder (CW_REPOS_DIR), the same one the API syncs linked repositories into (ADR 0030). */
+  reposDir?: string;
 }
 
 /** Thrown when settings are missing or invalid; lists every problem at once. */
@@ -70,5 +72,7 @@ export function loadConfig(env: Env): OrchestratorConfig {
   if (artifacts.settings) config.artifacts = artifacts.settings;
   const flowsRoot = read(env, 'CW_FLOWS_ROOT');
   if (flowsRoot !== undefined) config.flowsRoot = resolve(flowsRoot);
+  const reposDir = read(env, 'CW_REPOS_DIR');
+  if (reposDir !== undefined) config.reposDir = resolve(reposDir);
   return config;
 }

@@ -38,6 +38,8 @@ export interface ActivityDeps {
   artifacts?: ArtifactStore;
   /** The flows folder (CW_FLOWS_ROOT), read when a schedule fires (ADR 0019). */
   flowsRoot?: string;
+  /** Checkouts of linked repositories (CW_REPOS_DIR), the same folder the API syncs into (ADR 0030). */
+  reposDir?: string;
 }
 
 /** Used when CW_SECRETS_DIR is not set: no secret values, and a message saying how to add them. */
@@ -326,7 +328,7 @@ export function createActivities(deps: ActivityDeps): Activities {
     },
 
     async startScheduledRun(input) {
-      return await startScheduledRun(db, deps.flowsRoot, input);
+      return await startScheduledRun(db, deps.flowsRoot, input, deps.reposDir);
     },
 
     async failRun(input) {

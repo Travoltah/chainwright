@@ -1,7 +1,8 @@
 # Integrations
 
-> Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built;
-> the first connectors (GitHub, Jira) follow in M5. Today, CI tools integrate through the `cw` CLI and JUnit
+> Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
+> GitHub as a source of flows ([below](#github)); pull request triggers, studio saves as pull requests and Jira
+> follow in M5. Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -79,6 +80,22 @@ Rules every connector follows (the SDK enforces them):
 | Identity and secrets | Okta, Microsoft Entra ID, Google, HashiCorp Vault, AWS Secrets Manager, Azure Key Vault |
 | AI ecosystem | MCP server and client, Claude, OpenAI-compatible and self-hosted models |
 | Files and exports | Excel (.xlsx), CSV, Gherkin, PDF, HTML, JUnit XML, Allure |
+
+## GitHub
+
+`connectors/github` (`@chainwright/github`, [ADR 0030](../adr/0030-flows-from-github.md)) signs in as the
+Chainwright GitHub App: a short JWT signed with the app's private key, then an installation token for the
+repository's owner, kept in memory for its hour. Built so far:
+
+- **Source of flows.** A project linked to a repository (`PUT /v1/projects/:projectId/repository`) takes its flows
+  from a branch. The API pulls it into a bare mirror and checks out each new commit into its own folder, so readers
+  never see a half-updated folder ([control plane](control-plane.md#flows-from-github-built-in-slice-52)).
+- **Health.** The connector's `health()` checks the app can sign in.
+- **Branch source.** `sources.branch` returns the commit a branch points at.
+
+The app needs read access to repository contents and metadata now; pull requests and commit statuses are added for
+slices 5.3 and 5.4. Tests use `@chainwright/github/testing`, a stand-in GitHub on a local port with local bare
+repositories and a real key pair, so CI needs no GitHub account.
 
 ## Figma
 

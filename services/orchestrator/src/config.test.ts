@@ -10,6 +10,8 @@ describe('orchestrator settings', () => {
     assert.equal(loadConfig({ ...base, CW_FLOWS_ROOT: 'examples' }).flowsRoot, resolve('examples'));
     assert.equal(loadConfig(base).flowsRoot, undefined);
     assert.equal(loadConfig({ ...base, CW_FLOWS_ROOT: '  ' }).flowsRoot, undefined);
+    assert.equal(loadConfig({ ...base, CW_REPOS_DIR: 'data/repos' }).reposDir, resolve('data/repos'));
+    assert.equal(loadConfig(base).reposDir, undefined);
   });
 
   it('lists every problem at once', () => {

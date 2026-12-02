@@ -12,7 +12,7 @@ import type { Run, RunStep } from '../db/types.js';
 import { findEnvironment } from '../environments/lookup.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
-import { projectFolder } from '../projects/flows.controller.js';
+import { projectFlows } from '../projects/flows.controller.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
 import { ARTIFACT_STORE, RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
@@ -137,8 +137,8 @@ export class ProjectRunsController {
   ): Promise<RunView> {
     const project = await findProject(this.db, ref, principal);
     const environment = body.environment !== undefined ? await findEnvironment(this.db, project.id, project.slug, body.environment) : null;
-    const folder = await projectFolder(this.config.flowsRoot, project);
-    const prepared = await prepareRun(body, folder, this.config.flowsRoot, project.slug);
+    const { folder, root } = await projectFlows(this.config, project);
+    const prepared = await prepareRun(body, folder, root, project.slug);
 
     const run = await this.db
       .insertInto('runs')

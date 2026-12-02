@@ -9,6 +9,7 @@ import type { Role } from '../db/types.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
+import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
 import { StartRunBody } from '../runs/selection.js';
@@ -127,6 +128,46 @@ export const ROUTES: RouteDoc[] = [
   },
   {
     method: 'get',
+    path: '/v1/projects/:projectId/repository',
+    tag: 'Projects',
+    summary: 'Read the repository the project takes its flows from',
+    role: 'viewer',
+    responses: { 200: ok('The linked repository and the commit the flows come from', S.Repository), 404: ok('The project is not linked to a repository', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/repository',
+    tag: 'Projects',
+    summary: 'Link a GitHub repository: the flows then come from it instead of flowsPath',
+    description:
+      'Needs the Chainwright GitHub App installed on the repository. The branch (default: the repository\'s default branch) is pulled and checked out before the link is saved; `path` is the flows folder inside the repository (ADR 0030).',
+    role: 'admin',
+    body: LinkRepositoryBody,
+    responses: {
+      200: ok('Linked and pulled', S.Repository),
+      409: ok('GitHub is not set up on the API, the app is not installed, or the branch or folder does not exist', S.ErrorResponse),
+      502: ok('GitHub could not be reached or the pull failed', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/repository/sync',
+    tag: 'Projects',
+    summary: 'Pull the linked repository now',
+    description: 'The API also pulls every CW_GIT_SYNC_SECONDS. A failed pull keeps the flows of the last good commit and is shown in `syncError`.',
+    role: 'runner',
+    responses: { 200: ok('Pulled', S.Repository), 404: ok('The project is not linked to a repository', S.ErrorResponse), 502: ok('The pull failed', S.ErrorResponse) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/repository',
+    tag: 'Projects',
+    summary: 'Unlink the repository: the flows come from flowsPath again',
+    role: 'admin',
+    responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to a repository', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
     path: '/v1/projects/:projectId/environments',
     tag: 'Environments',
     summary: 'List environments',
@@ -196,7 +237,7 @@ export const ROUTES: RouteDoc[] = [
       200: ok('Saved', S.FlowSource),
       201: ok('Created', S.FlowSource),
       400: ok('The flow has errors (details.issues, with lines)', S.ErrorResponse),
-      409: ok('The file changed since it was loaded, already exists, or the folder is read-only', S.ErrorResponse),
+      409: ok('The file changed since it was loaded, already exists, the folder is read-only, or the flows come from a repository (flows_from_git)', S.ErrorResponse),
     },
   },
   {

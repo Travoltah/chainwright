@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { startFakeGitHub, type FakeGitHub } from '@chainwright/github/testing';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { ROUTES } from './document.js';
 import { ErrorResponse } from './schemas.js';
@@ -19,6 +20,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   let api: TestApi;
   let server: Server;
   let root: string;
+  let gh: FakeGitHub;
   const checked = new Set<string>();
 
   /** Calls the API and checks the answer against the documented schema for that route and status. */
@@ -56,12 +58,20 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await writeFile(join(root, 'flows', 'ping.flow.yaml'), 'flow: Ping\nid: t.ping\ntags: [smoke]\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "${env.baseUrl}/ping" }\n    assert: { status: 200 }\n');
     await writeFile(join(root, 'flows', 'bad.flow.yaml'), 'flow: Bad\nsteps: 3\n');
     // Through Temporal when the tests can use it, so schedule answers are checked too; they are errors without it.
-    api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root, executor: RUN_MODES.includes('temporal') ? 'temporal' : 'in-process' });
+    gh = await startFakeGitHub();
+    gh.addRepo('acme/tests', { installationId: '5' }, { 'flows/ping.flow.yaml': 'flow: Ping\nid: g.ping\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "http://127.0.0.1:1" }\n' });
+    api = await startTestApi({
+      bootstrapToken: OWNER,
+      flowsRoot: root,
+      executor: RUN_MODES.includes('temporal') ? 'temporal' : 'in-process',
+      github: { appId: gh.appId, privateKey: gh.privateKey, apiUrl: gh.apiUrl, gitUrl: gh.gitUrl },
+    });
     process.env['OPENAPI_TEST_BASE_URL'] = baseUrl;
   });
 
   after(async () => {
     await api?.close();
+    await gh?.close();
     await new Promise((r) => server?.close(r));
     if (root) await rm(root, { recursive: true, force: true });
   });
@@ -118,6 +128,17 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('PATCH', '/v1/projects/demo/schedules/nightly', { paused: true });
     await call('POST', '/v1/projects/demo/schedules/nightly/trigger');
     await call('DELETE', '/v1/projects/demo/schedules/nightly');
+
+    await call('POST', '/v1/projects', { slug: 'linked', name: 'Linked', flowsPath: 'flows' });
+    assert.equal((await call('GET', '/v1/projects/linked/repository')).status, 404);
+    assert.equal((await call('PUT', '/v1/projects/linked/repository', { owner: 'acme', repo: 'missing' })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/linked/repository', { owner: 'acme', repo: 'tests', path: 'flows' })).status, 200);
+    await call('GET', '/v1/projects/linked');
+    assert.equal((await call('GET', '/v1/projects/linked/repository')).status, 200);
+    assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 200);
+    assert.equal((await call('PUT', '/v1/projects/linked/flows/source', { file: 'x.flow.yaml', content: draft, hash: null })).status, 409);
+    assert.equal((await call('DELETE', '/v1/projects/linked/repository')).status, 204);
+    assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 404);
 
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
     await call('PUT', '/v1/projects/gone/environments/x', {});

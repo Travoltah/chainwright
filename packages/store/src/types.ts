@@ -24,6 +24,19 @@ export interface ProjectsTable {
   flows_path: string;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
+  /** Set when the project takes its flows from a Git repository (ADR 0030); all repo_* columns are set together. */
+  repo_provider: ColumnType<'github' | null, 'github' | null | undefined, 'github' | null>;
+  repo_owner: ColumnType<string | null, string | null | undefined, string | null>;
+  repo_name: ColumnType<string | null, string | null | undefined, string | null>;
+  repo_branch: ColumnType<string | null, string | null | undefined, string | null>;
+  /** The flows folder inside the repository; '' for its top. */
+  repo_path: ColumnType<string | null, string | null | undefined, string | null>;
+  repo_installation_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** The commit the project's flows come from. */
+  repo_commit: ColumnType<string | null, string | null | undefined, string | null>;
+  repo_synced_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** Why the last sync failed; null after a sync that worked. */
+  repo_sync_error: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface EnvironmentsTable {

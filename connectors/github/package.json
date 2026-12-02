@@ -1,0 +1,29 @@
+{
+  "name": "@chainwright/github",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The GitHub connector: signs in as the Chainwright GitHub App, reads repositories and pulls them into commit checkouts that projects take their flows from.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@chainwright/connector-sdk": "0.1.0",
+    "@chainwright/runs": "0.1.0"
+  }
+}

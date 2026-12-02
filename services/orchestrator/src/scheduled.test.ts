@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { commitFolder } from '@chainwright/runs';
 import { failRun, NO_FLOWS_ROOT, startScheduledRun } from './scheduled.js';
 import { createTestDb, pgSkip, type TestDb } from './test-support.js';
 
@@ -82,6 +83,48 @@ describe('starting scheduled runs', { skip: pgSkip }, () => {
     assert.equal(again.status, 'ready');
     assert.equal((await t.db.selectFrom('runs').select('id').where('schedule_id', '=', id).execute()).length, 1);
     assert.equal((await t.db.selectFrom('run_flows').select('id').where('run_id', '=', runId).execute()).length, 1);
+  });
+
+  it("reads a linked project's flows from the commit it was synced to, in CW_REPOS_DIR (ADR 0030)", async () => {
+    const commit = 'a'.repeat(40);
+    const linked = await t.db
+      .insertInto('projects')
+      .values({
+        slug: 'linked',
+        name: 'Linked',
+        flows_path: 'unused',
+        repo_provider: 'github',
+        repo_owner: 'acme',
+        repo_name: 'payments-tests',
+        repo_branch: 'main',
+        repo_path: 'tests',
+        repo_installation_id: '1',
+        repo_commit: commit,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const reposDir = join(root, 'repos');
+    await mkdir(join(commitFolder(reposDir, linked.id, commit), 'tests'), { recursive: true });
+    await writeFile(join(commitFolder(reposDir, linked.id, commit), 'tests', 'c.flow.yaml'), flow('t.c', ['smoke']));
+    const sched = await t.db
+      .insertInto('schedules')
+      .values({ project_id: linked.id, name: 'git-nightly', cron: '0 6 * * *', selection: JSON.stringify({ tags: ['smoke'] }), created_by: 'test' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    const runId = randomUUID();
+    // No CW_FLOWS_ROOT is needed for a linked project.
+    const start = await startScheduledRun(t.db, undefined, { scheduleId: sched.id, runId }, reposDir);
+    assert.equal(start.status, 'ready');
+    const flows = await t.db.selectFrom('run_flows').select('file').where('run_id', '=', runId).execute();
+    assert.deepEqual(flows.map((f) => f.file), ['c.flow.yaml']);
+
+    const noDir = randomUUID();
+    const refused = await startScheduledRun(t.db, root, { scheduleId: sched.id, runId: noDir });
+    assert.equal(refused.status, 'not_run');
+    const run = await t.db.selectFrom('runs').select(['status', 'message']).where('id', '=', noDir).executeTakeFirstOrThrow();
+    assert.equal(run.status, 'error');
+    assert.match(run.message ?? '', /takes its flows from acme\/payments-tests, but this service has no repositories folder\. Set CW_REPOS_DIR/);
   });
 
   it('stores a run in error, saying how to fix it, when the environment is gone', async () => {

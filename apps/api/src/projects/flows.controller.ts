@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { createCompiler, type StepCompiler } from '@chainwright/author';
-import { projectFolder } from '@chainwright/runs';
+import { projectFlows } from '@chainwright/runs';
 import { findFlowFiles, listingOf, loadFlowFile, type FlowListing } from '@chainwright/engine';
 import { matchesTags, parseTagFilter } from '@chainwright/flow-schema';
 import { z } from 'zod';
@@ -42,7 +42,7 @@ type AuthorDraftBody = z.infer<typeof AuthorDraftBody>;
 
 const asList = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
-export { projectFolder } from '@chainwright/runs';
+export { projectFolder, projectFlows } from '@chainwright/runs';
 
 /** GET /v1/projects/:projectId/flows (build plan slice 1.6): the same entries as `cw list --json`. */
 @Controller('projects/:projectId/flows')
@@ -59,10 +59,10 @@ export class FlowsController {
     @Query(new ZodPipe(FlowsQuery, 'query string')) query: FlowsQuery,
   ): Promise<{ flows: FlowListing[] }> {
     const project = await findProject(this.db, ref, principal);
-    const folder = await projectFolder(this.config.flowsRoot, project);
+    const { folder, root } = await projectFlows(this.config, project);
     const filter = parseTagFilter(asList(query.tags), asList(query.excludeTags));
     const files = await findFlowFiles([folder], folder);
-    const loaded = await Promise.all(files.map((f) => loadFlowFile(f, folder, { root: this.config.flowsRoot })));
+    const loaded = await Promise.all(files.map((f) => loadFlowFile(f, folder, { root })));
     const matched = loaded.filter((l) => !l.flow || matchesTags(l.flow.tags, filter));
     return { flows: matched.map(listingOf) };
   }
@@ -75,8 +75,8 @@ export class FlowsController {
     @Query(new ZodPipe(FlowSourceQuery, 'query string')) query: FlowSourceQuery,
   ): Promise<FlowSource> {
     const project = await findProject(this.db, ref, principal);
-    const folder = await projectFolder(this.config.flowsRoot, project);
-    return readFlowSource(folder, this.config.flowsRoot, query.file);
+    const { folder, root } = await projectFlows(this.config, project);
+    return readFlowSource(folder, root, query.file);
   }
 
   /** PUT /v1/projects/:projectId/flows/source (build plan slice 4.5): saves a flow file from the studio's editor. */
@@ -89,8 +89,16 @@ export class FlowsController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<FlowSource> {
     const project = await findProject(this.db, ref, principal);
-    const folder = await projectFolder(this.config.flowsRoot, project);
-    const { created, source } = await writeFlowSource(folder, this.config.flowsRoot, body.file, body.content, body.hash);
+    if (project.repo_provider) {
+      // Until studio saves become pull requests (build plan 5.3), the checkout is read-only: a save would be lost at the next pull.
+      throw new ApiError(
+        409,
+        'flows_from_git',
+        `Project "${project.slug}" takes its flows from ${project.repo_owner}/${project.repo_name}, so they cannot be saved here. Change the flow in the repository, then sync the project.`,
+      );
+    }
+    const { folder, root } = await projectFlows(this.config, project);
+    const { created, source } = await writeFlowSource(folder, root, body.file, body.content, body.hash);
     await writeAudit(this.db, principal, {
       action: created ? 'flow.create' : 'flow.update',
       targetType: 'flow',
@@ -110,7 +118,7 @@ export class FlowsController {
   @RequireAction('flows.author')
   async author(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(AuthorDraftBody)) body: AuthorDraftBody): Promise<DraftOutcome> {
     const project = await findProject(this.db, ref, principal);
-    const folder = await projectFolder(this.config.flowsRoot, project);
+    const { folder, root } = await projectFlows(this.config, project);
     const values = { envKeys: [] as string[], secretNames: [] as string[] };
     if (body.environment) {
       const env = await this.db
@@ -123,7 +131,7 @@ export class FlowsController {
       values.envKeys = Object.keys((env.config as { env?: Record<string, unknown> }).env ?? {});
       values.secretNames = env.secret_names;
     }
-    return authorDraft(folder, this.config.flowsRoot, body, values, this.compilerFor(project.slug));
+    return authorDraft(folder, root, body, values, this.compilerFor(project.slug));
   }
 
   private compilerFor(project: string): StepCompiler {

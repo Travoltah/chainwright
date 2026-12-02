@@ -12,7 +12,11 @@ import { DATABASE } from '../injection.js';
 import { TEMPORAL_CLIENT } from '../runs/temporal-executor.js';
 import { deleteTemporalSchedule } from '../schedules/schedules.controller.js';
 import { ZodPipe } from '../validation.js';
+import { removeProjectRepository } from '@chainwright/github';
+import type { ApiConfig } from '../config.js';
+import { API_CONFIG } from '../injection.js';
 import { findProject, isUniqueViolation } from './lookup.js';
+import { repositoryView, type RepositoryView } from './repository.js';
 
 const Slug = z
   .string()
@@ -40,6 +44,8 @@ export interface ProjectView {
   slug: string;
   name: string;
   flowsPath: string;
+  /** The repository the flows come from instead of flowsPath (ADR 0030), or null. */
+  repository: RepositoryView | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -50,6 +56,7 @@ export function projectView(p: Project): ProjectView {
     slug: p.slug,
     name: p.name,
     flowsPath: p.flows_path,
+    repository: repositoryView(p),
     createdAt: p.created_at.toISOString(),
     updatedAt: p.updated_at.toISOString(),
   };
@@ -62,6 +69,7 @@ export class ProjectsController {
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Optional() @Inject(TEMPORAL_CLIENT) private readonly temporal?: Client,
   ) {}
 
@@ -161,6 +169,7 @@ export class ProjectsController {
       });
       await trx.deleteFrom('projects').where('id', '=', project.id).execute();
     });
+    if (project.repo_provider) await removeProjectRepository(this.config.reposDir, project.id).catch(() => undefined);
     if (this.temporal) {
       const temporal = this.temporal;
       await Promise.all(

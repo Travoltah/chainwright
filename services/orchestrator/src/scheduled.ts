@@ -4,7 +4,7 @@
  * the flows folder as it is now, and the flows are snapshotted. A selection that can no longer run (a deleted
  * environment, a missing folder) still stores a run, ended in `error` with a message saying how to fix it.
  */
-import { notifyRun, prepareRun, projectFolder, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
+import { notifyRun, prepareRun, projectFlows, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { sql } from 'kysely';
 import type { ScheduledStart } from './types.js';
@@ -13,7 +13,12 @@ import type { ScheduledStart } from './types.js';
 export const NO_FLOWS_ROOT =
   'This orchestrator worker has no flows folder, so it cannot start scheduled runs. Set CW_FLOWS_ROOT on the orchestrator to the same flows folder the API reads, and restart it.';
 
-export async function startScheduledRun(db: Db, flowsRoot: string | undefined, input: { scheduleId: string; runId: string }): Promise<ScheduledStart> {
+export async function startScheduledRun(
+  db: Db,
+  flowsRoot: string | undefined,
+  input: { scheduleId: string; runId: string },
+  reposDir?: string,
+): Promise<ScheduledStart> {
   const schedule = await db
     .selectFrom('schedules')
     .innerJoin('projects', 'projects.id', 'schedules.project_id')
@@ -25,6 +30,11 @@ export async function startScheduledRun(db: Db, flowsRoot: string | undefined, i
       'schedules.project_id',
       'projects.slug',
       'projects.flows_path',
+      'projects.repo_provider',
+      'projects.repo_owner',
+      'projects.repo_name',
+      'projects.repo_path',
+      'projects.repo_commit',
     ])
     .where('schedules.id', '=', input.scheduleId)
     .executeTakeFirst();
@@ -71,9 +81,10 @@ export async function startScheduledRun(db: Db, flowsRoot: string | undefined, i
           `PATCH /v1/projects/${schedule.slug}/schedules/${schedule.name}.`,
       );
     }
-    if (flowsRoot === undefined) throw new RunSelectionError(409, 'no_flows_root', NO_FLOWS_ROOT);
-    const folder = await projectFolder(flowsRoot, { slug: schedule.slug, flows_path: schedule.flows_path });
-    const prepared = await prepareRun(request, folder, flowsRoot, schedule.slug);
+    if (!schedule.repo_provider && flowsRoot === undefined) throw new RunSelectionError(409, 'no_flows_root', NO_FLOWS_ROOT);
+    // A project linked to a repository reads the commit it was last synced to (ADR 0030).
+    const { folder, root } = await projectFlows({ flowsRoot, reposDir }, { ...schedule, id: schedule.project_id });
+    const prepared = await prepareRun(request, folder, root, schedule.slug);
     const groups = await db.transaction().execute(async (trx) => {
       // A repeated call replaces the snapshot it stored before; no step has run yet, suiteRun starts after this.
       await trx.deleteFrom('run_flows').where('run_id', '=', input.runId).execute();

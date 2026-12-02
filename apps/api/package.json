@@ -17,6 +17,7 @@
     "@chainwright/author": "0.1.0",
     "@chainwright/engine": "0.1.0",
     "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/github": "0.1.0",
     "@chainwright/runs": "0.1.0",
     "@chainwright/store": "0.1.0",
     "@nestjs/common": "12.6.0",

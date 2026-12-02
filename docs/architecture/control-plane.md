@@ -31,6 +31,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `DELETE /tokens/:tokenId` | Revoke a token | Admin | 1.4 |
 | `GET /projects`, `POST /projects` | List and create projects (built) | Viewer / Admin (all projects) | 1.5 |
 | `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project (built) | Viewer / Admin / Owner | 1.5 |
+| `GET /projects/:projectId/repository`, `PUT`, `DELETE` | Read, link or unlink the GitHub repository the flows come from (built) | Viewer / Admin / Admin | 5.2 |
+| `POST /projects/:projectId/repository/sync` | Pull the linked repository now (built) | Runner | 5.2 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
@@ -169,7 +171,8 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authori
 
 ## Flow sources (built in slice 1.6)
 
-Until Git sync (M5), a project's flows are a folder on the API's machine: `flowsPath` inside `CW_FLOWS_ROOT`.
+A project's flows are a folder on the API's machine, `flowsPath` inside `CW_FLOWS_ROOT`, unless the project is
+linked to a GitHub repository ([below](#flows-from-github-built-in-slice-52)).
 The orchestrator reads the same folder when a schedule fires, so give it the same `CW_FLOWS_ROOT`.
 In Compose, `CW_FLOWS_ROOT` is `/flows`, a read-only mount of `CW_FLOWS_DIR` (default: the repository's
 `examples` folder), so a project with `"flowsPath": "flows"` lists the example flows.
@@ -196,6 +199,39 @@ teardown step with its `id`, `name`, `channel`, `intent` and the `line` where it
   answers `404 flow_not_found`, so the API never says what exists elsewhere on its machine.
 - Files over 1 MB answer `413 flow_too_large`.
 - The answer includes `hash`, the SHA-256 of `content`; send it back when saving.
+
+### Flows from GitHub (built in slice 5.2)
+
+A project can take its flows from a GitHub repository instead of `flowsPath` ([ADR 0030](../adr/0030-flows-from-github.md)).
+The API signs in as the Chainwright GitHub App (`CW_GITHUB_APP_ID`, `CW_GITHUB_APP_PRIVATE_KEY_FILE`), which the
+repository's owner installs on the repositories Chainwright may read.
+
+- `PUT /v1/projects/:projectId/repository` (Admin) with `{ "owner": "acme", "repo": "payments-tests", "branch": "main",
+  "path": "flows" }` links it. `branch` defaults to the repository's default branch and `path` (the flows folder in
+  the repository) to its top. The API pulls the branch and checks the folder exists before it saves anything, and
+  answers the link: `provider`, `owner`, `repo`, `branch`, `path`, `commit` (the commit the flows come from),
+  `syncedAt` and `syncError`. Linking again changes the branch or folder; the project's `repository` field shows the
+  same object (null when not linked).
+- `POST .../repository/sync` (Runner) pulls now. The API also pulls every `CW_GIT_SYNC_SECONDS` (default 300).
+  A failed pull keeps the flows of the last good commit and records why in `syncError`.
+- `DELETE .../repository` (Admin) unlinks: the flows come from `flowsPath` again and the checkouts are removed.
+- Each pulled commit is checked out whole into its own folder in `CW_REPOS_DIR` before the project moves to it, so
+  listings and runs never see a half-updated folder. Symbolic links in the repository are written as plain files.
+  Listings, the flow view, runs and schedules all read the commit in `repository.commit`; the orchestrator needs
+  the same `CW_REPOS_DIR`.
+- Saving a flow of a linked project answers `409 flows_from_git` until studio saves become pull requests (5.3).
+
+| Answer | When |
+|---|---|
+| `409 github_not_configured` | The API has no GitHub App settings |
+| `409 app_not_installed` | The app is not installed on the repository (or it does not exist) |
+| `409 branch_not_found`, `409 repository_path_not_found` | The branch, or the folder at that commit, does not exist |
+| `409 app_auth` | GitHub refused the app's sign-in or access (wrong id or key, or missing permission) |
+| `409 repository_not_synced`, `409 checkout_missing`, `409 no_repos_dir` | Flows of a linked project cannot be read on this service; the message says what to do |
+| `502 github_unreachable`, `502 fetch_failed` | GitHub or the pull failed; try again |
+| `404 no_repository` | The project is not linked |
+
+Linking and unlinking are written to the audit log (`project.repository.link`, `project.repository.unlink`).
 
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 
@@ -392,6 +428,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `run_steps.run_flow_id` and `run_steps.flow_step` for orchestrated runs ([ADR 0017](../adr/0017-orchestrated-runs.md)).
 `0005_schedules` (slice 2.8) adds `schedules` and `runs.schedule_id` ([ADR 0019](../adr/0019-schedules.md)).
 `0006_connector_outbox` (slice 5.1) adds `connector_outbox`, the connectors' outbox ([ADR 0029](../adr/0029-connector-sdk.md)).
+`0007_project_repositories` (slice 5.2) adds the `repo_*` columns of projects linked to a repository ([ADR 0030](../adr/0030-flows-from-github.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -399,7 +436,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at` | `flows_path` is a folder until Git sync (M5) |
+| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error` | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api` or `schedule` |
@@ -441,6 +478,10 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
 | `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing. The orchestrator needs the same folder for schedules |
+| `CW_REPOS_DIR` | Where linked repositories are mirrored and each pulled commit is checked out (default `.chainwright/repos`; `/repos` in the image). Give the orchestrator the same folder |
+| `CW_GITHUB_APP_ID`, `CW_GITHUB_APP_PRIVATE_KEY_FILE` | Optional. The Chainwright GitHub App's id and the path of its private key (`.pem`), read at start. Without them, projects cannot be linked to GitHub |
+| `CW_GITHUB_API_URL`, `CW_GITHUB_URL` | GitHub's REST API and clone addresses (defaults `https://api.github.com`, `https://github.com`); set both for GitHub Enterprise Server |
+| `CW_GIT_SYNC_SECONDS` | How often linked repositories are pulled (default `300`; `0` turns the background pull off; at least 30 otherwise) |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |

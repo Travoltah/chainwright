@@ -27,6 +27,9 @@
     },
     {
       "path": "../../services/orchestrator"
+    },
+    {
+      "path": "../../connectors/github"
     }
   ]
 }

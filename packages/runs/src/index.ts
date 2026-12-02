@@ -12,3 +12,4 @@ export {
   type StoredEvidence,
 } from './artifacts.js';
 export { prepareRun, projectFolder, RunSelectionError, type PreparedRun, type RunRequest, type RunSelection } from './selection.js';
+export { commitFolder, mirrorFolder, projectFlows, type FlowLocations, type ProjectFlows, type ProjectSource } from './sources.js';

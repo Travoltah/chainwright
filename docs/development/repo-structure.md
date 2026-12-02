@@ -55,6 +55,7 @@ chainwright/
 │        ├─ projects/
 │        │  ├─ lookup.ts      findProject() by id or slug, within the caller's scope
 │        │  ├─ projects.controller.ts  /v1/projects
+│        │  ├─ repository.ts  /v1/projects/:projectId/repository: link, sync, unlink; RepositorySync pulls on a timer
 │        │  └─ flows.controller.ts     GET /v1/projects/:projectId/flows
 │        ├─ openapi/
 │        │  ├─ schemas.ts     Response schemas (zod)
@@ -99,7 +100,7 @@ chainwright/
 │  │  └─ src/
 │  │     ├─ database.ts       Pool, waitForDatabase, migrateToLatest, plain startup errors
 │  │     ├─ types.ts          Kysely table types
-│  │     └─ migrations/       0001_initial … 0006_connector_outbox, listed in index.ts
+│  │     └─ migrations/       0001_initial … 0007_project_repositories, listed in index.ts
 │  ├─ flow-schema/            Flow file format (shared by every other package)
 │  │  └─ src/
 │  │     ├─ schema.ts         Zod schema for flows and steps, per channel
@@ -140,6 +141,13 @@ chainwright/
 │        │                      postgres.ts (Postgres driver), web.ts (Web channel, Playwright),
 │        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
+├─ connectors/
+│  └─ github/                 The GitHub connector (@chainwright/github, ADR 0030)
+│     └─ src/
+│        ├─ app.ts            GitHubApp: app JWT, installation tokens, repository and branch calls, plain errors
+│        ├─ mirror.ts         syncRepository(): bare mirror, one checkout per commit, pruning
+│        ├─ connector.ts      githubConnector(): health and the branch source (connector SDK)
+│        └─ testing.ts        startFakeGitHub(): a stand-in GitHub for tests (@chainwright/github/testing)
 ├─ services/
 │  ├─ llm-gateway/            LLM gateway HTTP service (@chainwright/llm-gateway, ADR 0021)
 │  │  ├─ Dockerfile
@@ -183,7 +191,7 @@ chainwright/
 
 ## Conventions
 
-- npm workspaces (`packages/*`, `apps/*`, `services/*`); TypeScript project references build them in dependency order with `tsc -b`.
+- npm workspaces (`packages/*`, `apps/*`, `services/*`, `connectors/*`); TypeScript project references build them in dependency order with `tsc -b`.
 - Each package compiles `src/` to `dist/`. Tests compile with the code and run from `dist/`.
 - `apps/api` alone compiles with `experimentalDecorators` and `emitDecoratorMetadata` (NestJS needs them; ADR 0016).
 - Package names use the `@chainwright/` scope and are private until publishing is planned.

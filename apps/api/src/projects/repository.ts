@@ -1,0 +1,308 @@
+/**
+ * Projects that take their flows from a GitHub repository (build plan slice 5.2, ADR 0030).
+ *
+ * - PUT    /v1/projects/:projectId/repository       links a repository (Admin): finds the app's installation, pulls
+ *                                                    the branch and checks it out before anything is saved.
+ * - GET    /v1/projects/:projectId/repository       shows the link, the commit the flows come from and the last sync.
+ * - POST   /v1/projects/:projectId/repository/sync  pulls now (Runner).
+ * - DELETE /v1/projects/:projectId/repository       unlinks; flows come from flowsPath again (Admin).
+ *
+ * RepositorySync also pulls every linked repository every CW_GIT_SYNC_SECONDS. A failed pull keeps the flows of the
+ * last good commit and records why it failed.
+ */
+import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Logger, Param, Post, Put, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { GitError, GitHubApp, GitHubError, isBranchName, removeProjectRepository, syncRepository } from '@chainwright/github';
+import { z } from 'zod';
+import { writeAudit } from '../audit.js';
+import { RequireAction } from '../auth/permissions.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
+import type { ApiConfig } from '../config.js';
+import type { Db } from '../db/database.js';
+import type { Project } from '../db/types.js';
+import { ApiError } from '../errors.js';
+import { API_CONFIG, DATABASE } from '../injection.js';
+import { ZodPipe } from '../validation.js';
+import { findProject } from './lookup.js';
+
+const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})$/;
+
+export const LinkRepositoryBody = z.strictObject({
+  owner: z.string().trim().regex(NAME, 'owner is the GitHub user or organisation, for example "acme"'),
+  repo: z
+    .string()
+    .trim()
+    .transform((r) => r.replace(/\.git$/, ''))
+    .pipe(z.string().regex(NAME, 'repo is the repository name, for example "payments-tests"')),
+  branch: z
+    .string()
+    .trim()
+    .refine(isBranchName, 'branch uses letters, digits, ".", "_", "-" and "/", for example "main"')
+    .optional(),
+  path: z
+    .string()
+    .trim()
+    .max(500)
+    .transform((p) => p.replace(/\\/g, '/').replace(/^\.\/?/, '').replace(/\/+$/, ''))
+    .refine((p) => !p.startsWith('/') && !/^[A-Za-z]:/.test(p), 'path is a folder inside the repository, so it cannot start with / or a drive letter')
+    .refine((p) => !p.split('/').includes('..'), 'path cannot contain ".." segments')
+    .optional(),
+});
+type LinkRepositoryBody = z.infer<typeof LinkRepositoryBody>;
+
+export interface RepositoryView {
+  provider: 'github';
+  owner: string;
+  repo: string;
+  branch: string;
+  /** The flows folder inside the repository; '' is its top. */
+  path: string;
+  /** The commit the project's flows come from. */
+  commit: string;
+  syncedAt: string | null;
+  /** Why the last pull failed; the flows still come from `commit`. Null after a pull that worked. */
+  syncError: string | null;
+}
+
+export function repositoryView(p: Project): RepositoryView | null {
+  if (p.repo_provider !== 'github' || !p.repo_owner || !p.repo_name || p.repo_branch === null || p.repo_path === null || !p.repo_commit) return null;
+  return {
+    provider: 'github',
+    owner: p.repo_owner,
+    repo: p.repo_name,
+    branch: p.repo_branch,
+    path: p.repo_path,
+    commit: p.repo_commit,
+    syncedAt: p.repo_synced_at ? new Date(p.repo_synced_at).toISOString() : null,
+    syncError: p.repo_sync_error,
+  };
+}
+
+const NOT_CONFIGURED =
+  'This API is not connected to GitHub. Create the Chainwright GitHub App, then set CW_GITHUB_APP_ID and CW_GITHUB_APP_PRIVATE_KEY_FILE on the API and restart it (see the GitHub guide).';
+
+/** A GitHub or Git failure as the API answers it. */
+function apiErrorFrom(err: unknown): ApiError {
+  if (err instanceof ApiError) return err;
+  if (err instanceof GitHubError) return new ApiError(err.status, err.code, err.message);
+  if (err instanceof GitError) {
+    const status = err.code === 'branch_not_found' ? 409 : err.code === 'git_missing' ? 503 : 502;
+    return new ApiError(status, err.code, err.message);
+  }
+  return new ApiError(502, 'sync_failed', `The repository could not be pulled: ${err instanceof Error ? err.message : String(err)}`);
+}
+
+@Injectable()
+export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger('RepositorySync');
+  private readonly running = new Map<string, Promise<Project>>();
+  private app: GitHubApp | undefined;
+  private timer: NodeJS.Timeout | undefined;
+  private round: Promise<void> | undefined;
+
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    if (!this.config.github || this.config.gitSyncSeconds === 0) return;
+    this.timer = setInterval(() => {
+      this.round ??= this.syncAll().finally(() => (this.round = undefined));
+    }, this.config.gitSyncSeconds * 1000);
+    this.timer.unref();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    clearInterval(this.timer);
+    await this.round;
+    await Promise.allSettled(this.running.values());
+  }
+
+  /** The GitHub App client; throws a plain 409 when the API has no app settings. */
+  github(): GitHubApp {
+    if (!this.config.github) throw new ApiError(409, 'github_not_configured', NOT_CONFIGURED);
+    try {
+      this.app ??= new GitHubApp(this.config.github);
+    } catch (err) {
+      throw apiErrorFrom(err);
+    }
+    return this.app;
+  }
+
+  /** Pulls the project's repository; one pull per project at a time. Records the result either way. */
+  sync(project: Project): Promise<Project> {
+    const current = this.running.get(project.id);
+    if (current) return current;
+    const job = this.pull(project).finally(() => this.running.delete(project.id));
+    this.running.set(project.id, job);
+    return job;
+  }
+
+  /** Pulls every linked repository, one after another. */
+  async syncAll(): Promise<void> {
+    const linked = await this.db.selectFrom('projects').selectAll().where('repo_provider', 'is not', null).execute();
+    for (const p of linked) {
+      await this.sync(p).catch((err: unknown) => this.logger.warn(`Project ${p.slug}: ${err instanceof Error ? err.message : String(err)}`));
+    }
+  }
+
+  private async pull(project: Project): Promise<Project> {
+    if (!project.repo_owner || !project.repo_name || !project.repo_branch || !project.repo_installation_id) {
+      throw new ApiError(404, 'no_repository', `Project "${project.slug}" is not linked to a repository.`);
+    }
+    try {
+      const app = this.github();
+      const token = await app.installationToken(project.repo_installation_id);
+      const result = await syncRepository({
+        reposDir: this.config.reposDir,
+        projectId: project.id,
+        cloneUrl: app.cloneUrl(project.repo_owner, project.repo_name),
+        branch: project.repo_branch,
+        token,
+      });
+      await requireFolder(result.folder, project.repo_path ?? '', `${project.repo_owner}/${project.repo_name}`, result.commit);
+      return await this.db
+        .updateTable('projects')
+        .set({ repo_commit: result.commit, repo_synced_at: new Date(), repo_sync_error: null })
+        .where('id', '=', project.id)
+        .where('repo_provider', 'is not', null)
+        .returningAll()
+        .executeTakeFirstOrThrow(() => new ApiError(404, 'no_repository', `Project "${project.slug}" was unlinked while it was being pulled.`));
+    } catch (err) {
+      const e = apiErrorFrom(err);
+      await this.db.updateTable('projects').set({ repo_sync_error: e.message }).where('id', '=', project.id).where('repo_provider', 'is not', null).execute();
+      throw e;
+    }
+  }
+}
+
+/** The flows folder must exist in the checkout. */
+async function requireFolder(checkout: string, path: string, repo: string, commit: string): Promise<void> {
+  const info = await stat(resolve(checkout, path)).catch(() => undefined);
+  if (!info?.isDirectory()) {
+    throw new ApiError(409, 'repository_path_not_found', `${repo} has no folder "${path}" at commit ${commit.slice(0, 7)}. Check the path, or leave it out to read flows from the whole repository.`);
+  }
+}
+
+@Controller('projects/:projectId/repository')
+export class RepositoryController {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(RepositorySync) private readonly repos: RepositorySync,
+  ) {}
+
+  @Get()
+  async get(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string): Promise<RepositoryView> {
+    const project = await findProject(this.db, ref, principal);
+    return this.viewOf(project);
+  }
+
+  @Put()
+  @RequireAction('projects.update')
+  async link(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(LinkRepositoryBody)) body: LinkRepositoryBody): Promise<RepositoryView> {
+    const project = await findProject(this.db, ref, principal);
+    const app = this.repos.github();
+    const path = body.path ?? '';
+    let installation: string;
+    let branch: string;
+    let commit: string;
+    try {
+      installation = await app.installationFor(body.owner, body.repo);
+      branch = body.branch ?? (await app.repository(body.owner, body.repo, installation)).defaultBranch;
+      // A different repository starts from an empty mirror.
+      if (project.repo_owner !== body.owner || project.repo_name !== body.repo) await removeProjectRepository(this.config.reposDir, project.id);
+      const result = await syncRepository({
+        reposDir: this.config.reposDir,
+        projectId: project.id,
+        cloneUrl: app.cloneUrl(body.owner, body.repo),
+        branch,
+        token: await app.installationToken(installation),
+      });
+      await requireFolder(result.folder, path, `${body.owner}/${body.repo}`, result.commit);
+      commit = result.commit;
+    } catch (err) {
+      throw apiErrorFrom(err);
+    }
+
+    const row = await this.db.transaction().execute(async (trx) => {
+      const updated = await trx
+        .updateTable('projects')
+        .set({
+          repo_provider: 'github',
+          repo_owner: body.owner,
+          repo_name: body.repo,
+          repo_branch: branch,
+          repo_path: path,
+          repo_installation_id: installation,
+          repo_commit: commit,
+          repo_synced_at: new Date(),
+          repo_sync_error: null,
+          updated_at: new Date(),
+        })
+        .where('id', '=', project.id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await writeAudit(trx, principal, {
+        action: 'project.repository.link',
+        targetType: 'project',
+        targetId: project.id,
+        details: { project: project.slug, repository: `${body.owner}/${body.repo}`, branch, path, commit },
+      });
+      return updated;
+    });
+    return this.viewOf(row);
+  }
+
+  @Post('sync')
+  @HttpCode(200)
+  @RequireAction('runs.start')
+  async sync(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string): Promise<RepositoryView> {
+    const project = await findProject(this.db, ref, principal);
+    this.viewOf(project);
+    return this.viewOf(await this.repos.sync(project));
+  }
+
+  @Delete()
+  @HttpCode(204)
+  @RequireAction('projects.update')
+  async unlink(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string): Promise<void> {
+    const project = await findProject(this.db, ref, principal);
+    const view = this.viewOf(project);
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('projects')
+        .set({
+          repo_provider: null,
+          repo_owner: null,
+          repo_name: null,
+          repo_branch: null,
+          repo_path: null,
+          repo_installation_id: null,
+          repo_commit: null,
+          repo_synced_at: null,
+          repo_sync_error: null,
+          updated_at: new Date(),
+        })
+        .where('id', '=', project.id)
+        .execute();
+      await writeAudit(trx, principal, {
+        action: 'project.repository.unlink',
+        targetType: 'project',
+        targetId: project.id,
+        details: { project: project.slug, repository: `${view.owner}/${view.repo}` },
+      });
+    });
+    await removeProjectRepository(this.config.reposDir, project.id).catch(() => undefined);
+  }
+
+  private viewOf(project: Project): RepositoryView {
+    const view = repositoryView(project);
+    if (!view) {
+      throw new ApiError(404, 'no_repository', `Project "${project.slug}" is not linked to a repository; its flows come from the folder "${project.flows_path}". Link one with PUT /v1/projects/${project.slug}/repository.`);
+    }
+    return view;
+  }
+}

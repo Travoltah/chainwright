@@ -56,8 +56,26 @@ export const Me = z.strictObject({
 export const CreatedToken = Token.extend({ token: z.string().describe('The token itself. Shown only in this response') });
 export const TokenList = z.strictObject({ tokens: z.array(Token) });
 
-export const Project = z
-  .strictObject({ id: Id, slug: z.string(), name: z.string(), flowsPath: z.string(), createdAt: Timestamp, updatedAt: Timestamp });
+export const Repository = z.strictObject({
+  provider: z.literal('github'),
+  owner: z.string(),
+  repo: z.string(),
+  branch: z.string(),
+  path: z.string().describe("The flows folder inside the repository; '' is its top"),
+  commit: z.string().describe('The commit the flows come from'),
+  syncedAt: Timestamp.nullable(),
+  syncError: z.string().nullable().describe('Why the last pull failed; the flows still come from `commit`'),
+});
+
+export const Project = z.strictObject({
+  id: Id,
+  slug: z.string(),
+  name: z.string(),
+  flowsPath: z.string(),
+  repository: Repository.nullable().describe('The repository the flows come from instead of flowsPath (ADR 0030)'),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
 export const ProjectList = z.strictObject({ projects: z.array(Project) });
 
 const Section = z.record(z.string(), z.unknown());

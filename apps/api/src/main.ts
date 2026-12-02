@@ -53,6 +53,10 @@ try {
   const flowsRoot = await stat(config.flowsRoot).catch(() => undefined);
   if (flowsRoot?.isDirectory()) console.log(`Reading project flows from ${config.flowsRoot}`);
   else console.warn(`CW_FLOWS_ROOT is ${config.flowsRoot}, which is not a folder. Flow listings will fail until it exists.`);
+  if (config.github) {
+    const every = config.gitSyncSeconds === 0 ? 'only when asked (CW_GIT_SYNC_SECONDS is 0)' : `every ${config.gitSyncSeconds} seconds`;
+    console.log(`Linked GitHub repositories are pulled into ${config.reposDir} ${every}.`);
+  }
   if (config.runExecutor === 'temporal') {
     console.log('Secrets for runs are read by the orchestrator workers (their CW_SECRETS_DIR).');
   } else if (config.secretsDir === undefined) {

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.2
-- **Last completed:** 5.1 Connector SDK and ADR 0029
+- **Next slice:** 5.2b
+- **Last completed:** 5.2 GitHub source (API) and ADR 0030
 
 ### Waiting on you
 
@@ -219,7 +219,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 
 - [x] **5.1 Connector SDK and ADR.** `packages/connector-sdk`: the connector interface, HMAC webhook
   verification, an outbox with retries and idempotency keys, and health checks.
-- [ ] **5.2 GitHub source (API).** A project links a repository through the GitHub App. The API clones and pulls it,
+- [x] **5.2 GitHub source (API).** A project links a repository through the GitHub App. The API clones and pulls it,
   each commit checked out in its own folder, and flows come from Git instead of a folder: listings, runs and
   schedules (the orchestrator reads the same checkouts). Saving a flow of a linked project is refused until 5.3.
   *Done when:* with a stand-in GitHub in the tests, linking a repository lists its flows, a new commit shows after a

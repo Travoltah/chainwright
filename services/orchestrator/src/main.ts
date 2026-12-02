@@ -30,6 +30,7 @@ try {
     ...(config.secretsDir !== undefined ? { secrets: new FolderSecretProvider(config.secretsDir) } : {}),
     ...(config.artifacts !== undefined ? { artifacts: new S3ArtifactStore(config.artifacts) } : {}),
     ...(config.flowsRoot !== undefined ? { flowsRoot: config.flowsRoot } : {}),
+    ...(config.reposDir !== undefined ? { reposDir: config.reposDir } : {}),
   });
   const served = config.queues.map((q) => QUEUES[q]).join(', ');
   console.log(

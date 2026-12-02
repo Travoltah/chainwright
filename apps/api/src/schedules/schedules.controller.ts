@@ -5,7 +5,7 @@
  */
 import { Body, Controller, Delete, Get, HttpCode, Inject, Logger, Optional, Param, Patch, Post } from '@nestjs/common';
 import { ScheduleNotFoundError, ScheduleOverlapPolicy, type Client, type ScheduleOptionsStartWorkflowAction, type ScheduleUpdateOptions, type Workflow } from '@temporalio/client';
-import { projectFolder, QUEUES, WORKFLOWS, type ScheduledRunInput } from '@chainwright/runs';
+import { projectFlows, QUEUES, WORKFLOWS, type ScheduledRunInput } from '@chainwright/runs';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -322,8 +322,8 @@ export class SchedulesController {
   /** Refuses a schedule that could not run now: an unknown environment, or a selection that matches nothing. */
   private async check(project: Project, environment: string | null, selection: ScheduleSelection): Promise<void> {
     if (environment !== null) await findEnvironment(this.db, project.id, project.slug, environment);
-    const folder = await projectFolder(this.config.flowsRoot, project);
-    await prepareRun(selection, folder, this.config.flowsRoot, project.slug);
+    const { folder, root } = await projectFlows(this.config, project);
+    await prepareRun(selection, folder, root, project.slug);
   }
 
   private async find(project: Project, ref: string): Promise<Schedule> {

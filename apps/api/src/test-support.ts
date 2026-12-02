@@ -3,6 +3,9 @@
  * (CI sets it) and are skipped otherwise. Not used by the app itself.
  */
 import { randomBytes } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -70,6 +73,10 @@ export async function startTestApi(
   options: {
     bootstrapToken?: string;
     flowsRoot?: string;
+    /** CW_REPOS_DIR; default: a fresh temporary folder. */
+    reposDir?: string;
+    /** The GitHub App settings, for example a stand-in GitHub's. */
+    github?: ApiConfig['github'];
     secretsDir?: string;
     secretProvider?: SecretProvider;
     executor?: RunMode;
@@ -88,11 +95,14 @@ export async function startTestApi(
     port: 0,
     db: settings,
     flowsRoot: options.flowsRoot ?? process.cwd(),
+    reposDir: options.reposDir ?? (await mkdtemp(join(tmpdir(), 'cw-api-repos-'))),
+    gitSyncSeconds: 0,
     runExecutor: executor,
     temporal: { address: 'unused', namespace: 'default' },
   };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
   if (options.secretsDir !== undefined) config.secretsDir = options.secretsDir;
+  if (options.github !== undefined) config.github = options.github;
 
   // Temporal mode: a local Temporal server and orchestrator workers in this process, sharing the database
   // and the secrets the API would use.
@@ -104,6 +114,7 @@ export async function startTestApi(
       connection: env.nativeConnection,
       db,
       flowsRoot: config.flowsRoot,
+      reposDir: config.reposDir,
       ...(secrets ? { secrets } : {}),
       ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     });

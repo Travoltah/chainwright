@@ -24,6 +24,7 @@ import { API_CONFIG, DATABASE } from './injection.js';
 import { OpenApiController } from './openapi/openapi.controller.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
 import type { Client } from '@temporalio/client';
@@ -62,6 +63,7 @@ export const CONTROLLERS = [
   MeController,
   TokensController,
   ProjectsController,
+  RepositoryController,
   EnvironmentsController,
   FlowsController,
   ProjectRunsController,
@@ -92,6 +94,7 @@ class AppModule {
         { provide: ARTIFACT_STORE, useValue: artifacts },
         RunEventHub,
         RunWatcher,
+        RepositorySync,
         ...(temporal !== undefined
           ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]
           : [InProcessRunExecutor, { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor }]),

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -139,6 +142,40 @@ describe('loadConfig', () => {
     assert.equal(config.db.port, 6543);
     assert.equal(config.db.database, 'cw');
     assert.equal(config.secretsDir, '/run/secrets');
+  });
+
+  it('reads the GitHub App and repository settings, with the key from a file', () => {
+    const plain = loadConfig(baseEnv);
+    assert.equal(plain.github, undefined);
+    assert.equal(plain.reposDir, resolve('.chainwright/repos'));
+    assert.equal(plain.gitSyncSeconds, 300);
+
+    // Not a real key: the settings only read the file; GitHubApp checks the key when it is first used.
+    const KEY = 'test key file contents\n';
+    const dir = mkdtempSync(join(tmpdir(), 'cw-gh-config-'));
+    try {
+      const keyFile = join(dir, 'app.pem');
+      writeFileSync(keyFile, KEY);
+      const config = loadConfig({ ...baseEnv, CW_GITHUB_APP_ID: '123456', CW_GITHUB_APP_PRIVATE_KEY_FILE: keyFile, CW_GITHUB_URL: 'https://git.acme.example/', CW_REPOS_DIR: dir, CW_GIT_SYNC_SECONDS: '0' });
+      assert.deepEqual(config.github, {
+        appId: '123456',
+        privateKey: KEY,
+        apiUrl: 'https://api.github.com',
+        gitUrl: 'https://git.acme.example',
+      });
+      assert.equal(config.reposDir, resolve(dir));
+      assert.equal(config.gitSyncSeconds, 0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    assert.throws(() => loadConfig({ ...baseEnv, CW_GITHUB_APP_ID: 'my-app' }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.match(e.message, /CW_GITHUB_APP_ID is "my-app"; set it to the GitHub App's id/);
+      assert.match(e.message, /CW_GITHUB_APP_PRIVATE_KEY_FILE is not set/);
+      return true;
+    });
+    assert.throws(() => loadConfig({ ...baseEnv, CW_GITHUB_APP_ID: '1', CW_GITHUB_APP_PRIVATE_KEY_FILE: join(tmpdir(), 'no-such-key.pem') }), /that file cannot be read/);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_GIT_SYNC_SECONDS: '5' }), /CW_GIT_SYNC_SECONDS is "5"; set it to 0 \(off\) or a whole number of seconds from 30 up/);
   });
 
   it('reads single sign-on settings, with Keycloak defaults', () => {

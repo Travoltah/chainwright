@@ -13,6 +13,7 @@ COPY packages/runs/package.json packages/runs/
 COPY packages/llm/package.json packages/llm/
 COPY packages/author/package.json packages/author/
 COPY packages/connector-sdk/package.json packages/connector-sdk/
+COPY connectors/github/package.json connectors/github/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
@@ -23,11 +24,14 @@ COPY packages packages
 COPY apps apps
 # The API's tests use the orchestrator, so the build compiles it; the runtime image does not include it.
 COPY services services
+COPY connectors connectors
 RUN npx tsc -b apps/api
 
 # ---------- runtime ----------
 FROM node:24-alpine
 ENV NODE_ENV=production
+# Git pulls the repositories that linked projects take their flows from (ADR 0030).
+RUN apk add --no-cache git
 WORKDIR /app
 COPY --from=build /repo/package.json /repo/package-lock.json ./
 COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
@@ -37,6 +41,7 @@ COPY --from=build /repo/packages/runs/package.json packages/runs/
 COPY --from=build /repo/packages/llm/package.json packages/llm/
 COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/packages/connector-sdk/package.json packages/connector-sdk/
+COPY --from=build /repo/connectors/github/package.json connectors/github/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/apps/studio/package.json apps/studio/
@@ -51,10 +56,14 @@ COPY --from=build /repo/packages/runs/dist packages/runs/dist
 # The studio's plain-English editor runs the AI Author through the LLM gateway (ADR 0027).
 COPY --from=build /repo/packages/llm/dist packages/llm/dist
 COPY --from=build /repo/packages/author/dist packages/author/dist
+COPY --from=build /repo/packages/connector-sdk/dist packages/connector-sdk/dist
+COPY --from=build /repo/connectors/github/dist connectors/github/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
 # Projects' flowsPath values are folders inside CW_FLOWS_ROOT; mount your flows here.
 ENV CW_FLOWS_ROOT=/flows
-RUN mkdir -p /flows
+# Mirrors and commit checkouts of linked repositories; share this folder with the orchestrator.
+ENV CW_REPOS_DIR=/repos
+RUN mkdir -p /flows /repos && chown node:node /repos
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \

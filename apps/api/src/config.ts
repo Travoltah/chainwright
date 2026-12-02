@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { StepCompiler } from '@chainwright/author';
 import type { JWTVerifyGetKey } from 'jose';
@@ -16,6 +17,12 @@ export interface ApiConfig {
   };
   /** Folder that every project's flowsPath is inside (CW_FLOWS_ROOT), as an absolute path. */
   flowsRoot: string;
+  /** Where linked repositories are mirrored and checked out (CW_REPOS_DIR), as an absolute path (ADR 0030). */
+  reposDir: string;
+  /** The Chainwright GitHub App (CW_GITHUB_*). Without it, projects cannot be linked to GitHub repositories. */
+  github?: { appId: string; privateKey: string; apiUrl: string; gitUrl: string };
+  /** How often linked repositories are pulled, in seconds (CW_GIT_SYNC_SECONDS); 0 turns the background pull off. */
+  gitSyncSeconds: number;
   /** First admin token, used to create real tokens. */
   bootstrapToken?: string;
   /** Folder the secret provider reads, one file per secret name. */
@@ -71,6 +78,31 @@ function readOptional(env: Env, name: string): string | undefined {
   return value === undefined || value === '' ? undefined : value;
 }
 
+/** The GitHub App settings, when CW_GITHUB_APP_ID is set. The private key is read from a file, never from a variable. */
+function readGitHub(env: Env, problems: string[]): ApiConfig['github'] {
+  const appId = readOptional(env, 'CW_GITHUB_APP_ID');
+  const keyFile = readOptional(env, 'CW_GITHUB_APP_PRIVATE_KEY_FILE');
+  if (appId === undefined && keyFile === undefined) return undefined;
+  if (appId === undefined || !/^\d+$/.test(appId)) {
+    problems.push(`CW_GITHUB_APP_ID is ${appId === undefined ? 'not set' : `"${appId}"`}; set it to the GitHub App's id, a number from the app's settings page.`);
+  }
+  let privateKey = '';
+  if (keyFile === undefined) problems.push('CW_GITHUB_APP_PRIVATE_KEY_FILE is not set. Set it to the path of the GitHub App\'s private key (.pem).');
+  else {
+    try {
+      privateKey = readFileSync(keyFile, 'utf8');
+    } catch {
+      problems.push(`CW_GITHUB_APP_PRIVATE_KEY_FILE is "${keyFile}", but that file cannot be read. Check the path and that the API can read it.`);
+    }
+  }
+  const apiUrl = readOptional(env, 'CW_GITHUB_API_URL') ?? 'https://api.github.com';
+  const gitUrl = readOptional(env, 'CW_GITHUB_URL') ?? 'https://github.com';
+  for (const [name, value] of [['CW_GITHUB_API_URL', apiUrl], ['CW_GITHUB_URL', gitUrl]] as const) {
+    if (!/^(https?|file):\/\/\S+/.test(value)) problems.push(`${name} is "${value}"; set it to a URL such as https://github.com.`);
+  }
+  return { appId: appId ?? '', privateKey, apiUrl: apiUrl.replace(/\/+$/, ''), gitUrl: gitUrl.replace(/\/+$/, '') };
+}
+
 /** Reads the API configuration. Database settings are separate fields, never a connection URL. */
 export function loadConfig(env: Env): ApiConfig {
   const problems: string[] = [];
@@ -89,6 +121,8 @@ export function loadConfig(env: Env): ApiConfig {
       database: readOptional(env, 'CW_DB_NAME') ?? 'chainwright',
     },
     flowsRoot: resolve(readOptional(env, 'CW_FLOWS_ROOT') ?? '.'),
+    reposDir: resolve(readOptional(env, 'CW_REPOS_DIR') ?? '.chainwright/repos'),
+    gitSyncSeconds: 300,
     runExecutor: 'in-process',
     temporal: {
       address: readOptional(env, 'CW_TEMPORAL_ADDRESS') ?? 'localhost:7233',
@@ -122,6 +156,14 @@ export function loadConfig(env: Env): ApiConfig {
     if (!/^https?:\/\/[^\s/]+/.test(gatewayUrl)) problems.push(`CW_GATEWAY_URL is "${gatewayUrl}"; set it to the LLM gateway's address, such as http://llm-gateway:8090.`);
     if (readOptional(env, 'CW_GATEWAY_TOKEN') === undefined) problems.push('CW_GATEWAY_URL is set, but CW_GATEWAY_TOKEN is not. Set it to the gateway token, so the API can call the AI Author.');
     config.gatewayUrl = gatewayUrl.replace(/\/+$/, '');
+  }
+  const github = readGitHub(env, problems);
+  if (github) config.github = github;
+  const syncRaw = readOptional(env, 'CW_GIT_SYNC_SECONDS');
+  if (syncRaw !== undefined) {
+    const seconds = Number(syncRaw);
+    if (!Number.isInteger(seconds) || seconds < 0 || (seconds > 0 && seconds < 30)) problems.push(`CW_GIT_SYNC_SECONDS is "${syncRaw}"; set it to 0 (off) or a whole number of seconds from 30 up.`);
+    else config.gitSyncSeconds = seconds;
   }
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);
