@@ -47,6 +47,7 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/auth/oidc.test.ts` | Done-when for 4.1 (API): a Keycloak-signed viewer gets 403 changing an environment, before the database; admins pass; `GET /v1/me`; no role, expired, wrong audience or issuer, forged signature; fetching keys and an unreachable key set. A local key stands in for Keycloak |
 | `apps/studio/src/lib/dashboard.test.ts` | Dashboard view (4.7): pass rates rounded down and coloured, the 7, 30 and 90-day periods, business processes grouped by folder, result strips oldest first, the failed-step line and the headline numbers |
 | `apps/studio/e2e/cash-out.e2e.mjs` | **The M4 done-when, end to end** (`npm run test:e2e`, not part of `npm test`): Keycloak, the API, the studio and Chromium. A business tester signs in, writes an agent cash-out test in plain English (API and web steps), the AI Author writes the steps through a stand-in gateway and asks one question, which the tester answers; the test is saved as a valid flow, run against a stand-in core API and agent portal, and read (steps and evidence); after a failing run, the dashboard shows the pass rate, the failing test with its failed check and the recent runs, and a viewer reads it on a phone. See [Studio end-to-end test](#studio-end-to-end-test) |
+| `apps/studio/e2e/github.e2e.mjs` | **Tests from GitHub in the studio** (5.2b, `npm run test:e2e`): against the stand-in GitHub, an admin links a project in Project settings (a wrong folder is refused next to its field), the Tests page lists the repository's tests with branch and commit and offers no New test, a new commit appears after **Pull now**, a test from it runs and passes, the editor explains why it is closed, and unlinking goes back to the project folder |
 | `apps/studio/src/lib/builder.test.ts` | Done-when for 4.6 (logic): the diagram drawn from the YAML (columns, run order, summaries, problems on their step and line, unreadable YAML); steps dragged within and between columns, moved up, down and to another section, added, changed and removed, each written into the YAML with every other line unchanged; the step under the cursor. The builder was checked live in a browser (drag, add, type in the YAML, save, conflicts, viewer, phone, dark mode) |
 | `apps/studio/src/lib/editor.test.ts` | Done-when for 4.5 (logic): a flow as sentences with channels; an untouched file saved byte for byte (every example flow); swapping two steps only reorders lines; inline-list spacing kept; a changed intent clears the old details and the Author's comment; relabelling keeps hand-written details; adding, removing and reordering steps; a new test from sentences; ids and file names suggested; answers added to sentences. The editor was checked live with the real Author through the gateway |
 | `apps/api/src/projects/flow-write.test.ts` | Saving flows: create, refuse a second create, refuse a save over a newer change, only valid flows inside the folder, size limit, links; the Author on a draft (scripted model) with environment and dataset names, one step at a time, errors |
@@ -114,9 +115,10 @@ CI installs it with `--with-deps` before running the tests.
 
 ## Studio end-to-end test
 
-`npm run test:e2e` drives the studio in Chromium as a business tester would (`apps/studio/e2e/`). It starts the API
-and the studio itself (ports 3000 and 3001), with a fresh database, a temporary tests folder and one local server
-standing in for the LLM gateway, the core banking API and the agent portal, so it needs no model key. It needs
+`npm run test:e2e` drives the studio in Chromium as a business tester would (`apps/studio/e2e/`). Each test file
+starts the API and the studio itself (ports 3000 and 3001, one file at a time), with a fresh database, a temporary
+tests folder and local stand-ins: one server for the LLM gateway, the core banking API and the agent portal, so it
+needs no model key, and the stand-in GitHub from `@chainwright/github/testing` (Git must be installed). It needs
 Postgres (the `CW_TEST_PG_*` variables below) and Keycloak with the chainwright realm on http://localhost:8080
 (`KEYCLOAK_ADMIN_PASSWORD`); it creates the test users with `scripts/keycloak-dev-users.mjs`. Build first:
 

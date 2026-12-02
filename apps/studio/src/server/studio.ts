@@ -5,6 +5,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Me } from '../lib/access';
+import type { RepositoryView } from '../lib/repository';
 import { loadStudioConfig, type StudioConfig } from '../lib/config';
 import { needsRefresh, refreshSession } from '../lib/oidc';
 import type { NextRequest, NextResponse } from 'next/server';
@@ -72,6 +73,8 @@ export interface Project {
   slug: string;
   name: string;
   flowsPath: string;
+  /** The GitHub repository the flows come from, or null when they come from flowsPath (ADR 0030). */
+  repository: RepositoryView | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
 import { RunForm } from '../../../../components/runs';
+import { SyncRepositoryForm } from '../../../../components/forms';
 import { can } from '../../../../lib/access';
-import { count } from '../../../../lib/format';
+import { count, formatDate } from '../../../../lib/format';
+import { flowsSource, FROM_GIT_NOTE } from '../../../../lib/repository';
 import { channelName, filterFlows, flowHref, groupByFolder, groupByTag, isBroken, statusOf, tagCounts, titleOf, type FlowListing } from '../../../../lib/flows';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
@@ -10,12 +12,13 @@ export const dynamic = 'force-dynamic';
 
 type View = 'folder' | 'tag';
 
-export default async function TestsPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ by?: string; tag?: string; q?: string }> }) {
+export default async function TestsPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ by?: string; tag?: string; q?: string; repository?: string }> }) {
   const { projectId } = await params;
   const query = await searchParams;
   const view: View = query.by === 'tag' ? 'tag' : 'folder';
   const tag = query.tag?.trim() || undefined;
   const q = query.q?.trim() || undefined;
+  const repoEvent = query.repository;
   const here = `/projects/${encodeURIComponent(projectId)}/tests`;
   const me = await whoAmI(here);
   const { project, problem } = await loadProject(projectId, here);
@@ -29,6 +32,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
     );
   }
   const base = `/projects/${encodeURIComponent(project.slug)}/tests`;
+  const source = flowsSource(project);
   const res = await callApi<{ flows: FlowListing[] } | ApiErrorBody>(`/v1/projects/${encodeURIComponent(project.slug)}/flows`, here);
   const all = res.status === 200 ? (res.body as { flows: FlowListing[] }).flows : undefined;
 
@@ -66,12 +70,13 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
           <p className="eyebrow">{project.name}</p>
           <h1>Tests</h1>
           <p>
-            The flows in <span className="mono">{project.flowsPath}</span>
+            {source.text}
             {all ? `: ${count(all.length, 'flow')}${broken > 0 ? `, ${broken} broken` : ''}.` : '.'}
+            {project.repository?.syncedAt ? <span className="hint"> Pulled {formatDate(project.repository.syncedAt)}.</span> : null}
           </p>
         </div>
         <div className="actions">
-          {can(me, 'flows.write') ? (
+          {can(me, 'flows.write') && !project.repository ? (
             <a className="btn primary" href={`/projects/${encodeURIComponent(project.slug)}/editor`}>
               New test
             </a>
@@ -87,6 +92,22 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
         </div>
       </div>
 
+      {repoEvent === 'synced' ? (
+        <p className="notice" role="status">
+          Pulled the repository.
+        </p>
+      ) : null}
+      {project.repository ? (
+        <section className="card" aria-label="Where the tests come from">
+          {project.repository.syncError ? (
+            <p className="problem" role="alert">
+              The last pull failed, so these are the tests at the commit shown above. {project.repository.syncError}
+            </p>
+          ) : null}
+          <p className="hint">{FROM_GIT_NOTE}</p>
+          {mayRun ? <SyncRepositoryForm project={project.slug} back={here} /> : null}
+        </section>
+      ) : null}
       {!all ? (
         <p className="problem" role="alert">
           {(res.body as ApiErrorBody).error?.message ?? `The tests could not be loaded (HTTP ${res.status}).`}
@@ -135,7 +156,15 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
               <div className="empty">
                 <b>No tests yet</b>
                 <span>
-                  Add <span className="mono">.flow.yaml</span> files to <span className="mono">{project.flowsPath}</span> in the flows folder; they appear here.
+                  {project.repository ? (
+                    <>
+                      Add <span className="mono">.flow.yaml</span> files to the repository folder and push them; they appear here after the next pull.
+                    </>
+                  ) : (
+                    <>
+                      Add <span className="mono">.flow.yaml</span> files to <span className="mono">{project.flowsPath}</span> in the flows folder; they appear here.
+                    </>
+                  )}
                 </span>
               </div>
             </section>

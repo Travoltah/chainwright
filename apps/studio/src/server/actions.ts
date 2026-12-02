@@ -5,6 +5,7 @@
  */
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
+import { repositoryBody, repositoryErrors } from '../lib/repository';
 import { startRunBody } from '../lib/runs';
 import { callApi } from './studio';
 
@@ -44,6 +45,36 @@ export async function deleteProject(_prev: FormState, data: FormData): Promise<F
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}`, `/projects/${enc(project)}/settings`, { method: 'DELETE' });
   if (res.status !== 204) return { errors: errorsFromApi(res.status, res.body) };
   redirect(`/?deleted=${enc(project)}`);
+}
+
+/** Links the project to a GitHub repository, or changes the link. The API pulls it and checks the folder first. */
+export async function linkRepository(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const values = { repository: text(data, 'repository'), branch: text(data, 'branch'), path: text(data, 'path') };
+  const here = `/projects/${enc(project)}/settings`;
+  const built = repositoryBody(values);
+  if (!built.body) return { errors: built.errors, values };
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository`, here, { method: 'PUT', body: built.body });
+  if (res.status !== 200) return { errors: repositoryErrors(res.status, res.body), values };
+  redirect(`${here}?repository=linked`);
+}
+
+/** Pulls the linked repository now instead of waiting for the next scheduled pull. */
+export async function syncRepositoryNow(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const back = text(data, 'back') || `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository/sync`, back, { method: 'POST' });
+  if (res.status !== 200) return { errors: repositoryErrors(res.status, res.body) };
+  redirect(`${back}${back.includes('?') ? '&' : '?'}repository=synced`);
+}
+
+/** Stops taking flows from GitHub; the project reads its tests folder again. */
+export async function unlinkRepository(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository`, here, { method: 'DELETE' });
+  if (res.status !== 204) return { errors: repositoryErrors(res.status, res.body) };
+  redirect(`${here}?repository=unlinked`);
 }
 
 export async function saveEnvironment(_prev: FormState, data: FormData): Promise<FormState> {

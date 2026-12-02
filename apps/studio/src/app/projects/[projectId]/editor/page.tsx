@@ -3,6 +3,7 @@ import { FlowEditor } from '../../../../components/FlowEditor';
 import { Shell } from '../../../../components/Shell';
 import { can, notAllowed } from '../../../../lib/access';
 import type { FlowListing } from '../../../../lib/flows';
+import { FROM_GIT_NOTE } from '../../../../lib/repository';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +42,16 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
         {crumbs}
         <p className="problem" role="alert">
           {notAllowed(me, 'change tests')}
+        </p>
+      </Shell>
+    );
+  }
+  if (project.repository) {
+    return (
+      <Shell me={me} project={project} current="tests">
+        {crumbs}
+        <p className="problem" role="alert">
+          {FROM_GIT_NOTE}
         </p>
       </Shell>
     );

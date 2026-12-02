@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.2b
-- **Last completed:** 5.2 GitHub source (API) and ADR 0030
+- **Next slice:** 5.3
+- **Last completed:** 5.2b GitHub source in the studio and Compose
 
 ### Waiting on you
 
@@ -224,7 +224,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
   schedules (the orchestrator reads the same checkouts). Saving a flow of a linked project is refused until 5.3.
   *Done when:* with a stand-in GitHub in the tests, linking a repository lists its flows, a new commit shows after a
   sync, a run uses the synced commit, and unlinking goes back to the folder.
-- [ ] **5.2b GitHub source in the studio and Compose.** Link, sync and unlink a repository from the studio; the
+- [x] **5.2b GitHub source in the studio and Compose.** Link, sync and unlink a repository from the studio; the
   tests page says where flows come from; Compose shares the checkouts between the API and the orchestrator; a guide
   to creating the GitHub App.
 - [ ] **5.3 Studio edits as pull requests.** Saving in the studio commits to a branch and opens a PR; AI changes are labelled.

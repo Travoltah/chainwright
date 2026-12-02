@@ -1,0 +1,106 @@
+# Tests from GitHub
+
+A project can take its tests from a branch of a GitHub repository instead of a folder on the API's machine. Your
+team keeps flow files where it reviews code; Chainwright pulls the branch every few minutes and runs the tests at
+the commit it pulled. How it works is in [ADR 0030](../adr/0030-flows-from-github.md).
+
+You need:
+
+1. a **Chainwright GitHub App** for your organisation (once);
+2. the app's id and private key on the API;
+3. the app installed on the repositories that hold tests;
+4. each project linked to its repository.
+
+## 1. Create the GitHub App
+
+On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App** (for an organisation:
+**Organisation settings → Developer settings → GitHub Apps**). Fill in:
+
+| Field | Value |
+|---|---|
+| GitHub App name | Anything unique, for example `Chainwright (Acme)` |
+| Homepage URL | Your studio's address, for example `https://chainwright.acme.example` |
+| Webhook | Untick **Active** for now (pull request triggers arrive in a later update) |
+| Repository permissions → **Contents** | Read-only |
+| Repository permissions → **Metadata** | Read-only (GitHub sets this itself) |
+| Where can this GitHub App be installed? | **Only on this account** |
+
+Select **Create GitHub App**. On the app's page:
+
+- note the **App ID** (a number);
+- under **Private keys**, select **Generate a private key**. Your browser downloads a `.pem` file. Treat it like a
+  password: anyone with it can read the repositories the app is installed on.
+
+Later updates (saving from the studio as pull requests, pull request checks) ask for more permissions on the same
+app: Pull requests, Commit statuses and webhooks. GitHub asks each installation to accept them.
+
+## 2. Give the API the app's id and key
+
+The API reads the key from a file, never from a variable or the database.
+
+**With Docker Compose** ([Compose guide](../operations/docker-compose.md)):
+
+```bash
+cp ~/Downloads/chainwright-acme.2026-12-02.private-key.pem deploy/compose/github/app.pem
+echo "CW_GITHUB_APP_ID=123456" >> deploy/compose/.env
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d api
+```
+
+Git ignores everything in `deploy/compose/github/` except its placeholder. Compose sets the key's path for the API
+only when `CW_GITHUB_APP_ID` is set, mounts the folder read-only, and shares the checkouts with the orchestrator in
+the `repos` volume.
+
+**Running the API yourself:**
+
+| Variable | Value |
+|---|---|
+| `CW_GITHUB_APP_ID` | The App ID |
+| `CW_GITHUB_APP_PRIVATE_KEY_FILE` | Path to the `.pem` file |
+| `CW_REPOS_DIR` | Folder for mirrors and checkouts (default `.chainwright/repos`). Give the orchestrator the same folder |
+| `CW_GIT_SYNC_SECONDS` | Seconds between pulls, default 300; `0` turns pulling off (people can still pull from the studio) |
+| `CW_GITHUB_API_URL`, `CW_GITHUB_URL` | Only for GitHub Enterprise Server, for example `https://github.acme.example/api/v3` and `https://github.acme.example` |
+
+The API needs Git (`git` on its path; the API image includes it). When the settings are wrong, the API stops at
+start-up and says which one to fix.
+
+## 3. Install the app on your repositories
+
+On the app's page, select **Install App**, choose the organisation, then **Only select repositories** and pick the
+repositories that hold tests. You can add more later in the organisation's **Settings → GitHub Apps**.
+
+## 4. Link a project
+
+In the studio, open the project's **Project settings**. Under **Tests from GitHub** (Admins and Owners):
+
+- **Repository**: `owner/name`, for example `acme/payments-tests`, or paste its GitHub address;
+- **Branch**: leave empty for the repository's default branch;
+- **Tests folder in the repository**: for example `flows`; leave empty to read the whole repository.
+
+Select **Link repository**. Chainwright pulls the branch and checks the folder is there before it saves the link,
+so a mistake shows straight away next to its field. The project's **Tests** page then says where its tests come
+from, such as *The flows in acme/payments-tests/flows on GitHub, branch main, commit 660a266*.
+
+With the API: `PUT /v1/projects/<slug>/repository` with `{"owner": "acme", "repo": "payments-tests", "path": "flows"}`
+([control plane](../architecture/control-plane.md#flows-from-github-built-in-slice-52)).
+
+## Day to day
+
+- **New commits** appear within `CW_GIT_SYNC_SECONDS`. Runners and above can select **Pull now** on the Tests page
+  or in Project settings to pull straight away.
+- **Runs and schedules** use the commit shown on the Tests page. A run copies its flows when it starts, so a pull
+  during a run does not change it.
+- **Changing tests** happens in the repository for now: the studio's editor and visual builder are read-only for
+  a linked project. Saving from the studio as a pull request comes in a later update.
+- **Unlinking** (Project settings → **Unlink the repository**) sends the project back to its tests folder. Nothing
+  changes in the repository.
+
+## Problems
+
+| What you see | What to do |
+|---|---|
+| *This API is not connected to GitHub* | Set `CW_GITHUB_APP_ID` and the key file (step 2), then restart the API |
+| *The Chainwright GitHub App is not installed on …* | Install the app on that repository (step 3) |
+| *… has no folder "…"* | Check the folder name in the repository, or leave it empty |
+| *Branch … not found* | Check the branch name, or leave it empty for the default branch |
+| *The last pull failed* on the Tests page | The tests still come from the last good commit; the message says why. Fix it, then **Pull now** |
+| GitHub refuses the app's sign-in | The key file does not belong to that App ID, or the key was deleted on GitHub: generate a new key (step 1) |

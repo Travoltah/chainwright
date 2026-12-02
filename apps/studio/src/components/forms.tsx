@@ -6,7 +6,7 @@
 import { useActionState, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { secretField, settingField, slugify, type EnvironmentForm, type FormErrors, type FormState, type SettingRow } from '../lib/forms';
-import { createProject, deleteEnvironment, deleteProject, saveEnvironment, updateProject } from '../server/actions';
+import { createProject, deleteEnvironment, deleteProject, linkRepository, saveEnvironment, syncRepositoryNow, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -121,7 +121,7 @@ export function NewProjectForm() {
   );
 }
 
-export function ProjectSettingsForm({ project, name, flowsPath }: { project: string; name: string; flowsPath: string }) {
+export function ProjectSettingsForm({ project, name, flowsPath, linked = false }: { project: string; name: string; flowsPath: string; linked?: boolean }) {
   const [state, action] = useActionState(updateProject, initial);
   const f = state.errors?.fields ?? {};
   return (
@@ -132,12 +132,78 @@ export function ProjectSettingsForm({ project, name, flowsPath }: { project: str
       <Field id="name" label="Name" error={f['name']}>
         <input id="name" name="name" defaultValue={state.values?.['name'] ?? name} required aria-invalid={Boolean(f['name'])} aria-describedby={describedBy('name', f['name'])} />
       </Field>
-      <Field id="flowsPath" label="Tests folder" hint="The folder with this project's test files, inside the flows folder the API reads." error={f['flowsPath']}>
+      <Field
+        id="flowsPath"
+        label="Tests folder"
+        hint={linked ? 'Used again if you unlink the GitHub repository below.' : "The folder with this project's test files, inside the flows folder the API reads."}
+        error={f['flowsPath']}
+      >
         <input id="flowsPath" name="flowsPath" className="mono" defaultValue={state.values?.['flowsPath'] ?? flowsPath} required aria-invalid={Boolean(f['flowsPath'])} aria-describedby={describedBy('flowsPath', f['flowsPath'], true)} />
       </Field>
       <div className="actions">
         <Submit busy="Saving…">Save changes</Submit>
       </div>
+    </form>
+  );
+}
+
+/** Link the project to a GitHub repository, or change which one, which branch or which folder. */
+export function RepositoryForm({ project, current }: { project: string; current?: { repository: string; branch: string; path: string } }) {
+  const [state, action] = useActionState(linkRepository, initial);
+  const f = state.errors?.fields ?? {};
+  const v = (name: 'repository' | 'branch' | 'path') => state.values?.[name] ?? current?.[name] ?? '';
+  return (
+    <form action={action} noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="repository" label="Repository" hint="owner/name, for example acme/payments-tests, or paste its GitHub address." error={f['repository']}>
+        <input id="repository" name="repository" className="mono" autoComplete="off" defaultValue={v('repository')} placeholder="acme/payments-tests" aria-invalid={Boolean(f['repository'])} aria-describedby={describedBy('repository', f['repository'], true)} />
+      </Field>
+      <Field id="branch" label="Branch" hint="Leave empty for the repository's default branch." error={f['branch']}>
+        <input id="branch" name="branch" className="mono" autoComplete="off" defaultValue={v('branch')} placeholder="main" aria-invalid={Boolean(f['branch'])} aria-describedby={describedBy('branch', f['branch'], true)} />
+      </Field>
+      <Field id="path" label="Tests folder in the repository" hint="For example flows. Leave empty to read the whole repository." error={f['path']}>
+        <input id="path" name="path" className="mono" autoComplete="off" defaultValue={v('path')} placeholder="flows" aria-invalid={Boolean(f['path'])} aria-describedby={describedBy('path', f['path'], true)} />
+      </Field>
+      <div className="actions">
+        <Submit busy="Pulling the repository…">{current ? 'Save the link' : 'Link repository'}</Submit>
+      </div>
+    </form>
+  );
+}
+
+/** Pull the linked repository now. `back` is the page to return to. */
+export function SyncRepositoryForm({ project, back }: { project: string; back: string }) {
+  const [state, action] = useActionState(syncRepositoryNow, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="back" value={back} />
+      <Submit className="btn" busy="Pulling…">
+        Pull now
+      </Submit>
+      <Problems errors={state.errors} />
+    </form>
+  );
+}
+
+export function UnlinkRepositoryForm({ project, flowsPath }: { project: string; flowsPath: string }) {
+  const [state, action] = useActionState(unlinkRepository, initial);
+  return (
+    <form action={action}>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <details>
+        <summary className="btn danger">Unlink the repository…</summary>
+        <p className="hint">
+          The project goes back to the tests in its folder, <span className="mono">{flowsPath}</span>. Nothing changes in the repository.
+        </p>
+        <div className="actions mt">
+          <Submit className="btn danger solid" busy="Unlinking…">
+            Yes, unlink it
+          </Submit>
+        </div>
+      </details>
     </form>
   );
 }

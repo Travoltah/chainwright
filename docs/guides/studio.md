@@ -58,6 +58,16 @@ about: a setting that holds a password (move it to Secrets), a secret name with 
 the same name, YAML that does not parse, or a slug the API refuses. **New environment** never replaces an existing
 environment with the same name. Viewers, Runners and Authors see the same pages read-only.
 
+### Tests from GitHub
+
+**Project settings → Tests from GitHub** links a project to a branch of a GitHub repository (Admins and Owners):
+the repository as `owner/name` or its address, an optional branch and an optional folder inside it. The studio
+pulls it and checks the folder before saving, and puts any problem next to its field. Once linked, the section
+shows the repository, branch and the commit the tests come from, with when it was pulled and why the last pull
+failed, if it did. **Pull now** (Runners and above) pulls straight away; **Change the repository, branch or folder**
+and **Unlink the repository** (back to the tests folder) are for Admins and Owners. Setting up the GitHub App comes
+first: see [Tests from GitHub](github.md).
+
 ## Dashboard
 
 A project opens on its **Dashboard**: how its tests have done in the last 7, 30 or 90 days (30 unless you pick
@@ -79,7 +89,8 @@ When a period has more than 500 runs, the dashboard counts the newest 500 and sa
 
 ## Tests
 
-A project's **Tests** page lists the flow files in its tests folder, grouped **By folder** (the top folder first)
+A project's **Tests** page lists the flow files in its tests folder, or in its GitHub repository when it is
+linked to one (the page says which, with the branch and commit, and offers **Pull now**), grouped **By folder** (the top folder first)
 or **By tag** (a test with two tags is in both groups; tests without tags, and broken ones, come last). Each test
 shows its channels, steps, data rows, tags and a status: **Ready**, a number of warnings, or **Broken** with its
 errors. Narrow the list with a tag, or search by name, id, file or tag (every word must match). The page address
@@ -95,7 +106,8 @@ Open a test to see it:
 
 Authors, Admins and Owners change a test with **Edit in plain English** or **Open in the visual builder** (both
 below). A broken test is fixed in the visual builder's YAML pane (**Fix it in the visual builder**). Everyone else
-can **See it as a diagram**.
+can **See it as a diagram**. Tests of a project linked to GitHub are changed in the repository: the studio shows
+them read-only and says so, until saving as a pull request arrives (build plan 5.3).
 
 ## Writing tests in plain English
 

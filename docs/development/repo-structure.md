@@ -18,8 +18,8 @@ chainwright/
 │  ├─ studio/                 Web studio (Next.js); see docs/guides/studio.md
 │  │  ├─ Dockerfile           Image for Compose (build from the repo root)
 │  │  ├─ tsconfig.json        For Next.js; tsconfig.lib.json compiles src/lib for the tests
-│  │  ├─ e2e/                 End-to-end test (npm run test:e2e): cash-out.e2e.mjs, stand-ins.mjs (gateway,
-│  │  │                       core API and agent portal stand-ins)
+│  │  ├─ e2e/                 End-to-end tests (npm run test:e2e): cash-out.e2e.mjs, github.e2e.mjs,
+│  │  │                       stand-ins.mjs (gateway, core API and agent portal stand-ins)
 │  │  └─ src/
 │  │     ├─ app/              Pages (projects, dashboard, tests, runs, environments, settings), the /auth/* routes,
 │  │     │                    /stream/runs/<id> (live events passed through) and a JUnit download route

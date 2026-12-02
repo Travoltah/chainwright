@@ -1,0 +1,102 @@
+/**
+ * A project's GitHub repository in the studio (build plan slice 5.2b, ADR 0030): reading what people type into the
+ * link form, and saying in plain words where a project's flows come from.
+ */
+import { noErrors, type FieldIssue, type FormErrors } from './forms.ts';
+
+/** The repository a project takes its flows from, as GET /v1/projects/:p/repository returns it. */
+export interface RepositoryView {
+  provider: 'github';
+  owner: string;
+  repo: string;
+  branch: string;
+  /** The flows folder inside the repository; '' is its top. */
+  path: string;
+  commit: string;
+  syncedAt: string | null;
+  /** Why the last pull failed; the flows still come from `commit`. */
+  syncError: string | null;
+}
+
+/** What the person typed into the link form. */
+export interface RepositoryForm {
+  repository: string;
+  branch: string;
+  path: string;
+}
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+/**
+ * `owner/repo` from what people paste: `acme/tests`, `https://github.com/acme/tests`, `github.com/acme/tests.git`
+ * or `git@github.com:acme/tests.git`. Undefined when it is none of those.
+ */
+export function parseRepository(input: string): { owner: string; repo: string } | undefined {
+  let s = input.trim();
+  s = s.replace(/^git@[^:]+:/, '');
+  s = s.replace(/^[a-z]+:\/\/[^/]+\//i, '');
+  s = s.replace(/^(www\.)?github\.com\//i, '');
+  s = s.replace(/\/+$/, '').replace(/\.git$/, '');
+  // A link to a page inside the repository (…/tree/main/flows) still names it in its first two parts.
+  const parts = s.split('/');
+  if (parts.length < 2) return undefined;
+  const [owner, repo] = parts as [string, string];
+  if (!NAME.test(owner) || !NAME.test(repo) || repo === '.' || repo === '..') return undefined;
+  return { owner, repo };
+}
+
+/** The body for PUT .../repository, or the problems that stop the studio sending it. */
+export function repositoryBody(form: RepositoryForm): { body?: { owner: string; repo: string; branch?: string; path?: string }; errors: FormErrors } {
+  const errors = noErrors();
+  const named = parseRepository(form.repository);
+  if (form.repository.trim() === '') errors.fields['repository'] = 'Enter the repository, for example acme/payments-tests.';
+  else if (!named) errors.fields['repository'] = 'Enter the repository as owner/name, for example acme/payments-tests, or paste its GitHub address.';
+  const branch = form.branch.trim();
+  if (branch !== '' && (/\s/.test(branch) || branch.includes('..') || branch.startsWith('-'))) {
+    errors.fields['branch'] = 'Enter a branch name such as main, or leave it empty for the default branch.';
+  }
+  const path = form.path.trim().replace(/^\.?\/+/, '').replace(/\/+$/, '');
+  if (path.split('/').includes('..')) errors.fields['path'] = 'The folder must be inside the repository, for example flows or tests/flows.';
+  if (!named || Object.keys(errors.fields).length > 0) return { errors };
+  return { body: { ...named, ...(branch ? { branch } : {}), ...(path ? { path } : {}) }, errors };
+}
+
+/** Puts the API's issues for PUT .../repository next to the form's fields (owner and repo share one field). */
+export function repositoryErrors(status: number, body: unknown): FormErrors {
+  const error = (body as { error?: { code?: string; message?: string; details?: { issues?: FieldIssue[] } } }).error;
+  const out = noErrors();
+  const issues = error?.details?.issues;
+  if (status === 400 && Array.isArray(issues) && issues.length > 0) {
+    for (const issue of issues) {
+      const head = issue.field.split('.')[0];
+      const field = head === 'owner' || head === 'repo' ? 'repository' : head === 'branch' || head === 'path' ? head : undefined;
+      if (field) out.fields[field] = out.fields[field] ? `${out.fields[field]} ${issue.message}` : issue.message;
+      else out.general.push(issue.message);
+    }
+    return out;
+  }
+  const message = error?.message ?? `The API answered ${status}. Try again.`;
+  // The API's own words say which part was wrong; put them by that field.
+  const field = { repository_not_found: 'repository', app_not_installed: 'repository', branch_not_found: 'branch', repository_path_not_found: 'path' }[error?.code ?? ''];
+  if (field) out.fields[field] = message;
+  else out.general.push(message);
+  return out;
+}
+
+/** Why a linked project's tests cannot be changed in the studio yet (slice 5.3 turns saves into pull requests). */
+export const FROM_GIT_NOTE = 'This project takes its tests from GitHub, so change them in the repository; Chainwright picks the change up at the next pull. Saving from the studio as a pull request comes in a later update.';
+
+/** The first seven characters of a commit, as GitHub shows it. */
+export const shortCommit = (sha: string): string => sha.slice(0, 7);
+
+/** `acme/tests`, with the folder when it is not the top: `acme/tests/flows`. */
+export function repositoryName(r: Pick<RepositoryView, 'owner' | 'repo' | 'path'>): string {
+  return r.path ? `${r.owner}/${r.repo}/${r.path}` : `${r.owner}/${r.repo}`;
+}
+
+/** One line for the top of the tests page: where the flows come from. */
+export function flowsSource(project: { flowsPath: string; repository?: RepositoryView | null }): { kind: 'folder' | 'git'; text: string } {
+  const r = project.repository;
+  if (!r) return { kind: 'folder', text: `The flows in ${project.flowsPath}` };
+  return { kind: 'git', text: `The flows in ${repositoryName(r)} on GitHub, branch ${r.branch}, commit ${shortCommit(r.commit)}` };
+}

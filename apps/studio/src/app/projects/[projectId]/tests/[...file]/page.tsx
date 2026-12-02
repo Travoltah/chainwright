@@ -3,6 +3,7 @@ import { Shell } from '../../../../../components/Shell';
 import { RunForm } from '../../../../../components/runs';
 import { can } from '../../../../../lib/access';
 import { count } from '../../../../../lib/format';
+import { FROM_GIT_NOTE } from '../../../../../lib/repository';
 import { annotate, channelName, folderOf, isBroken, issueCounts, statusOf, titleOf, yamlTokens, type FlowListing, type Issue } from '../../../../../lib/flows';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
 
@@ -93,6 +94,8 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
   const { lines, unplaced } = annotate(source.content, flow.issues);
   const phases = (['setup', 'steps', 'teardown'] as const).filter((p) => source.outline.some((s) => s.phase === p));
   const mayRun = can(me, 'runs.start') && status.tone !== 'bad';
+  // A linked project's tests change in the repository, not in the studio (ADR 0030).
+  const mayWrite = can(me, 'flows.write') && !project.repository;
   const environments = mayRun ? await environmentNames(project.slug, here) : [];
 
   return (
@@ -107,14 +110,15 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
         <span className={`pill ${status.tone}`}>{status.label}</span>
       </div>
 
+      {project.repository ? <p className="hint">{FROM_GIT_NOTE}</p> : null}
       <p className="actions">
-        {can(me, 'flows.write') ? (
+        {mayWrite ? (
           <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/editor?file=${encodeURIComponent(source.file)}`}>
             Edit in plain English
           </a>
         ) : null}
         <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/builder?file=${encodeURIComponent(source.file)}`}>
-          {can(me, 'flows.write') ? (isBroken(flow) ? 'Fix it in the visual builder' : 'Open in the visual builder') : 'See it as a diagram'}
+          {mayWrite ? (isBroken(flow) ? 'Fix it in the visual builder' : 'Open in the visual builder') : 'See it as a diagram'}
         </a>
       </p>
       {mayRun ? (

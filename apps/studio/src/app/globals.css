@@ -101,6 +101,8 @@ textarea { width: 100%; min-height: 150px; font-family: var(--f-mono); font-size
 .field input { width: 100%; }
 .field.wide { max-width: none; }
 .mt { margin-top: 10px; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.inline-form > .problem { flex-basis: 100%; }
 .work.signin { margin: 0 auto; max-width: 520px; padding-top: 12vh; }
 .err { color: var(--bad); font-size: 0.86em; }
 .rows { display: grid; gap: 8px; }

@@ -40,7 +40,7 @@ project take its flows from a GitHub repository. Requirements:
 4. **Where flows are, in one place.** `projectFlows()` in `packages/runs` returns a project's flows folder and the
    root no file may leave: the folder project's `CW_FLOWS_ROOT`, or the commit's checkout. The API (listings, flow
    view, runs, schedules) and the orchestrator (scheduled runs) both call it, so the orchestrator needs the same
-   `CW_REPOS_DIR` (5.2b shares it in Compose).
+   `CW_REPOS_DIR` (Compose shares it as the `repos` volume).
 5. **Pulling.** The API pulls every linked repository every `CW_GIT_SYNC_SECONDS` (default 300; 0 turns it off) and
    when someone asks (`POST .../repository/sync`, Runner). A failed pull keeps the last good commit and records why
    in `repo_sync_error`, shown with the repository. Pushes and pull requests triggering pulls arrive with webhooks in

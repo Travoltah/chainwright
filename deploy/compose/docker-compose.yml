@@ -125,10 +125,19 @@ services:
       # The studio's plain-English editor runs the AI Author through the gateway (ADR 0027).
       CW_GATEWAY_URL: http://llm-gateway:8090
       CW_GATEWAY_TOKEN: ${CW_GATEWAY_TOKEN}
+      # Projects linked to GitHub (ADR 0030): checkouts go in the repos volume, shared with the orchestrator.
+      CW_REPOS_DIR: /repos
+      # Optional: the Chainwright GitHub App (docs/guides/github.md). Set CW_GITHUB_APP_ID in .env and save the
+      # app's private key as deploy/compose/github/app.pem; without the id, GitHub stays off.
+      CW_GITHUB_APP_ID: ${CW_GITHUB_APP_ID:-}
+      CW_GITHUB_APP_PRIVATE_KEY_FILE: ${CW_GITHUB_APP_ID:+/run/chainwright/github/app.pem}
+      CW_GIT_SYNC_SECONDS: ${CW_GIT_SYNC_SECONDS:-300}
     volumes:
       # Writable: the studio's editor saves flow files here (ADR 0027). Point CW_FLOWS_DIR at your own tests folder.
       - ${CW_FLOWS_DIR:-../../examples}:/flows
       - ./secrets:/run/chainwright/secrets:ro
+      - ./github:/run/chainwright/github:ro
+      - repos:/repos
     depends_on:
       postgres:
         condition: service_healthy
@@ -156,6 +165,8 @@ services:
       CW_SECRETS_DIR: /run/chainwright/secrets
       # The same flows the API reads; runs started by schedules are prepared from them (ADR 0019).
       CW_FLOWS_ROOT: /flows
+      # The API's checkouts of linked repositories, for scheduled runs of projects linked to GitHub (ADR 0030).
+      CW_REPOS_DIR: /repos
       # Queues this worker serves; default all: flows,api,web,telco,mobile,perf
       CW_WORKER_QUEUES: ${CW_WORKER_QUEUES:-}
       # Evidence files (screenshots, transcripts) in the evidence service; links use the address browsers reach.
@@ -166,6 +177,7 @@ services:
     volumes:
       - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
       - ./secrets:/run/chainwright/secrets:ro
+      - repos:/repos:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -255,6 +267,7 @@ services:
 
 volumes:
   pg-data:
+  repos:
   evidence-data:
   ch-data:
   llm-gateway-data:
