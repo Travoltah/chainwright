@@ -227,7 +227,12 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 - [x] **5.2b GitHub source in the studio and Compose.** Link, sync and unlink a repository from the studio; the
   tests page says where flows come from; Compose shares the checkouts between the API and the orchestrator; a guide
   to creating the GitHub App.
-- [ ] **5.3 Studio edits as pull requests.** Saving in the studio commits to a branch and opens a PR; AI changes are labelled.
+- [ ] **5.3 Saves as pull requests (API).** Saving a flow of a linked project commits it to the person's own branch
+  and opens a pull request (later saves add commits to it); steps the AI Author wrote are labelled; the editor can
+  load the person's open version. *Done when:* against the stand-in GitHub, a save opens a PR, a second save adds a
+  commit to the same PR, an AI-written save is labelled, and a change made meanwhile on GitHub is refused.
+- [ ] **5.3b Saves as pull requests (studio).** The editor and visual builder work again for linked projects and
+  save as pull requests, showing a link to the PR; reopening a test loads your open version.
 - [ ] **5.4 GitHub trigger.** A pull request webhook runs the selected suite and reports a commit status check.
 - [ ] **5.5 Jira defects.** On a failed run, create or update a Jira issue with the failing step,
   plain-English cause and evidence links, with no duplicates (outbox idempotency); link it back to the run.
