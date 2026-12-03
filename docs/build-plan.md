@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.3
-- **Last completed:** 5.2b GitHub source in the studio and Compose
+- **Next slice:** 5.3b
+- **Last completed:** 5.3 Saves as pull requests (API) and ADR 0031
 
 ### Waiting on you
 
@@ -227,7 +227,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 - [x] **5.2b GitHub source in the studio and Compose.** Link, sync and unlink a repository from the studio; the
   tests page says where flows come from; Compose shares the checkouts between the API and the orchestrator; a guide
   to creating the GitHub App.
-- [ ] **5.3 Saves as pull requests (API).** Saving a flow of a linked project commits it to the person's own branch
+- [x] **5.3 Saves as pull requests (API).** Saving a flow of a linked project commits it to the person's own branch
   and opens a pull request (later saves add commits to it); steps the AI Author wrote are labelled; the editor can
   load the person's open version. *Done when:* against the stand-in GitHub, a save opens a PR, a second save adds a
   commit to the same PR, an AI-written save is labelled, and a change made meanwhile on GitHub is refused.

@@ -97,11 +97,10 @@ describe('flows from a GitHub repository (integration)', { skip: pgSkip }, () =>
     assert.equal(source.status, 200);
   });
 
-  it('refuses to save a flow of a linked project, because the next pull would lose it', async () => {
+  it('saves a flow of a linked project as a pull request, never into the checkout', async () => {
     const res = await call('PUT', '/v1/projects/payments/flows/source', { file: 'new.flow.yaml', content: flow('new', url), hash: null });
-    assert.equal(res.status, 409);
-    assert.equal(error(res).code, 'flows_from_git');
-    assert.match(error(res).message, /takes its flows from acme\/payments-tests/);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.deepEqual(await files(), ['cash-out.flow.yaml'], 'the checkout is unchanged');
   });
 
   it('shows a new commit after a sync (Runner may sync), and runs the synced flows', async () => {

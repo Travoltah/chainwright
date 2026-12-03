@@ -129,9 +129,16 @@ export const AuthorOutcome = z.strictObject({
     }),
   ),
 });
+const PullRequestRef = z.strictObject({
+  number: z.number().int(),
+  url: z.string().describe('The pull request on GitHub'),
+  branch: z.string().describe('The branch the change is committed to'),
+  base: z.string().describe('The branch it merges into'),
+});
+
 export const FlowSource = z.strictObject({
   file: z.string().describe('Path inside the project folder, with forward slashes'),
-  content: z.string().describe('The file as it is on disk'),
+  content: z.string().describe('The file as it is on disk, or in your open pull request with version=mine'),
   hash: z.string().describe('SHA-256 of the content; send it back when saving'),
   listing: FlowListing,
   description: z.string().nullable(),
@@ -146,6 +153,19 @@ export const FlowSource = z.strictObject({
       line: z.number().int().nullable().describe('1-based line where the step starts'),
     }),
   ),
+  pullRequest: PullRequestRef.nullable().optional().describe('With version=mine: your open pull request the content comes from, or null when you have none (ADR 0031)'),
+});
+
+/** A save of a project linked to GitHub: a commit on your branch and its pull request (ADR 0031). */
+export const PullRequestSave = z.strictObject({
+  file: z.string(),
+  content: z.string(),
+  hash: z.string().describe('SHA-256 of the saved content; send it back with the next save'),
+  commit: z.string().describe('The commit the save made on the branch'),
+  pullRequest: PullRequestRef.extend({
+    opened: z.boolean().describe('True when this save opened the pull request; false when it added a commit to your open one'),
+    labels: z.array(z.string()).describe('Labels this save added: chainwright on a new pull request, ai-authored when the AI Author wrote steps'),
+  }),
 });
 
 export const Run = z

@@ -199,6 +199,25 @@ export interface ConnectorOutboxTable {
   delivered_at: Timestamp | null;
 }
 
+/** A person's open pull request for one flow file of a project linked to GitHub (ADR 0031). */
+export interface FlowDraftsTable {
+  id: Generated<string>;
+  project_id: string;
+  /** Who saved, as the audit log names them (`user:alice`, `token:…`). */
+  actor: string;
+  /** The flow file inside the project's flows folder. */
+  file: string;
+  repo_owner: string;
+  repo_name: string;
+  /** The branch the pull request merges into: the project's branch when it was opened. */
+  base_branch: string;
+  branch: string;
+  pr_number: number;
+  pr_url: string;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 /** Every table the API owns. */
 export interface Database {
   projects: ProjectsTable;
@@ -210,6 +229,7 @@ export interface Database {
   run_flows: RunFlowsTable;
   schedules: SchedulesTable;
   connector_outbox: ConnectorOutboxTable;
+  flow_drafts: FlowDraftsTable;
 }
 
 export type Project = Selectable<ProjectsTable>;
@@ -223,3 +243,4 @@ export type ApiToken = Selectable<ApiTokensTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
 export type Schedule = Selectable<SchedulesTable>;
 export type OutboxRow = Selectable<ConnectorOutboxTable>;
+export type FlowDraft = Selectable<FlowDraftsTable>;

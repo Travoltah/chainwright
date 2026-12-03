@@ -136,7 +136,8 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', '/v1/projects/linked');
     assert.equal((await call('GET', '/v1/projects/linked/repository')).status, 200);
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 200);
-    assert.equal((await call('PUT', '/v1/projects/linked/flows/source', { file: 'x.flow.yaml', content: draft, hash: null })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/linked/flows/source', { file: 'x.flow.yaml', content: draft, hash: null })).status, 201);
+    assert.equal(((await call('GET', '/v1/projects/linked/flows/source?file=x.flow.yaml&version=mine')).body as { pullRequest: { number: number } }).pullRequest.number, 1);
     assert.equal((await call('DELETE', '/v1/projects/linked/repository')).status, 204);
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 404);
 

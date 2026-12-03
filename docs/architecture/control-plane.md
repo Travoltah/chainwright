@@ -219,7 +219,7 @@ repository's owner installs on the repositories Chainwright may read.
   listings and runs never see a half-updated folder. Symbolic links in the repository are written as plain files.
   Listings, the flow view, runs and schedules all read the commit in `repository.commit`; the orchestrator needs
   the same `CW_REPOS_DIR`.
-- Saving a flow of a linked project answers `409 flows_from_git` until studio saves become pull requests (5.3).
+- Saving a flow of a linked project makes a pull request instead of writing the checkout ([below](#saves-as-pull-requests-built-in-slice-53)).
 
 | Answer | When |
 |---|---|
@@ -232,6 +232,25 @@ repository's owner installs on the repositories Chainwright may read.
 | `404 no_repository` | The project is not linked |
 
 Linking and unlinking are written to the audit log (`project.repository.link`, `project.repository.unlink`).
+
+#### Saves as pull requests (built in slice 5.3)
+
+`PUT .../flows/source` on a linked project never writes the checkout ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
+The first save of a file by a person creates the branch `chainwright/<person>/<file>-<4 hex>` from the project
+branch's head on GitHub, commits the file and opens a pull request labelled `chainwright` (`201`). While that pull
+request is open, the same person's later saves of the file add commits to it (`200`); after it is merged or
+closed, the next save opens a new one. The answer is `file`, `content`, `hash`, `commit` and `pullRequest`
+(`number`, `url`, `branch`, `base`, `opened`, `labels`).
+
+- `hash` is the version the editor loaded: the file in the caller's open pull request, which
+  `GET .../flows/source?file=…&version=mine` returns with `pullRequest` (null when they have none), or else the
+  file at the branch head on GitHub. A different version answers `409 flow_changed`; `null` for a file that exists
+  answers `409 flow_exists`.
+- An optional `ai: { "model": "…", "steps": ["withdraw", …] }` names the steps the AI Author wrote; the pull
+  request gets the label `ai-authored`, and the commit message and description name them.
+- The flow must be valid, as for folder projects (`400 invalid_flow`). GitHub failures answer as when linking.
+- Audit log: `flow.pull_request`, with the branch, pull request, commit and any AI steps. The `flow_drafts` table
+  remembers each person's open pull request per file.
 
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 
@@ -429,6 +448,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0005_schedules` (slice 2.8) adds `schedules` and `runs.schedule_id` ([ADR 0019](../adr/0019-schedules.md)).
 `0006_connector_outbox` (slice 5.1) adds `connector_outbox`, the connectors' outbox ([ADR 0029](../adr/0029-connector-sdk.md)).
 `0007_project_repositories` (slice 5.2) adds the `repo_*` columns of projects linked to a repository ([ADR 0030](../adr/0030-flows-from-github.md)).
+`0008_flow_drafts` (slice 5.3) adds `flow_drafts`, each person's open pull request per flow file ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -444,6 +464,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
 | `connector_outbox` | `id`, `connector`, `operation`, `idempotency_key` (unique per connector), `project_id`, `payload` (jsonb), `status`, `attempts`, `max_attempts`, `next_attempt_at`, `locked_until`, `last_error`, `result` (jsonb), timestamps, `delivered_at` | One write to an outside service. `status`: `pending`, `delivering`, `delivered`, `dead`. Written and delivered by `packages/connector-sdk`; deleted with its project |
+| `flow_drafts` | `id`, `project_id`, `actor`, `file` (unique together), `repo_owner`, `repo_name`, `base_branch`, `branch`, `pr_number`, `pr_url`, timestamps | A person's pull request for one flow file of a linked project (ADR 0031); replaced when that pull request is merged or closed and they save again; deleted with its project |
 | `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |
 
 Run status `error` means the platform could not finish the run (for example, the server restarted

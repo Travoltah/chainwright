@@ -16,6 +16,18 @@ export interface FakeRepo {
   defaultBranch?: string;
 }
 
+/** A pull request the stand-in holds. */
+export interface FakePull {
+  number: number;
+  title: string;
+  body: string;
+  head: string;
+  base: string;
+  state: 'open' | 'closed';
+  merged: boolean;
+  labels: string[];
+}
+
 export interface FakeGitHub {
   apiUrl: string;
   /** file:// base the repositories are cloned from. */
@@ -32,6 +44,14 @@ export interface FakeGitHub {
   commitSymlink(fullName: string, path: string, target: string): string;
   /** Commits files (null deletes one) to a branch, creating the branch from the default one if needed; returns the commit. */
   commit(fullName: string, files: Record<string, string | null>, options?: { branch?: string; message?: string }): string;
+  /** A file's text on a branch, or undefined. */
+  fileAt(fullName: string, branch: string, path: string): string | undefined;
+  /** The commit messages on a branch, newest first. */
+  log(fullName: string, branch: string): string[];
+  /** The repository's pull requests, in the order they were opened. */
+  pulls(fullName: string): FakePull[];
+  /** Closes a pull request, as merged or not (merging does not change the base branch). */
+  closePull(fullName: string, number: number, options?: { merged?: boolean }): void;
   close(): Promise<void>;
 }
 
@@ -50,6 +70,7 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
   const tokens = new Map<string, string[]>();
   const live = new Map<string, string>();
   const calls: string[] = [];
+  const pulls = new Map<string, FakePull[]>();
 
   const jwtOk = (auth: string | undefined): boolean => {
     const m = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(auth ?? '');
@@ -65,13 +86,47 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
     return t !== undefined && live.get(t) === installationId;
   };
 
+  /** The blob id of `path` at `ref` in a bare repository, or undefined when it is not a file there. */
+  const blobAt = (bare: string, ref: string, path: string): string | undefined => {
+    try {
+      if (git(bare, ['cat-file', '-t', `${ref}:${path}`]) !== 'blob') return undefined;
+      return git(bare, ['rev-parse', `${ref}:${path}`]);
+    } catch {
+      return undefined;
+    }
+  };
+  const branchExists = (bare: string, branch: string): boolean => {
+    try {
+      git(bare, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const pullJson = (fullName: string, p: FakePull) => ({
+    number: p.number,
+    html_url: `https://github.example/${fullName}/pull/${p.number}`,
+    state: p.state,
+    merged: p.merged,
+    title: p.title,
+    head: { ref: p.head },
+    base: { ref: p.base },
+    labels: p.labels.map((name) => ({ name })),
+  });
+
   const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c: Buffer) => (raw += c.toString('utf8')));
+    req.on('end', () => handle(req, res, raw));
+  });
+  const handle = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, raw: string) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     calls.push(`${req.method} ${url.pathname}`);
     const json = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
     };
+    const input = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
     const auth = req.headers.authorization;
     const path = url.pathname.split('/').map(decodeURIComponent);
 
@@ -85,6 +140,50 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
       live.set(token, id);
       return json(201, { token, expires_at: new Date(Date.now() + 3_600_000).toISOString() });
     }
+    if (path[1] === 'repos' && req.method !== 'GET') {
+      const fullName = `${path[2]}/${path[3]}`;
+      const repo = repos.get(fullName);
+      if (!repo || !tokenOk(auth, repo.installationId)) return json(404, { message: 'Not Found' });
+      if (req.method === 'POST' && path[4] === 'git' && path[5] === 'refs') {
+        const ref = String(input['ref'] ?? '');
+        const sha = String(input['sha'] ?? '');
+        if (!ref.startsWith('refs/heads/') || branchExists(repo.bare, ref.slice('refs/heads/'.length))) return json(422, { message: 'Reference already exists' });
+        try {
+          git(repo.bare, ['update-ref', ref, sha]);
+        } catch {
+          return json(422, { message: 'Object does not exist' });
+        }
+        return json(201, { ref, object: { sha } });
+      }
+      if (req.method === 'PUT' && path[4] === 'contents') {
+        const file = path.slice(5).join('/');
+        const branch = String(input['branch'] ?? repo.defaultBranch);
+        if (!branchExists(repo.bare, branch)) return json(404, { message: 'Branch not found' });
+        const current = blobAt(repo.bare, `refs/heads/${branch}`, file);
+        const given = typeof input['sha'] === 'string' ? input['sha'] : undefined;
+        if (given !== current) return json(current && !given ? 422 : 409, { message: `${file} does not match ${given ?? '(none)'}` });
+        const content = Buffer.from(String(input['content'] ?? ''), 'base64').toString('utf8');
+        const sha = fake.commit(fullName, { [file]: content }, { branch, message: String(input['message'] ?? 'Update') });
+        return json(current ? 200 : 201, { content: { path: file, sha: blobAt(repo.bare, sha, file) }, commit: { sha } });
+      }
+      if (req.method === 'POST' && path[4] === 'pulls' && path.length === 5) {
+        const list = pulls.get(fullName) ?? [];
+        const head = String(input['head'] ?? '');
+        const base = String(input['base'] ?? '');
+        if (!branchExists(repo.bare, head) || !branchExists(repo.bare, base)) return json(422, { message: 'Validation Failed: head or base does not exist' });
+        if (list.some((p) => p.state === 'open' && p.head === head)) return json(422, { message: `A pull request already exists for ${head}.` });
+        const p: FakePull = { number: list.length + 1, title: String(input['title'] ?? ''), body: String(input['body'] ?? ''), head, base, state: 'open', merged: false, labels: [] };
+        pulls.set(fullName, [...list, p]);
+        return json(201, pullJson(fullName, p));
+      }
+      if (req.method === 'POST' && path[4] === 'issues' && path[6] === 'labels') {
+        const p = (pulls.get(fullName) ?? []).find((x) => x.number === Number(path[5]));
+        if (!p) return json(404, { message: 'Not Found' });
+        for (const l of (input['labels'] as string[] | undefined) ?? []) if (!p.labels.includes(l)) p.labels.push(l);
+        return json(200, p.labels.map((name) => ({ name })));
+      }
+      return json(404, { message: 'Not Found' });
+    }
     if (path[1] === 'repos' && req.method === 'GET') {
       const repo = repos.get(`${path[2]}/${path[3]}`);
       if (path[4] === 'installation') {
@@ -93,6 +192,19 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
       }
       if (!repo || !tokenOk(auth, repo.installationId)) return json(404, { message: 'Not Found' });
       if (path.length === 4) return json(200, { full_name: `${path[2]}/${path[3]}`, default_branch: repo.defaultBranch, private: true });
+      if (path[4] === 'contents') {
+        const file = path.slice(5).join('/');
+        const ref = url.searchParams.get('ref') ?? repo.defaultBranch;
+        const at = branchExists(repo.bare, ref) ? `refs/heads/${ref}` : ref;
+        const blob = blobAt(repo.bare, at, file);
+        if (!blob) return json(404, { message: 'Not Found' });
+        const content = execFileSync('git', ['cat-file', 'blob', blob], { cwd: repo.bare, env: GIT_ENV, windowsHide: true });
+        return json(200, { type: 'file', path: file, sha: blob, encoding: 'base64', content: content.toString('base64') });
+      }
+      if (path[4] === 'pulls' && path[5]) {
+        const p = (pulls.get(`${path[2]}/${path[3]}`) ?? []).find((x) => x.number === Number(path[5]));
+        return p ? json(200, pullJson(`${path[2]}/${path[3]}`, p)) : json(404, { message: 'Not Found' });
+      }
       if (path[4] === 'branches') {
         const branch = path.slice(5).join('/');
         try {
@@ -103,7 +215,7 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
       }
     }
     json(404, { message: 'Not Found' });
-  });
+  };
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as { port: number }).port;
 
@@ -157,12 +269,38 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
           return false;
         }
       })();
-      if (hasAny) git(repo.work, ['checkout', '--quiet', ...(has ? [branch] : ['-b', branch, repo.defaultBranch])]);
+      if (hasAny) {
+        // The API moves branches through the REST calls, so start from what the bare repository has.
+        git(repo.work, ['fetch', '--quiet', '--prune', 'origin']);
+        const remote = branchExists(repo.bare, branch) ? `origin/${branch}` : `origin/${repo.defaultBranch}`;
+        git(repo.work, ['checkout', '--quiet', '-B', branch, remote]);
+      }
+      void has;
       write(repo.work, files);
       git(repo.work, ['add', '-A']);
       git(repo.work, ['commit', '--quiet', '--allow-empty', '-m', opts.message ?? 'Change flows']);
       git(repo.work, ['push', '--quiet', '--force', 'origin', `HEAD:refs/heads/${branch}`]);
       return git(repo.work, ['rev-parse', 'HEAD']);
+    },
+    fileAt(fullName, branch, path) {
+      const repo = repos.get(fullName);
+      if (!repo) throw new Error(`No fake repository ${fullName}`);
+      const blob = blobAt(repo.bare, `refs/heads/${branch}`, path);
+      return blob === undefined ? undefined : execFileSync('git', ['cat-file', 'blob', blob], { cwd: repo.bare, env: GIT_ENV, encoding: 'utf8', windowsHide: true });
+    },
+    log(fullName, branch) {
+      const repo = repos.get(fullName);
+      if (!repo) throw new Error(`No fake repository ${fullName}`);
+      return git(repo.bare, ['log', '--format=%s', `refs/heads/${branch}`]).split('\n');
+    },
+    pulls(fullName) {
+      return [...(pulls.get(fullName) ?? [])];
+    },
+    closePull(fullName, number, opts = {}) {
+      const p = (pulls.get(fullName) ?? []).find((x) => x.number === number);
+      if (!p) throw new Error(`No pull request #${number} in ${fullName}`);
+      p.state = 'closed';
+      p.merged = opts.merged ?? false;
     },
     commitSymlink(fullName, path, target) {
       const repo = repos.get(fullName);

@@ -215,7 +215,8 @@ export const ROUTES: RouteDoc[] = [
     path: '/v1/projects/:projectId/flows/source',
     tag: 'Flows',
     summary: 'Read one flow file: its text, validation issues with lines, and an outline of its steps',
-    description: 'Only `*.flow.yaml` files inside the project folder are served. Use a `file` value from the flows list.',
+    description:
+      "Only `*.flow.yaml` files inside the project folder are served. Use a `file` value from the flows list. With `version=mine` on a project linked to GitHub, the file comes from the caller's open pull request when they have one (ADR 0031).",
     role: 'viewer',
     query: FlowSourceQuery,
     responses: {
@@ -230,14 +231,14 @@ export const ROUTES: RouteDoc[] = [
     tag: 'Flows',
     summary: 'Save a flow file from the studio editor',
     description:
-      'Send the `hash` the file had when you loaded it, or null to create a new file. The text must be a valid flow; steps with only a plain-English intent are fine. Written to the audit log (ADR 0027).',
+      'Send the `hash` the file had when you loaded it, or null to create a new file. The text must be a valid flow; steps with only a plain-English intent are fine. Written to the audit log (ADR 0027). For a project linked to GitHub the file is committed to your own branch with a pull request instead (ADR 0031): 201 opens it, 200 adds a commit to your open one; `ai` labels it ai-authored.',
     role: 'author',
     body: SaveFlowBody,
     responses: {
-      200: ok('Saved', S.FlowSource),
-      201: ok('Created', S.FlowSource),
+      200: ok('Saved, or added to your open pull request', S.FlowSource.or(S.PullRequestSave)),
+      201: ok('Created, or a pull request opened', S.FlowSource.or(S.PullRequestSave)),
       400: ok('The flow has errors (details.issues, with lines)', S.ErrorResponse),
-      409: ok('The file changed since it was loaded, already exists, the folder is read-only, or the flows come from a repository (flows_from_git)', S.ErrorResponse),
+      409: ok('The file changed since it was loaded (also on GitHub), already exists, or the folder is read-only', S.ErrorResponse),
     },
   },
   {

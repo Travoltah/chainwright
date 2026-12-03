@@ -36,3 +36,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0028](0028-visual-builder-yaml-source-of-truth.md) | The visual builder draws the YAML and writes back into it | Accepted |
 | [0029](0029-connector-sdk.md) | Connectors share one SDK, and every outside write goes through an outbox | Accepted |
 | [0030](0030-flows-from-github.md) | Projects take their flows from GitHub through the Chainwright GitHub App, one checkout per commit | Accepted |
+| [0031](0031-studio-saves-as-pull-requests.md) | Studio saves of projects linked to GitHub become pull requests, one per person and flow file | Accepted |

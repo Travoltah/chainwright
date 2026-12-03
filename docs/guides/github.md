@@ -21,7 +21,8 @@ On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub
 | GitHub App name | Anything unique, for example `Chainwright (Acme)` |
 | Homepage URL | Your studio's address, for example `https://chainwright.acme.example` |
 | Webhook | Untick **Active** for now (pull request triggers arrive in a later update) |
-| Repository permissions → **Contents** | Read-only |
+| Repository permissions → **Contents** | Read and write (saves from the studio are committed to their own branches) |
+| Repository permissions → **Pull requests** | Read and write (each save opens or adds to a pull request) |
 | Repository permissions → **Metadata** | Read-only (GitHub sets this itself) |
 | Where can this GitHub App be installed? | **Only on this account** |
 
@@ -31,8 +32,20 @@ Select **Create GitHub App**. On the app's page:
 - under **Private keys**, select **Generate a private key**. Your browser downloads a `.pem` file. Treat it like a
   password: anyone with it can read the repositories the app is installed on.
 
-Later updates (saving from the studio as pull requests, pull request checks) ask for more permissions on the same
-app: Pull requests, Commit statuses and webhooks. GitHub asks each installation to accept them.
+Chainwright never writes to the project's branch: changes go to branches named `chainwright/<person>/…` and
+reach the branch only when someone merges the pull request, so branch protection works as usual. Pull request
+checks (a later update) add Commit statuses and webhooks to the same app; GitHub asks each installation to accept
+new permissions. An app created with read-only Contents can be changed on its settings page.
+
+## Changes as pull requests
+
+Saving a test of a linked project commits it to your own branch and opens a pull request into the project's
+branch, labelled `chainwright` ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)). While it is open, your
+later saves of the same test add commits to it; once it is merged or closed, the next save opens a new one. When
+the AI Author wrote steps, the pull request is also labelled `ai-authored` and says which steps and model. The
+project runs its branch, so a change counts once it is merged and pulled. Until the studio's editor uses this
+(build plan 5.3b), saves as pull requests are made with the API: `PUT /v1/projects/<slug>/flows/source`
+([control plane](../architecture/control-plane.md#saves-as-pull-requests-built-in-slice-53)).
 
 ## 2. Give the API the app's id and key
 

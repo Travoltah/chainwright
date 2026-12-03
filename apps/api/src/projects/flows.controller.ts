@@ -15,12 +15,17 @@ import { API_CONFIG, DATABASE } from '../injection.js';
 import { ZodPipe } from '../validation.js';
 import { authorDraft, type DraftOutcome } from './author-draft.js';
 import { readFlowSource, writeFlowSource, type FlowSource } from './flow-file.js';
+import { linked, myVersion, saveAsPullRequest, type PullRequestSave, type PullRequestView } from './flow-pull-requests.js';
 import { findProject } from './lookup.js';
+import { RepositorySync } from './repository.js';
 
 const TagList = z.union([z.string(), z.array(z.string())]).optional();
 export const FlowsQuery = z.strictObject({ tags: TagList, excludeTags: TagList });
 type FlowsQuery = z.infer<typeof FlowsQuery>;
-export const FlowSourceQuery = z.strictObject({ file: z.string().min(1, 'give the flow file, for example payments/cash-out.flow.yaml') });
+export const FlowSourceQuery = z.strictObject({
+  file: z.string().min(1, 'give the flow file, for example payments/cash-out.flow.yaml'),
+  version: z.enum(['mine'], { message: 'version is "mine" (your open pull request), or leave it out' }).optional(),
+});
 type FlowSourceQuery = z.infer<typeof FlowSourceQuery>;
 
 const FlowFile = z.string().min(1, 'give the flow file, for example payments/cash-out.flow.yaml').max(500);
@@ -29,6 +34,13 @@ export const SaveFlowBody = z.strictObject({
   file: FlowFile,
   content: z.string(),
   hash: z.string().regex(/^[0-9a-f]{64}$/, 'send the hash the flow had when you loaded it, or null for a new file').nullable(),
+  /** Steps the AI Author wrote in this change; a pull request with any is labelled (ADR 0031). */
+  ai: z
+    .strictObject({
+      model: z.string().trim().min(1, 'ai.model is the model that wrote the steps').max(200),
+      steps: z.array(z.string().min(1).max(200)).max(500),
+    })
+    .optional(),
 });
 type SaveFlowBody = z.infer<typeof SaveFlowBody>;
 /** Body of POST /v1/projects/:projectId/flows/author. */
@@ -50,6 +62,7 @@ export class FlowsController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(RepositorySync) private readonly repos: RepositorySync,
   ) {}
 
   @Get()
@@ -73,10 +86,14 @@ export class FlowsController {
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
     @Query(new ZodPipe(FlowSourceQuery, 'query string')) query: FlowSourceQuery,
-  ): Promise<FlowSource> {
+  ): Promise<FlowSource & { pullRequest?: PullRequestView | null }> {
     const project = await findProject(this.db, ref, principal);
     const { folder, root } = await projectFlows(this.config, project);
-    return readFlowSource(folder, root, query.file);
+    if (query.version !== 'mine') return readFlowSource(folder, root, query.file);
+    // The editor asks for the caller's open pull request, when the project is linked and they have one (ADR 0031).
+    const mine = project.repo_provider ? await myVersion(this.db, this.repos.github(), linked(project), principal.actor, query.file) : undefined;
+    if (!mine) return { ...(await readFlowSource(folder, root, query.file)), pullRequest: null };
+    return { ...(await readFlowSource(folder, root, query.file, mine.content)), pullRequest: mine.pullRequest };
   }
 
   /** PUT /v1/projects/:projectId/flows/source (build plan slice 4.5): saves a flow file from the studio's editor. */
@@ -87,15 +104,29 @@ export class FlowsController {
     @Param('projectId') ref: string,
     @Body(new ZodPipe(SaveFlowBody)) body: SaveFlowBody,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<FlowSource> {
+  ): Promise<FlowSource | PullRequestSave> {
     const project = await findProject(this.db, ref, principal);
     if (project.repo_provider) {
-      // Until studio saves become pull requests (build plan 5.3), the checkout is read-only: a save would be lost at the next pull.
-      throw new ApiError(
-        409,
-        'flows_from_git',
-        `Project "${project.slug}" takes its flows from ${project.repo_owner}/${project.repo_name}, so they cannot be saved here. Change the flow in the repository, then sync the project.`,
-      );
+      // The checkout is never written: the save becomes a commit on the caller's branch and a pull request (ADR 0031).
+      const saved = await saveAsPullRequest(this.db, this.repos.github(), linked(project), principal, body);
+      await writeAudit(this.db, principal, {
+        action: 'flow.pull_request',
+        targetType: 'flow',
+        targetId: `${project.slug}/${saved.file}`,
+        details: {
+          project: project.slug,
+          file: saved.file,
+          repository: `${project.repo_owner}/${project.repo_name}`,
+          branch: saved.pullRequest.branch,
+          pullRequest: saved.pullRequest.number,
+          opened: saved.pullRequest.opened,
+          commit: saved.commit,
+          hash: saved.hash,
+          ...(body.ai ? { aiModel: body.ai.model, aiSteps: body.ai.steps } : {}),
+        },
+      });
+      res.status(saved.pullRequest.opened ? 201 : 200);
+      return saved;
     }
     const { folder, root } = await projectFlows(this.config, project);
     const { created, source } = await writeFlowSource(folder, root, body.file, body.content, body.hash);

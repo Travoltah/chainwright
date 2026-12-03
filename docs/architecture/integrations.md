@@ -93,8 +93,11 @@ repository's owner, kept in memory for its hour. Built so far:
 - **Health.** The connector's `health()` checks the app can sign in.
 - **Branch source.** `sources.branch` returns the commit a branch points at.
 
-The app needs read access to repository contents and metadata now; pull requests and commit statuses are added for
-slices 5.3 and 5.4. Creating the app and linking projects: [Tests from GitHub](../guides/github.md). The studio
+- **Saves as pull requests.** Saving a flow of a linked project commits it to the person's own branch and opens or
+  adds to their pull request, labelled `ai-authored` when the AI Author wrote steps
+  ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
+
+The app needs Contents and Pull requests (read and write) and Metadata; commit statuses are added for slice 5.4. Creating the app and linking projects: [Tests from GitHub](../guides/github.md). The studio
 links, pulls and unlinks from Project settings. Tests use `@chainwright/github/testing`, a stand-in GitHub on a local port with local bare
 repositories and a real key pair, so CI needs no GitHub account.
 

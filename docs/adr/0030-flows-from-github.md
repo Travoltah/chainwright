@@ -50,7 +50,7 @@ project take its flows from a GitHub repository. Requirements:
    link in the repository becomes a small text file and cannot point outside the checkout; the existing checks that
    keep flows and datasets inside the root still apply, with the checkout as the root. Branch names, owners, repository
    names and paths are checked before they reach Git.
-7. **Read-only until 5.3.** Saving a flow of a linked project answers `409 flows_from_git`: a file written into a
+7. **Read-only until 5.3** (superseded by [ADR 0031](0031-studio-saves-as-pull-requests.md), which turns saves into pull requests). Saving a flow of a linked project answered `409 flows_from_git`: a file written into a
    checkout would be lost at the next pull. Slice 5.3 turns studio saves into commits on a branch and a pull request.
 
 ## Consequences

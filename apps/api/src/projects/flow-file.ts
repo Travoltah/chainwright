@@ -6,7 +6,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { isInside, listingOf, loadFlowFile, type FlowListing } from '@chainwright/engine';
+import { isInside, listingOf, loadFlowFile, loadFlowText, type FlowListing } from '@chainwright/engine';
 import { parseFlow } from '@chainwright/flow-schema';
 import { ApiError } from '../errors.js';
 
@@ -57,18 +57,24 @@ export function checkFlowPath(file: string): string {
   return wanted;
 }
 
-/** Reads `file` (relative to `folder`, the project's flows folder) for the flow view. */
-export async function readFlowSource(folder: string, root: string, file: string): Promise<FlowSource> {
+/**
+ * Reads `file` (relative to `folder`, the project's flows folder) for the flow view. With `text`, that text is
+ * shown as the file instead of what is on disk (a person's open pull request, ADR 0031).
+ */
+export async function readFlowSource(folder: string, root: string, file: string, text?: string): Promise<FlowSource> {
   const wanted = checkFlowPath(file);
   const path = resolve(folder, wanted);
-  if (!(await isInside(folder, path))) throw notFound(wanted);
-  const info = await stat(path).catch(() => undefined);
-  if (!info?.isFile()) throw notFound(wanted);
-  if (info.size > MAX_FLOW_BYTES) {
-    throw new ApiError(413, 'flow_too_large', `${wanted} is ${Math.round(info.size / 1024)} KB; the studio shows flow files up to 1 MB. Split it into smaller flows.`);
+  if (text === undefined) {
+    if (!(await isInside(folder, path))) throw notFound(wanted);
+    const info = await stat(path).catch(() => undefined);
+    if (!info?.isFile()) throw notFound(wanted);
+    if (info.size > MAX_FLOW_BYTES) {
+      throw new ApiError(413, 'flow_too_large', `${wanted} is ${Math.round(info.size / 1024)} KB; the studio shows flow files up to 1 MB. Split it into smaller flows.`);
+    }
   }
 
-  const [content, loaded] = await Promise.all([readFile(path, 'utf8'), loadFlowFile(path, folder, { root })]);
+  const [content, loaded] =
+    text === undefined ? await Promise.all([readFile(path, 'utf8'), loadFlowFile(path, folder, { root })]) : [text, await loadFlowText(text, path, folder, { root })];
   const flow = loaded.flow;
   const outline: FlowOutlineStep[] = [];
   if (flow) {
@@ -97,13 +103,8 @@ function issueList(content: string): { field: string; message: string; line: num
     .map((i) => ({ field: i.path, message: i.message, line: i.line ?? null }));
 }
 
-/**
- * Saves a flow file (ADR 0027). `expectedHash` is the hash the editor loaded; null creates a new file. The text must
- * be a valid flow (steps that only have a plain-English intent are fine). Written to a temporary file in the same
- * folder and renamed, so a reader never sees half a file.
- */
-export async function writeFlowSource(folder: string, root: string, file: string, content: string, expectedHash: string | null): Promise<{ created: boolean; source: FlowSource }> {
-  const wanted = checkFlowPath(file);
+/** Refuses text that is too large or not a valid flow (steps that only have a plain-English intent are fine). */
+export function checkFlowContent(content: string): void {
   if (Buffer.byteLength(content, 'utf8') > MAX_FLOW_BYTES) {
     throw new ApiError(413, 'flow_too_large', 'The flow is larger than 1 MB. Split it into smaller flows.');
   }
@@ -111,6 +112,16 @@ export async function writeFlowSource(folder: string, root: string, file: string
   if (issues.length > 0) {
     throw new ApiError(400, 'invalid_flow', `The flow has ${issues.length} error${issues.length === 1 ? '' : 's'} and was not saved. ${issues.map((i) => `${i.field ? `${i.field}: ` : ''}${i.message}`).join('; ')}.`, { issues });
   }
+}
+
+/**
+ * Saves a flow file (ADR 0027). `expectedHash` is the hash the editor loaded; null creates a new file. The text must
+ * be a valid flow (steps that only have a plain-English intent are fine). Written to a temporary file in the same
+ * folder and renamed, so a reader never sees half a file.
+ */
+export async function writeFlowSource(folder: string, root: string, file: string, content: string, expectedHash: string | null): Promise<{ created: boolean; source: FlowSource }> {
+  const wanted = checkFlowPath(file);
+  checkFlowContent(content);
 
   const path = resolve(folder, wanted);
   if (!(await isInside(folder, path))) throw notFound(wanted);

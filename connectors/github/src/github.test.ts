@@ -140,3 +140,51 @@ describe('GitHub connector against a stand-in GitHub', () => {
     assert.equal(await readFile(file, 'utf8'), '../../../../../etc/passwd');
   });
 });
+
+describe('GitHub writes against a stand-in GitHub (branches, files, pull requests)', () => {
+  let gh: FakeGitHub;
+  let app: GitHubApp;
+  let head: string;
+
+  before(async () => {
+    gh = await startFakeGitHub();
+    head = gh.addRepo('acme/tests', { installationId: '5' }, { 'flows/a.flow.yaml': FLOW('A') });
+    app = new GitHubApp({ appId: gh.appId, privateKey: gh.privateKey, apiUrl: gh.apiUrl, gitUrl: gh.gitUrl });
+  });
+
+  after(async () => {
+    await gh?.close();
+  });
+
+  it('reads a file on a branch or commit, and says when it is not there', async () => {
+    const file = await app.fileAt('acme', 'tests', 'flows/a.flow.yaml', 'main', '5');
+    assert.equal(file?.content, FLOW('A'));
+    assert.match(file?.sha ?? '', /^[0-9a-f]{40}$/);
+    assert.deepEqual(await app.fileAt('acme', 'tests', 'flows/a.flow.yaml', head, '5'), file);
+    assert.equal(await app.fileAt('acme', 'tests', 'flows/none.flow.yaml', 'main', '5'), undefined);
+  });
+
+  it('commits to a new branch, opens a labelled pull request, and refuses a change based on an old version', async () => {
+    await app.createBranch('acme', 'tests', 'chainwright/alice/a-0001', head, '5');
+    const old = await app.fileAt('acme', 'tests', 'flows/a.flow.yaml', 'chainwright/alice/a-0001', '5');
+    const commit = await app.putFile('acme', 'tests', { path: 'flows/a.flow.yaml', branch: 'chainwright/alice/a-0001', content: FLOW('A2'), message: 'Update a', sha: old?.sha ?? '' }, '5');
+    assert.match(commit, /^[0-9a-f]{40}$/);
+    assert.equal(gh.fileAt('acme/tests', 'chainwright/alice/a-0001', 'flows/a.flow.yaml'), FLOW('A2'));
+    assert.equal(gh.fileAt('acme/tests', 'main', 'flows/a.flow.yaml'), FLOW('A'), 'the base branch is untouched');
+
+    await assert.rejects(
+      app.putFile('acme', 'tests', { path: 'flows/a.flow.yaml', branch: 'chainwright/alice/a-0001', content: FLOW('A3'), message: 'Again', sha: old?.sha ?? '' }, '5'),
+      (e: unknown) => e instanceof GitHubError && e.code === 'file_changed' && /changed on GitHub/.test(e.message),
+    );
+    await assert.rejects(app.createBranch('acme', 'tests', 'chainwright/alice/a-0001', head, '5'), /could not create the branch/);
+
+    const pr = await app.openPullRequest('acme', 'tests', { title: 'Update test: A', head: 'chainwright/alice/a-0001', base: 'main', body: 'From the studio' }, '5');
+    assert.deepEqual(pr, { number: 1, url: 'https://github.example/acme/tests/pull/1', state: 'open', merged: false });
+    await app.addLabels('acme', 'tests', 1, ['chainwright', 'ai-authored'], '5');
+    assert.deepEqual(gh.pulls('acme/tests')[0]?.labels, ['chainwright', 'ai-authored']);
+
+    gh.closePull('acme/tests', 1, { merged: true });
+    assert.deepEqual(await app.pullRequest('acme', 'tests', 1, '5'), { ...pr, state: 'closed', merged: true });
+    assert.equal(await app.pullRequest('acme', 'tests', 99, '5'), undefined);
+  });
+});

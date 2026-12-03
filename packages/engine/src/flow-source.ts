@@ -86,8 +86,16 @@ export interface LoadedFlow {
  * With `root`, datasets outside that folder are refused.
  */
 export async function loadFlowFile(file: string, cwd: string, options: { root?: string } = {}): Promise<LoadedFlow> {
+  return loadFlowText(await readFile(file, 'utf8'), file, cwd, options);
+}
+
+/**
+ * Validates a flow's text as if it were the file `file` (for example a version that is not on disk, such as a
+ * person's open pull request); datasets are read relative to that file, as {@link loadFlowFile} does.
+ */
+export async function loadFlowText(text: string, file: string, cwd: string, options: { root?: string } = {}): Promise<LoadedFlow> {
   const rel = (relative(cwd, file) || file).split(sep).join('/');
-  const parsed = parseFlow(await readFile(file, 'utf8'));
+  const parsed = parseFlow(text);
   const issues = [...parsed.issues];
   let rows: DataRow[] | undefined;
   let flow = parsed.flow;

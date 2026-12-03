@@ -56,7 +56,7 @@ describe('API database (integration)', { skip: enabled ? false : 'set CW_TEST_PG
       order by table_name`.execute(db);
     assert.deepEqual(
       rows.rows.map((r) => r.table_name),
-      ['api_tokens', 'audit_log', 'connector_outbox', 'environments', 'projects', 'run_flows', 'run_steps', 'runs', 'schedules'],
+      ['api_tokens', 'audit_log', 'connector_outbox', 'environments', 'flow_drafts', 'projects', 'run_flows', 'run_steps', 'runs', 'schedules'],
     );
   });
 

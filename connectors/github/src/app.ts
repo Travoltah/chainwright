@@ -17,7 +17,14 @@ export interface GitHubAppSettings {
   gitUrl: string;
 }
 
-export type GitHubErrorCode = 'app_auth' | 'app_not_installed' | 'repository_not_found' | 'branch_not_found' | 'github_unreachable' | 'github_error';
+export type GitHubErrorCode =
+  | 'app_auth'
+  | 'app_not_installed'
+  | 'repository_not_found'
+  | 'branch_not_found'
+  | 'file_changed'
+  | 'github_unreachable'
+  | 'github_error';
 
 /** A GitHub call failed. `status` is what the API answers: 409 for a setup to fix, 502 when GitHub itself failed. */
 export class GitHubError extends Error {
@@ -29,6 +36,19 @@ export class GitHubError extends Error {
     super(message);
     this.name = 'GitHubError';
   }
+}
+
+/** A file on a branch, as the contents API returns it. `sha` is the blob's id, needed to change the file. */
+export interface RepositoryFile {
+  sha: string;
+  content: string;
+}
+
+export interface PullRequest {
+  number: number;
+  url: string;
+  state: 'open' | 'closed';
+  merged: boolean;
 }
 
 export interface RepositoryInfo {
@@ -126,6 +146,70 @@ export class GitHubApp {
     return body.commit.sha;
   }
 
+  /** A file's text on a branch or commit, or undefined when it is not there. */
+  async fileAt(owner: string, repo: string, path: string, ref: string, installationId: string): Promise<RepositoryFile | undefined> {
+    let res: Response;
+    try {
+      res = await this.call('GET', `/repos/${enc(owner)}/${enc(repo)}/contents/${encPath(path)}?ref=${enc(ref)}`, await this.tokenAuth(installationId), `${path} on ${ref}`, {
+        404: () => new GitHubError('github_error', 'missing'),
+      });
+    } catch (err) {
+      if (err instanceof GitHubError && err.message === 'missing') return undefined;
+      throw err;
+    }
+    const body = (await res.json()) as { type?: string; sha?: string; content?: string; encoding?: string };
+    if (body.type !== 'file' || !body.sha) return undefined;
+    return { sha: body.sha, content: Buffer.from(body.content ?? '', body.encoding === 'base64' ? 'base64' : 'utf8').toString('utf8') };
+  }
+
+  /** Creates `branch` at commit `from`. */
+  async createBranch(owner: string, repo: string, branch: string, from: string, installationId: string): Promise<void> {
+    await this.call('POST', `/repos/${enc(owner)}/${enc(repo)}/git/refs`, await this.tokenAuth(installationId), `a new branch ${branch}`, {
+      422: () => new GitHubError('github_error', `GitHub could not create the branch ${branch} in ${owner}/${repo}; it may exist already. Try again.`),
+    }, { ref: `refs/heads/${branch}`, sha: from });
+  }
+
+  /**
+   * Commits one file to a branch. `sha` is the blob the change is based on (undefined for a new file); when the file
+   * changed meanwhile GitHub refuses, and this throws `file_changed`. Returns the new commit.
+   */
+  async putFile(owner: string, repo: string, change: { path: string; branch: string; content: string; message: string; sha?: string }, installationId: string): Promise<string> {
+    const changed = () =>
+      new GitHubError('file_changed', `${change.path} changed on GitHub while you were editing it, so your version was not saved. Reload it to see the change, then make yours again.`);
+    const res = await this.call('PUT', `/repos/${enc(owner)}/${enc(repo)}/contents/${encPath(change.path)}`, await this.tokenAuth(installationId), `${change.path} on ${change.branch}`, { 409: changed, 422: changed }, {
+      message: change.message,
+      content: Buffer.from(change.content, 'utf8').toString('base64'),
+      branch: change.branch,
+      ...(change.sha ? { sha: change.sha } : {}),
+    });
+    const body = (await res.json()) as { commit?: { sha?: string } };
+    if (!body.commit?.sha) throw new GitHubError('github_error', `GitHub did not say which commit saved ${change.path}.`);
+    return body.commit.sha;
+  }
+
+  async pullRequest(owner: string, repo: string, number: number, installationId: string): Promise<PullRequest | undefined> {
+    let res: Response;
+    try {
+      res = await this.call('GET', `/repos/${enc(owner)}/${enc(repo)}/pulls/${number}`, await this.tokenAuth(installationId), `pull request #${number}`, {
+        404: () => new GitHubError('github_error', 'missing'),
+      });
+    } catch (err) {
+      if (err instanceof GitHubError && err.message === 'missing') return undefined;
+      throw err;
+    }
+    return pullOf(await res.json());
+  }
+
+  async openPullRequest(owner: string, repo: string, pr: { title: string; head: string; base: string; body: string }, installationId: string): Promise<PullRequest> {
+    const res = await this.call('POST', `/repos/${enc(owner)}/${enc(repo)}/pulls`, await this.tokenAuth(installationId), `a pull request from ${pr.head}`, {}, pr);
+    return pullOf(await res.json());
+  }
+
+  /** Adds labels to a pull request; GitHub creates a label the repository does not have yet. */
+  async addLabels(owner: string, repo: string, number: number, labels: string[], installationId: string): Promise<void> {
+    await this.call('POST', `/repos/${enc(owner)}/${enc(repo)}/issues/${number}/labels`, await this.tokenAuth(installationId), `labels on pull request #${number}`, {}, { labels });
+  }
+
   private jwtAuth(): string {
     return `Bearer ${appJwt(this.settings.appId, this.key, this.now())}`;
   }
@@ -134,12 +218,19 @@ export class GitHubApp {
     return `token ${await this.installationToken(installationId)}`;
   }
 
-  private async call(method: string, path: string, authorization: string, what: string, special: Partial<Record<number, () => GitHubError>> = {}): Promise<Response> {
+  private async call(method: string, path: string, authorization: string, what: string, special: Partial<Record<number, () => GitHubError>> = {}, body?: unknown): Promise<Response> {
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.apiUrl}${path}`, {
         method,
-        headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'chainwright', authorization },
+        headers: {
+          accept: 'application/vnd.github+json',
+          'x-github-api-version': '2022-11-28',
+          'user-agent': 'chainwright',
+          authorization,
+          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(15_000),
       });
     } catch (err) {
@@ -154,10 +245,18 @@ export class GitHubApp {
       throw new GitHubError('app_auth', 'GitHub refused the Chainwright app\'s sign-in. Check CW_GITHUB_APP_ID and that CW_GITHUB_APP_PRIVATE_KEY_FILE holds a current private key of that app.');
     }
     if (res.status === 403) {
-      throw new GitHubError('app_auth', `GitHub refused access to ${what}. Give the app read access to repository contents, or check GitHub's rate limit.`);
+      throw new GitHubError('app_auth', `GitHub refused access to ${what}. Check the app's repository permissions (Contents and Pull requests: read and write, see the GitHub guide) and that the change is accepted, or GitHub's rate limit.`);
     }
     throw new GitHubError('github_error', `GitHub answered HTTP ${res.status} when asked for ${what}. Try again shortly.`);
   }
 }
 
 const enc = encodeURIComponent;
+/** A path inside a repository for a URL: each part encoded, the slashes kept. */
+const encPath = (path: string): string => path.split('/').map(enc).join('/');
+
+function pullOf(raw: unknown): PullRequest {
+  const body = raw as { number?: number; html_url?: string; state?: string; merged?: boolean; merged_at?: string | null };
+  if (typeof body.number !== 'number') throw new GitHubError('github_error', 'GitHub did not say which pull request it meant.');
+  return { number: body.number, url: body.html_url ?? '', state: body.state === 'open' ? 'open' : 'closed', merged: body.merged === true || Boolean(body.merged_at) };
+}
