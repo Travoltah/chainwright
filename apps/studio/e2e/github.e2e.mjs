@@ -1,7 +1,9 @@
 /**
- * The studio's GitHub end-to-end test (build plan 5.2b): an admin links a project to a GitHub repository in the
- * studio, sees its tests and where they come from, pulls a new commit with "Pull now", runs a test from it, and
- * unlinks it again. GitHub is the stand-in from @chainwright/github/testing, so CI needs no GitHub account.
+ * The studio's GitHub end-to-end test (build plan 5.2b and 5.3b): an admin links a project to a GitHub repository
+ * in the studio, sees its tests and where they come from, pulls a new commit with "Pull now", runs a test from it,
+ * changes it in the editor (a pull request, then a second commit to it), writes a new test with the AI Author (a
+ * pull request labelled ai-authored), and unlinks it again. GitHub is the stand-in from @chainwright/github/testing
+ * and the gateway the one in stand-ins.mjs, so CI needs no GitHub account and no model key.
  *
  * Same needs as cash-out.e2e.mjs (Postgres, Keycloak with the chainwright realm, ports 3000 and 3001 free) plus Git.
  * Set CW_E2E_SCREENSHOTS to a folder to keep screenshots of each stage.
@@ -18,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { after, before, describe, it } from 'node:test';
+import { startStandIns } from './stand-ins.mjs';
 
 const repo = resolve(import.meta.dirname, '../../..');
 const require = createRequire(join(repo, 'packages/engine/package.json'));
@@ -29,6 +32,7 @@ const STUDIO = 'http://localhost:3001';
 const API = 'http://127.0.0.1:3000';
 const KEYCLOAK = (process.env.KEYCLOAK_URL ?? 'http://localhost:8080').replace(/\/$/, '');
 const BOOT = randomBytes(24).toString('hex');
+const GATEWAY_TOKEN = randomBytes(16).toString('hex');
 const H = { authorization: `Bearer ${BOOT}`, 'content-type': 'application/json' };
 const pgSettings = {
   host: process.env.CW_TEST_PG_HOST ?? 'localhost',
@@ -39,7 +43,7 @@ const pgSettings = {
 const database = `cw_e2e_${randomBytes(4).toString('hex')}`;
 
 /** A flow that checks a small local service answers; it needs nothing else to pass. */
-const flow = (id, name) => `flow: ${name}\nid: ${id}\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "\${env.target}/" }\n    assert: { status: 200 }\n`;
+const flow = (id, name) => `flow: ${name}\nid: ${id}\nsteps:\n  - id: ping\n    name: The service answers\n    channel: api\n    request: { url: "\${env.target}/" }\n    assert: { status: 200 }\n`;
 
 const children = [];
 const logs = { api: '', studio: '' };
@@ -49,6 +53,7 @@ let browser;
 let users;
 let target;
 let service;
+let standIns;
 const pageErrors = [];
 const shots = process.env.CW_E2E_SCREENSHOTS;
 const shot = async (page, name) => {
@@ -111,6 +116,7 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
     await admin.end();
 
     gh = await startFakeGitHub();
+    standIns = await startStandIns({ gatewayToken: GATEWAY_TOKEN });
     gh.addRepo('acme/payments-tests', { installationId: '42' }, {
       'README.md': '# Payments tests\n',
       'flows/smoke/ping.flow.yaml': flow('payments.ping', 'Ping'),
@@ -142,6 +148,8 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
         CW_GIT_SYNC_SECONDS: '0',
         CW_RUN_EXECUTOR: 'in-process',
         CW_BOOTSTRAP_TOKEN: BOOT,
+        CW_GATEWAY_URL: standIns.url,
+        CW_GATEWAY_TOKEN: GATEWAY_TOKEN,
         CW_OIDC_ISSUER: `${KEYCLOAK}/realms/chainwright`,
       },
     });
@@ -173,6 +181,7 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
     await browser?.close();
     for (const child of children) child.kill();
     await gh?.close();
+    await standIns?.close();
     if (service) await new Promise((r) => service.close(r));
     if (root) rmSync(root, { recursive: true, force: true });
     try {
@@ -210,12 +219,12 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
     assert.match(await a.textContent('section[aria-labelledby="repo-h"]'), /acme\/payments-tests\/flows/);
     await shot(a, 'gh-1-linked');
 
-    // The tests page lists the repository's tests and says where they come from; New test is not offered.
+    // The tests page lists the repository's tests and says where they come from.
     await a.goto(`${STUDIO}/projects/payments/tests`);
     assert.match(await a.textContent('.pagehead p:not(.eyebrow)'), /The flows in acme\/payments-tests\/flows on GitHub, branch main, commit [0-9a-f]{7}/);
     assert.equal(await a.locator('a:text-is("Ping")').count(), 1);
     assert.equal(await a.locator('a:text-is("Local folder test")').count(), 0);
-    assert.equal(await a.locator('a.btn:has-text("New test")').count(), 0);
+    assert.equal(await a.locator('a.btn:has-text("New test")').count(), 1, 'tests can be added, as pull requests');
 
     // A new commit on GitHub shows after "Pull now".
     const second = gh.commit('acme/payments-tests', { 'flows/smoke/status.flow.yaml': flow('payments.status', 'Status page') });
@@ -228,17 +237,55 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
     // Run the new test; the run uses that commit's file.
     await a.click('a:text-is("Status page")');
     await a.waitForSelector('.outline');
-    assert.match(await a.textContent('main'), /takes its tests from GitHub/);
-    assert.equal(await a.locator('a.btn:has-text("Edit in plain English")').count(), 0);
+    assert.match(await a.textContent('main'), /Saving a change opens a pull request/);
+    const testPage = a.url();
     await a.selectOption('#run-env', 'staging');
     await a.click('.runform button:has-text("Run this test")');
     await a.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
     await a.waitForSelector('.summary .pill:has-text("Passed"), .summary .pill:has-text("Failed"), .summary .pill:has-text("Could not finish")', { timeout: 90_000 });
     assert.equal(await a.locator('.summary .pill').first().textContent(), 'Passed', await a.textContent('main'));
 
-    // The editor explains why it is closed.
-    await a.goto(`${STUDIO}/projects/payments/editor`);
-    assert.match(await a.textContent('.problem'), /change them in the repository/);
+    // Change the test in the editor: the save opens a pull request into main; main is untouched.
+    await a.goto(testPage);
+    await a.click('a.btn:has-text("Edit in plain English")');
+    await a.waitForSelector('#flow-name');
+    assert.match(await a.textContent('.editorbar'), /opens a pull request into main/);
+    await a.fill('#flow-name', 'Status page check');
+    await a.click('button:has-text("Save changes")');
+    await a.waitForSelector('.editor > .notice, .editor > .problem', { timeout: 60_000 });
+    assert.match(await a.textContent('.editor > div[role]'), /Opened pull request #1/, `stand-in GitHub calls: ${gh.calls.slice(-12).join(', ')}`);
+    assert.equal(await a.locator('.notice a:has-text("Open pull request #1 on GitHub")').count(), 1);
+    const [first] = gh.pulls('acme/payments-tests');
+    assert.deepEqual(first.labels, ['chainwright']);
+    assert.match(gh.fileAt('acme/payments-tests', first.head, 'flows/smoke/status.flow.yaml'), /^flow: Status page check$/m);
+    assert.match(gh.fileAt('acme/payments-tests', 'main', 'flows/smoke/status.flow.yaml'), /^flow: Status page$/m);
+    await shot(a, 'gh-3-pull-request');
+
+    // Reopening continues from the open pull request; the next save adds a commit to it.
+    await a.reload();
+    await a.waitForSelector('#flow-name');
+    assert.equal(await a.inputValue('#flow-name'), 'Status page check');
+    assert.match(await a.textContent('.editorbar'), /open pull request #1/);
+    await a.fill('#flow-name', 'Status page answers');
+    await a.click('button:has-text("Save changes")');
+    await a.waitForSelector('.notice:has-text("to pull request #1")', { timeout: 60_000 });
+    assert.equal(gh.pulls('acme/payments-tests').length, 1);
+    assert.match(gh.fileAt('acme/payments-tests', first.head, 'flows/smoke/status.flow.yaml'), /^flow: Status page answers$/m);
+
+    // A new test written by the AI Author: its pull request is labelled for review.
+    await a.goto(`${STUDIO}/projects/payments/tests`);
+    await a.click('a.btn:has-text("New test")');
+    await a.waitForSelector('#flow-name');
+    await a.fill('#flow-name', 'Agent cash-out');
+    await a.locator('textarea.sentence').first().fill('Withdraw 500 KES for customer 254700000001 at agent 40211 through the core API and note the transaction id');
+    await a.click('button:has-text("Ask the Author to write the steps")');
+    await a.waitForSelector('.sentmeta .pill:has-text("Written")', { timeout: 60_000 });
+    await a.click('button:has-text("Save test")');
+    await a.waitForSelector('.notice:has-text("Opened pull request #2")', { timeout: 60_000 });
+    const authored = gh.pulls('acme/payments-tests')[1];
+    assert.deepEqual(authored.labels, ['chainwright', 'ai-authored']);
+    assert.match(authored.body, /AI Author \(stand-in-author\) wrote these steps/);
+    assert.equal(authored.title, 'Add test: Agent cash-out');
 
     // Unlink: back to the project folder.
     await a.goto(settings);

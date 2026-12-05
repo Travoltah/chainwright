@@ -94,8 +94,7 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
   const { lines, unplaced } = annotate(source.content, flow.issues);
   const phases = (['setup', 'steps', 'teardown'] as const).filter((p) => source.outline.some((s) => s.phase === p));
   const mayRun = can(me, 'runs.start') && status.tone !== 'bad';
-  // A linked project's tests change in the repository, not in the studio (ADR 0030).
-  const mayWrite = can(me, 'flows.write') && !project.repository;
+  const mayWrite = can(me, 'flows.write');
   const environments = mayRun ? await environmentNames(project.slug, here) : [];
 
   return (

@@ -76,7 +76,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
           </p>
         </div>
         <div className="actions">
-          {can(me, 'flows.write') && !project.repository ? (
+          {can(me, 'flows.write') ? (
             <a className="btn primary" href={`/projects/${encodeURIComponent(project.slug)}/editor`}>
               New test
             </a>

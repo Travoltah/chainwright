@@ -83,8 +83,40 @@ export function repositoryErrors(status: number, body: unknown): FormErrors {
   return out;
 }
 
-/** Why a linked project's tests cannot be changed in the studio yet (slice 5.3 turns saves into pull requests). */
-export const FROM_GIT_NOTE = 'This project takes its tests from GitHub, so change them in the repository; Chainwright picks the change up at the next pull. Saving from the studio as a pull request comes in a later update.';
+/** How saving works for a project linked to GitHub (ADR 0031). */
+export const FROM_GIT_NOTE =
+  'This project takes its tests from GitHub. Saving a change opens a pull request for review (one per person and test, later saves add to it); the project runs the change once it is merged and pulled.';
+
+/** A person's pull request for one test, as the API reports it (ADR 0031). */
+export interface PullRequestRef {
+  number: number;
+  url: string;
+  branch: string;
+  /** The branch it merges into. */
+  base: string;
+}
+
+/** What a save said, in one sentence: saved to the folder, or opened or added to a pull request. */
+export function savedText(file: string, pr?: PullRequestRef & { opened: boolean }): string {
+  if (!pr) return `Saved ${file}.`;
+  return pr.opened ? `Opened pull request #${pr.number} with your change to ${file}, into ${pr.base}.` : `Added your change to ${file} to pull request #${pr.number}.`;
+}
+
+/** The line under the save button. */
+export function saveHint(file: string | undefined, linked: { branch: string } | undefined, pr: PullRequestRef | null | undefined): string {
+  const which = file ? ` ${file}` : '';
+  if (!linked) return `Saving changes the test file${which} for everyone. It is refused if someone else changed the file since you opened it.`;
+  if (pr) return `You are changing your open pull request #${pr.number}. Saving adds a commit to it; ${linked.branch} changes only when it is merged.`;
+  return `Saving opens a pull request into ${linked.branch} for review; the test${which} changes for everyone only when it is merged.`;
+}
+
+/** The steps the AI Author wrote that are still in the draft, to label the pull request (ADR 0031). */
+export function aiSteps(written: Record<string, { status: string; model?: string }>, stepIds: string[]): { model: string; steps: string[] } | undefined {
+  const steps = stepIds.filter((id) => written[id]?.status === 'compiled');
+  if (steps.length === 0) return undefined;
+  const model = steps.map((id) => written[id]?.model).find((m): m is string => Boolean(m)) ?? 'the AI Author';
+  return { model, steps };
+}
 
 /** The first seven characters of a commit, as GitHub shows it. */
 export const shortCommit = (sha: string): string => sha.slice(0, 7);

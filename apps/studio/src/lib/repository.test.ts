@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { flowsSource, parseRepository, repositoryBody, repositoryErrors, repositoryName, shortCommit, type RepositoryView } from './repository.ts';
+import { aiSteps, flowsSource, parseRepository, repositoryBody, repositoryErrors, repositoryName, saveHint, savedText, shortCommit, type RepositoryView } from './repository.ts';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const linked: RepositoryView = { provider: 'github', owner: 'acme', repo: 'tests', branch: 'main', path: 'flows', commit: SHA, syncedAt: null, syncError: null };
@@ -44,5 +44,29 @@ describe('where flows come from', () => {
     assert.deepEqual(flowsSource({ flowsPath: 'payments', repository: linked }), { kind: 'git', text: 'The flows in acme/tests/flows on GitHub, branch main, commit 0123456' });
     assert.equal(repositoryName({ ...linked, path: '' }), 'acme/tests');
     assert.equal(shortCommit(SHA), '0123456');
+  });
+});
+
+describe('saves as pull requests', () => {
+  const pr = { number: 7, url: 'https://github.com/acme/tests/pull/7', branch: 'chainwright/ann/pay-1a2b', base: 'main' };
+
+  it('says whether a save went to the folder, opened a pull request or added to one', () => {
+    assert.equal(savedText('pay.flow.yaml'), 'Saved pay.flow.yaml.');
+    assert.equal(savedText('pay.flow.yaml', { ...pr, opened: true }), 'Opened pull request #7 with your change to pay.flow.yaml, into main.');
+    assert.equal(savedText('pay.flow.yaml', { ...pr, opened: false }), 'Added your change to pay.flow.yaml to pull request #7.');
+  });
+
+  it('explains what saving does under the button', () => {
+    assert.match(saveHint('pay.flow.yaml', undefined, null), /changes the test file pay\.flow\.yaml for everyone/);
+    assert.match(saveHint('pay.flow.yaml', { branch: 'main' }, null), /opens a pull request into main/);
+    assert.match(saveHint(undefined, { branch: 'main' }, pr), /open pull request #7\. Saving adds a commit to it; main changes only when it is merged/);
+  });
+
+  it('names the steps the Author wrote that are still written, with its model', () => {
+    const written = { a: { status: 'compiled', model: 'nemotron' }, b: { status: 'needs_info' }, c: { status: 'compiled' } };
+    assert.deepEqual(aiSteps(written, ['a', 'b', 'c', 'd']), { model: 'nemotron', steps: ['a', 'c'] });
+    assert.deepEqual(aiSteps(written, ['c']), { model: 'the AI Author', steps: ['c'] });
+    assert.equal(aiSteps(written, ['b', 'd']), undefined);
+    assert.equal(aiSteps({}, ['a']), undefined);
   });
 });

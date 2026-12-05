@@ -5,7 +5,7 @@
  */
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
-import { repositoryBody, repositoryErrors } from '../lib/repository';
+import { repositoryBody, repositoryErrors, type PullRequestRef } from '../lib/repository';
 import { startRunBody } from '../lib/runs';
 import { callApi } from './studio';
 
@@ -177,17 +177,35 @@ export async function authorStep(input: { project: string; file: string; content
 }
 
 export type SaveAnswer =
-  | { ok: true; file: string; hash: string; content: string; created: boolean }
+  | { ok: true; file: string; hash: string; content: string; created: boolean; pullRequest?: PullRequestRef & { opened: boolean; labels: string[] } }
   | { ok: false; problem: string; issues?: { field: string; message: string; line: number | null }[]; conflict?: boolean };
 
-/** Saves the draft to its flow file; `hash` is the version that was loaded (null for a new file). */
-export async function saveFlow(input: { project: string; file: string; content: string; hash: string | null }): Promise<SaveAnswer> {
-  const res = await callApi<{ file: string; hash: string; content: string; error?: { code: string; message: string; details?: { issues?: { field: string; message: string; line: number | null }[] } } }>(
-    `/v1/projects/${enc(input.project)}/flows/source`,
-    `/projects/${enc(input.project)}/editor`,
-    { method: 'PUT', body: { file: input.file, content: input.content, hash: input.hash } },
-  );
-  if (res.status === 200 || res.status === 201) return { ok: true, file: res.body.file, hash: res.body.hash, content: res.body.content, created: res.status === 201 };
+/**
+ * Saves the draft to its flow file; `hash` is the version that was loaded (null for a new file). For a project linked
+ * to GitHub the API commits it to the person's branch with a pull request instead; `ai` names the steps the AI
+ * Author wrote, so the pull request is labelled (ADR 0031).
+ */
+export async function saveFlow(input: { project: string; file: string; content: string; hash: string | null; ai?: { model: string; steps: string[] } }): Promise<SaveAnswer> {
+  const res = await callApi<{
+    file: string;
+    hash: string;
+    content: string;
+    pullRequest?: PullRequestRef & { opened: boolean; labels: string[] };
+    error?: { code: string; message: string; details?: { issues?: { field: string; message: string; line: number | null }[] } };
+  }>(`/v1/projects/${enc(input.project)}/flows/source`, `/projects/${enc(input.project)}/editor`, {
+    method: 'PUT',
+    body: { file: input.file, content: input.content, hash: input.hash, ...(input.ai ? { ai: input.ai } : {}) },
+  });
+  if (res.status === 200 || res.status === 201) {
+    return {
+      ok: true,
+      file: res.body.file,
+      hash: res.body.hash,
+      content: res.body.content,
+      created: res.status === 201,
+      ...(res.body.pullRequest ? { pullRequest: res.body.pullRequest } : {}),
+    };
+  }
   return {
     ok: false,
     problem: res.body.error?.message ?? `The test could not be saved (HTTP ${res.status}).`,

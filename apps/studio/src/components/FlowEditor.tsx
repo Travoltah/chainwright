@@ -20,6 +20,7 @@ import {
   type Phase,
 } from '../lib/editor';
 import { channelName } from '../lib/flows';
+import { aiSteps, saveHint, savedText, type PullRequestRef } from '../lib/repository';
 import { authorStep, saveFlow, type AuthorStepResult } from '../server/actions';
 
 const SECTION: Record<Phase, { title: string; hint: string; add: string }> = {
@@ -40,9 +41,13 @@ interface Props {
   environments: string[];
   canAuthor: boolean;
   idPrefix: string;
+  /** Set when the project takes its tests from GitHub: saves become pull requests into this branch (ADR 0031). */
+  linked?: { branch: string };
+  /** The person's open pull request the test was loaded from. */
+  pullRequest?: PullRequestRef | null;
 }
 
-type Message = { tone: 'notice' | 'problem'; text: string; lines?: string[] } | null;
+type Message = { tone: 'notice' | 'problem'; text: string; lines?: string[]; link?: { href: string; text: string } } | null;
 
 function blankStep(phase: Phase, taken: string[]): EditorStep {
   return { key: newKey(), phase, origId: null, id: stepIdFor('step', taken), channel: 'api', sentence: '', sentenceIsName: false, written: false };
@@ -54,7 +59,7 @@ function rekey(next: EditorDraft, prev: EditorDraft): EditorDraft {
   return { ...next, steps: next.steps.map((s) => ({ ...s, key: keyOf.get(s.id) ?? s.key })) };
 }
 
-export function FlowEditor({ project, mode, file: startFile, folder = '', start, environments, canAuthor, idPrefix }: Props) {
+export function FlowEditor({ project, mode, file: startFile, folder = '', start, environments, canAuthor, idPrefix, linked, pullRequest = null }: Props) {
   const router = useRouter();
   const [working, setWorking] = useState(start?.content ?? SKELETON);
   const [saved, setSaved] = useState<{ file: string; hash: string; content: string } | null>(start && startFile ? { file: startFile, ...start } : null);
@@ -64,6 +69,9 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
   const [file, setFile] = useState(startFile ?? '');
   const [edited, setEdited] = useState<{ id: boolean; file: boolean; stepIds: Set<string> }>({ id: mode === 'edit', file: mode === 'edit', stepIds: new Set() });
   const [results, setResults] = useState<Record<string, AuthorStepResult>>({});
+  // Steps the Author wrote since the last save; a pull request with any is labelled for review (ADR 0031).
+  const [aiWritten, setAiWritten] = useState<Record<string, AuthorStepResult>>({});
+  const [pr, setPr] = useState<PullRequestRef | null>(pullRequest);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [environment, setEnvironment] = useState(environments[0] ?? '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -158,7 +166,10 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
       const result = answer.results[0];
       // The model that answered (through the gateway, the gateway's own label is less useful).
       model = result?.model ?? answer.model;
-      if (result) setResults((r) => ({ ...r, [id]: result }));
+      if (result) {
+        setResults((r) => ({ ...r, [id]: result }));
+        setAiWritten((r) => ({ ...r, [id]: result }));
+      }
     }
     setBusy(null);
     setWorking(content);
@@ -181,7 +192,8 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
     const content = preview;
     const target = saved?.file ?? shownFile;
     setBusy('Saving…');
-    const answer = await saveFlow({ project, file: target, content, hash: saved?.hash ?? null });
+    const ai = linked ? aiSteps(aiWritten, readDraft(content).steps.filter((s) => s.written).map((s) => s.id)) : undefined;
+    const answer = await saveFlow({ project, file: target, content, hash: saved?.hash ?? null, ...(ai ? { ai } : {}) });
     setBusy(null);
     if (!answer.ok) {
       setMessage({
@@ -196,10 +208,13 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
     setDraft((prev) => rekey(readDraft(answer.content), prev));
     setEdited({ id: true, file: true, stepIds: new Set() });
     setFile(answer.file);
+    setAiWritten({});
+    if (answer.pullRequest) setPr(answer.pullRequest);
     const waiting = readDraft(answer.content).steps.filter((s) => !s.written).length;
     setMessage({
       tone: 'notice',
-      text: `Saved ${answer.file}.${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; ask the Author to write ${waiting === 1 ? 'it' : 'them'} before running the test.` : ''}`,
+      text: `${savedText(answer.file, answer.pullRequest)}${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; ask the Author to write ${waiting === 1 ? 'it' : 'them'} before running the test.` : ''}`,
+      ...(answer.pullRequest ? { link: { href: answer.pullRequest.url, text: `Open pull request #${answer.pullRequest.number} on GitHub` } } : {}),
     });
     if (mode === 'new') router.replace(`/projects/${encodeURIComponent(project)}/editor?file=${encodeURIComponent(answer.file)}`);
   }
@@ -212,6 +227,14 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
       {message ? (
         <div className={message.tone} role={message.tone === 'problem' ? 'alert' : 'status'}>
           <b>{message.text}</b>
+          {message.link ? (
+            <>
+              {' '}
+              <a href={message.link.href} target="_blank" rel="noreferrer">
+                {message.link.text}
+              </a>
+            </>
+          ) : null}
           {message.lines && message.lines.length > 0 ? (
             <ul>
               {message.lines.map((l) => (
@@ -457,8 +480,15 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
           ) : null}
         </div>
         <p className="hint">
-          The Author writes each step through the AI gateway; check what it wrote before saving. Saving changes the test file
-          {saved ? ` ${saved.file}` : ''} for everyone.
+          The Author writes each step through the AI gateway; check what it wrote before saving. {saveHint(saved?.file, linked, pr)}
+          {pr ? (
+            <>
+              {' '}
+              <a href={pr.url} target="_blank" rel="noreferrer">
+                Pull request #{pr.number}
+              </a>
+            </>
+          ) : null}
         </p>
         <details className="adv">
           <summary className="hint">See the file that will be saved</summary>

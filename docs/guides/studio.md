@@ -106,8 +106,15 @@ Open a test to see it:
 
 Authors, Admins and Owners change a test with **Edit in plain English** or **Open in the visual builder** (both
 below). A broken test is fixed in the visual builder's YAML pane (**Fix it in the visual builder**). Everyone else
-can **See it as a diagram**. Tests of a project linked to GitHub are changed in the repository: the studio shows
-them read-only and says so, until saving as a pull request arrives (build plan 5.3).
+can **See it as a diagram**.
+
+For a project linked to GitHub, both editors save as pull requests
+([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)): the first save of a test opens a pull request from your
+own branch into the project's branch, and the message links to it on GitHub. Your later saves of that test add
+commits to the same pull request, and opening the test again in either editor continues from your version in it
+(the line under the save button names it). When the AI Author wrote steps since the last save, the pull request is
+labelled `ai-authored` and names the steps and model, so reviewers know what to check. Everyone else, and the
+Tests page, runs and schedules, see the project's branch until the pull request is merged and pulled.
 
 ## Writing tests in plain English
 

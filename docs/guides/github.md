@@ -43,8 +43,9 @@ Saving a test of a linked project commits it to your own branch and opens a pull
 branch, labelled `chainwright` ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)). While it is open, your
 later saves of the same test add commits to it; once it is merged or closed, the next save opens a new one. When
 the AI Author wrote steps, the pull request is also labelled `ai-authored` and says which steps and model. The
-project runs its branch, so a change counts once it is merged and pulled. Until the studio's editor uses this
-(build plan 5.3b), saves as pull requests are made with the API: `PUT /v1/projects/<slug>/flows/source`
+project runs its branch, so a change counts once it is merged and pulled. The studio's plain-English editor and
+visual builder both save this way and link to the pull request; reopening a test continues from your open pull
+request ([studio guide](studio.md#tests)). With the API: `PUT /v1/projects/<slug>/flows/source`
 ([control plane](../architecture/control-plane.md#saves-as-pull-requests-built-in-slice-53)).
 
 ## 2. Give the API the app's id and key
@@ -102,8 +103,8 @@ With the API: `PUT /v1/projects/<slug>/repository` with `{"owner": "acme", "repo
   or in Project settings to pull straight away.
 - **Runs and schedules** use the commit shown on the Tests page. A run copies its flows when it starts, so a pull
   during a run does not change it.
-- **Changing tests** happens in the repository for now: the studio's editor and visual builder are read-only for
-  a linked project. Saving from the studio as a pull request comes in a later update.
+- **Changing tests** in the studio opens a pull request for review ([above](#changes-as-pull-requests)); changes
+  pushed to the repository directly arrive with the next pull as before.
 - **Unlinking** (Project settings → **Unlink the repository**) sends the project back to its tests folder. Nothing
   changes in the repository.
 

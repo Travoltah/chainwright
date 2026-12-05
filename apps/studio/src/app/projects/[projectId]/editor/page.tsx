@@ -3,7 +3,7 @@ import { FlowEditor } from '../../../../components/FlowEditor';
 import { Shell } from '../../../../components/Shell';
 import { can, notAllowed } from '../../../../lib/access';
 import type { FlowListing } from '../../../../lib/flows';
-import { FROM_GIT_NOTE } from '../../../../lib/repository';
+import { FROM_GIT_NOTE, type PullRequestRef } from '../../../../lib/repository';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
@@ -46,21 +46,17 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
       </Shell>
     );
   }
-  if (project.repository) {
-    return (
-      <Shell me={me} project={project} current="tests">
-        {crumbs}
-        <p className="problem" role="alert">
-          {FROM_GIT_NOTE}
-        </p>
-      </Shell>
-    );
-  }
 
   let start: { content: string; hash: string } | undefined;
   let broken: string[] = [];
+  let pullRequest: PullRequestRef | null = null;
   if (file) {
-    const res = await callApi<Source | ApiErrorBody>(`/v1/projects/${encodeURIComponent(project.slug)}/flows/source?file=${encodeURIComponent(file)}`, here);
+    // For a project linked to GitHub, continue from the person's open pull request when they have one (ADR 0031).
+    const mine = project.repository ? '&version=mine' : '';
+    const res = await callApi<(Source & { pullRequest?: PullRequestRef | null }) | ApiErrorBody>(
+      `/v1/projects/${encodeURIComponent(project.slug)}/flows/source?file=${encodeURIComponent(file)}${mine}`,
+      here,
+    );
     if (res.status !== 200) {
       return (
         <Shell me={me} project={project} current="tests">
@@ -71,8 +67,9 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
         </Shell>
       );
     }
-    const source = res.body as Source;
+    const source = res.body as Source & { pullRequest?: PullRequestRef | null };
     start = { content: source.content, hash: source.hash };
+    pullRequest = source.pullRequest ?? null;
     broken = source.listing.issues.filter((i) => i.level === 'error').map((i) => `${i.line ? `Line ${i.line}: ` : ''}${i.message}`);
   }
   const environments = await environmentNames(project.slug, here);
@@ -88,6 +85,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
           <p>Write each step as a sentence and choose its channel. The AI Author writes the technical part; you check it and save.</p>
         </div>
       </div>
+      {project.repository ? <p className="hint">{FROM_GIT_NOTE}</p> : null}
       {broken.length > 0 ? (
         <div className="problem" role="alert">
           <b>
@@ -108,6 +106,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
         folder={folder ?? ''}
         {...(start ? { start } : {})}
         environments={environments}
+        {...(project.repository ? { linked: { branch: project.repository.branch }, pullRequest } : {})}
         canAuthor={can(me, 'flows.author')}
         idPrefix={idPrefix}
       />

@@ -38,6 +38,7 @@ import {
 } from '../lib/builder';
 import { CHANNELS, PHASES, type Phase } from '../lib/editor';
 import { channelName } from '../lib/flows';
+import { saveHint, savedText, type PullRequestRef } from '../lib/repository';
 import { saveFlow } from '../server/actions';
 
 interface Props {
@@ -45,11 +46,15 @@ interface Props {
   file: string;
   start: { content: string; hash: string };
   canWrite: boolean;
+  /** Set when the project takes its tests from GitHub: saves become pull requests into this branch (ADR 0031). */
+  linked?: { branch: string };
+  /** The person's open pull request the test was loaded from. */
+  pullRequest?: PullRequestRef | null;
 }
 
 type StepData = { step: DiagramStep; number: number };
 type LaneData = { phase: Phase; empty: boolean };
-type Message = { tone: 'notice' | 'problem'; text: string; lines?: string[] } | null;
+type Message = { tone: 'notice' | 'problem'; text: string; lines?: string[]; link?: { href: string; text: string } } | null;
 
 const LINE_HEIGHT = 20;
 
@@ -146,8 +151,9 @@ function edgesFor(diagram: Diagram): FlowEdge[] {
   }));
 }
 
-export function FlowBuilder({ project, file, start, canWrite }: Props) {
+export function FlowBuilder({ project, file, start, canWrite, linked, pullRequest = null }: Props) {
   const [text, setText] = useState(start.content);
+  const [pr, setPr] = useState<PullRequestRef | null>(pullRequest);
   const [saved, setSaved] = useState({ hash: start.hash, content: start.content });
   const [history, setHistory] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -248,10 +254,12 @@ export function FlowBuilder({ project, file, start, canWrite }: Props) {
     setSaved({ hash: answer.hash, content: answer.content });
     setText(answer.content);
     setHistory([]);
+    if (answer.pullRequest) setPr(answer.pullRequest);
     const waiting = readDiagram(answer.content).steps.filter((s) => !s.written).length;
     setMessage({
       tone: 'notice',
-      text: `Saved ${answer.file}.${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; open the plain-English editor to have the Author write ${waiting === 1 ? 'it' : 'them'}.` : ''}`,
+      ...(answer.pullRequest ? { link: { href: answer.pullRequest.url, text: `Open pull request #${answer.pullRequest.number} on GitHub` } } : {}),
+      text: `${savedText(answer.file, answer.pullRequest)}${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; open the plain-English editor to have the Author write ${waiting === 1 ? 'it' : 'them'}.` : ''}`,
     });
   }
 
@@ -287,6 +295,14 @@ export function FlowBuilder({ project, file, start, canWrite }: Props) {
       {message ? (
         <div className={message.tone} role={message.tone === 'problem' ? 'alert' : 'status'}>
           <b>{message.text}</b>
+          {message.link ? (
+            <>
+              {' '}
+              <a href={message.link.href} target="_blank" rel="noreferrer">
+                {message.link.text}
+              </a>
+            </>
+          ) : null}
           {message.lines && message.lines.length > 0 ? (
             <ul>
               {message.lines.map((l) => (
@@ -450,7 +466,19 @@ export function FlowBuilder({ project, file, start, canWrite }: Props) {
             View the test
           </a>
         </div>
-        {canWrite ? <p className="hint">Saving changes {file} for everyone. It is refused if someone else changed the file since you opened it.</p> : null}
+        {canWrite ? (
+          <p className="hint">
+            {saveHint(file, linked, pr)}
+            {pr ? (
+              <>
+                {' '}
+                <a href={pr.url} target="_blank" rel="noreferrer">
+                  Pull request #{pr.number}
+                </a>
+              </>
+            ) : null}
+          </p>
+        ) : null}
       </section>
     </div>
   );
