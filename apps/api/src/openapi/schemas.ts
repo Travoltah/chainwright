@@ -259,7 +259,26 @@ export const Step = z
     evidence: z.array(Evidence).describe('Requests, responses, queries, transcripts and screenshots; secret values masked'),
   });
 
-export const RunDetail = Run.extend({ steps: z.array(Step) });
+export const RunDefect = z.strictObject({
+  test: z.string().describe('The failing test file (or flow id)'),
+  state: z.enum(['filing', 'filed', 'failed']),
+  issueKey: z.string().nullable(),
+  url: z.string().nullable(),
+  commented: z.boolean().describe('True when the failure was added as a comment to the open issue for the test'),
+  error: z.string().nullable().describe('Why it is not filed yet, or why it was given up'),
+});
+
+export const RunDetail = Run.extend({ steps: z.array(Step), defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)') });
+
+export const Jira = z.strictObject({
+  site: z.string(),
+  projectKey: z.string(),
+  issueType: z.string(),
+  email: z.string(),
+  tokenSecret: z.string().describe('The name of the secret with the API token; never the token'),
+  labels: z.array(z.string()),
+  since: Timestamp.describe('Failed runs that finished from this time on are filed'),
+});
 export const RunList = z.strictObject({ runs: z.array(Run), next: Id.nullable().describe('Pass as before= to get the next page') });
 
 const ProcessResult = z.strictObject({ status: z.enum(['passed', 'failed', 'incomplete']), runId: Id, at: Timestamp });

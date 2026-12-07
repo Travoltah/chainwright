@@ -8,6 +8,7 @@ import * as m0006 from './0006_connector_outbox.js';
 import * as m0007 from './0007_project_repositories.js';
 import * as m0008 from './0008_flow_drafts.js';
 import * as m0009 from './0009_pull_request_checks.js';
+import * as m0010 from './0010_jira_defects.js';
 
 /**
  * Every migration, in order. Listed here instead of read from a folder, so the compiled app needs no
@@ -23,6 +24,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   '0007_project_repositories': m0007,
   '0008_flow_drafts': m0008,
   '0009_pull_request_checks': m0009,
+  '0010_jira_defects': m0010,
 };
 
 export const migrationProvider: MigrationProvider = {

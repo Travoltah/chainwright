@@ -28,6 +28,7 @@ function run(overrides: Partial<Run> = {}): Run {
     trigger_details: null,
     report_to: null,
     reported_at: null,
+    defects_at: null,
     ...overrides,
   };
 }

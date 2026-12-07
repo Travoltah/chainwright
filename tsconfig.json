@@ -26,6 +26,9 @@
       "path": "connectors/github"
     },
     {
+      "path": "connectors/jira"
+    },
+    {
       "path": "apps/cli"
     },
     {

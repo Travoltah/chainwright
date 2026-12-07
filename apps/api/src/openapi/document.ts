@@ -10,6 +10,7 @@ import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
 import { ChecksBody } from '../projects/checks.js';
+import { JiraBody } from '../projects/jira.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
@@ -190,6 +191,37 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Turn pull request checks off',
     role: 'admin',
     responses: { 204: ok('Turned off'), 404: ok('The project is not linked to a repository', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/jira',
+    tag: 'Projects',
+    summary: 'Read where failed runs file Jira issues',
+    role: 'viewer',
+    responses: { 200: ok('The Jira link', S.Jira), 404: ok('The project is not linked to Jira', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/jira',
+    tag: 'Projects',
+    summary: 'Link a Jira project: each failing test of a failed run is filed as an issue',
+    description:
+      'The API token is read from the secret named by `tokenSecret` (default jira_api_token) in the secret store; the account, the project and the issue type are checked with Jira before anything is saved (ADR 0033). Failed runs that finish from then on are filed; a test that already has an open issue gets a comment instead.',
+    role: 'admin',
+    body: JiraBody,
+    responses: {
+      200: ok('Linked', S.Jira),
+      409: ok('The token secret is missing, Jira refused the account, or the project or issue type does not exist', S.ErrorResponse),
+      502: ok('Jira could not be reached', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/jira',
+    tag: 'Projects',
+    summary: 'Unlink Jira; issues already filed stay in Jira',
+    role: 'admin',
+    responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to Jira', S.ErrorResponse) },
   },
   {
     method: 'post',

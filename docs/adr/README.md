@@ -38,3 +38,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0030](0030-flows-from-github.md) | Projects take their flows from GitHub through the Chainwright GitHub App, one checkout per commit | Accepted |
 | [0031](0031-studio-saves-as-pull-requests.md) | Studio saves of projects linked to GitHub become pull requests, one per person and flow file | Accepted |
 | [0032](0032-pull-request-checks.md) | Pull requests into a linked branch run the project's chosen tests and report a commit status | Accepted |
+| [0033](0033-jira-defects.md) | Failed runs file one Jira issue per failing test, through the outbox | Accepted |

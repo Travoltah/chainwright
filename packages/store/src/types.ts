@@ -42,6 +42,20 @@ export interface ProjectsTable {
    * null when pull request checks are off.
    */
   repo_checks: ColumnType<PullRequestChecks | null, string | null | undefined, string | null>;
+  /** Where failed runs file Jira issues (slice 5.5, ADR 0033); null when Jira is not linked. */
+  jira: ColumnType<JiraLink | null, string | null | undefined, string | null>;
+}
+
+/** What `projects.jira` holds. `tokenSecret` names a secret in the secret store; the token itself is never here. */
+export interface JiraLink {
+  site: string;
+  projectKey: string;
+  issueType: string;
+  email: string;
+  tokenSecret: string;
+  labels: string[];
+  /** When Jira was linked: runs that finished earlier are not filed. ISO time. */
+  since: string;
 }
 
 /** What `projects.repo_checks` holds: the run selection and environment for pull request checks. */
@@ -99,6 +113,8 @@ export interface RunsTable {
   report_to: ColumnType<Record<string, unknown> | null, string | null | undefined, string | null>;
   /** When the result was handed to the outbox for `report_to`. */
   reported_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** When the failed run's Jira defects were handed to the outbox (slice 5.5); null until then, or when none apply. */
+  defects_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 /** A run that starts on a cron schedule (slice 2.8, ADR 0019). The Temporal schedule has the same id. */

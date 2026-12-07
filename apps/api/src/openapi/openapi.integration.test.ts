@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { GITHUB_WEBHOOK, signWebhook } from '@chainwright/connector-sdk';
 import { startFakeGitHub, type FakeGitHub } from '@chainwright/github/testing';
+import { startFakeJira, type FakeJira } from '@chainwright/jira/testing';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { ROUTES } from './document.js';
 import { ErrorResponse } from './schemas.js';
@@ -23,6 +24,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   let server: Server;
   let root: string;
   let gh: FakeGitHub;
+  let jira: FakeJira;
   const checked = new Set<string>();
 
   /** Calls the API and checks the answer against the documented schema for that route and status. */
@@ -61,6 +63,9 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await writeFile(join(root, 'flows', 'bad.flow.yaml'), 'flow: Bad\nsteps: 3\n');
     // Through Temporal when the tests can use it, so schedule answers are checked too; they are errors without it.
     gh = await startFakeGitHub();
+    jira = await startFakeJira();
+    await mkdir(join(root, 'secrets'));
+    await writeFile(join(root, 'secrets', 'jira_api_token'), jira.token);
     gh.addRepo('acme/tests', { installationId: '5' }, { 'flows/ping.flow.yaml': 'flow: Ping\nid: g.ping\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "http://127.0.0.1:1" }\n' });
     api = await startTestApi({
       bootstrapToken: OWNER,
@@ -68,6 +73,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
       executor: RUN_MODES.includes('temporal') ? 'temporal' : 'in-process',
       github: { appId: gh.appId, privateKey: gh.privateKey, apiUrl: gh.apiUrl, gitUrl: gh.gitUrl },
       githubWebhookSecret: SECRET,
+      secretsDir: join(root, 'secrets'),
     });
     process.env['OPENAPI_TEST_BASE_URL'] = baseUrl;
   });
@@ -75,6 +81,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   after(async () => {
     await api?.close();
     await gh?.close();
+    await jira?.close();
     await new Promise((r) => server?.close(r));
     if (root) await rm(root, { recursive: true, force: true });
   });
@@ -159,6 +166,12 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     checked.add('post /v1/webhooks/github');
     assert.equal((await call('DELETE', '/v1/projects/linked/repository')).status, 204);
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 404);
+
+    assert.equal((await call('GET', '/v1/projects/demo/jira')).status, 404);
+    assert.equal((await call('PUT', '/v1/projects/demo/jira', { site: jira.site, projectKey: 'NOPE', email: jira.email })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/demo/jira', { site: jira.site, projectKey: 'PAY', email: jira.email })).status, 200);
+    assert.equal((await call('GET', '/v1/projects/demo/jira')).status, 200);
+    assert.equal((await call('DELETE', '/v1/projects/demo/jira')).status, 204);
 
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
     await call('PUT', '/v1/projects/gone/environments/x', {});

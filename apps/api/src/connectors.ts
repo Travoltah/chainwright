@@ -1,0 +1,79 @@
+/**
+ * The API's connector outbox (ADR 0029): one worker that delivers every queued write to an outside service, such as
+ * GitHub commit statuses (ADR 0032) and Jira defects (ADR 0033). Connectors read secrets by name from the API's
+ * secret store (CW_SECRETS_DIR) when they deliver, so no secret value is kept in the database.
+ */
+import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { ConnectorRegistry, Outbox, PostgresOutboxStore, type NewOutboxEntry, type OutboxEntry } from '@chainwright/connector-sdk';
+import type { SecretProvider } from '@chainwright/engine';
+import { githubConnector } from '@chainwright/github';
+import { jiraConnector } from '@chainwright/jira';
+import type { ApiConfig } from './config.js';
+import type { Db } from './db/database.js';
+import { API_CONFIG, DATABASE } from './injection.js';
+import { RepositorySync } from './projects/repository.js';
+import { SECRET_PROVIDER } from './runs/executor.js';
+
+const POLL_MS = 2_000;
+
+@Injectable()
+export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger('ConnectorOutbox');
+  readonly registry = new ConnectorRegistry([jiraConnector()]);
+  private readonly outbox: Outbox;
+  private poller: { stop(): Promise<void> } | undefined;
+
+  constructor(
+    @Inject(DATABASE) db: Db,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(SECRET_PROVIDER) secrets: SecretProvider,
+    @Inject(RepositorySync) private readonly repos: RepositorySync,
+  ) {
+    this.outbox = new Outbox({
+      store: new PostgresOutboxStore(db),
+      connectors: this.registry,
+      context: () => ({
+        settings: {},
+        secret: async (name) => (await secrets.resolve([name]))[name],
+        log: (message) => this.logger.log(message),
+      }),
+    });
+  }
+
+  /** How often the worker delivers, and other services look for work to queue. */
+  get pollMs(): number {
+    return this.config.checksPollMs ?? POLL_MS;
+  }
+
+  onApplicationBootstrap(): void {
+    if (this.config.github) {
+      try {
+        this.github();
+      } catch (err) {
+        this.logger.warn(`GitHub writes cannot be delivered: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    this.poller = this.outbox.poll(this.pollMs, (err) => this.logger.warn(`Delivering outbox entries failed: ${err instanceof Error ? err.message : String(err)}`));
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.poller?.stop();
+  }
+
+  /** The GitHub connector, registered the first time it is needed. Throws when the API has no GitHub App. */
+  github() {
+    const known = this.registry.get('github');
+    if (known) return known;
+    const c = githubConnector(this.repos.github());
+    this.registry.register(c);
+    return c;
+  }
+
+  enqueue(entry: NewOutboxEntry): Promise<{ entry: OutboxEntry; created: boolean }> {
+    return this.outbox.enqueue(entry);
+  }
+
+  find(connector: string, idempotencyKey: string): Promise<OutboxEntry | undefined> {
+    return this.outbox.find(connector, idempotencyKey);
+  }
+}

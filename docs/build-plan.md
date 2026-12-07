@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.5
-- **Last completed:** 5.4b GitHub trigger (studio and Compose)
+- **Next slice:** 5.5b
+- **Last completed:** 5.5 Jira defects (API)
 
 ### Waiting on you
 
@@ -241,7 +241,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 - [x] **5.4b GitHub trigger (studio and Compose).** Choose the tests and environment for pull request checks in the
   studio's project settings; runs show the pull request that started them; Compose passes the webhook secret; the
   GitHub guide sets up the webhook.
-- [ ] **5.5 Jira defects (API).** A project links a Jira project (site, project key, account and the name of the
+- [x] **5.5 Jira defects (API).** A project links a Jira project (site, project key, account and the name of the
   API token secret). On a failed run, each failing test creates a Jira issue, or comments on the open one already
   filed for that test, with the failing step, the plain-English cause and links to the run's evidence, through the
   outbox with no duplicates; the run lists its issues. *Done when:* against a stand-in Jira, a failed run files one
@@ -316,6 +316,8 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   that were valid but failed when run: a matcher with a space after its colon (`"eq: KES"` compares against
   `" KES"`), and an assert path written as a reference (`${body.balance}`). Either reject these in validation (so
   the Author corrects them in its second attempt) or accept `eq: KES` as `eq:KES`; both change the flow format.
+- **Jira Data Center and more issue fields** (found in 5.5): the Jira connector speaks Jira Cloud (REST v3, email
+  and API token). Data Center needs personal access tokens and REST v2; priority, components and assignee are not set.
 - **Roles per project for signed-in people** (found in 4.1): Keycloak roles cover every project; map project
   membership (for example Keycloak groups per project) onto the principal's project scope, as API tokens have.
 - **Keycloak 26 and production mode** (found in 4.1): Compose runs Keycloak 25 in development mode; upgrading renames

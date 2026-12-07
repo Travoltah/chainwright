@@ -24,7 +24,9 @@ import { API_CONFIG, DATABASE } from './injection.js';
 import { OpenApiController } from './openapi/openapi.controller.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { ConnectorOutbox } from './connectors.js';
 import { GitHubWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
+import { DefectReporter, JiraController } from './projects/jira.js';
 import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
@@ -67,6 +69,7 @@ export const CONTROLLERS = [
   RepositoryController,
   RepositoryChecksController,
   GitHubWebhookController,
+  JiraController,
   EnvironmentsController,
   FlowsController,
   ProjectRunsController,
@@ -98,7 +101,9 @@ class AppModule {
         RunEventHub,
         RunWatcher,
         RepositorySync,
+        ConnectorOutbox,
         PullRequestChecks,
+        DefectReporter,
         ...(temporal !== undefined
           ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]
           : [InProcessRunExecutor, { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor }]),

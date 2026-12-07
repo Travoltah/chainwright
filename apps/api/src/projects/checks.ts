@@ -15,13 +15,14 @@
 import { Body, Controller, Delete, HttpCode, Inject, Injectable, Logger, Param, Post, Put, Req, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { ConnectorRegistry, GITHUB_WEBHOOK, Outbox, PostgresOutboxStore, receiveWebhook, type Connector, type TriggerDecision, type WebhookEvent } from '@chainwright/connector-sdk';
+import { GITHUB_WEBHOOK, receiveWebhook, type Connector, type TriggerDecision, type WebhookEvent } from '@chainwright/connector-sdk';
 import { checkoutCommit, githubConnector, pushedBranch, webhookRepository, type CommitState, type CommitStatusPayload, type PullRequestReport, type PullRequestSettings } from '@chainwright/github';
 import { sql } from 'kysely';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, Public, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
+import { ConnectorOutbox } from '../connectors.js';
 import type { Db } from '../db/database.js';
 import type { Project, PullRequestChecks as Checks } from '../db/types.js';
 import { findEnvironment } from '../environments/lookup.js';
@@ -82,15 +83,10 @@ export function finalStatus(run: { status: string; summary: Record<string, unkno
   }
 }
 
-const POLL_MS = 2_000;
-
 @Injectable()
 export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('PullRequestChecks');
-  private readonly outbox: Outbox;
-  private readonly registry = new ConnectorRegistry();
   private readonly working = new Set<Promise<void>>();
-  private poller: { stop(): Promise<void> } | undefined;
   private timer: NodeJS.Timeout | undefined;
   private sweeping: Promise<void> | undefined;
 
@@ -99,27 +95,16 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(RUN_EXECUTOR) private readonly executor: RunExecutor,
     @Inject(RepositorySync) private readonly repos: RepositorySync,
-  ) {
-    this.outbox = new Outbox({
-      store: new PostgresOutboxStore(db),
-      connectors: this.registry,
-      context: () => ({
-        settings: {},
-        secret: async (name) => (name === 'CW_GITHUB_WEBHOOK_SECRET' ? config.githubWebhookSecret : undefined),
-        log: (message) => this.logger.log(message),
-      }),
-    });
-  }
+    @Inject(ConnectorOutbox) private readonly outbox: ConnectorOutbox,
+  ) {}
 
   onApplicationBootstrap(): void {
     if (!this.config.github) return;
-    const every = this.config.checksPollMs ?? POLL_MS;
-    this.poller = this.outbox.poll(every, (err) => this.logger.warn(`Delivering to GitHub failed: ${err instanceof Error ? err.message : String(err)}`));
     this.timer = setInterval(() => {
       this.sweeping ??= this.reportFinished()
         .catch((err: unknown) => this.logger.warn(`Reporting finished checks failed: ${err instanceof Error ? err.message : String(err)}`))
         .finally(() => (this.sweeping = undefined));
-    }, every);
+    }, this.outbox.pollMs);
     this.timer.unref();
   }
 
@@ -127,16 +112,10 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
     clearInterval(this.timer);
     await Promise.allSettled([...this.working]);
     await this.sweeping;
-    await this.poller?.stop();
   }
 
-  /** The GitHub connector, registered for the outbox the first time it is needed. */
   private connector(): Connector {
-    const known = this.registry.get('github');
-    if (known) return known;
-    const c = githubConnector(this.repos.github());
-    this.registry.register(c);
-    return c;
+    return this.outbox.github();
   }
 
   /** Verifies a webhook and acts on it for every project linked to its repository. */

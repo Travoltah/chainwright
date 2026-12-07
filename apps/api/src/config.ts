@@ -46,7 +46,7 @@ export interface ApiConfig {
   oidcKeys?: JWTVerifyGetKey;
   /** The LLM gateway the studio's plain-English editor uses for the AI Author (CW_GATEWAY_URL, ADR 0027). */
   gatewayUrl?: string;
-  /** How often pull request checks deliver commit statuses and look for finished runs, in milliseconds. Tests only. */
+  /** How often the connector outbox delivers and finished runs are looked at for statuses and defects, in milliseconds. Tests only. */
   checksPollMs?: number;
   /** The Author's compiler for a project, instead of one through the gateway. Tests only. */
   makeCompiler?: (project: string) => StepCompiler;

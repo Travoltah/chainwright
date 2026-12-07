@@ -1,8 +1,8 @@
 # Integrations
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
-> GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; Jira
-> follows in M5. Today, CI tools integrate through the `cw` CLI and JUnit
+> GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; and
+> Jira defects ([below](#jira)). Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -110,6 +110,21 @@ The app needs Contents, Pull requests and Commit statuses (read and write) and M
 webhook events. Creating the app and linking projects: [Tests from GitHub](../guides/github.md). The studio
 links, pulls and unlinks from Project settings. Tests use `@chainwright/github/testing`, a stand-in GitHub on a local port with local bare
 repositories and a real key pair, so CI needs no GitHub account.
+
+## Jira
+
+`connectors/jira` (`@chainwright/jira`, [ADR 0033](../adr/0033-jira-defects.md)) signs in to Jira Cloud with an
+account's email and API token, read by secret name when it delivers.
+
+- **Defect sink.** `sinks.defect` files one failing test of one run: it comments on the open issue labelled for that
+  test (`chainwright-<hash>`), or creates one with the failing step, the cause, the failed checks and a link to the
+  run. A marker with the outbox key in every description and comment makes a repeated delivery find its earlier
+  write. The API queues a defect for each failing test of a failed run of a project linked with
+  `PUT /v1/projects/:projectId/jira` ([control plane](control-plane.md#jira-defects-built-in-slice-55)).
+- **Health.** The connector's `health()` checks the account can sign in.
+
+Tests use `@chainwright/jira/testing`, a stand-in Jira on a local port that keeps issues in memory and can be told to
+fail, so CI needs no Jira site.
 
 ## Figma
 

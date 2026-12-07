@@ -12,6 +12,7 @@ import type { Run, RunStep } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { projectFlows } from '../projects/flows.controller.js';
+import { runDefects, type RunDefect } from '../projects/jira.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
 import { ARTIFACT_STORE, RUN_EXECUTOR, type RunExecutor } from './executor.js';
@@ -81,6 +82,8 @@ export interface StepView {
 
 export interface RunDetail extends RunView {
   steps: StepView[];
+  /** The Jira issues the run filed for its failing tests (slice 5.5); empty when the project has no Jira link. */
+  defects: RunDefect[];
 }
 
 const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
@@ -333,7 +336,7 @@ export class RunsController {
     const views = await Promise.all(
       steps.map(async (s) => ({ ...stepView(s), evidence: (await withDownloadLinks(s.evidence, this.artifacts ?? undefined)) as unknown[] })),
     );
-    return { ...runView(run, slug), steps: views };
+    return { ...runView(run, slug), steps: views, defects: await runDefects(this.db, run.id) };
   }
 
   @Get(':runId/junit')

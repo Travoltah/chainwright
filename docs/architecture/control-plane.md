@@ -35,6 +35,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `POST /projects/:projectId/repository/sync` | Pull the linked repository now (built) | Runner | 5.2 |
 | `PUT /projects/:projectId/repository/checks`, `DELETE` | Choose the tests that run on pull requests, or turn them off (built) | Admin | 5.4 |
 | `POST /webhooks/github` | The GitHub App's webhook: pull requests run checks, pushes pull (built) | none (signed) | 5.4 |
+| `GET /projects/:projectId/jira`, `PUT`, `DELETE` | Read, link or unlink the Jira project failed runs file issues in (built) | Viewer / Admin / Admin | 5.5 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
@@ -282,6 +283,26 @@ pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md))
   (connector `github`, operation `commit_status`), the result only after the pending status.
 - `push` events to a project's branch pull it at once.
 
+### Jira defects (built in slice 5.5)
+
+A project can file its failing tests as Jira issues ([ADR 0033](../adr/0033-jira-defects.md)).
+
+- `PUT /v1/projects/:projectId/jira` (Admin) with `{ "site": "https://acme.atlassian.net", "projectKey": "PAY",
+  "email": "qa-bot@acme.example", "issueType": "Bug", "tokenSecret": "jira_api_token", "labels": ["regression"] }`
+  links it. `issueType` defaults to `Bug` and `tokenSecret` to `jira_api_token`: the name of the secret in
+  `CW_SECRETS_DIR` that holds the account's API token. The API reads the token and asks Jira for the account, the
+  project and its issue types before it saves; it answers `409 jira_token_missing`, `jira_auth`,
+  `jira_permission`, `jira_project_not_found` or `jira_issue_type` with what to fix, `502 jira_unreachable` when
+  Jira cannot be reached, and `400` for a site that is not `https://`. The answer (and `GET`) is the link with
+  `since`, the time from which failed runs are filed. `DELETE` unlinks; issues already filed stay in Jira. Audit log:
+  `project.jira.link`, `project.jira.unlink`.
+- When a run of a linked project ends `failed`, each failing test (and each file that could not run) is queued in
+  the outbox as a `jira` `defect`, keyed `defect:<run id>:<test>`. The connector comments on the open issue labelled
+  for that test, or creates one with the summary *<test> fails at "<step>"*, the cause, the failed checks, the
+  environment, who started the run and a link to it in the studio (`CW_STUDIO_URL`).
+- `GET /v1/runs/:runId` answers `defects`: `test`, `state` (`filing`, `filed` or `failed`), `issueKey`, `url`,
+  `commented` (added to an open issue) and `error` (why it is not filed yet).
+
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 
 `PUT /v1/projects/:projectId/flows/source` (Author role) saves a flow file from the studio's editor. Body: `file`
@@ -480,6 +501,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0007_project_repositories` (slice 5.2) adds the `repo_*` columns of projects linked to a repository ([ADR 0030](../adr/0030-flows-from-github.md)).
 `0008_flow_drafts` (slice 5.3) adds `flow_drafts`, each person's open pull request per flow file ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
 `0009_pull_request_checks` (slice 5.4) adds `projects.repo_checks` and `runs.trigger_key`, `trigger_details`, `report_to` and `reported_at` ([ADR 0032](../adr/0032-pull-request-checks.md)).
+`0010_jira_defects` (slice 5.5) adds `projects.jira` and `runs.defects_at` ([ADR 0033](../adr/0033-jira-defects.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -487,10 +509,10 @@ Check constraints enforce the slug and environment name formats and the run, ste
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off) |
+| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
-| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued |
+| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |

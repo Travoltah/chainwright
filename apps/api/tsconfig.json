@@ -32,6 +32,9 @@
       "path": "../../packages/connector-sdk"
     },
     {
+      "path": "../../connectors/jira"
+    },
+    {
       "path": "../../connectors/github"
     }
   ]
