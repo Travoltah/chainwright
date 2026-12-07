@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.5b
-- **Last completed:** 5.5 Jira defects (API)
+- **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
+- **Next slice:** 6.1
+- **Last completed:** 5.5b Jira defects (studio and Compose), which completes M5
 
 ### Waiting on you
 
@@ -60,6 +60,11 @@ A slice is finished only when all of these are true, in one commit:
   `examples/flows/payments/cash-out.flow.yaml` and review the real output. This can happen at any time; it does not block other work.
 - [x] **Live NVIDIA check** (done 2026-11-28: `cw author` through the gateway on Nemotron 3.5 Super). Get a free key at build.nvidia.com, set `NVIDIA_API_KEY`, then ask a session to run
   `cw author` through the gateway with the Author on `nvidia-nemotron-3.5-super` and review the output and the dashboard.
+
+- [ ] **Live GitHub and Jira check.** Create the Chainwright GitHub App on your account ([GitHub guide](guides/github.md))
+  and a Jira API token ([Jira guide](guides/jira.md)), then ask a session to link a project to both and walk the M5
+  loop against the real services: a studio change opens a pull request, its check reports on GitHub, and a failure
+  files one Jira issue. GitHub must reach the API's webhook address (a tunnel works for a local Compose).
 
 ## Order of milestones
 
@@ -247,7 +252,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
   outbox with no duplicates; the run lists its issues. *Done when:* against a stand-in Jira, a failed run files one
   issue per failing test, a repeated delivery or a second failure of the same test files no new issue (it comments),
   and the run links to the issues.
-- [ ] **5.5b Jira defects (studio and Compose).** Link Jira in the studio's project settings; the run page links to its
+- [x] **5.5b Jira defects (studio and Compose).** Link Jira in the studio's project settings; the run page links to its
   issues; Compose and a guide to the Jira API token.
   *Done when (whole milestone):* changing a flow in the studio opens a PR, the PR check runs it, and a failure creates exactly one Jira issue.
 

@@ -75,6 +75,14 @@ out, the environment and whether to stop at the first failure, and can turn chec
 shows the result on GitHub; a run a pull request started shows the pull request, its commit and its author
 ([Tests from GitHub](github.md#5-pull-request-checks)).
 
+### Defects in Jira
+
+**Project settings → Defects in Jira** says where failed runs file issues, or that they file none. Admins and Owners
+link a Jira Cloud project (site, project key, issue type, the account's email, the name of the secret with its API
+token, and labels); the studio checks them with Jira and puts any problem next to its field. **Stop filing in Jira**
+unlinks. A run's page then lists its Jira issues under **Jira**: each failing test with its issue, or why it is not
+filed yet ([Defects in Jira](jira.md), [ADR 0033](../adr/0033-jira-defects.md)).
+
 ## Dashboard
 
 A project opens on its **Dashboard**: how its tests have done in the last 7, 30 or 90 days (30 unless you pick

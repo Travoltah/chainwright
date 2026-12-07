@@ -7,7 +7,8 @@ import { useActionState, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { secretField, settingField, slugify, type EnvironmentForm, type FormErrors, type FormState, type SettingRow } from '../lib/forms';
 import type { ChecksForm as ChecksValues } from '../lib/repository';
-import { createProject, deleteEnvironment, deleteProject, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkRepository, updateProject } from '../server/actions';
+import type { JiraForm as JiraValues } from '../lib/jira';
+import { createProject, deleteEnvironment, deleteProject, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -235,6 +236,46 @@ export function TurnOffChecksForm({ project }: { project: string }) {
       <input type="hidden" name="project" value={project} />
       <Submit className="btn" busy="Turning off…">
         Turn pull request checks off
+      </Submit>
+      <Problems errors={state.errors} />
+    </form>
+  );
+}
+
+/** Link a Jira project, so failing tests of failed runs are filed there (ADR 0033). */
+export function JiraForm({ project, current, linked }: { project: string; current: JiraValues; linked: boolean }) {
+  const [state, action] = useActionState(linkJira, initial);
+  const f = state.errors?.fields ?? {};
+  const v = (name: keyof JiraValues) => state.values?.[name] ?? current[name];
+  const input = (id: string, name: keyof JiraValues, label: string, hint: string, placeholder: string, mono = true) => (
+    <Field id={id} label={label} hint={hint} error={f[name]}>
+      <input id={id} name={name} className={mono ? 'mono' : undefined} autoComplete="off" defaultValue={v(name)} placeholder={placeholder} aria-invalid={Boolean(f[name])} aria-describedby={describedBy(id, f[name], true)} />
+    </Field>
+  );
+  return (
+    <form action={action} noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      {input('jira-site', 'site', 'Jira site', 'Your Jira Cloud address, for example acme.atlassian.net.', 'acme.atlassian.net')}
+      {input('jira-key', 'projectKey', 'Project key', 'The letters before the issue numbers, such as PAY in PAY-12.', 'PAY')}
+      {input('jira-type', 'issueType', 'Issue type', 'The type new issues get, usually Bug.', 'Bug', false)}
+      {input('jira-email', 'email', 'Account email', 'The Jira account that files the issues; the API token below belongs to it.', 'qa-bot@acme.example', false)}
+      {input('jira-secret', 'tokenSecret', 'API token secret', "The name of the secret that holds the account's API token on the server (see the Jira guide). The token itself is never typed here.", 'jira_api_token')}
+      {input('jira-labels', 'labels', 'Labels', 'Added to every issue, separated by commas. Optional.', 'regression')}
+      <div className="actions">
+        <Submit busy="Checking with Jira…">{linked ? 'Save the Jira link' : 'Link Jira'}</Submit>
+      </div>
+    </form>
+  );
+}
+
+export function UnlinkJiraForm({ project }: { project: string }) {
+  const [state, action] = useActionState(unlinkJira, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <Submit className="btn" busy="Unlinking…">
+        Stop filing in Jira
       </Submit>
       <Problems errors={state.errors} />
     </form>

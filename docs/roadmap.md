@@ -27,7 +27,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [ ] Author explorer: replay earlier steps to ground multi-page web flows on every page
 - [x] LLM gateway with PII redaction, budgets, audit log and pluggable providers
 - [x] Web studio: plain-English editor, visual builder, run viewer, dashboard
-- [ ] Git sync (GitHub first), Jira defects
+- [x] Git sync (GitHub first), Jira defects
 
 ## Phase 2: Process power
 

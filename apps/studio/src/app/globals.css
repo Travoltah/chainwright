@@ -87,6 +87,9 @@ td.num { font-variant-numeric: tabular-nums; }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 pre.code { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-family: var(--f-mono); font-size: 0.84em; line-height: 1.6; margin: 0; }
 .notice { border: 1px solid color-mix(in srgb, var(--good) 40%, var(--line)); background: color-mix(in srgb, var(--good) 10%, var(--surface)); border-radius: 10px; padding: 10px 14px; }
+.defects { margin-top: 12px; }
+.defects ul { margin: 4px 0 0; padding-left: 18px; }
+.defects li.problem { padding: 4px 8px; }
 .problem { border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line)); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); color: var(--ink); border-radius: 10px; padding: 10px 14px; }
 .problem ul { margin: 4px 0 0; padding-left: 18px; }
 

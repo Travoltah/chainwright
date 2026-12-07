@@ -3,8 +3,10 @@
  * repository in the studio, sees its tests and where they come from, pulls a new commit with "Pull now", runs a test
  * from it, changes it in the editor (a pull request, then a second commit to it), writes a new test with the AI
  * Author (a pull request labelled ai-authored), chooses the tests for pull request checks, sees the pull request's
- * check run and report on GitHub (through a signed webhook), and unlinks it again. GitHub is the stand-in from @chainwright/github/testing
- * and the gateway the one in stand-ins.mjs, so CI needs no GitHub account and no model key.
+ * check run and report on GitHub (through a signed webhook), links Jira, and sees the AI-written test's pull request
+ * fail its check and file exactly one Jira issue (the M5 done-when), then unlinks the repository. GitHub is the stand-in from @chainwright/github/testing
+ * the gateway the one in stand-ins.mjs and Jira the stand-in from @chainwright/jira/testing, so CI needs no GitHub
+ * account, no model key and no Jira site.
  *
  * Same needs as cash-out.e2e.mjs (Postgres, Keycloak with the chainwright realm, ports 3000 and 3001 free) plus Git.
  * Set CW_E2E_SCREENSHOTS to a folder to keep screenshots of each stage.
@@ -28,6 +30,7 @@ const require = createRequire(join(repo, 'packages/engine/package.json'));
 const { chromium } = require('playwright-core');
 const pg = createRequire(join(repo, 'apps/api/package.json'))('pg');
 const { startFakeGitHub } = await import(pathToFileURL(join(repo, 'connectors/github/dist/testing.js')).href);
+const { startFakeJira, adfText } = await import(pathToFileURL(join(repo, 'connectors/jira/dist/testing.js')).href);
 const { GITHUB_WEBHOOK, signWebhook } = await import(pathToFileURL(join(repo, 'packages/connector-sdk/dist/index.js')).href);
 
 const STUDIO = 'http://localhost:3001';
@@ -52,6 +55,7 @@ const children = [];
 const logs = { api: '', studio: '' };
 let root;
 let gh;
+let jira;
 let browser;
 let users;
 let target;
@@ -110,7 +114,7 @@ async function signIn(role) {
   return { ctx, page };
 }
 
-describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_000 }, () => {
+describe('studio end to end: tests from GitHub and defects in Jira (5.2b to 5.5b)', { timeout: 600_000 }, () => {
   before(async () => {
     users = await keycloakUsers();
     const admin = new pg.Client({ ...pgSettings, database: process.env.CW_TEST_PG_DATABASE ?? 'postgres' });
@@ -119,6 +123,7 @@ describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_0
     await admin.end();
 
     gh = await startFakeGitHub();
+    jira = await startFakeJira();
     standIns = await startStandIns({ gatewayToken: GATEWAY_TOKEN });
     gh.addRepo('acme/payments-tests', { installationId: '42' }, {
       'README.md': '# Payments tests\n',
@@ -130,6 +135,8 @@ describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_0
     root = mkdtempSync(join(tmpdir(), 'cw-e2e-gh-'));
     mkdirSync(join(root, 'flows', 'payments'), { recursive: true });
     writeFileSync(join(root, 'flows', 'payments', 'local.flow.yaml'), flow('payments.local', 'Local folder test'));
+    mkdirSync(join(root, 'secrets'));
+    writeFileSync(join(root, 'secrets', 'jira_api_token'), jira.token);
     const keyFile = join(root, 'app.pem');
     writeFileSync(keyFile, gh.privateKey);
     start('api', [join(repo, 'apps/api/dist/main.js')], {
@@ -151,6 +158,7 @@ describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_0
         CW_GIT_SYNC_SECONDS: '0',
         CW_GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
         CW_STUDIO_URL: STUDIO,
+        CW_SECRETS_DIR: join(root, 'secrets'),
         CW_RUN_EXECUTOR: 'in-process',
         CW_BOOTSTRAP_TOKEN: BOOT,
         CW_GATEWAY_URL: standIns.url,
@@ -186,6 +194,7 @@ describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_0
     await browser?.close();
     for (const child of children) child.kill();
     await gh?.close();
+    await jira?.close();
     await standIns?.close();
     if (service) await new Promise((r) => service.close(r));
     if (root) rmSync(root, { recursive: true, force: true });
@@ -335,6 +344,60 @@ describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_0
     await shot(a, 'gh-5-pull-request-run');
     await a.goto(`${STUDIO}/projects/payments/runs`);
     assert.match(await a.textContent('main'), /Pull request #1 by octo-tester/);
+
+    // Link Jira in the studio: a wrong project key is refused next to its field.
+    await a.goto(settings);
+    assert.match(await a.textContent('section[aria-labelledby="jira-h"]'), /Off: failed runs file no Jira issues/);
+    await a.fill('#jira-site', jira.site);
+    await a.fill('#jira-key', 'nope');
+    await a.fill('#jira-email', jira.email);
+    await a.click('button:has-text("Link Jira")');
+    await a.waitForSelector('#jira-key-err', { timeout: 30_000 });
+    assert.match(await a.textContent('#jira-key-err'), /no project with the key NOPE/);
+    await a.fill('#jira-key', 'pay');
+    await a.click('button:has-text("Link Jira")');
+    await a.waitForSelector('.notice:has-text("Linked Jira")', { timeout: 30_000 });
+    assert.match(await a.textContent('section[aria-labelledby="jira-h"]'), /filed in PAY on 127\.0\.0\.1:\d+ as a Bug/);
+
+    // Pull request checks now run every test.
+    await a.click('summary:has-text("Change the tests or environment")');
+    await a.fill('#checks-paths', '');
+    await a.click('button:has-text("Save the checks")');
+    await a.waitForSelector('.notice:has-text("Saved the pull request checks")', { timeout: 60_000 });
+    assert.match(await a.textContent('section[aria-labelledby="checks-h"]'), /run every test with staging/);
+    await shot(a, 'gh-6-jira');
+
+    // The M5 loop: the AI-written test's pull request (#2, from the studio) runs its check, which fails because staging
+    // has no coreApi, and the failure files exactly one Jira issue, also when GitHub delivers the webhook twice.
+    const aiSha = gh.head('acme/payments-tests', authored.head);
+    const aiRaw = JSON.stringify(gh.pullRequestEvent('acme/payments-tests', 2, 'opened'));
+    const sendAi = (id) =>
+      fetch(`${API}/v1/webhooks/github`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-github-delivery': id, 'x-hub-signature-256': signWebhook(GITHUB_WEBHOOK, WEBHOOK_SECRET, aiRaw) },
+        body: aiRaw,
+      });
+    assert.equal((await sendAi('e2e-2')).status, 202);
+    let aiStatuses = [];
+    for (const until = Date.now() + 90_000; Date.now() < until; await new Promise((r) => setTimeout(r, 250))) {
+      aiStatuses = gh.statuses('acme/payments-tests', aiSha);
+      if (aiStatuses.length >= 2) break;
+    }
+    assert.deepEqual(aiStatuses.map((s) => s.state), ['pending', 'failure'], JSON.stringify(aiStatuses));
+    for (const until = Date.now() + 30_000; jira.issues().length === 0 && Date.now() < until; ) await new Promise((r) => setTimeout(r, 250));
+    assert.equal((await sendAi('e2e-2-again')).status, 202);
+    await new Promise((r) => setTimeout(r, 3_000));
+    const issues = jira.issues();
+    assert.equal(issues.length, 1, `exactly one Jira issue: ${JSON.stringify(issues.map((i) => i.summary))}`);
+    assert.match(issues[0].summary, /^Agent cash-out fails at /);
+    assert.equal(issues[0].comments.length, 0);
+    assert.match(adfText(issues[0].description), /Started by: Pull request #2 by octo-tester/);
+
+    // The run links to its Jira issue.
+    await a.goto(aiStatuses[1].target_url);
+    await a.waitForSelector('.defects a:has-text("PAY-1")', { timeout: 30_000 });
+    assert.match(await a.textContent('.defects'), /filed for flows\/agent-cash-out\.flow\.yaml|filed for agent-cash-out\.flow\.yaml/);
+    await shot(a, 'gh-7-jira-issue');
 
     // Unlink: back to the project folder.
     await a.goto(settings);

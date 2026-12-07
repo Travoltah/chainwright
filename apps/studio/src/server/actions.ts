@@ -6,6 +6,7 @@
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
 import { checksBody, checksErrors, repositoryBody, repositoryErrors, type ChecksForm, type PullRequestRef } from '../lib/repository';
+import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
 import { startRunBody } from '../lib/runs';
 import { callApi } from './studio';
 
@@ -88,6 +89,28 @@ export async function saveChecks(_prev: FormState, data: FormData): Promise<Form
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository/checks`, here, { method: 'PUT', body: built.body });
   if (res.status !== 200) return { errors: checksErrors(res.status, res.body), values };
   redirect(`${here}?repository=checks`);
+}
+
+/** Links a Jira project; the API checks the token, account, project and issue type with Jira first (ADR 0033). */
+export async function linkJira(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/settings`;
+  const form: JiraForm = { site: text(data, 'site'), projectKey: text(data, 'projectKey'), issueType: text(data, 'issueType'), email: text(data, 'email'), tokenSecret: text(data, 'tokenSecret'), labels: text(data, 'labels') };
+  const values = { ...form };
+  const built = jiraBody(form);
+  if (!built.body) return { errors: built.errors, values };
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/jira`, here, { method: 'PUT', body: built.body });
+  if (res.status !== 200) return { errors: jiraErrors(res.status, res.body), values };
+  redirect(`${here}?jira=linked`);
+}
+
+/** Stops filing failed runs in Jira; issues already filed stay. */
+export async function unlinkJira(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/jira`, here, { method: 'DELETE' });
+  if (res.status !== 204) return { errors: jiraErrors(res.status, res.body) };
+  redirect(`${here}?jira=unlinked`);
 }
 
 /** Turns pull request checks off. */

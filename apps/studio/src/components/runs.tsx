@@ -23,6 +23,7 @@ import {
   type RunEvent,
   type RunStep,
   startedBy,
+  defectText,
 } from '../lib/runs';
 import { cancelRun, startRun } from '../server/actions';
 
@@ -369,6 +370,29 @@ export function RunView({ start, project, canCancel }: { start: RunDetail; proje
           </div>
         </dl>
         {run.message ? <p className="problem">{run.message}</p> : null}
+        {run.defects && run.defects.length > 0 ? (
+          <div className="defects" aria-label="Jira issues">
+            <b>Jira</b>
+            <ul>
+              {run.defects.map((d) => (
+                <li key={d.test} className={d.state === 'failed' ? 'problem' : undefined}>
+                  {d.state === 'filed' && d.url && d.issueKey ? (
+                    <>
+                      <a href={d.url} target="_blank" rel="noreferrer">
+                        {d.issueKey}
+                      </a>{' '}
+                      <span className="hint">
+                        {d.commented ? 'this failure was added to the open issue for' : 'filed for'} <span className="mono">{d.test}</span>
+                      </span>
+                    </>
+                  ) : (
+                    defectText(d)
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {run.summary?.problems && run.summary.problems.length > 0 ? (
           <div className="problem">
             <b>{count(run.summary.problems.length, 'file')} could not run</b>

@@ -1,16 +1,17 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
-import { ChecksForm, DeleteProjectForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
+import { ChecksForm, DeleteProjectForm, JiraForm, UnlinkJiraForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
 import { can } from '../../../../lib/access';
 import { formatDate } from '../../../../lib/format';
+import { jiraForm, jiraText } from '../../../../lib/jira';
 import { checksForm, checksText, repositoryName, shortCommit } from '../../../../lib/repository';
-import { environmentNames, loadProject, whoAmI } from '../../../../server/studio';
+import { environmentNames, loadJira, loadProject, whoAmI } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProjectSettings({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ saved?: string; repository?: string }> }) {
+export default async function ProjectSettings({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ saved?: string; repository?: string; jira?: string }> }) {
   const { projectId } = await params;
-  const { saved, repository: repoEvent } = await searchParams;
+  const { saved, repository: repoEvent, jira: jiraEvent } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/settings`;
   const me = await whoAmI(here);
   const { project, problem } = await loadProject(projectId, here);
@@ -26,6 +27,11 @@ export default async function ProjectSettings({ params, searchParams }: { params
   const mayEdit = can(me, 'projects.update');
   const repo = project.repository;
   const environments = repo && mayEdit ? await environmentNames(project.slug, here) : [];
+  const jira = await loadJira(project.slug, here);
+  const jiraNotice: Record<string, string> = {
+    linked: 'Linked Jira. Failing tests of the next failed runs are filed there.',
+    unlinked: 'Stopped filing in Jira. Issues already filed stay in Jira.',
+  };
   const repoNotice: Record<string, string> = {
     linked: 'Linked the repository. The tests now come from GitHub.',
     synced: 'Pulled the repository.',
@@ -42,6 +48,11 @@ export default async function ProjectSettings({ params, searchParams }: { params
       {saved ? (
         <p className="notice" role="status">
           Saved the project.
+        </p>
+      ) : null}
+      {jiraEvent && jiraNotice[jiraEvent] ? (
+        <p className="notice" role="status">
+          {jiraNotice[jiraEvent]}
         </p>
       ) : null}
       {repoEvent && repoNotice[repoEvent] ? (
@@ -130,6 +141,27 @@ export default async function ProjectSettings({ params, searchParams }: { params
           ) : null}
         </section>
       ) : null}
+      <section className="card" aria-labelledby="jira-h">
+        <h2 id="jira-h">Defects in Jira</h2>
+        <p>{jiraText(jira)}</p>
+        {jira ? (
+          <p className="hint">
+            Filed by <span className="mono">{jira.email}</span> with the API token in the secret <span className="mono">{jira.tokenSecret}</span>. Each issue links to its run,
+            where the steps, requests, responses and screenshots are.
+          </p>
+        ) : (
+          <p className="hint">Link a Jira Cloud project to file each failing test as an issue. The API token goes on the server as a secret first (see the Jira guide in the docs).</p>
+        )}
+        {mayEdit ? (
+          <>
+            <details className="adv" open={!jira}>
+              <summary>{jira ? 'Change the Jira link' : 'Link Jira'}</summary>
+              <JiraForm project={project.slug} current={jiraForm(jira)} linked={Boolean(jira)} />
+            </details>
+            {jira ? <UnlinkJiraForm project={project.slug} /> : null}
+          </>
+        ) : null}
+      </section>
       {can(me, 'projects.delete') ? <DeleteProjectForm project={project.slug} /> : null}
     </Shell>
   );

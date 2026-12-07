@@ -70,7 +70,8 @@ folder read-only at `/run/chainwright/secrets` when a run starts; Git ignores th
 printf '%s' 'the-value' > deploy/compose/secrets/login_pin   # ${secrets.login_pin}
 ```
 
-See [control plane: secrets](../architecture/control-plane.md#secrets-built-in-slice-19).
+See [control plane: secrets](../architecture/control-plane.md#secrets-built-in-slice-19). The same folder holds
+the Jira API token for filing defects (`jira_api_token`, [Jira guide](../guides/jira.md)).
 
 ## Everyday commands
 

@@ -92,6 +92,25 @@ export function startedBy(run: Pick<Run, 'trigger' | 'createdBy' | 'pullRequest'
 
 export interface RunDetail extends Run {
   steps: RunStep[];
+  /** Jira issues filed for the run's failing tests (ADR 0033); missing from older APIs. */
+  defects?: RunDefect[];
+}
+
+/** One failing test's Jira issue, as GET /v1/runs/:id lists it. */
+export interface RunDefect {
+  test: string;
+  state: 'filing' | 'filed' | 'failed';
+  issueKey: string | null;
+  url: string | null;
+  commented: boolean;
+  error: string | null;
+}
+
+/** What happened to one failing test's Jira issue, in a few words. */
+export function defectText(d: RunDefect): string {
+  if (d.state === 'filed') return d.commented ? `Added to the open issue ${d.issueKey} for ${d.test}` : `Filed as ${d.issueKey} for ${d.test}`;
+  if (d.state === 'failed') return `Not filed for ${d.test}: ${d.error ?? 'Jira refused it.'}`;
+  return `Filing ${d.test} in Jira${d.error ? `; Jira is being tried again (${d.error})` : '…'}`;
 }
 
 export const isFinished = (status: RunStatus): boolean => !['queued', 'running'].includes(status);

@@ -5,6 +5,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Me } from '../lib/access';
+import type { JiraView } from '../lib/jira';
 import type { RepositoryView } from '../lib/repository';
 import { loadStudioConfig, type StudioConfig } from '../lib/config';
 import { needsRefresh, refreshSession } from '../lib/oidc';
@@ -83,6 +84,12 @@ export interface Project {
 export async function environmentNames(project: string, returnTo: string): Promise<string[]> {
   const res = await callApi<{ environments: { name: string }[] }>(`/v1/projects/${encodeURIComponent(project)}/environments`, returnTo);
   return res.status === 200 ? res.body.environments.map((e) => e.name) : [];
+}
+
+/** Where a project's failed runs file Jira issues, or null when it is not linked (or cannot be read). */
+export async function loadJira(project: string, returnTo: string): Promise<JiraView | null> {
+  const res = await callApi<JiraView>(`/v1/projects/${encodeURIComponent(project)}/jira`, returnTo);
+  return res.status === 200 ? res.body : null;
 }
 
 /** The project a page is about, or the API's plain message when it cannot be read (missing, or outside your access). */
