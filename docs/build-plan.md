@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.2
-- **Last completed:** 6.1 Database drivers: MySQL
+- **Next slice:** 6.3
+- **Last completed:** 6.2 Database drivers: SQL Server
 
 ### Waiting on you
 
@@ -261,7 +261,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 Smaller roadmap items. Each is one or two slices; order is flexible.
 
 - [x] **6.1** Database drivers: MySQL.
-- [ ] **6.2** Database drivers: SQL Server.
+- [x] **6.2** Database drivers: SQL Server.
 - [ ] **6.3** Database drivers: Oracle.
 - [ ] **6.4** Parallel data rows (opt-in, with a concurrency limit).
 - [ ] **6.5** Datasets generated from database queries.

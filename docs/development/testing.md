@@ -32,6 +32,7 @@ Next to the code, as `*.test.ts`:
 | `packages/flow-schema/src/sql.test.ts` | Named SQL parameters: numbering, reuse, casts, quotes, comments, dollar quoting |
 | `packages/engine/src/adapters/db.test.ts` | Database adapter with a fake driver: connection settings, parameters, evidence, missing connection or secret, driver errors |
 | `packages/engine/src/adapters/mysql.test.ts` | Integration against real MySQL (6.1): writable setup and cleanup, decimals, big integers and dates as text, read-only blocking, server-side timeouts with the pool still usable, repeated parameters and backtick names, one statement per step, connection and login failures (skipped unless `CW_TEST_MYSQL_HOST` is set) |
+| `packages/engine/src/adapters/sqlserver.test.ts` | Which statements a read-only SQL Server connection runs; integration against real SQL Server 2022 (6.2): writable setup and cleanup, decimals, big integers and dates as text, a write refused on a read-only connection and a `SELECT ... INTO` undone, server-side timeouts with the pool still usable, a parameter used twice, bracketed names, a second statement refused, connection and login failures (integration skipped unless `CW_TEST_MSSQL_HOST` is set) |
 | `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
 | `packages/flow-schema/src/web.test.ts` | Web actions and targets: every action type, nesting, plain-English mistakes, line numbers, typed-password warning |
 | `packages/engine/src/adapters/web.test.ts` | Real Chromium against a local test portal: login and checks across steps, values and regex extraction, masking, screenshots, session isolation per row, failed checks, missing / not-ready / ambiguous elements, base URL; web settings (skipped if Chromium is not installed) |
@@ -165,6 +166,21 @@ docker stop cw-test-mysql
 ```
 
 CI starts a MySQL 8.4 service container for them too.
+
+## SQL Server integration tests
+
+The SQL Server driver's tests run only when `CW_TEST_MSSQL_HOST` is set. The image is large (about 1.5 GB) and
+needs 2 GB of memory:
+
+```bash
+docker run -d --rm --name cw-test-mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=Cw-local-test-1 -p 127.0.0.1:11433:1433 mcr.microsoft.com/mssql/server:2022-latest
+export CW_TEST_MSSQL_HOST=127.0.0.1 CW_TEST_MSSQL_PORT=11433 CW_TEST_MSSQL_USER=sa CW_TEST_MSSQL_PASSWORD=Cw-local-test-1
+npm test
+docker stop cw-test-mssql
+```
+
+The tests use the `master` database (set `CW_TEST_MSSQL_DATABASE` for another) and clean up the tables they make.
+CI starts a SQL Server 2022 service container for them.
 
 ## Writing tests
 

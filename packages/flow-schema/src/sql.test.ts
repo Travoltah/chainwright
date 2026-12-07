@@ -37,4 +37,10 @@ describe('compileNamedParams', () => {
     assert.deepEqual(names, ['a', 'b', 'a', 'b']);
     assert.deepEqual(findNamedParams('SELECT :a, :a, `x:y`'), ['a']);
   });
+
+  it('writes @p1 for SQL Server, reusing a number, and skips bracketed names', () => {
+    const { text, names } = compileNamedParams('SELECT :a + :b, :a * 2, [odd:name], @local FROM t WHERE x = :b', 'at');
+    assert.equal(text, 'SELECT @p1 + @p2, @p1 * 2, [odd:name], @local FROM t WHERE x = @p2');
+    assert.deepEqual(names, ['a', 'b']);
+  });
 });

@@ -3,19 +3,20 @@
  * { rows, rowCount, columns, durationMs }. Behaviour is documented in docs/guides/databases.md.
  */
 import { z } from 'zod';
-import { compileNamedParams, type Step } from '@chainwright/flow-schema';
+import { compileNamedParams, type PlaceholderStyle, type Step } from '@chainwright/flow-schema';
 import { EngineError } from '../errors.js';
 import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
 
 /** The database engines the Database channel can talk to. */
-export const SQL_DRIVERS = ['postgres', 'mysql'] as const;
+export const SQL_DRIVERS = ['postgres', 'mysql', 'sqlserver'] as const;
 export type SqlDriverName = (typeof SQL_DRIVERS)[number];
-const DEFAULT_PORTS: Record<SqlDriverName, number> = { postgres: 5432, mysql: 3306 };
+const DEFAULT_PORTS: Record<SqlDriverName, number> = { postgres: 5432, mysql: 3306, sqlserver: 1433 };
+const PLACEHOLDERS: Record<SqlDriverName, PlaceholderStyle> = { postgres: 'numbered', mysql: 'question', sqlserver: 'at' };
 
 const DatabaseFields = z.strictObject({
   driver: z.enum(SQL_DRIVERS, { message: `driver is one of ${SQL_DRIVERS.join(', ')}` }).default('postgres'),
   host: z.string().min(1),
-  /** Default: 5432 for Postgres, 3306 for MySQL. */
+  /** Default: 5432 for Postgres, 3306 for MySQL, 1433 for SQL Server. */
   port: z.number().int().min(1).max(65535).optional(),
   database: z.string().min(1),
   user: z.string().min(1),
@@ -71,7 +72,7 @@ export interface SqlQueryOptions {
   signal: AbortSignal;
 }
 
-/** One database engine (Postgres or MySQL). Drivers enforce read-only mode and the statement timeout. */
+/** One database engine (Postgres, MySQL or SQL Server). Drivers enforce read-only mode and the statement timeout. */
 export interface SqlDriver {
   query(text: string, values: unknown[], options: SqlQueryOptions): Promise<SqlResult>;
   close(): Promise<void>;
@@ -103,7 +104,7 @@ export class DbAdapter implements ChannelAdapter {
       );
     }
 
-    const { text, names } = compileNamedParams(step.query, config.driver === 'mysql' ? 'question' : 'numbered');
+    const { text, names } = compileNamedParams(step.query, PLACEHOLDERS[config.driver]);
     const params = step.params ?? {};
     const values = names.map((n) => {
       if (!Object.hasOwn(params, n)) throw new EngineError(`The query uses :${n} but params has no "${n}"`);

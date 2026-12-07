@@ -37,6 +37,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # Throwaway SQL Server for the SQL Server driver's integration tests.
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Ci-only-not-secret-1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Ci-only-not-secret-1 -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -54,7 +67,7 @@ jobs:
         # Started early so it is ready by the time the test runs.
         run: |
           docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:25.0 start-dev --import-realm
-      - name: Build and test (including Postgres, MySQL and browser integration tests)
+      - name: Build and test (including Postgres, MySQL, SQL Server and browser integration tests)
         run: npm test
         env:
           CW_TEST_MYSQL_HOST: 127.0.0.1
@@ -62,6 +75,10 @@ jobs:
           CW_TEST_MYSQL_USER: root
           CW_TEST_MYSQL_DATABASE: chainwright_test
           CW_TEST_MYSQL_PASSWORD: ci-only-not-secret
+          CW_TEST_MSSQL_HOST: 127.0.0.1
+          CW_TEST_MSSQL_PORT: 1433
+          CW_TEST_MSSQL_USER: sa
+          CW_TEST_MSSQL_PASSWORD: Ci-only-not-secret-1
           CW_TEST_PG_HOST: localhost
           CW_TEST_PG_PORT: 5432
           CW_TEST_PG_USER: postgres

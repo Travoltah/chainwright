@@ -3,6 +3,7 @@ import { DbAdapter, type DatabaseConfig, type SqlDriverFactory } from './db.js';
 import { HttpAdapter } from './http.js';
 import { createMysqlDriver } from './mysql.js';
 import { createPostgresDriver } from './postgres.js';
+import { createSqlServerDriver } from './sqlserver.js';
 import type { ChannelAdapter } from './types.js';
 import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
@@ -34,15 +35,19 @@ export class AdapterRegistry {
   }
 }
 
-/** The driver a connection names: Postgres (the default) or MySQL. */
-export const createSqlDriver: SqlDriverFactory = (config, password) => (config.driver === 'mysql' ? createMysqlDriver(config, password) : createPostgresDriver(config, password));
+/** The driver a connection names: Postgres (the default), MySQL or SQL Server. */
+export const createSqlDriver: SqlDriverFactory = (config, password) => {
+  if (config.driver === 'mysql') return createMysqlDriver(config, password);
+  if (config.driver === 'sqlserver') return createSqlServerDriver(config, password);
+  return createPostgresDriver(config, password);
+};
 
 export interface DefaultAdapterOptions {
   /** Named database connections from the environment file's databases: section. */
   databases?: Record<string, DatabaseConfig>;
   /** Secrets, used to look up database passwords. */
   secrets?: Record<string, string>;
-  /** Override the SQL driver (tests). Defaults to the driver each connection names (Postgres or MySQL). */
+  /** Override the SQL driver (tests). Defaults to the driver each connection names (Postgres, MySQL or SQL Server). */
   sqlDriverFactory?: SqlDriverFactory;
   /** Browser settings from the environment file's web: section. */
   web?: WebConfig;

@@ -14,7 +14,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Docker Compose infrastructure stack
 - [x] Documentation set and ADRs
 - [x] Database channel: Postgres, read-only by default, real parameters, server-side timeouts
-- [ ] Database drivers for MySQL (built), SQL Server and Oracle
+- [ ] Database drivers for MySQL (built), SQL Server (built) and Oracle
 - [x] Data rows: run a flow once per row of a CSV, YAML, JSON or inline dataset (`data:`, `--data`, `--row`)
 - [ ] Parallel rows (opt-in) and datasets generated from database queries
 - [x] Suites and tags: `cw run flows/ --tags smoke`, `--exclude-tags`, `--fail-fast`, `cw list`

@@ -55,7 +55,7 @@ Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
 | Channel | Fields | Runner status |
 |---|---|---|
 | `api` | `request: { method, url, headers, query, body }`. `method` defaults to `GET`. An object `body` is sent as JSON. | Available |
-| `db` | `query` (one SQL statement with `:name` placeholders), `params` (a value for each placeholder), `connection` (named connection from the environment file; default `default`). See [Database steps](../guides/databases.md). | Available (Postgres, MySQL) |
+| `db` | `query` (one SQL statement with `:name` placeholders), `params` (a value for each placeholder), `connection` (named connection from the environment file; default `default`). See [Database steps](../guides/databases.md). | Available (Postgres, MySQL, SQL Server) |
 | `ussd` | `session` (the code to dial, such as `"*123#"`), `inputs` (list of replies), `expect: { finalScreen }` | Planned |
 | `sms` | `waitFor: { to, from, contains, timeout }` | Planned |
 | `web` | `actions`: list of single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`) with element targets. See [Web steps](../guides/web.md). | Available (Playwright) |
