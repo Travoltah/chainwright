@@ -241,8 +241,14 @@ failures reach Jira. Built on the connector model in [integrations](architecture
 - [x] **5.4b GitHub trigger (studio and Compose).** Choose the tests and environment for pull request checks in the
   studio's project settings; runs show the pull request that started them; Compose passes the webhook secret; the
   GitHub guide sets up the webhook.
-- [ ] **5.5 Jira defects.** On a failed run, create or update a Jira issue with the failing step,
-  plain-English cause and evidence links, with no duplicates (outbox idempotency); link it back to the run.
+- [ ] **5.5 Jira defects (API).** A project links a Jira project (site, project key, account and the name of the
+  API token secret). On a failed run, each failing test creates a Jira issue, or comments on the open one already
+  filed for that test, with the failing step, the plain-English cause and links to the run's evidence, through the
+  outbox with no duplicates; the run lists its issues. *Done when:* against a stand-in Jira, a failed run files one
+  issue per failing test, a repeated delivery or a second failure of the same test files no new issue (it comments),
+  and the run links to the issues.
+- [ ] **5.5b Jira defects (studio and Compose).** Link Jira in the studio's project settings; the run page links to its
+  issues; Compose and a guide to the Jira API token.
   *Done when (whole milestone):* changing a flow in the studio opens a PR, the PR check runs it, and a failure creates exactly one Jira issue.
 
 ### M6 Phase 1 completions
