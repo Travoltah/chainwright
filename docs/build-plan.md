@@ -233,7 +233,14 @@ failures reach Jira. Built on the connector model in [integrations](architecture
   commit to the same PR, an AI-written save is labelled, and a change made meanwhile on GitHub is refused.
 - [x] **5.3b Saves as pull requests (studio).** The editor and visual builder work again for linked projects and
   save as pull requests, showing a link to the PR; reopening a test loads your open version.
-- [ ] **5.4 GitHub trigger.** A pull request webhook runs the selected suite and reports a commit status check.
+- [ ] **5.4 GitHub trigger (API).** A signed webhook from the GitHub App: a pull request into a linked project's
+  branch runs the project's chosen tests against the pull request's commit and reports a commit status (pending,
+  then the result) through the outbox; a push to the branch pulls it. *Done when:* against the stand-in GitHub, an
+  opened pull request runs the chosen tests from its own commit, the commit shows pending then success or failure,
+  a repeated delivery starts no second run, a bad signature is refused, and pull requests from forks are ignored.
+- [ ] **5.4b GitHub trigger (studio and Compose).** Choose the tests and environment for pull request checks in the
+  studio's project settings; runs show the pull request that started them; Compose passes the webhook secret; the
+  GitHub guide sets up the webhook.
 - [ ] **5.5 Jira defects.** On a failed run, create or update a Jira issue with the failing step,
   plain-English cause and evidence links, with no duplicates (outbox idempotency); link it back to the run.
   *Done when (whole milestone):* changing a flow in the studio opens a PR, the PR check runs it, and a failure creates exactly one Jira issue.
