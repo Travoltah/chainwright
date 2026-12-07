@@ -15,6 +15,7 @@ COPY packages/llm/package.json packages/llm/
 COPY packages/author/package.json packages/author/
 COPY packages/connector-sdk/package.json packages/connector-sdk/
 COPY connectors/github/package.json connectors/github/
+COPY connectors/jira/package.json connectors/jira/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
