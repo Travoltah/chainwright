@@ -30,4 +30,11 @@ describe('compileNamedParams', () => {
   it('ignores a lone colon and colons before digits', () => {
     assert.deepEqual(findNamedParams("SELECT '10:30', 1 : 2, :1"), []);
   });
+
+  it('writes one ? per use for MySQL, and skips backtick-quoted names', () => {
+    const { text, names } = compileNamedParams("SELECT :a + :b, :a * 2, `odd:name`, ':no' FROM t WHERE x = :b", 'question');
+    assert.equal(text, "SELECT ? + ?, ? * 2, `odd:name`, ':no' FROM t WHERE x = ?");
+    assert.deepEqual(names, ['a', 'b', 'a', 'b']);
+    assert.deepEqual(findNamedParams('SELECT :a, :a, `x:y`'), ['a']);
+  });
 });

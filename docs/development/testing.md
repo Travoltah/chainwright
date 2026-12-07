@@ -31,6 +31,7 @@ Next to the code, as `*.test.ts`:
 | `packages/engine/src/dataset-runner.test.ts` | Running per row: isolation, defaults, combined status, events, original row numbers, JUnit per row |
 | `packages/flow-schema/src/sql.test.ts` | Named SQL parameters: numbering, reuse, casts, quotes, comments, dollar quoting |
 | `packages/engine/src/adapters/db.test.ts` | Database adapter with a fake driver: connection settings, parameters, evidence, missing connection or secret, driver errors |
+| `packages/engine/src/adapters/mysql.test.ts` | Integration against real MySQL (6.1): writable setup and cleanup, decimals, big integers and dates as text, read-only blocking, server-side timeouts with the pool still usable, repeated parameters and backtick names, one statement per step, connection and login failures (skipped unless `CW_TEST_MYSQL_HOST` is set) |
 | `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
 | `packages/flow-schema/src/web.test.ts` | Web actions and targets: every action type, nesting, plain-English mistakes, line numbers, typed-password warning |
 | `packages/engine/src/adapters/web.test.ts` | Real Chromium against a local test portal: login and checks across steps, values and regex extraction, masking, screenshots, session isolation per row, failed checks, missing / not-ready / ambiguous elements, base URL; web settings (skipped if Chromium is not installed) |
@@ -150,6 +151,20 @@ docker stop cw-test-pg
 ```
 
 CI starts a Postgres service container and sets these variables, so the integration tests run on every push.
+
+## MySQL integration tests
+
+The MySQL driver's tests run only when `CW_TEST_MYSQL_HOST` is set. Locally (pick a free port; Windows reserves some
+ranges, such as 53306):
+
+```bash
+docker run -d --rm --name cw-test-mysql -e MYSQL_ROOT_PASSWORD=cw-local-test -e MYSQL_DATABASE=chainwright_test -p 127.0.0.1:13306:3306 mysql:8.4
+export CW_TEST_MYSQL_HOST=127.0.0.1 CW_TEST_MYSQL_PORT=13306 CW_TEST_MYSQL_USER=root CW_TEST_MYSQL_DATABASE=chainwright_test CW_TEST_MYSQL_PASSWORD=cw-local-test
+npm test
+docker stop cw-test-mysql
+```
+
+CI starts a MySQL 8.4 service container for them too.
 
 ## Writing tests
 

@@ -62,6 +62,14 @@ describe('parseDatabases', () => {
     assert.equal(databases['reporting']?.readOnly, false);
   });
 
+  it('takes MySQL with its own default port, and names the drivers it knows', () => {
+    const parsed = parseDatabases({ shop: { driver: 'mysql', host: 'h', database: 'd', user: 'u' }, other: { driver: 'mysql', host: 'h', port: 3307, database: 'd', user: 'u' } });
+    assert.equal(parsed['shop']?.driver, 'mysql');
+    assert.equal(parsed['shop']?.port, 3306);
+    assert.equal(parsed['other']?.port, 3307);
+    assert.throws(() => parseDatabases({ main: { driver: 'oracle', host: 'h', database: 'd', user: 'u' } }), /databases\.main\.driver: driver is one of postgres, mysql/);
+  });
+
   it('refuses passwords in the file and explains what to do', () => {
     assert.throws(
       () => parseDatabases({ default: { host: 'h', database: 'd', user: 'u', password: 'x' } }),

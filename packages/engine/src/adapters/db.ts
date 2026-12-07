@@ -7,10 +7,16 @@ import { compileNamedParams, type Step } from '@chainwright/flow-schema';
 import { EngineError } from '../errors.js';
 import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
 
-export const DatabaseConfigSchema = z.strictObject({
-  driver: z.enum(['postgres']).default('postgres'),
+/** The database engines the Database channel can talk to. */
+export const SQL_DRIVERS = ['postgres', 'mysql'] as const;
+export type SqlDriverName = (typeof SQL_DRIVERS)[number];
+const DEFAULT_PORTS: Record<SqlDriverName, number> = { postgres: 5432, mysql: 3306 };
+
+const DatabaseFields = z.strictObject({
+  driver: z.enum(SQL_DRIVERS, { message: `driver is one of ${SQL_DRIVERS.join(', ')}` }).default('postgres'),
   host: z.string().min(1),
-  port: z.number().int().min(1).max(65535).default(5432),
+  /** Default: 5432 for Postgres, 3306 for MySQL. */
+  port: z.number().int().min(1).max(65535).optional(),
   database: z.string().min(1),
   user: z.string().min(1),
   /** Name of the secret that holds the password, e.g. core_db_password -> CW_SECRET_CORE_DB_PASSWORD. */
@@ -24,6 +30,8 @@ export const DatabaseConfigSchema = z.strictObject({
   ssl: z.enum(['disable', 'require', 'verify-full']).default('disable'),
   maxConnections: z.number().int().min(1).max(20).default(4),
 });
+
+export const DatabaseConfigSchema = DatabaseFields.transform((c) => ({ ...c, port: c.port ?? DEFAULT_PORTS[c.driver] }));
 
 export type DatabaseConfig = z.output<typeof DatabaseConfigSchema>;
 
@@ -63,7 +71,7 @@ export interface SqlQueryOptions {
   signal: AbortSignal;
 }
 
-/** One database engine (Postgres today). Drivers enforce read-only mode and the statement timeout. */
+/** One database engine (Postgres or MySQL). Drivers enforce read-only mode and the statement timeout. */
 export interface SqlDriver {
   query(text: string, values: unknown[], options: SqlQueryOptions): Promise<SqlResult>;
   close(): Promise<void>;
@@ -95,7 +103,7 @@ export class DbAdapter implements ChannelAdapter {
       );
     }
 
-    const { text, names } = compileNamedParams(step.query);
+    const { text, names } = compileNamedParams(step.query, config.driver === 'mysql' ? 'question' : 'numbered');
     const params = step.params ?? {};
     const values = names.map((n) => {
       if (!Object.hasOwn(params, n)) throw new EngineError(`The query uses :${n} but params has no "${n}"`);
@@ -115,7 +123,7 @@ export class DbAdapter implements ChannelAdapter {
       {
         kind: 'query',
         label: `${name} (${config.readOnly ? 'read-only' : 'read-write'})`,
-        content: [step.query.trim(), ...(names.length ? ['', 'Parameters:'] : []), ...names.map((n) => `  ${n} = ${JSON.stringify(params[n])}`)].join('\n'),
+        content: [step.query.trim(), ...(names.length ? ['', 'Parameters:'] : []), ...[...new Set(names)].map((n) => `  ${n} = ${JSON.stringify(params[n])}`)].join('\n'),
       },
       {
         kind: 'response',

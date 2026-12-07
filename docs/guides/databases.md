@@ -2,7 +2,8 @@
 
 Database steps (`channel: db`) run one SQL statement and let later steps check or reuse the result.
 They are how a flow confirms what really happened in the system, for example that a wallet balance went
-down by the amount plus the fee. Postgres is supported today; MySQL, SQL Server and Oracle are planned.
+down by the amount plus the fee. Postgres and MySQL are supported (MariaDB speaks the same protocol but is not
+tested yet); SQL Server and Oracle are planned.
 
 ## 1. Describe the connection
 
@@ -16,9 +17,9 @@ env:
 
 databases:
   default:                         # used when a step names no connection
-    driver: postgres               # optional; postgres is the only driver today
+    driver: postgres               # optional: postgres (default) or mysql
     host: core-db.staging.internal
-    port: 5432                     # optional, default 5432
+    port: 5432                     # optional: 5432 for postgres, 3306 for mysql
     database: core
     user: qa_reader
     passwordSecret: core_db_password
@@ -30,12 +31,19 @@ databases:
     passwordSecret: reports_db_password
     readOnly: false                # allow changes, e.g. for test-data setup
     maxConnections: 2              # optional, default 4, max 20
+  shop:
+    driver: mysql                  # MySQL 8
+    host: shop-db.staging.internal
+    database: shop
+    user: qa_reader
+    passwordSecret: shop_db_password
 ```
 
 | Setting | Required | Meaning |
 |---|---|---|
+| `driver` | no | `postgres` (default) or `mysql` |
 | `host`, `database`, `user` | yes | Where to connect and as whom |
-| `port` | no | Default 5432 |
+| `port` | no | Default 5432 for Postgres, 3306 for MySQL |
 | `passwordSecret` | no | Name of the secret holding the password. `core_db_password` is read from `CW_SECRET_CORE_DB_PASSWORD` |
 | `readOnly` | no | Default `true`: queries cannot change data |
 | `ssl` | no | `disable`, `require` (TLS without certificate checks) or `verify-full` (TLS with certificate checks) |
@@ -63,9 +71,11 @@ message that tells you to use `passwordSecret` instead.
 
 ### Parameters are never pasted into SQL
 
-`:msisdn` becomes a real query parameter (`$1`), so values cannot change the meaning of the query.
-A name used twice reuses the same parameter. The scanner ignores `::` casts (`:total::int` works),
-quoted text (`':not_a_param'`), comments and dollar-quoted text.
+`:msisdn` becomes a real query parameter (`$1` for Postgres, `?` in a prepared statement for MySQL), so values
+cannot change the meaning of the query. A name can be used more than once. The scanner ignores `::` casts
+(`:total::int` works), quoted text (`':not_a_param'`, `` `odd:column` ``), comments and dollar-quoted text. In MySQL
+text, write a quote inside quotes by doubling it (`'it''s'`), not with a backslash, so the scanner reads it the
+same way MySQL does.
 
 Validation fails when a query uses a `:name` that has no entry in `params`.
 
@@ -80,9 +90,9 @@ A database step's output is:
 | `columns` | Column names, in order |
 | `durationMs` | Time the query took |
 
-Read values with paths such as `rows[0].balance`. Postgres returns `numeric` and `bigint` values as text
-(`"12450.00"`), which compare as numbers in assertions and arithmetic. Dates and timestamps become ISO
-8601 text in UTC (`"2026-01-02T03:04:05.000Z"`).
+Read values with paths such as `rows[0].balance`. Both drivers return decimal and big integer values as text
+(`"12450.00"`), which compare as numbers in assertions and arithmetic. Dates and timestamps become ISO 8601 text
+in UTC (`"2026-01-02T03:04:05.000Z"`); MySQL `DATETIME` values are read as UTC.
 
 ```yaml
 - id: verify_db
@@ -96,12 +106,16 @@ Read values with paths such as `rows[0].balance`. Postgres returns `numeric` and
 
 ## Safety
 
-- **Read-only by default.** Each query runs in its own transaction: `BEGIN TRANSACTION READ ONLY`, the query,
-  then `ROLLBACK`. Writes fail with "This connection is read-only; set readOnly: false on it to allow changes".
-  Writable connections commit after each query. Use a database user with only the rights the tests need.
-- **One statement per step.** Postgres rejects several statements in one parameterised query.
-- **Timeouts are enforced by the database.** The step's timeout (default 30 s) is set as the transaction's
-  `statement_timeout`, so a slow query is cancelled on the server, not just abandoned.
+- **Read-only by default.** Each query runs in its own transaction: `BEGIN TRANSACTION READ ONLY` (MySQL:
+  `START TRANSACTION READ ONLY`), the query, then `ROLLBACK`. Writes fail with "This connection is read-only; set
+  readOnly: false on it to allow changes". Writable connections commit after each query. Use a database user with
+  only the rights the tests need. In MySQL, statements such as `CREATE TABLE` commit on their own, and a read-only
+  transaction still allows writes to temporary tables.
+- **One statement per step.** Postgres rejects several statements in one parameterised query, and MySQL runs each
+  query as one prepared statement.
+- **Timeouts are enforced by the database.** The step's timeout (default 30 s) cancels a slow query on the server,
+  not just in Chainwright: Postgres through the transaction's `statement_timeout`, MySQL with `KILL QUERY` from a
+  second connection.
 - **Evidence.** Each step records the query, its parameters and the first 50 result rows. Secret values are
   masked as `••••`.
 

@@ -1,23 +1,29 @@
 /**
  * Named SQL parameters (`:name`) used by database steps.
  *
- * Placeholders are found by a small scanner that skips quoted text ('...', "..."),
+ * Placeholders are found by a small scanner that skips quoted text ('...', "...", `...`),
  * dollar-quoted text ($$...$$, $tag$...$tag$), comments (-- and /* *\/) and `::` casts,
  * so `WHERE note = ':not_a_param'` and `amount::numeric` are left alone.
  * Values are always sent to the database as parameters, never pasted into the SQL.
  */
 
 export interface CompiledSql {
-  /** SQL with positional placeholders ($1, $2, ...). A name used twice reuses its number. */
+  /**
+   * SQL with positional placeholders: `$1, $2, ...` (Postgres; a name used twice reuses its number) or `?` (MySQL;
+   * one per use).
+   */
   text: string;
-  /** names[i] is the parameter for placeholder $(i + 1). */
+  /** names[i] is the parameter for the (i + 1)th placeholder: `$(i + 1)`, or the (i + 1)th `?`. */
   names: string[];
 }
+
+/** How placeholders are written: `numbered` for Postgres (`$1`), `question` for MySQL (`?`). */
+export type PlaceholderStyle = 'numbered' | 'question';
 
 const IDENT_START = /[A-Za-z_]/;
 const IDENT_PART = /[A-Za-z0-9_]/;
 
-export function compileNamedParams(sql: string): CompiledSql {
+export function compileNamedParams(sql: string, style: PlaceholderStyle = 'numbered'): CompiledSql {
   const names: string[] = [];
   let out = '';
   let i = 0;
@@ -33,7 +39,7 @@ export function compileNamedParams(sql: string): CompiledSql {
     const c = sql.charAt(i);
     const next = sql.charAt(i + 1);
 
-    if (c === "'" || c === '"') {
+    if (c === "'" || c === '"' || c === '`') {
       // Quoted text or identifier; a doubled quote ('') is an escaped quote and stays inside.
       let j = i + 1;
       for (;;) {
@@ -69,12 +75,17 @@ export function compileNamedParams(sql: string): CompiledSql {
       let j = i + 1;
       while (j < sql.length && IDENT_PART.test(sql.charAt(j))) j++;
       const name = sql.slice(i + 1, j);
-      let index = names.indexOf(name);
-      if (index < 0) {
+      if (style === 'question') {
         names.push(name);
-        index = names.length - 1;
+        out += '?';
+      } else {
+        let index = names.indexOf(name);
+        if (index < 0) {
+          names.push(name);
+          index = names.length - 1;
+        }
+        out += `$${index + 1}`;
       }
-      out += `$${index + 1}`;
       i = j;
     } else {
       out += c;
@@ -86,5 +97,5 @@ export function compileNamedParams(sql: string): CompiledSql {
 
 /** The distinct :name parameters a query uses, in order of first use. */
 export function findNamedParams(sql: string): string[] {
-  return compileNamedParams(sql).names;
+  return [...new Set(compileNamedParams(sql).names)];
 }
