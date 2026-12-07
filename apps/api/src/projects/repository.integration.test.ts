@@ -89,6 +89,7 @@ describe('flows from a GitHub repository (integration)', { skip: pgSkip }, () =>
       commit: first,
       syncedAt: 'string',
       syncError: null,
+      checks: null,
     });
     const project = (await call('GET', '/v1/projects/payments')).body as { repository: RepositoryView };
     assert.equal(project.repository.commit, first);

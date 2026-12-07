@@ -23,6 +23,7 @@ export type GitHubErrorCode =
   | 'repository_not_found'
   | 'branch_not_found'
   | 'file_changed'
+  | 'status_refused'
   | 'github_unreachable'
   | 'github_error';
 
@@ -50,6 +51,9 @@ export interface PullRequest {
   state: 'open' | 'closed';
   merged: boolean;
 }
+
+/** A commit status's state, as GitHub names it. */
+export type CommitState = 'pending' | 'success' | 'failure' | 'error';
 
 export interface RepositoryInfo {
   fullName: string;
@@ -210,6 +214,27 @@ export class GitHubApp {
     await this.call('POST', `/repos/${enc(owner)}/${enc(repo)}/issues/${number}/labels`, await this.tokenAuth(installationId), `labels on pull request #${number}`, {}, { labels });
   }
 
+  /**
+   * Sets a commit status: the check people see on a pull request. `context` names it (one per project), so a newer
+   * status with the same context replaces the older one. GitHub keeps descriptions to 140 characters.
+   */
+  async setStatus(
+    owner: string,
+    repo: string,
+    sha: string,
+    status: { state: CommitState; context: string; description: string; targetUrl?: string },
+    installationId: string,
+  ): Promise<void> {
+    await this.call('POST', `/repos/${enc(owner)}/${enc(repo)}/statuses/${enc(sha)}`, await this.tokenAuth(installationId), `the status of commit ${sha.slice(0, 7)}`, {
+      422: () => new GitHubError('status_refused', `GitHub refused the status for commit ${sha.slice(0, 7)} in ${owner}/${repo}; the commit may no longer exist.`),
+    }, {
+      state: status.state,
+      context: status.context,
+      description: status.description.length > 140 ? `${status.description.slice(0, 139)}…` : status.description,
+      ...(status.targetUrl ? { target_url: status.targetUrl } : {}),
+    });
+  }
+
   private jwtAuth(): string {
     return `Bearer ${appJwt(this.settings.appId, this.key, this.now())}`;
   }
@@ -245,7 +270,7 @@ export class GitHubApp {
       throw new GitHubError('app_auth', 'GitHub refused the Chainwright app\'s sign-in. Check CW_GITHUB_APP_ID and that CW_GITHUB_APP_PRIVATE_KEY_FILE holds a current private key of that app.');
     }
     if (res.status === 403) {
-      throw new GitHubError('app_auth', `GitHub refused access to ${what}. Check the app's repository permissions (Contents and Pull requests: read and write, see the GitHub guide) and that the change is accepted, or GitHub's rate limit.`);
+      throw new GitHubError('app_auth', `GitHub refused access to ${what}. Check the app's repository permissions (Contents, Pull requests and Commit statuses: read and write, see the GitHub guide) and that the change is accepted, or GitHub's rate limit.`);
     }
     throw new GitHubError('github_error', `GitHub answered HTTP ${res.status} when asked for ${what}. Try again shortly.`);
   }

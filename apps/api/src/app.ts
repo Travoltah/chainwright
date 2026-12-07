@@ -24,6 +24,7 @@ import { API_CONFIG, DATABASE } from './injection.js';
 import { OpenApiController } from './openapi/openapi.controller.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { GitHubWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
 import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
@@ -64,6 +65,8 @@ export const CONTROLLERS = [
   TokensController,
   ProjectsController,
   RepositoryController,
+  RepositoryChecksController,
+  GitHubWebhookController,
   EnvironmentsController,
   FlowsController,
   ProjectRunsController,
@@ -95,6 +98,7 @@ class AppModule {
         RunEventHub,
         RunWatcher,
         RepositorySync,
+        PullRequestChecks,
         ...(temporal !== undefined
           ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]
           : [InProcessRunExecutor, { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor }]),
@@ -136,6 +140,8 @@ export async function createApp(config: ApiConfig, options: CreateAppOptions): P
   const app = await NestFactory.create<NestExpressApplication>(module, {
     logger: options.logger ?? ['log', 'warn', 'error'],
     bodyParser: false,
+    // GitHub signs the exact bytes of a webhook, so the JSON parser keeps them (req.rawBody).
+    rawBody: true,
   });
   app.useBodyParser('json', { limit: '1mb' });
   app.setGlobalPrefix('v1', {

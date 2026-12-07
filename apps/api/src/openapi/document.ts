@@ -9,6 +9,7 @@ import type { Role } from '../db/types.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
+import { ChecksBody } from '../projects/checks.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
@@ -163,8 +164,47 @@ export const ROUTES: RouteDoc[] = [
     path: '/v1/projects/:projectId/repository',
     tag: 'Projects',
     summary: 'Unlink the repository: the flows come from flowsPath again',
+    description: 'Pull request checks are turned off with it.',
     role: 'admin',
     responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to a repository', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/repository/checks',
+    tag: 'Projects',
+    summary: 'Choose the tests that run on pull requests into the linked branch',
+    description:
+      'A pull request opened, reopened or updated on GitHub runs these tests from its own commit and reports a commit status (ADR 0032). The environment must exist and the selection must match flows on the linked branch now.',
+    role: 'admin',
+    body: ChecksBody,
+    responses: {
+      200: ok('Saved', S.Repository),
+      400: ok('The selection matches no flows', S.ErrorResponse),
+      404: ok('The project is not linked to a repository, or the environment does not exist', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/repository/checks',
+    tag: 'Projects',
+    summary: 'Turn pull request checks off',
+    role: 'admin',
+    responses: { 204: ok('Turned off'), 404: ok('The project is not linked to a repository', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/webhooks/github',
+    tag: 'Webhooks',
+    summary: "The Chainwright GitHub App's webhook",
+    description:
+      "Checked by its X-Hub-Signature-256 signature (CW_GITHUB_WEBHOOK_SECRET) instead of a token. A pull request into a linked branch runs the project's checks on its commit; a push to a linked branch pulls it. Answers at once; runs and statuses follow.",
+    role: null,
+    responses: {
+      202: ok('Verified; what happens for each linked project', S.WebhookAnswer),
+      400: ok('The body is not JSON', S.ErrorResponse),
+      401: ok('The signature is missing or wrong', S.ErrorResponse),
+      503: ok('The API has no webhook secret', S.ErrorResponse),
+    },
   },
   {
     method: 'get',
@@ -520,7 +560,7 @@ export function buildOpenApiDocument(version: string): Json {
         'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
     },
     security: [{ bearer: [] }],
-    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs', 'Schedules'].map((name) => ({ name })),
+    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs', 'Schedules', 'Webhooks'].map((name) => ({ name })),
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...), the bootstrap token, or a Keycloak access token when CW_OIDC_ISSUER is set' } },

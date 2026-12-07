@@ -165,6 +165,9 @@ describe('loadConfig', () => {
       });
       assert.equal(config.reposDir, resolve(dir));
       assert.equal(config.gitSyncSeconds, 0);
+      assert.equal(config.githubWebhookSecret, undefined);
+      const hooked = loadConfig({ ...baseEnv, CW_GITHUB_APP_ID: '123456', CW_GITHUB_APP_PRIVATE_KEY_FILE: keyFile, CW_GITHUB_WEBHOOK_SECRET: 'a-webhook-secret-of-some-length' });
+      assert.equal(hooked.githubWebhookSecret, 'a-webhook-secret-of-some-length');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -175,6 +178,14 @@ describe('loadConfig', () => {
       return true;
     });
     assert.throws(() => loadConfig({ ...baseEnv, CW_GITHUB_APP_ID: '1', CW_GITHUB_APP_PRIVATE_KEY_FILE: join(tmpdir(), 'no-such-key.pem') }), /that file cannot be read/);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_GITHUB_WEBHOOK_SECRET: 'short' }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.match(e.message, /CW_GITHUB_WEBHOOK_SECRET is set, but CW_GITHUB_APP_ID is not/);
+      assert.match(e.message, /CW_GITHUB_WEBHOOK_SECRET is too short/);
+      return true;
+    });
+    assert.throws(() => loadConfig({ ...baseEnv, CW_STUDIO_URL: 'studio' }), /CW_STUDIO_URL is "studio"/);
+    assert.equal(loadConfig({ ...baseEnv, CW_STUDIO_URL: 'https://studio.example/' }).studioUrl, 'https://studio.example');
     assert.throws(() => loadConfig({ ...baseEnv, CW_GIT_SYNC_SECONDS: '5' }), /CW_GIT_SYNC_SECONDS is "5"; set it to 0 \(off\) or a whole number of seconds from 30 up/);
   });
 

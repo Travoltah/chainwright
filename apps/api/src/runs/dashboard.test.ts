@@ -16,6 +16,7 @@ function run(minute: number, status: RunRow['status'], flows: [file: string, sta
     selection: {},
     trigger: 'api',
     schedule_id: null,
+    trigger_details: null,
     created_by: 'user:ann',
     queued_at: at,
     started_at: at,

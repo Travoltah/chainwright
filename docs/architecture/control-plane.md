@@ -33,6 +33,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project (built) | Viewer / Admin / Owner | 1.5 |
 | `GET /projects/:projectId/repository`, `PUT`, `DELETE` | Read, link or unlink the GitHub repository the flows come from (built) | Viewer / Admin / Admin | 5.2 |
 | `POST /projects/:projectId/repository/sync` | Pull the linked repository now (built) | Runner | 5.2 |
+| `PUT /projects/:projectId/repository/checks`, `DELETE` | Choose the tests that run on pull requests, or turn them off (built) | Admin | 5.4 |
+| `POST /webhooks/github` | The GitHub App's webhook: pull requests run checks, pushes pull (built) | none (signed) | 5.4 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
@@ -220,6 +222,7 @@ repository's owner installs on the repositories Chainwright may read.
   Listings, the flow view, runs and schedules all read the commit in `repository.commit`; the orchestrator needs
   the same `CW_REPOS_DIR`.
 - Saving a flow of a linked project makes a pull request instead of writing the checkout ([below](#saves-as-pull-requests-built-in-slice-53)).
+- Pull requests into the branch can run the project's tests and report a commit status ([below](#pull-request-checks-built-in-slice-54)).
 
 | Answer | When |
 |---|---|
@@ -251,6 +254,33 @@ closed, the next save opens a new one. The answer is `file`, `content`, `hash`, 
 - The flow must be valid, as for folder projects (`400 invalid_flow`). GitHub failures answer as when linking.
 - Audit log: `flow.pull_request`, with the branch, pull request, commit and any AI steps. The `flow_drafts` table
   remembers each person's open pull request per file.
+
+#### Pull request checks (built in slice 5.4)
+
+A pull request into a linked project's branch can run chosen tests from its own commit and report the result on the
+pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md)).
+
+- `PUT .../repository/checks` (Admin) with `{ "paths": ["smoke"], "tags": [], "excludeTags": [], "environment": "staging",
+  "failFast": false }` chooses what runs; every field is optional (`paths` defaults to the whole flows folder,
+  `environment` to none). It is checked like a schedule: an unknown environment answers `404 environment_not_found`
+  and a selection that matches no flows `400`. The repository answer shows it as `checks` (null when off).
+  `DELETE .../repository/checks` turns checks off; unlinking does too. Audit log: `project.repository.checks`,
+  `project.repository.checks.off`.
+- `POST /v1/webhooks/github` takes the GitHub App's webhook. It needs no token: the `X-Hub-Signature-256` signature
+  must match `CW_GITHUB_WEBHOOK_SECRET` (`401 webhook_refused`), the body must be JSON (`400 webhook_invalid`), and
+  without a secret the API answers `503 webhooks_not_configured`. It answers `202` at once with `event`,
+  `deliveryId` and, for each project linked to the repository, `action` (`run`, `pull` or `ignore`) and a `reason`
+  when ignored.
+- `pull_request` events that open, reopen or add commits to a pull request into the project's branch run the
+  checks: the API fetches the head commit, checks it out into its own folder and starts a run with
+  `trigger: "pull_request"`, created by `github:<author>`, and the run's `pullRequest` (`repository`, `number`,
+  `title`, `url`, `commit`, `author`). Pull requests from forks, into other branches, closed ones and other actions
+  are ignored. A delivery repeated for the same pull request and commit starts no second run.
+- The commit status is named `chainwright/<project slug>`: `pending` ("Running 3 tests with staging.") when the
+  run starts, then `success`, `failure` (failed or incomplete) or `error` (could not start, cancelled or could not
+  finish), linking to the run in the studio when `CW_STUDIO_URL` is set. Statuses are delivered by the outbox
+  (connector `github`, operation `commit_status`), the result only after the pending status.
+- `push` events to a project's branch pull it at once.
 
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 
@@ -449,6 +479,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0006_connector_outbox` (slice 5.1) adds `connector_outbox`, the connectors' outbox ([ADR 0029](../adr/0029-connector-sdk.md)).
 `0007_project_repositories` (slice 5.2) adds the `repo_*` columns of projects linked to a repository ([ADR 0030](../adr/0030-flows-from-github.md)).
 `0008_flow_drafts` (slice 5.3) adds `flow_drafts`, each person's open pull request per flow file ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
+`0009_pull_request_checks` (slice 5.4) adds `projects.repo_checks` and `runs.trigger_key`, `trigger_details`, `report_to` and `reported_at` ([ADR 0032](../adr/0032-pull-request-checks.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -456,10 +487,10 @@ Check constraints enforce the slug and environment name formats and the run, ste
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error` | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from |
+| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
-| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api` or `schedule` |
+| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
@@ -503,6 +534,8 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_GITHUB_APP_ID`, `CW_GITHUB_APP_PRIVATE_KEY_FILE` | Optional. The Chainwright GitHub App's id and the path of its private key (`.pem`), read at start. Without them, projects cannot be linked to GitHub |
 | `CW_GITHUB_API_URL`, `CW_GITHUB_URL` | GitHub's REST API and clone addresses (defaults `https://api.github.com`, `https://github.com`); set both for GitHub Enterprise Server |
 | `CW_GIT_SYNC_SECONDS` | How often linked repositories are pulled (default `300`; `0` turns the background pull off; at least 30 otherwise) |
+| `CW_GITHUB_WEBHOOK_SECRET` | Optional. The GitHub App's webhook secret (at least 16 characters). Without it, webhooks are refused, so pull requests are not checked |
+| `CW_STUDIO_URL` | Optional. The studio's address as people reach it; commit statuses link to the run there |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |

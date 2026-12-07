@@ -5,7 +5,8 @@
  *                                                    the branch and checks it out before anything is saved.
  * - GET    /v1/projects/:projectId/repository       shows the link, the commit the flows come from and the last sync.
  * - POST   /v1/projects/:projectId/repository/sync  pulls now (Runner).
- * - DELETE /v1/projects/:projectId/repository       unlinks; flows come from flowsPath again (Admin).
+ * - DELETE /v1/projects/:projectId/repository       unlinks; flows come from flowsPath again (Admin), and pull
+ *                                                    request checks are turned off.
  *
  * RepositorySync also pulls every linked repository every CW_GIT_SYNC_SECONDS. A failed pull keeps the flows of the
  * last good commit and records why it failed.
@@ -20,7 +21,7 @@ import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
-import type { Project } from '../db/types.js';
+import type { Project, PullRequestChecks } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { ZodPipe } from '../validation.js';
@@ -63,6 +64,8 @@ export interface RepositoryView {
   syncedAt: string | null;
   /** Why the last pull failed; the flows still come from `commit`. Null after a pull that worked. */
   syncError: string | null;
+  /** What runs on pull requests into `branch` (slice 5.4); null when pull request checks are off. */
+  checks: PullRequestChecks | null;
 }
 
 export function repositoryView(p: Project): RepositoryView | null {
@@ -76,6 +79,7 @@ export function repositoryView(p: Project): RepositoryView | null {
     commit: p.repo_commit,
     syncedAt: p.repo_synced_at ? new Date(p.repo_synced_at).toISOString() : null,
     syncError: p.repo_sync_error,
+    checks: p.repo_checks ?? null,
   };
 }
 
@@ -284,6 +288,7 @@ export class RepositoryController {
           repo_commit: null,
           repo_synced_at: null,
           repo_sync_error: null,
+          repo_checks: null,
           updated_at: new Date(),
         })
         .where('id', '=', project.id)

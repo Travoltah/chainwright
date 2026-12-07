@@ -24,6 +24,10 @@ function run(overrides: Partial<Run> = {}): Run {
     environment_config: null,
     secret_names: [],
     schedule_id: null,
+    trigger_key: null,
+    trigger_details: null,
+    report_to: null,
+    reported_at: null,
     ...overrides,
   };
 }

@@ -37,6 +37,20 @@ export interface ProjectsTable {
   repo_synced_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** Why the last sync failed; null after a sync that worked. */
   repo_sync_error: ColumnType<string | null, string | null | undefined, string | null>;
+  /**
+   * Which tests run on pull requests into the linked branch, and with which environment (slice 5.4, ADR 0032);
+   * null when pull request checks are off.
+   */
+  repo_checks: ColumnType<PullRequestChecks | null, string | null | undefined, string | null>;
+}
+
+/** What `projects.repo_checks` holds: the run selection and environment for pull request checks. */
+export interface PullRequestChecks {
+  environment: string | null;
+  paths: string[];
+  tags: string[];
+  excludeTags: string[];
+  failFast: boolean;
 }
 
 export interface EnvironmentsTable {
@@ -74,6 +88,17 @@ export interface RunsTable {
   secret_names: ColumnType<string[], string[] | undefined, string[]>;
   /** The schedule that started the run (trigger `schedule`); null once the schedule is deleted. */
   schedule_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /**
+   * Names what started the run when the same event must not start it twice, for example `pr:12:<commit>` for a
+   * pull request check; unique within the project.
+   */
+  trigger_key: ColumnType<string | null, string | null | undefined, string | null>;
+  /** About the trigger, for example the pull request (number, title, link, commit) for trigger `pull_request`. */
+  trigger_details: ColumnType<Record<string, unknown> | null, string | null | undefined, string | null>;
+  /** Where the result is reported when the run finishes, for example a GitHub commit status. */
+  report_to: ColumnType<Record<string, unknown> | null, string | null | undefined, string | null>;
+  /** When the result was handed to the outbox for `report_to`. */
+  reported_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 /** A run that starts on a cron schedule (slice 2.8, ADR 0019). The Temporal schedule has the same id. */

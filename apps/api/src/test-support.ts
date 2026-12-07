@@ -77,6 +77,12 @@ export async function startTestApi(
     reposDir?: string;
     /** The GitHub App settings, for example a stand-in GitHub's. */
     github?: ApiConfig['github'];
+    /** CW_GITHUB_WEBHOOK_SECRET. */
+    githubWebhookSecret?: string;
+    /** CW_STUDIO_URL, for links in commit statuses. */
+    studioUrl?: string;
+    /** How often pull request checks deliver statuses; default 200 ms in tests. */
+    checksPollMs?: number;
     secretsDir?: string;
     secretProvider?: SecretProvider;
     executor?: RunMode;
@@ -103,6 +109,9 @@ export async function startTestApi(
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
   if (options.secretsDir !== undefined) config.secretsDir = options.secretsDir;
   if (options.github !== undefined) config.github = options.github;
+  if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;
+  if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
+  config.checksPollMs = options.checksPollMs ?? 200;
 
   // Temporal mode: a local Temporal server and orchestrator workers in this process, sharing the database
   // and the secrets the API would use.

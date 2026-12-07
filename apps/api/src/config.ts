@@ -23,6 +23,13 @@ export interface ApiConfig {
   github?: { appId: string; privateKey: string; apiUrl: string; gitUrl: string };
   /** How often linked repositories are pulled, in seconds (CW_GIT_SYNC_SECONDS); 0 turns the background pull off. */
   gitSyncSeconds: number;
+  /**
+   * The secret the GitHub App signs its webhooks with (CW_GITHUB_WEBHOOK_SECRET, ADR 0032). Without it, webhooks
+   * are refused, so pull requests are not checked and pushes do not pull.
+   */
+  githubWebhookSecret?: string;
+  /** The studio's address as people reach it (CW_STUDIO_URL); commit statuses link to the run there. */
+  studioUrl?: string;
   /** First admin token, used to create real tokens. */
   bootstrapToken?: string;
   /** Folder the secret provider reads, one file per secret name. */
@@ -39,6 +46,8 @@ export interface ApiConfig {
   oidcKeys?: JWTVerifyGetKey;
   /** The LLM gateway the studio's plain-English editor uses for the AI Author (CW_GATEWAY_URL, ADR 0027). */
   gatewayUrl?: string;
+  /** How often pull request checks deliver commit statuses and look for finished runs, in milliseconds. Tests only. */
+  checksPollMs?: number;
   /** The Author's compiler for a project, instead of one through the gateway. Tests only. */
   makeCompiler?: (project: string) => StepCompiler;
 }
@@ -159,6 +168,17 @@ export function loadConfig(env: Env): ApiConfig {
   }
   const github = readGitHub(env, problems);
   if (github) config.github = github;
+  const webhookSecret = readOptional(env, 'CW_GITHUB_WEBHOOK_SECRET');
+  if (webhookSecret !== undefined) {
+    if (!github) problems.push('CW_GITHUB_WEBHOOK_SECRET is set, but CW_GITHUB_APP_ID is not. Set up the GitHub App first (see the GitHub guide), or unset the webhook secret.');
+    if (webhookSecret.length < 16) problems.push('CW_GITHUB_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the webhook secret in the GitHub App.');
+    config.githubWebhookSecret = webhookSecret;
+  }
+  const studioUrl = readOptional(env, 'CW_STUDIO_URL');
+  if (studioUrl !== undefined) {
+    if (!/^https?:\/\/[^\s/]+/.test(studioUrl)) problems.push(`CW_STUDIO_URL is "${studioUrl}"; set it to the studio's address as people reach it, such as https://chainwright.example.com.`);
+    else config.studioUrl = studioUrl.replace(/\/+$/, '');
+  }
   const syncRaw = readOptional(env, 'CW_GIT_SYNC_SECONDS');
   if (syncRaw !== undefined) {
     const seconds = Number(syncRaw);

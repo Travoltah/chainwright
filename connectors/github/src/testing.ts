@@ -1,6 +1,7 @@
 /**
  * A stand-in for GitHub in tests (no network, no real app): the REST calls the connector makes, answered from local
- * bare repositories that tests commit to, and a real RSA key pair so the app's JWT is checked properly.
+ * bare repositories that tests commit to, and a real RSA key pair so the app's JWT is checked properly. It also
+ * builds the bodies of the webhooks GitHub would send (tests sign them with signWebhook from the connector SDK).
  * Exported as `@chainwright/github/testing`; not used by the services.
  */
 import { execFileSync } from 'node:child_process';
@@ -28,6 +29,14 @@ export interface FakePull {
   labels: string[];
 }
 
+/** A commit status the stand-in was sent. */
+export interface FakeStatus {
+  state: string;
+  context: string;
+  description: string;
+  target_url?: string;
+}
+
 export interface FakeGitHub {
   apiUrl: string;
   /** file:// base the repositories are cloned from. */
@@ -52,6 +61,16 @@ export interface FakeGitHub {
   pulls(fullName: string): FakePull[];
   /** Closes a pull request, as merged or not (merging does not change the base branch). */
   closePull(fullName: string, number: number, options?: { merged?: boolean }): void;
+  /** Opens a pull request from an existing branch, as someone working on GitHub would. */
+  openPull(fullName: string, pull: { head: string; base?: string; title?: string; author?: string }): FakePull;
+  /** The commit statuses set on a commit, oldest first. */
+  statuses(fullName: string, sha: string): FakeStatus[];
+  /** The body GitHub's `pull_request` webhook would send now; `fork` makes the head come from that repository. */
+  pullRequestEvent(fullName: string, number: number, action?: string, options?: { fork?: string; installationId?: string }): Record<string, unknown>;
+  /** The body GitHub's `push` webhook would send for the branch as it is now. */
+  pushEvent(fullName: string, branch: string): Record<string, unknown>;
+  /** The commit a branch points at. */
+  head(fullName: string, branch: string): string;
   close(): Promise<void>;
 }
 
@@ -71,6 +90,8 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
   const live = new Map<string, string>();
   const calls: string[] = [];
   const pulls = new Map<string, FakePull[]>();
+  const statuses = new Map<string, FakeStatus[]>();
+  const authors = new Map<string, string>();
 
   const jwtOk = (auth: string | undefined): boolean => {
     const m = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(auth ?? '');
@@ -175,6 +196,20 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
         const p: FakePull = { number: list.length + 1, title: String(input['title'] ?? ''), body: String(input['body'] ?? ''), head, base, state: 'open', merged: false, labels: [] };
         pulls.set(fullName, [...list, p]);
         return json(201, pullJson(fullName, p));
+      }
+      if (req.method === 'POST' && path[4] === 'statuses' && path[5]) {
+        const sha = path[5];
+        try {
+          git(repo.bare, ['cat-file', '-e', `${sha}^{commit}`]);
+        } catch {
+          return json(422, { message: 'No commit found for SHA' });
+        }
+        if (!['pending', 'success', 'failure', 'error'].includes(String(input['state']))) return json(422, { message: 'Validation Failed: state' });
+        const status: FakeStatus = { state: String(input['state']), context: String(input['context'] ?? 'default'), description: String(input['description'] ?? '') };
+        if (typeof input['target_url'] === 'string') status.target_url = input['target_url'];
+        const key = `${fullName}@${sha}`;
+        statuses.set(key, [...(statuses.get(key) ?? []), status]);
+        return json(201, { id: statuses.get(key)?.length, ...status });
       }
       if (req.method === 'POST' && path[4] === 'issues' && path[6] === 'labels') {
         const p = (pulls.get(fullName) ?? []).find((x) => x.number === Number(path[5]));
@@ -301,6 +336,56 @@ export async function startFakeGitHub(options: { appId?: string } = {}): Promise
       if (!p) throw new Error(`No pull request #${number} in ${fullName}`);
       p.state = 'closed';
       p.merged = opts.merged ?? false;
+    },
+    openPull(fullName, pull) {
+      const repo = repos.get(fullName);
+      if (!repo) throw new Error(`No fake repository ${fullName}`);
+      const list = pulls.get(fullName) ?? [];
+      const p: FakePull = { number: list.length + 1, title: pull.title ?? `Change ${pull.head}`, body: '', head: pull.head, base: pull.base ?? repo.defaultBranch, state: 'open', merged: false, labels: [] };
+      pulls.set(fullName, [...list, p]);
+      authors.set(`${fullName}#${p.number}`, pull.author ?? 'octo-tester');
+      return p;
+    },
+    statuses(fullName, sha) {
+      return [...(statuses.get(`${fullName}@${sha}`) ?? [])];
+    },
+    head(fullName, branch) {
+      const repo = repos.get(fullName);
+      if (!repo) throw new Error(`No fake repository ${fullName}`);
+      return git(repo.bare, ['rev-parse', '--verify', `refs/heads/${branch}^{commit}`]);
+    },
+    pullRequestEvent(fullName, number, action = 'opened', opts = {}) {
+      const repo = repos.get(fullName);
+      const p = (pulls.get(fullName) ?? []).find((x) => x.number === number);
+      if (!repo || !p) throw new Error(`No pull request #${number} in ${fullName}`);
+      const headRepo = opts.fork ?? fullName;
+      return {
+        action,
+        number,
+        pull_request: {
+          number,
+          title: p.title,
+          html_url: `https://github.example/${fullName}/pull/${number}`,
+          state: p.state,
+          user: { login: authors.get(`${fullName}#${number}`) ?? 'octo-tester' },
+          head: { ref: p.head, sha: fake.head(fullName, p.head), repo: { full_name: headRepo } },
+          base: { ref: p.base, sha: fake.head(fullName, p.base), repo: { full_name: fullName } },
+        },
+        repository: { full_name: fullName, default_branch: repo.defaultBranch },
+        installation: { id: Number(opts.installationId ?? repo.installationId) },
+        sender: { login: authors.get(`${fullName}#${number}`) ?? 'octo-tester' },
+      };
+    },
+    pushEvent(fullName, branch) {
+      const repo = repos.get(fullName);
+      if (!repo) throw new Error(`No fake repository ${fullName}`);
+      return {
+        ref: `refs/heads/${branch}`,
+        after: fake.head(fullName, branch),
+        deleted: false,
+        repository: { full_name: fullName, default_branch: repo.defaultBranch },
+        installation: { id: Number(repo.installationId) },
+      };
     },
     commitSymlink(fullName, path, target) {
       const repo = repos.get(fullName);

@@ -9,16 +9,16 @@ import { RequireAction } from '../auth/permissions.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
 import type { Run, RunStep } from '../db/types.js';
-import { findEnvironment } from '../environments/lookup.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { projectFlows } from '../projects/flows.controller.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
-import { ARTIFACT_STORE, RUN_EXECUTOR, type RunExecutor, type RunJob } from './executor.js';
+import { ARTIFACT_STORE, RUN_EXECUTOR, type RunExecutor } from './executor.js';
 import { RunEventHub, storedEvents, type RunStreamEvent } from './events.js';
 import { RunWatcher } from './watcher.js';
-import { prepareRun, StartRunBody } from './selection.js';
+import { StartRunBody } from './selection.js';
+import { startRun } from './start.js';
 
 export interface RunView {
   id: string;
@@ -26,10 +26,12 @@ export interface RunView {
   environment: string | null;
   status: Run['status'];
   selection: Record<string, unknown>;
-  /** `api`, or `schedule` for runs a schedule started. */
+  /** `api`, `schedule` for runs a schedule started, or `pull_request` for a pull request check. */
   trigger: string;
   /** The schedule that started the run; null for other runs, and after the schedule is deleted. */
   scheduleId: string | null;
+  /** The pull request a pull request check ran for (slice 5.4); null for other runs. */
+  pullRequest: PullRequestRun | null;
   createdBy: string;
   queuedAt: string;
   startedAt: string | null;
@@ -37,6 +39,24 @@ export interface RunView {
   /** Why the run ended in `error`. */
   message: string | null;
   summary: Record<string, unknown> | null;
+}
+
+/** The pull request a run checked, and the commit it ran. */
+export interface PullRequestRun {
+  repository: string;
+  number: number;
+  title: string;
+  url: string;
+  commit: string;
+  author: string | null;
+}
+
+/** The pull request in `runs.trigger_details`, for a run a pull request started. */
+export function pullRequestRun(trigger: string, details: Record<string, unknown> | null): PullRequestRun | null {
+  if (trigger !== 'pull_request' || !details) return null;
+  const d = details as Partial<PullRequestRun>;
+  if (typeof d.number !== 'number' || typeof d.commit !== 'string') return null;
+  return { repository: d.repository ?? '', number: d.number, title: d.title ?? '', url: d.url ?? '', commit: d.commit, author: d.author ?? null };
 }
 
 export interface StepView {
@@ -66,7 +86,7 @@ export interface RunDetail extends RunView {
 const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());
 
 /** The runs columns a RunView needs (not the JUnit report or the environment snapshot). */
-export const RUN_COLUMNS = ['id', 'project_id', 'environment_name', 'status', 'selection', 'trigger', 'schedule_id', 'created_by', 'queued_at', 'started_at', 'finished_at', 'message', 'summary'] as const;
+export const RUN_COLUMNS = ['id', 'project_id', 'environment_name', 'status', 'selection', 'trigger', 'schedule_id', 'trigger_details', 'created_by', 'queued_at', 'started_at', 'finished_at', 'message', 'summary'] as const;
 export type RunRow = Pick<Run, (typeof RUN_COLUMNS)[number]>;
 
 export function runView(r: RunRow, slug: string): RunView {
@@ -78,6 +98,7 @@ export function runView(r: RunRow, slug: string): RunView {
     selection: r.selection,
     trigger: r.trigger,
     scheduleId: r.schedule_id,
+    pullRequest: pullRequestRun(r.trigger, r.trigger_details),
     createdBy: r.created_by,
     queuedAt: r.queued_at.toISOString(),
     startedAt: iso(r.started_at),
@@ -136,36 +157,18 @@ export class ProjectRunsController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<RunView> {
     const project = await findProject(this.db, ref, principal);
-    const environment = body.environment !== undefined ? await findEnvironment(this.db, project.id, project.slug, body.environment) : null;
-    const { folder, root } = await projectFlows(this.config, project);
-    const prepared = await prepareRun(body, folder, root, project.slug);
-
-    const run = await this.db
-      .insertInto('runs')
-      .values({
-        project_id: project.id,
-        environment_id: environment?.id ?? null,
-        environment_name: environment?.name ?? null,
-        selection: JSON.stringify(prepared.selection),
-        trigger: 'api',
-        created_by: principal.actor,
-        environment_config: JSON.stringify(environment?.config ?? {}),
-        secret_names: environment?.secret_names ?? [],
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-
-    const job: RunJob = {
-      runId: run.id,
-      queuedAt: run.queued_at,
-      name: prepared.name,
-      entries: prepared.entries,
-      problems: prepared.problems,
-      failFast: prepared.selection.failFast,
-      environment: environment?.config ?? {},
-      secretNames: environment?.secret_names ?? [],
-    };
-    const finished = this.executor.start(job);
+    const flows = await projectFlows(this.config, project);
+    const started = await startRun(this.db, this.executor, {
+      project,
+      environment: body.environment,
+      request: body,
+      flows,
+      trigger: 'api',
+      createdBy: principal.actor,
+    });
+    // Runs started over HTTP have no trigger key, so one is always started.
+    if (!started) throw new Error('The run was not stored.');
+    const { run, finished } = started;
     if (!body.wait) {
       res.status(202);
       return runView(run, project.slug);

@@ -1,8 +1,8 @@
 # Integrations
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
-> GitHub as a source of flows ([below](#github)); pull request triggers, studio saves as pull requests and Jira
-> follow in M5. Today, CI tools integrate through the `cw` CLI and JUnit
+> GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; Jira
+> follows in M5. Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -96,8 +96,18 @@ repository's owner, kept in memory for its hour. Built so far:
 - **Saves as pull requests.** Saving a flow of a linked project commits it to the person's own branch and opens or
   adds to their pull request, labelled `ai-authored` when the AI Author wrote steps
   ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
+- **Pull request trigger.** The connector declares `GITHUB_WEBHOOK` and a `pull_request` trigger
+  (`decidePullRequest`): a pull request into a linked branch that is opened, reopened or gets new commits runs the
+  project's chosen tests from its head commit; forks and everything else are ignored with a reason. The API takes
+  the webhook at `POST /v1/webhooks/github`, fetches the commit (`checkoutCommit`) and starts the run; a push to the
+  branch pulls it ([ADR 0032](../adr/0032-pull-request-checks.md),
+  [control plane](control-plane.md#pull-request-checks-built-in-slice-54)).
+- **Commit status sink.** `sinks.commit_status` sets the `chainwright/<project>` status on the pull request's
+  commit, pending and then the result, always through the outbox; the API runs the outbox worker while GitHub is set
+  up.
 
-The app needs Contents and Pull requests (read and write) and Metadata; commit statuses are added for slice 5.4. Creating the app and linking projects: [Tests from GitHub](../guides/github.md). The studio
+The app needs Contents, Pull requests and Commit statuses (read and write) and Metadata, and the Pull request and Push
+webhook events. Creating the app and linking projects: [Tests from GitHub](../guides/github.md). The studio
 links, pulls and unlinks from Project settings. Tests use `@chainwright/github/testing`, a stand-in GitHub on a local port with local bare
 repositories and a real key pair, so CI needs no GitHub account.
 

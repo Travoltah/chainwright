@@ -43,8 +43,8 @@ project take its flows from a GitHub repository. Requirements:
    `CW_REPOS_DIR` (Compose shares it as the `repos` volume).
 5. **Pulling.** The API pulls every linked repository every `CW_GIT_SYNC_SECONDS` (default 300; 0 turns it off) and
    when someone asks (`POST .../repository/sync`, Runner). A failed pull keeps the last good commit and records why
-   in `repo_sync_error`, shown with the repository. Pushes and pull requests triggering pulls arrive with webhooks in
-   5.4.
+   in `repo_sync_error`, shown with the repository. Since 5.4 a push to the branch pulls it at
+   once ([ADR 0032](0032-pull-request-checks.md)).
 6. **Untrusted repositories.** The installation token goes to Git as an HTTP header through environment-provided
    config, so it is in no command line and no file. Checkouts are written with `core.symlinks=false`, so a symbolic
    link in the repository becomes a small text file and cannot point outside the checkout; the existing checks that

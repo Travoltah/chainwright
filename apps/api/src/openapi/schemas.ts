@@ -65,6 +65,29 @@ export const Repository = z.strictObject({
   commit: z.string().describe('The commit the flows come from'),
   syncedAt: Timestamp.nullable(),
   syncError: z.string().nullable().describe('Why the last pull failed; the flows still come from `commit`'),
+  checks: z
+    .strictObject({
+      environment: z.string().nullable(),
+      paths: z.array(z.string()),
+      tags: z.array(z.string()),
+      excludeTags: z.array(z.string()),
+      failFast: z.boolean(),
+    })
+    .nullable()
+    .describe('What runs on pull requests into `branch` (ADR 0032); null when pull request checks are off'),
+});
+
+export const WebhookAnswer = z.strictObject({
+  event: z.string().describe('The event GitHub sent, for example pull_request'),
+  deliveryId: z.string().nullable(),
+  message: z.string().optional().describe('Why nothing was looked at'),
+  results: z.array(
+    z.strictObject({
+      project: z.string(),
+      action: z.enum(['run', 'pull', 'ignore']).describe('run: the checks start on the pull request commit; pull: the branch is pulled; ignore: see reason'),
+      reason: z.string().optional(),
+    }),
+  ),
 });
 
 export const Project = z.strictObject({
@@ -175,8 +198,19 @@ export const Run = z
     environment: z.string().nullable(),
     status: z.enum(RUN_STATUSES),
     selection: z.record(z.string(), z.unknown()).describe('paths, tags, excludeTags, row and failFast as requested'),
-    trigger: z.string().describe('api, or schedule for runs a schedule started'),
+    trigger: z.string().describe('api, schedule for runs a schedule started, or pull_request for pull request checks'),
     scheduleId: Id.nullable().describe('The schedule that started the run'),
+    pullRequest: z
+      .strictObject({
+        repository: z.string(),
+        number: z.number().int(),
+        title: z.string(),
+        url: z.string(),
+        commit: z.string().describe('The pull request commit the run tested'),
+        author: z.string().nullable(),
+      })
+      .nullable()
+      .describe('The pull request a pull request check ran for'),
     createdBy: z.string(),
     queuedAt: Timestamp,
     startedAt: Timestamp.nullable(),

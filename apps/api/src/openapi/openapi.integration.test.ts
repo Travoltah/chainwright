@@ -9,12 +9,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { GITHUB_WEBHOOK, signWebhook } from '@chainwright/connector-sdk';
 import { startFakeGitHub, type FakeGitHub } from '@chainwright/github/testing';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { ROUTES } from './document.js';
 import { ErrorResponse } from './schemas.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
+const SECRET = 'webhook-secret-for-tests-only';
 
 describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   let api: TestApi;
@@ -65,6 +67,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
       flowsRoot: root,
       executor: RUN_MODES.includes('temporal') ? 'temporal' : 'in-process',
       github: { appId: gh.appId, privateKey: gh.privateKey, apiUrl: gh.apiUrl, gitUrl: gh.gitUrl },
+      githubWebhookSecret: SECRET,
     });
     process.env['OPENAPI_TEST_BASE_URL'] = baseUrl;
   });
@@ -138,6 +141,22 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 200);
     assert.equal((await call('PUT', '/v1/projects/linked/flows/source', { file: 'x.flow.yaml', content: draft, hash: null })).status, 201);
     assert.equal(((await call('GET', '/v1/projects/linked/flows/source?file=x.flow.yaml&version=mine')).body as { pullRequest: { number: number } }).pullRequest.number, 1);
+    assert.equal((await call('PUT', '/v1/projects/linked/repository/checks', { paths: ['.'] })).status, 200);
+    assert.equal((await call('PUT', '/v1/projects/linked/repository/checks', { paths: ['nothing-here'] })).status, 400);
+    assert.equal((await call('DELETE', '/v1/projects/linked/repository/checks')).status, 204);
+    // The webhook is signed, not sent with a token, so it is called here and checked against its schema by hand.
+    const webhook = ROUTES.find((r) => r.path === '/v1/webhooks/github');
+    for (const [body, secret, status] of [[JSON.stringify(gh.pushEvent('acme/tests', 'main')), SECRET, 202], ['{}', 'wrong-secret-for-tests', 401]] as const) {
+      const res = await fetch(`${api.base}/v1/webhooks/github`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-github-event': 'push', 'x-hub-signature-256': signWebhook(GITHUB_WEBHOOK, secret, body) },
+        body,
+      });
+      assert.equal(res.status, status);
+      const parsed = webhook?.responses[status]?.schema?.safeParse(await res.json());
+      assert.ok(parsed?.success, `POST /v1/webhooks/github ${status}: ${JSON.stringify(parsed?.error?.issues)}`);
+    }
+    checked.add('post /v1/webhooks/github');
     assert.equal((await call('DELETE', '/v1/projects/linked/repository')).status, 204);
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 404);
 
