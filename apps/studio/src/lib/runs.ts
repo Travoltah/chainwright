@@ -62,12 +62,32 @@ export interface Run {
   selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null; failFast?: boolean | null };
   trigger: string;
   scheduleId: string | null;
+  /** The pull request a pull request check ran for (ADR 0032); missing or null for other runs. */
+  pullRequest?: PullRequestRun | null;
   createdBy: string;
   queuedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
   message: string | null;
   summary: RunSummary | null;
+}
+
+/** The pull request a run checked, and its commit. */
+export interface PullRequestRun {
+  repository: string;
+  number: number;
+  title: string;
+  url: string;
+  commit: string;
+  author: string | null;
+}
+
+/** Who or what started a run, in a few words: a schedule, a pull request, or the person or token. */
+export function startedBy(run: Pick<Run, 'trigger' | 'createdBy' | 'pullRequest'>): string {
+  if (run.trigger === 'schedule') return 'A schedule';
+  if (run.trigger === 'pull_request' && run.pullRequest) return `Pull request #${run.pullRequest.number}${run.pullRequest.author ? ` by ${run.pullRequest.author}` : ''}`;
+  if (run.trigger === 'pull_request') return 'A pull request';
+  return run.createdBy.replace(/^user:/, '');
 }
 
 export interface RunDetail extends Run {

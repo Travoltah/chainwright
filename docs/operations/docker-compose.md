@@ -55,6 +55,8 @@ Optional profiles:
 | `CW_RUN_EXECUTOR` | api | Optional. `temporal` (default): runs execute in the orchestrator. `in-process`: the API runs them itself, without Temporal |
 | `CW_GITHUB_APP_ID` | api | Optional. The Chainwright GitHub App's id, for projects that take their tests from GitHub ([guide](../guides/github.md)). Save the app's private key as `deploy/compose/github/app.pem` (Git ignores it); Compose points `CW_GITHUB_APP_PRIVATE_KEY_FILE` at it only when the id is set. Checkouts go in the `repos` volume, which the orchestrator reads too |
 | `CW_GIT_SYNC_SECONDS` | api | Optional. Seconds between pulls of linked repositories (default 300; `0` turns pulling off) |
+| `CW_GITHUB_WEBHOOK_SECRET` | api | Optional. The GitHub App's webhook secret, for pull request checks ([guide](../guides/github.md#5-pull-request-checks)). GitHub must reach the API's `/v1/webhooks/github` from the internet, for example through your reverse proxy |
+| `CW_STUDIO_URL` | api, studio | Optional. The studio's address as people reach it (default `http://localhost:3001`): sign-in returns there, and pull request results link to runs there. When you change it, add the new address to the `chainwright-studio` client's redirect URIs and web origins in Keycloak |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |
 
 To use the API, follow the [API guide](../guides/api.md).

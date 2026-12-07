@@ -6,7 +6,8 @@
 import { useActionState, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { secretField, settingField, slugify, type EnvironmentForm, type FormErrors, type FormState, type SettingRow } from '../lib/forms';
-import { createProject, deleteEnvironment, deleteProject, linkRepository, saveEnvironment, syncRepositoryNow, unlinkRepository, updateProject } from '../server/actions';
+import type { ChecksForm as ChecksValues } from '../lib/repository';
+import { createProject, deleteEnvironment, deleteProject, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -181,6 +182,59 @@ export function SyncRepositoryForm({ project, back }: { project: string; back: s
       <input type="hidden" name="back" value={back} />
       <Submit className="btn" busy="Pulling…">
         Pull now
+      </Submit>
+      <Problems errors={state.errors} />
+    </form>
+  );
+}
+
+/** Choose the tests and environment that run on pull requests into the linked branch (ADR 0032). */
+export function ChecksForm({ project, branch, environments, current, on }: { project: string; branch: string; environments: string[]; current: ChecksValues; on: boolean }) {
+  const [state, action] = useActionState(saveChecks, initial);
+  const f = state.errors?.fields ?? {};
+  const v = (name: 'paths' | 'tags' | 'excludeTags' | 'environment') => state.values?.[name] ?? current[name];
+  const failFast = state.values ? state.values['failFast'] === 'on' : current.failFast;
+  return (
+    <form action={action} noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="checks-paths" label="Folders or files to run" hint="One per line, inside the tests folder, for example smoke. Leave empty to run every test." error={f['paths']}>
+        <textarea id="checks-paths" name="paths" className="mono" rows={3} defaultValue={v('paths')} placeholder="smoke" aria-invalid={Boolean(f['paths'])} aria-describedby={describedBy('checks-paths', f['paths'], true)} />
+      </Field>
+      <Field id="checks-tags" label="Only tests tagged" hint="Separate tags with commas; a test needs all of them. Leave empty for any tags." error={f['tags']}>
+        <input id="checks-tags" name="tags" className="mono" autoComplete="off" defaultValue={v('tags')} aria-invalid={Boolean(f['tags'])} aria-describedby={describedBy('checks-tags', f['tags'], true)} />
+      </Field>
+      <Field id="checks-exclude" label="Leave out tests tagged" hint="Separate tags with commas." error={f['excludeTags']}>
+        <input id="checks-exclude" name="excludeTags" className="mono" autoComplete="off" defaultValue={v('excludeTags')} aria-invalid={Boolean(f['excludeTags'])} aria-describedby={describedBy('checks-exclude', f['excludeTags'], true)} />
+      </Field>
+      <Field id="checks-env" label="Environment" hint="The tests run with this environment and its secrets." error={f['environment']}>
+        {/* Keyed by its value: after a refused save, React resets the form, and a select keeps its first default otherwise. */}
+        <select key={`env:${v('environment')}`} id="checks-env" name="environment" defaultValue={v('environment')} aria-invalid={Boolean(f['environment'])} aria-describedby={describedBy('checks-env', f['environment'], true)}>
+          <option value="">No environment</option>
+          {environments.map((e) => (
+            <option key={e} value={e}>
+              {e}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <label className="check">
+        <input key={`ff:${failFast}`} type="checkbox" name="failFast" defaultChecked={failFast} /> Stop at the first failing test
+      </label>
+      <div className="actions">
+        <Submit busy="Checking the tests…">{on ? 'Save the checks' : `Run these tests on pull requests into ${branch}`}</Submit>
+      </div>
+    </form>
+  );
+}
+
+export function TurnOffChecksForm({ project }: { project: string }) {
+  const [state, action] = useActionState(turnOffChecks, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <Submit className="btn" busy="Turning off…">
+        Turn pull request checks off
       </Submit>
       <Problems errors={state.errors} />
     </form>

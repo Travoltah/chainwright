@@ -22,6 +22,7 @@ import {
   type RunDetail,
   type RunEvent,
   type RunStep,
+  startedBy,
 } from '../lib/runs';
 import { cancelRun, startRun } from '../server/actions';
 
@@ -347,7 +348,20 @@ export function RunView({ start, project, canCancel }: { start: RunDetail; proje
           </div>
           <div>
             <dt>Started by</dt>
-            <dd className="wrap-any">{run.trigger === 'schedule' ? 'A schedule' : run.createdBy.replace(/^user:/, '')}</dd>
+            <dd className="wrap-any">{startedBy(run)}</dd>
+            {run.pullRequest ? (
+              <>
+                <dt>Pull request</dt>
+                <dd className="wrap-any">
+                  <a href={run.pullRequest.url} target="_blank" rel="noreferrer">
+                    #{run.pullRequest.number} {run.pullRequest.title}
+                  </a>{' '}
+                  <span className="hint">
+                    in {run.pullRequest.repository}, commit <span className="mono">{run.pullRequest.commit.slice(0, 7)}</span>
+                  </span>
+                </dd>
+              </>
+            ) : null}
           </div>
           <div>
             <dt>Duration</dt>

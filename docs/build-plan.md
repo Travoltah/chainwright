@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M5 Git sync and Jira (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway and M4 Web studio are complete)
-- **Next slice:** 5.4b
-- **Last completed:** 5.4 GitHub trigger (API)
+- **Next slice:** 5.5
+- **Last completed:** 5.4b GitHub trigger (studio and Compose)
 
 ### Waiting on you
 
@@ -238,7 +238,7 @@ failures reach Jira. Built on the connector model in [integrations](architecture
   then the result) through the outbox; a push to the branch pulls it. *Done when:* against the stand-in GitHub, an
   opened pull request runs the chosen tests from its own commit, the commit shows pending then success or failure,
   a repeated delivery starts no second run, a bad signature is refused, and pull requests from forks are ignored.
-- [ ] **5.4b GitHub trigger (studio and Compose).** Choose the tests and environment for pull request checks in the
+- [x] **5.4b GitHub trigger (studio and Compose).** Choose the tests and environment for pull request checks in the
   studio's project settings; runs show the pull request that started them; Compose passes the webhook secret; the
   GitHub guide sets up the webhook.
 - [ ] **5.5 Jira defects.** On a failed run, create or update a Jira issue with the failing step,

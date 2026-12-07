@@ -5,7 +5,7 @@
  */
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
-import { repositoryBody, repositoryErrors, type PullRequestRef } from '../lib/repository';
+import { checksBody, checksErrors, repositoryBody, repositoryErrors, type ChecksForm, type PullRequestRef } from '../lib/repository';
 import { startRunBody } from '../lib/runs';
 import { callApi } from './studio';
 
@@ -75,6 +75,28 @@ export async function unlinkRepository(_prev: FormState, data: FormData): Promis
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository`, here, { method: 'DELETE' });
   if (res.status !== 204) return { errors: repositoryErrors(res.status, res.body) };
   redirect(`${here}?repository=unlinked`);
+}
+
+/** Chooses the tests that run on pull requests into the linked branch (ADR 0032). */
+export async function saveChecks(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/settings`;
+  const form: ChecksForm = { paths: text(data, 'paths'), tags: text(data, 'tags'), excludeTags: text(data, 'excludeTags'), environment: text(data, 'environment'), failFast: data.get('failFast') === 'on' };
+  const values = { paths: form.paths, tags: form.tags, excludeTags: form.excludeTags, environment: form.environment, failFast: form.failFast ? 'on' : '' };
+  const built = checksBody(form);
+  if (!built.body) return { errors: built.errors, values };
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository/checks`, here, { method: 'PUT', body: built.body });
+  if (res.status !== 200) return { errors: checksErrors(res.status, res.body), values };
+  redirect(`${here}?repository=checks`);
+}
+
+/** Turns pull request checks off. */
+export async function turnOffChecks(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository/checks`, here, { method: 'DELETE' });
+  if (res.status !== 204) return { errors: checksErrors(res.status, res.body) };
+  redirect(`${here}?repository=checks-off`);
 }
 
 export async function saveEnvironment(_prev: FormState, data: FormData): Promise<FormState> {

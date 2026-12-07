@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
-import { DeleteProjectForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, UnlinkRepositoryForm } from '../../../../components/forms';
+import { ChecksForm, DeleteProjectForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
 import { can } from '../../../../lib/access';
 import { formatDate } from '../../../../lib/format';
-import { repositoryName, shortCommit } from '../../../../lib/repository';
-import { loadProject, whoAmI } from '../../../../server/studio';
+import { checksForm, checksText, repositoryName, shortCommit } from '../../../../lib/repository';
+import { environmentNames, loadProject, whoAmI } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,10 +25,13 @@ export default async function ProjectSettings({ params, searchParams }: { params
   }
   const mayEdit = can(me, 'projects.update');
   const repo = project.repository;
+  const environments = repo && mayEdit ? await environmentNames(project.slug, here) : [];
   const repoNotice: Record<string, string> = {
     linked: 'Linked the repository. The tests now come from GitHub.',
     synced: 'Pulled the repository.',
     unlinked: 'Unlinked the repository. The tests come from the project folder again.',
+    checks: 'Saved the pull request checks. The next pull request runs them.',
+    'checks-off': 'Turned pull request checks off.',
   };
 
   return (
@@ -107,6 +110,26 @@ export default async function ProjectSettings({ params, searchParams }: { params
         ) : null}
         {mayEdit && repo ? <UnlinkRepositoryForm project={project.slug} flowsPath={project.flowsPath} /> : null}
       </section>
+      {repo ? (
+        <section className="card" aria-labelledby="checks-h">
+          <h2 id="checks-h">Pull request checks</h2>
+          <p>{checksText(repo.checks, repo.branch)}</p>
+          <p className="hint">
+            The tests run from each pull request&apos;s own commit when it is opened or gets new commits, and the pull request shows a status named{' '}
+            <span className="mono">chainwright/{project.slug}</span>. Pull requests from forks are not run, because the tests would use this project&apos;s environment and
+            its secrets. The GitHub App&apos;s webhook must be set up (see the GitHub guide in the docs).
+          </p>
+          {mayEdit ? (
+            <>
+              <details className="adv" open={!repo.checks}>
+                <summary>{repo.checks ? 'Change the tests or environment' : 'Choose the tests to run on pull requests'}</summary>
+                <ChecksForm project={project.slug} branch={repo.branch} environments={environments} current={checksForm(repo.checks)} on={Boolean(repo.checks)} />
+              </details>
+              {repo.checks ? <TurnOffChecksForm project={project.slug} /> : null}
+            </>
+          ) : null}
+        </section>
+      ) : null}
       {can(me, 'projects.delete') ? <DeleteProjectForm project={project.slug} /> : null}
     </Shell>
   );

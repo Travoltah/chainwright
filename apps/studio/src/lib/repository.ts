@@ -16,6 +16,88 @@ export interface RepositoryView {
   syncedAt: string | null;
   /** Why the last pull failed; the flows still come from `commit`. */
   syncError: string | null;
+  /** What runs on pull requests into `branch` (ADR 0032); null when pull request checks are off. */
+  checks?: ChecksView | null;
+}
+
+/** The tests and environment of pull request checks, as the API stores them. */
+export interface ChecksView {
+  environment: string | null;
+  paths: string[];
+  tags: string[];
+  excludeTags: string[];
+  failFast: boolean;
+}
+
+/** What the person typed into the pull request checks form. Lists are one per line or separated by commas. */
+export interface ChecksForm {
+  paths: string;
+  tags: string;
+  excludeTags: string;
+  environment: string;
+  failFast: boolean;
+}
+
+const list = (text: string): string[] =>
+  text
+    .split(/[\n,]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** The form's starting values: the saved checks, or every test with no environment. */
+export function checksForm(checks: ChecksView | null | undefined): ChecksForm {
+  const paths = checks?.paths.filter((p) => p !== '.') ?? [];
+  return { paths: paths.join('\n'), tags: checks?.tags.join(', ') ?? '', excludeTags: checks?.excludeTags.join(', ') ?? '', environment: checks?.environment ?? '', failFast: checks?.failFast ?? false };
+}
+
+/** The body for PUT .../repository/checks, or the problems that stop the studio sending it. */
+export function checksBody(form: ChecksForm): { body?: Record<string, unknown>; errors: FormErrors } {
+  const errors = noErrors();
+  const paths = list(form.paths).map((p) => p.replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/\/+$/, ''));
+  if (paths.some((p) => p.startsWith('/') || p.split('/').includes('..'))) errors.fields['paths'] = 'Each folder or file is inside the tests folder, for example smoke or smoke/status.flow.yaml.';
+  if (paths.length > 100) errors.fields['paths'] = 'Choose at most 100 folders or files.';
+  const tags = list(form.tags);
+  const excludeTags = list(form.excludeTags);
+  if (tags.length > 20) errors.fields['tags'] = 'Choose at most 20 tags.';
+  if (excludeTags.length > 20) errors.fields['excludeTags'] = 'Choose at most 20 tags.';
+  if (Object.keys(errors.fields).length > 0) return { errors };
+  const environment = form.environment.trim();
+  return {
+    body: { ...(paths.length > 0 ? { paths } : {}), tags, excludeTags, environment: environment || null, failFast: form.failFast },
+    errors,
+  };
+}
+
+/** Puts the API's answers to PUT .../repository/checks next to the field they are about. */
+export function checksErrors(status: number, body: unknown): FormErrors {
+  const error = (body as { error?: { code?: string; message?: string; details?: { issues?: FieldIssue[] } } }).error;
+  const out = noErrors();
+  const issues = error?.details?.issues;
+  if (status === 400 && Array.isArray(issues) && issues.length > 0) {
+    for (const issue of issues) {
+      const head = issue.field.split('.')[0] ?? '';
+      if (['paths', 'tags', 'excludeTags', 'environment'].includes(head)) out.fields[head] = issue.message;
+      else out.general.push(issue.message);
+    }
+    return out;
+  }
+  const message = error?.message ?? `The API answered ${status}. Try again.`;
+  const code = error?.code ?? '';
+  if (code === 'environment_not_found') out.fields['environment'] = message;
+  else if (status === 400) out.fields['paths'] = message;
+  else out.general.push(message);
+  return out;
+}
+
+/** One sentence saying what pull request checks do for this project. */
+export function checksText(checks: ChecksView | null | undefined, branch: string): string {
+  if (!checks) return `Off: pull requests into ${branch} run no tests.`;
+  const paths = checks.paths.filter((p) => p !== '.');
+  const what = paths.length === 0 ? 'every test' : paths.length === 1 ? `the tests in ${paths[0]}` : `the tests in ${paths.length} folders or files`;
+  const tags = checks.tags.length > 0 ? ` tagged ${checks.tags.join(' and ')}` : '';
+  const not = checks.excludeTags.length > 0 ? `, not ${checks.excludeTags.join(' or ')}` : '';
+  const env = checks.environment ? ` with ${checks.environment}` : ' without an environment';
+  return `Pull requests into ${branch} run ${what}${tags}${not}${env}, and show the result on the pull request.`;
 }
 
 /** What the person typed into the link form. */

@@ -68,6 +68,13 @@ failed, if it did. **Pull now** (Runners and above) pulls straight away; **Chang
 and **Unlink the repository** (back to the tests folder) are for Admins and Owners. Setting up the GitHub App comes
 first: see [Tests from GitHub](github.md).
 
+**Project settings → Pull request checks** (for a linked project) says in one sentence what runs on pull requests
+into the branch, or that checks are off. Admins and Owners choose the folders or files, tags to include or leave
+out, the environment and whether to stop at the first failure, and can turn checks off
+([ADR 0032](../adr/0032-pull-request-checks.md)). Each pull request then runs those tests from its own commit and
+shows the result on GitHub; a run a pull request started shows the pull request, its commit and its author
+([Tests from GitHub](github.md#5-pull-request-checks)).
+
 ## Dashboard
 
 A project opens on its **Dashboard**: how its tests have done in the last 7, 30 or 90 days (30 unless you pick

@@ -1,8 +1,9 @@
 /**
- * The studio's GitHub end-to-end test (build plan 5.2b and 5.3b): an admin links a project to a GitHub repository
- * in the studio, sees its tests and where they come from, pulls a new commit with "Pull now", runs a test from it,
- * changes it in the editor (a pull request, then a second commit to it), writes a new test with the AI Author (a
- * pull request labelled ai-authored), and unlinks it again. GitHub is the stand-in from @chainwright/github/testing
+ * The studio's GitHub end-to-end test (build plan 5.2b, 5.3b and 5.4b): an admin links a project to a GitHub
+ * repository in the studio, sees its tests and where they come from, pulls a new commit with "Pull now", runs a test
+ * from it, changes it in the editor (a pull request, then a second commit to it), writes a new test with the AI
+ * Author (a pull request labelled ai-authored), chooses the tests for pull request checks, sees the pull request's
+ * check run and report on GitHub (through a signed webhook), and unlinks it again. GitHub is the stand-in from @chainwright/github/testing
  * and the gateway the one in stand-ins.mjs, so CI needs no GitHub account and no model key.
  *
  * Same needs as cash-out.e2e.mjs (Postgres, Keycloak with the chainwright realm, ports 3000 and 3001 free) plus Git.
@@ -27,12 +28,14 @@ const require = createRequire(join(repo, 'packages/engine/package.json'));
 const { chromium } = require('playwright-core');
 const pg = createRequire(join(repo, 'apps/api/package.json'))('pg');
 const { startFakeGitHub } = await import(pathToFileURL(join(repo, 'connectors/github/dist/testing.js')).href);
+const { GITHUB_WEBHOOK, signWebhook } = await import(pathToFileURL(join(repo, 'packages/connector-sdk/dist/index.js')).href);
 
 const STUDIO = 'http://localhost:3001';
 const API = 'http://127.0.0.1:3000';
 const KEYCLOAK = (process.env.KEYCLOAK_URL ?? 'http://localhost:8080').replace(/\/$/, '');
 const BOOT = randomBytes(24).toString('hex');
 const GATEWAY_TOKEN = randomBytes(16).toString('hex');
+const WEBHOOK_SECRET = randomBytes(16).toString('hex');
 const H = { authorization: `Bearer ${BOOT}`, 'content-type': 'application/json' };
 const pgSettings = {
   host: process.env.CW_TEST_PG_HOST ?? 'localhost',
@@ -107,7 +110,7 @@ async function signIn(role) {
   return { ctx, page };
 }
 
-describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, () => {
+describe('studio end to end: tests from GitHub (5.2b to 5.4b)', { timeout: 600_000 }, () => {
   before(async () => {
     users = await keycloakUsers();
     const admin = new pg.Client({ ...pgSettings, database: process.env.CW_TEST_PG_DATABASE ?? 'postgres' });
@@ -146,6 +149,8 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
         CW_GITHUB_API_URL: gh.apiUrl,
         CW_GITHUB_URL: gh.gitUrl,
         CW_GIT_SYNC_SECONDS: '0',
+        CW_GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
+        CW_STUDIO_URL: STUDIO,
         CW_RUN_EXECUTOR: 'in-process',
         CW_BOOTSTRAP_TOKEN: BOOT,
         CW_GATEWAY_URL: standIns.url,
@@ -286,6 +291,50 @@ describe('studio end to end: tests from GitHub (5.2b)', { timeout: 600_000 }, ()
     assert.deepEqual(authored.labels, ['chainwright', 'ai-authored']);
     assert.match(authored.body, /AI Author \(stand-in-author\) wrote these steps/);
     assert.equal(authored.title, 'Add test: Agent cash-out');
+
+    // Pull request checks: a choice that matches nothing is refused next to its field; then smoke with staging.
+    await a.goto(settings);
+    assert.match(await a.textContent('section[aria-labelledby="checks-h"]'), /Off: pull requests into main run no tests/);
+    await a.fill('#checks-paths', 'missing');
+    await a.selectOption('#checks-env', 'staging');
+    await a.click('button:has-text("Run these tests on pull requests into main")');
+    await a.waitForSelector('#checks-paths-err');
+    assert.match(await a.textContent('#checks-paths-err'), /missing/);
+    assert.equal(await a.inputValue('#checks-paths'), 'missing', 'what was typed is kept');
+    await a.fill('#checks-paths', 'smoke');
+    await a.click('button:has-text("Run these tests on pull requests into main")');
+    await a.waitForSelector('.notice:has-text("Saved the pull request checks")', { timeout: 60_000 });
+    assert.match(await a.textContent('section[aria-labelledby="checks-h"]'), /Pull requests into main run the tests in smoke with staging/);
+    await shot(a, 'gh-4-checks');
+
+    // GitHub sends the webhook for pull request #1: the check runs from its commit and reports on the pull request.
+    const sha = gh.head('acme/payments-tests', first.head);
+    const raw = JSON.stringify(gh.pullRequestEvent('acme/payments-tests', 1, 'synchronize'));
+    const hook = await fetch(`${API}/v1/webhooks/github`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-github-delivery': 'e2e-1', 'x-hub-signature-256': signWebhook(GITHUB_WEBHOOK, WEBHOOK_SECRET, raw) },
+      body: raw,
+    });
+    assert.equal(hook.status, 202, await hook.text());
+    let statuses = [];
+    for (const until = Date.now() + 90_000; Date.now() < until; await new Promise((r) => setTimeout(r, 250))) {
+      statuses = gh.statuses('acme/payments-tests', sha);
+      if (statuses.length >= 2) break;
+    }
+    assert.deepEqual(statuses.map((s) => s.state), ['pending', 'success'], JSON.stringify(statuses));
+    assert.equal(statuses[1].context, 'chainwright/payments');
+    assert.equal(statuses[1].description, 'All 2 tests passed.', 'smoke holds Ping and Status page');
+    assert.match(statuses[1].target_url, new RegExp(`^${STUDIO}/projects/payments/runs/[0-9a-f-]{36}$`));
+
+    // The status links to the run, which shows the pull request that started it.
+    await a.goto(statuses[1].target_url);
+    await a.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 60_000 });
+    assert.match(await a.textContent('main'), /Pull request #1 by octo-tester/);
+    assert.equal(await a.locator('a[href="https://github.example/acme/payments-tests/pull/1"]').count(), 1, 'the run links to the pull request');
+    assert.match(await a.textContent('main'), new RegExp(`commit ${sha.slice(0, 7)}`));
+    await shot(a, 'gh-5-pull-request-run');
+    await a.goto(`${STUDIO}/projects/payments/runs`);
+    assert.match(await a.textContent('main'), /Pull request #1 by octo-tester/);
 
     // Unlink: back to the project folder.
     await a.goto(settings);

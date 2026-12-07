@@ -109,21 +109,31 @@ With the API: `PUT /v1/projects/<slug>/repository` with `{"owner": "acme", "repo
 
 ## 5. Pull request checks
 
-Choose the tests that run when a pull request into the project's branch is opened, reopened or gets new commits:
+Choose the tests that run when a pull request into the project's branch is opened, reopened or gets new commits.
+In the studio, open **Project settings → Pull request checks** (Admins and Owners) and select **Choose the tests to
+run on pull requests**:
+
+- **Folders or files to run**: one per line inside the tests folder, for example `smoke`; leave empty for every test;
+- **Only tests tagged** and **Leave out tests tagged**: tags separated by commas;
+- **Environment**: the environment the tests run with, and whose secrets they get;
+- **Stop at the first failing test**.
+
+Chainwright checks the choice against the branch now and puts a problem, such as a folder with no tests or an
+environment that no longer exists, next to its field. **Turn pull request checks off** stops them. With the API:
 
 ```bash
-curl -X PUT https://<api>/v1/projects/payments/repository/checks   -H "Authorization: Bearer $CW_TOKEN" -H "content-type: application/json"   -d '{"paths": ["smoke"], "environment": "staging"}'
+curl -X PUT https://<api>/v1/projects/payments/repository/checks \
+  -H "Authorization: Bearer $CW_TOKEN" -H "content-type: application/json" \
+  -d '{"paths": ["smoke"], "environment": "staging"}'
 ```
 
-`paths`, `tags`, `excludeTags` and `failFast` work as for a run; leave them out to run every test. `environment` is
-optional. Chainwright checks the choice against the branch now and refuses an unknown environment or a choice that
-matches no tests. `DELETE` on the same address turns checks off. (Choosing them in the studio comes in the next
-update.)
+`DELETE` on the same address turns checks off.
 
 On each pull request, the tests run from the pull request's own commit with the chosen environment, and the pull
 request shows a status named `chainwright/<project>`: *Running 3 tests with staging.*, then *All 3 tests passed.*,
 *1 of 3 tests failed.*, or why the tests could not run. **Details** opens the run in the studio when
-`CW_STUDIO_URL` is set. To require it before merging, add it to the branch's protection rules on GitHub
+`CW_STUDIO_URL` is set; the run page names the pull request and its commit, and the Runs page shows
+*Pull request #12 by amina* as who started it. To require it before merging, add it to the branch's protection rules on GitHub
 (**Require status checks to pass**).
 
 - **Pull requests from forks are not run**: the tests would run with your environment and its secrets using code

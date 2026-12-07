@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, mergeRun, runTitle, describeSelection, firstToShow, formatDuration, groupSteps, runStatus, startRunBody, stepCounts, viewEvidence, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, mergeRun, runTitle, describeSelection, firstToShow, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -131,5 +131,15 @@ describe('run words', () => {
     assert.deepEqual(startRunBody({ environment: '' }), { problem: 'Choose the environment to run against.' });
     assert.deepEqual(startRunBody({ environment: 'staging', paths: ['a.flow.yaml'], failFast: true }).body, { environment: 'staging', paths: ['a.flow.yaml'], failFast: true });
     assert.deepEqual(startRunBody({ environment: 'staging', tags: ['smoke'], paths: [] }).body, { environment: 'staging', tags: ['smoke'] });
+  });
+});
+
+describe('who started a run', () => {
+  it('names a schedule, a pull request with its author, or the person', () => {
+    assert.equal(startedBy({ trigger: 'schedule', createdBy: 'schedule:x' }), 'A schedule');
+    const pullRequest = { repository: 'acme/t', number: 7, title: 'Fix', url: 'https://github.com/acme/t/pull/7', commit: 'a'.repeat(40), author: 'amina' };
+    assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:amina', pullRequest }), 'Pull request #7 by amina');
+    assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:unknown', pullRequest: { ...pullRequest, author: null } }), 'Pull request #7');
+    assert.equal(startedBy({ trigger: 'api', createdBy: 'user:Amina Otieno', pullRequest: null }), 'Amina Otieno');
   });
 });

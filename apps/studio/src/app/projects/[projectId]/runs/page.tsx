@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
 import { formatDate } from '../../../../lib/format';
-import { describeSelection, formatDuration, runStatus, type Run } from '../../../../lib/runs';
+import { describeSelection, formatDuration, runStatus, startedBy, type Run } from '../../../../lib/runs';
 import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
@@ -84,7 +84,7 @@ export default async function RunsPage({ params, searchParams }: { params: Promi
                       <td className="mono">{r.environment ?? '–'}</td>
                       <td className="hint">{formatDate(r.startedAt ?? r.queuedAt)}</td>
                       <td className="num">{duration(r)}</td>
-                      <td className="hint wrap-any">{r.trigger === 'schedule' ? 'Schedule' : r.createdBy.replace(/^user:/, '')}</td>
+                      <td className="hint wrap-any">{r.trigger === 'schedule' ? 'Schedule' : startedBy(r)}</td>
                     </tr>
                   );
                 })}

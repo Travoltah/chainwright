@@ -132,6 +132,10 @@ services:
       CW_GITHUB_APP_ID: ${CW_GITHUB_APP_ID:-}
       CW_GITHUB_APP_PRIVATE_KEY_FILE: ${CW_GITHUB_APP_ID:+/run/chainwright/github/app.pem}
       CW_GIT_SYNC_SECONDS: ${CW_GIT_SYNC_SECONDS:-300}
+      # Optional: the GitHub App's webhook secret, for pull request checks (docs/guides/github.md, step 5).
+      CW_GITHUB_WEBHOOK_SECRET: ${CW_GITHUB_WEBHOOK_SECRET:-}
+      # Where people open the studio; the result on a pull request links to the run there.
+      CW_STUDIO_URL: ${CW_STUDIO_URL:-http://localhost:3001}
     volumes:
       # Writable: the studio's editor saves flow files here (ADR 0027). Point CW_FLOWS_DIR at your own tests folder.
       - ${CW_FLOWS_DIR:-../../examples}:/flows
@@ -194,7 +198,7 @@ services:
     image: chainwright/studio:dev
     restart: unless-stopped
     environment:
-      CW_STUDIO_URL: http://localhost:3001
+      CW_STUDIO_URL: ${CW_STUDIO_URL:-http://localhost:3001}
       CW_STUDIO_OIDC_ISSUER: http://localhost:8080/realms/chainwright
       CW_STUDIO_OIDC_INTERNAL_ISSUER: http://keycloak:8080/realms/chainwright
       CW_STUDIO_OIDC_CLIENT_ID: chainwright-studio
