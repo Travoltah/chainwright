@@ -9,16 +9,21 @@
 
 export interface CompiledSql {
   /**
-   * SQL with positional placeholders: `$1, $2, ...` (Postgres) or `@p1, @p2, ...` (SQL Server), where a name used twice
-   * reuses its number, or `?` (MySQL; one per use).
+   * SQL with positional placeholders: `$1, $2, ...` (Postgres), `@p1, @p2, ...` (SQL Server) or `:p1, :p2, ...`
+   * (Oracle), where a name used twice reuses its number, or `?` (MySQL; one per use).
    */
   text: string;
   /** names[i] is the parameter for the (i + 1)th placeholder: `$(i + 1)`, `@p(i + 1)`, or the (i + 1)th `?`. */
   names: string[];
 }
 
-/** How placeholders are written: `numbered` for Postgres (`$1`), `question` for MySQL (`?`), `at` for SQL Server (`@p1`). */
-export type PlaceholderStyle = 'numbered' | 'question' | 'at';
+/**
+ * How placeholders are written: `numbered` for Postgres (`$1`), `question` for MySQL (`?`), `at` for SQL Server
+ * (`@p1`), `colon` for Oracle (`:p1`).
+ */
+export type PlaceholderStyle = 'numbered' | 'question' | 'at' | 'colon';
+
+const PREFIX: Record<Exclude<PlaceholderStyle, 'question'>, string> = { numbered: '$', at: '@p', colon: ':p' };
 
 const IDENT_START = /[A-Za-z_]/;
 const IDENT_PART = /[A-Za-z0-9_]/;
@@ -87,7 +92,7 @@ export function compileNamedParams(sql: string, style: PlaceholderStyle = 'numbe
           names.push(name);
           index = names.length - 1;
         }
-        out += style === 'at' ? `@p${index + 1}` : `$${index + 1}`;
+        out += `${PREFIX[style]}${index + 1}`;
       }
       i = j;
     } else {

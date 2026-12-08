@@ -50,6 +50,20 @@ jobs:
           --health-interval 10s
           --health-timeout 10s
           --health-retries 20
+      # Throwaway Oracle Database Free (community image) for the Oracle driver's integration tests.
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: Ci-only-not-secret-1
+          APP_USER: chainwright
+          APP_USER_PASSWORD: ci-only-not-secret
+        ports:
+          - 1521:1521
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -67,7 +81,7 @@ jobs:
         # Started early so it is ready by the time the test runs.
         run: |
           docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:25.0 start-dev --import-realm
-      - name: Build and test (including Postgres, MySQL, SQL Server and browser integration tests)
+      - name: Build and test (including Postgres, MySQL, SQL Server, Oracle and browser integration tests)
         run: npm test
         env:
           CW_TEST_MYSQL_HOST: 127.0.0.1
@@ -79,6 +93,11 @@ jobs:
           CW_TEST_MSSQL_PORT: 1433
           CW_TEST_MSSQL_USER: sa
           CW_TEST_MSSQL_PASSWORD: Ci-only-not-secret-1
+          CW_TEST_ORACLE_HOST: 127.0.0.1
+          CW_TEST_ORACLE_PORT: 1521
+          CW_TEST_ORACLE_SERVICE: FREEPDB1
+          CW_TEST_ORACLE_USER: chainwright
+          CW_TEST_ORACLE_PASSWORD: ci-only-not-secret
           CW_TEST_PG_HOST: localhost
           CW_TEST_PG_PORT: 5432
           CW_TEST_PG_USER: postgres

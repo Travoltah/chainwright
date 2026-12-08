@@ -43,4 +43,10 @@ describe('compileNamedParams', () => {
     assert.equal(text, 'SELECT @p1 + @p2, @p1 * 2, [odd:name], @local FROM t WHERE x = @p2');
     assert.deepEqual(names, ['a', 'b']);
   });
+
+  it('writes :p1 for Oracle, reusing a number', () => {
+    const { text, names } = compileNamedParams("SELECT :a + :b, :a * 2, ':no' FROM dual WHERE x = :b", 'colon');
+    assert.equal(text, "SELECT :p1 + :p2, :p1 * 2, ':no' FROM dual WHERE x = :p2");
+    assert.deepEqual(names, ['a', 'b']);
+  });
 });

@@ -11,26 +11,9 @@
  */
 import sql from 'mssql';
 import { EngineError } from '../errors.js';
-import type { DatabaseConfig, SqlDriver, SqlQueryOptions, SqlResult } from './db.js';
+import { isReadStatement, type DatabaseConfig, type SqlDriver, type SqlQueryOptions, type SqlResult } from './db.js';
 
 type MssqlError = Error & { code?: string; number?: number; originalError?: { message?: string; info?: { message?: string; number?: number } } };
-
-const READ = /^(select|with)\b/i;
-
-/** The statement with leading comments and whitespace removed, to see what kind it is. */
-export function statementStart(text: string): string {
-  let s = text;
-  for (;;) {
-    const before = s;
-    s = s.replace(/^\s+/, '').replace(/^--[^\n]*(\n|$)/, '').replace(/^\/\*[\s\S]*?\*\//, '');
-    if (s === before) return s;
-  }
-}
-
-/** True for a statement a read-only connection runs: SELECT, or WITH ... SELECT. */
-export function isReadStatement(text: string): boolean {
-  return READ.test(statementStart(text).replace(/^\(+\s*/, ''));
-}
 
 /** Decimal, numeric and money values become text with their scale, as Postgres and MySQL return them. */
 function normalise(value: unknown, column: { type?: unknown; scale?: number } | undefined): unknown {

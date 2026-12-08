@@ -2,6 +2,7 @@ import type { Channel } from '@chainwright/flow-schema';
 import { DbAdapter, type DatabaseConfig, type SqlDriverFactory } from './db.js';
 import { HttpAdapter } from './http.js';
 import { createMysqlDriver } from './mysql.js';
+import { createOracleDriver } from './oracle.js';
 import { createPostgresDriver } from './postgres.js';
 import { createSqlServerDriver } from './sqlserver.js';
 import type { ChannelAdapter } from './types.js';
@@ -35,10 +36,11 @@ export class AdapterRegistry {
   }
 }
 
-/** The driver a connection names: Postgres (the default), MySQL or SQL Server. */
+/** The driver a connection names: Postgres (the default), MySQL, SQL Server or Oracle. */
 export const createSqlDriver: SqlDriverFactory = (config, password) => {
   if (config.driver === 'mysql') return createMysqlDriver(config, password);
   if (config.driver === 'sqlserver') return createSqlServerDriver(config, password);
+  if (config.driver === 'oracle') return createOracleDriver(config, password);
   return createPostgresDriver(config, password);
 };
 
@@ -47,7 +49,7 @@ export interface DefaultAdapterOptions {
   databases?: Record<string, DatabaseConfig>;
   /** Secrets, used to look up database passwords. */
   secrets?: Record<string, string>;
-  /** Override the SQL driver (tests). Defaults to the driver each connection names (Postgres, MySQL or SQL Server). */
+  /** Override the SQL driver (tests). Defaults to the driver each connection names (Postgres, MySQL, SQL Server or Oracle). */
   sqlDriverFactory?: SqlDriverFactory;
   /** Browser settings from the environment file's web: section. */
   web?: WebConfig;

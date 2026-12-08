@@ -68,7 +68,8 @@ describe('parseDatabases', () => {
     assert.equal(parsed['shop']?.port, 3306);
     assert.equal(parsed['other']?.port, 3307);
     assert.equal(parseDatabases({ s: { driver: 'sqlserver', host: 'h', database: 'd', user: 'u' } })['s']?.port, 1433);
-    assert.throws(() => parseDatabases({ main: { driver: 'oracle', host: 'h', database: 'd', user: 'u' } }), /databases\.main\.driver: driver is one of postgres, mysql, sqlserver/);
+    assert.equal(parseDatabases({ o: { driver: 'oracle', host: 'h', database: 'FREEPDB1', user: 'u' } })['o']?.port, 1521);
+    assert.throws(() => parseDatabases({ main: { driver: 'db2', host: 'h', database: 'd', user: 'u' } }), /databases\.main\.driver: driver is one of postgres, mysql, sqlserver, oracle/);
   });
 
   it('refuses passwords in the file and explains what to do', () => {

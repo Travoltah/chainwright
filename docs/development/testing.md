@@ -33,6 +33,7 @@ Next to the code, as `*.test.ts`:
 | `packages/engine/src/adapters/db.test.ts` | Database adapter with a fake driver: connection settings, parameters, evidence, missing connection or secret, driver errors |
 | `packages/engine/src/adapters/mysql.test.ts` | Integration against real MySQL (6.1): writable setup and cleanup, decimals, big integers and dates as text, read-only blocking, server-side timeouts with the pool still usable, repeated parameters and backtick names, one statement per step, connection and login failures (skipped unless `CW_TEST_MYSQL_HOST` is set) |
 | `packages/engine/src/adapters/sqlserver.test.ts` | Which statements a read-only SQL Server connection runs; integration against real SQL Server 2022 (6.2): writable setup and cleanup, decimals, big integers and dates as text, a write refused on a read-only connection and a `SELECT ... INTO` undone, server-side timeouts with the pool still usable, a parameter used twice, bracketed names, a second statement refused, connection and login failures (integration skipped unless `CW_TEST_MSSQL_HOST` is set) |
+| `packages/engine/src/adapters/oracle.test.ts` | Oracle `NUMBER` values with and without decimal places and trailing semicolons; integration against Oracle Database 23ai Free (6.3): writable setup and cleanup, decimals, big integers and timestamps, capitalised and quoted column names, a write refused on a read-only connection, server-side timeouts with the pool still usable, a parameter used twice, connection, login and unknown-service failures (integration skipped unless `CW_TEST_ORACLE_HOST` is set) |
 | `packages/engine/src/adapters/postgres.test.ts` | Integration against real Postgres: writable setup and cleanup, read-only blocking, server-side timeouts, casts, connection failures (skipped unless `CW_TEST_PG_HOST` is set) |
 | `packages/flow-schema/src/web.test.ts` | Web actions and targets: every action type, nesting, plain-English mistakes, line numbers, typed-password warning |
 | `packages/engine/src/adapters/web.test.ts` | Real Chromium against a local test portal: login and checks across steps, values and regex extraction, masking, screenshots, session isolation per row, failed checks, missing / not-ready / ambiguous elements, base URL; web settings (skipped if Chromium is not installed) |
@@ -181,6 +182,21 @@ docker stop cw-test-mssql
 
 The tests use the `master` database (set `CW_TEST_MSSQL_DATABASE` for another) and clean up the tables they make.
 CI starts a SQL Server 2022 service container for them.
+
+## Oracle integration tests
+
+The Oracle driver's tests run only when `CW_TEST_ORACLE_HOST` is set. They use the community image of Oracle
+Database Free, which creates the test user on first start:
+
+```bash
+docker run -d --rm --name cw-test-oracle -e ORACLE_PASSWORD=Cw-local-test-1 -e APP_USER=chainwright -e APP_USER_PASSWORD=cw-local-test -p 127.0.0.1:11521:1521 gvenzl/oracle-free:23-slim-faststart
+# wait for "DATABASE IS READY TO USE!" in: docker logs -f cw-test-oracle
+export CW_TEST_ORACLE_HOST=127.0.0.1 CW_TEST_ORACLE_PORT=11521 CW_TEST_ORACLE_SERVICE=FREEPDB1 CW_TEST_ORACLE_USER=chainwright CW_TEST_ORACLE_PASSWORD=cw-local-test
+npm test
+docker stop cw-test-oracle
+```
+
+CI starts the same image as a service container.
 
 ## Writing tests
 

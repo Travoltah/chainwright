@@ -8,15 +8,15 @@ import { EngineError } from '../errors.js';
 import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
 
 /** The database engines the Database channel can talk to. */
-export const SQL_DRIVERS = ['postgres', 'mysql', 'sqlserver'] as const;
+export const SQL_DRIVERS = ['postgres', 'mysql', 'sqlserver', 'oracle'] as const;
 export type SqlDriverName = (typeof SQL_DRIVERS)[number];
-const DEFAULT_PORTS: Record<SqlDriverName, number> = { postgres: 5432, mysql: 3306, sqlserver: 1433 };
-const PLACEHOLDERS: Record<SqlDriverName, PlaceholderStyle> = { postgres: 'numbered', mysql: 'question', sqlserver: 'at' };
+const DEFAULT_PORTS: Record<SqlDriverName, number> = { postgres: 5432, mysql: 3306, sqlserver: 1433, oracle: 1521 };
+const PLACEHOLDERS: Record<SqlDriverName, PlaceholderStyle> = { postgres: 'numbered', mysql: 'question', sqlserver: 'at', oracle: 'colon' };
 
 const DatabaseFields = z.strictObject({
   driver: z.enum(SQL_DRIVERS, { message: `driver is one of ${SQL_DRIVERS.join(', ')}` }).default('postgres'),
   host: z.string().min(1),
-  /** Default: 5432 for Postgres, 3306 for MySQL, 1433 for SQL Server. */
+  /** Default: 5432 for Postgres, 3306 for MySQL, 1433 for SQL Server, 1521 for Oracle. */
   port: z.number().int().min(1).max(65535).optional(),
   database: z.string().min(1),
   user: z.string().min(1),
@@ -72,7 +72,7 @@ export interface SqlQueryOptions {
   signal: AbortSignal;
 }
 
-/** One database engine (Postgres, MySQL or SQL Server). Drivers enforce read-only mode and the statement timeout. */
+/** One database engine (Postgres, MySQL, SQL Server or Oracle). Drivers enforce read-only mode and the statement timeout. */
 export interface SqlDriver {
   query(text: string, values: unknown[], options: SqlQueryOptions): Promise<SqlResult>;
   close(): Promise<void>;
@@ -179,4 +179,24 @@ export function formatTable(result: SqlResult): string {
   const lines = [result.columns.join(' | '), ...shown.map((r) => result.columns.map((c) => cell(r[c])).join(' | '))];
   if (result.rows.length > shown.length) lines.push(`… ${result.rows.length - shown.length} more row(s)`);
   return lines.join('\n');
+}
+
+const READ = /^(select|with)\b/i;
+
+/** The statement with leading comments and whitespace removed, to see what kind it is. */
+export function statementStart(text: string): string {
+  let s = text;
+  for (;;) {
+    const before = s;
+    s = s.replace(/^\s+/, '').replace(/^--[^\n]*(\n|$)/, '').replace(/^\/\*[\s\S]*?\*\//, '');
+    if (s === before) return s;
+  }
+}
+
+/**
+ * True for a statement a read-only connection runs: SELECT, or WITH ... SELECT. Used by drivers whose read-only
+ * transactions do not stop every write (SQL Server has none; Oracle commits DDL on its own).
+ */
+export function isReadStatement(text: string): boolean {
+  return READ.test(statementStart(text).replace(/^\(+\s*/, ''));
 }

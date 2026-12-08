@@ -8,7 +8,7 @@ import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow } from '../runner.js';
 import { createDefaultAdapters } from './registry.js';
 import { parseDatabases } from './db.js';
-import { isReadStatement } from './sqlserver.js';
+import { isReadStatement } from './db.js';
 
 const env = process.env;
 const enabled = Boolean(env['CW_TEST_MSSQL_HOST']);
