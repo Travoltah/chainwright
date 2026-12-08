@@ -131,8 +131,9 @@ export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
 
 /**
  * Runs a whole run: one flowRun child per flow, and per data row for flows with a dataset, one after another
- * (ADR 0012, ADR 0013). With failFast it stops after the first flow that fails. A cancellation reaches the
- * running child, which still runs its cleanup; the run is then finished as cancelled.
+ * (ADR 0012, ADR 0013); the rows of a flow with parallelRows run up to that many at once (ADR 0034).
+ * With failFast it stops after the first flow that fails. A cancellation reaches the running children, which
+ * still run their cleanup; the run is then finished as cancelled.
  */
 export async function suiteRun(input: SuiteRunInput): Promise<SuiteRunOutput> {
   const parentId = workflowInfo().workflowId;
@@ -140,15 +141,34 @@ export async function suiteRun(input: SuiteRunInput): Promise<SuiteRunOutput> {
   let cancellation: unknown;
   try {
     for (let g = 0; g < input.groups.length; g++) {
+      const group = input.groups[g] ?? [];
       const statuses: string[] = [];
-      for (const [r, runFlowId] of (input.groups[g] ?? []).entries()) {
+      const runRow = async (r: number): Promise<void> => {
         const out = await executeChild(flowRun, {
-          workflowId: `${parentId}/flow-${g + 1}${(input.groups[g]?.length ?? 1) > 1 ? `-row-${r + 1}` : ''}`,
-          args: [{ runFlowId, ...(input.heartbeatTimeoutMs !== undefined ? { heartbeatTimeoutMs: input.heartbeatTimeoutMs } : {}) }],
+          workflowId: `${parentId}/flow-${g + 1}${group.length > 1 ? `-row-${r + 1}` : ''}`,
+          args: [{ runFlowId: group[r] ?? '', ...(input.heartbeatTimeoutMs !== undefined ? { heartbeatTimeoutMs: input.heartbeatTimeoutMs } : {}) }],
           cancellationType: ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED,
         });
         statuses.push(out.status);
-      }
+      };
+      // Up to parallelRows rows run at once (ADR 0034); each free slot takes the next row. Once a row ends in an
+      // error or a cancellation no new row starts, and the error is passed on after the running rows end.
+      const limit = Math.max(1, Math.min(input.parallelRows?.[g] ?? 1, group.length));
+      let next = 0;
+      let stopped = false;
+      const slot = async (): Promise<void> => {
+        while (next < group.length && !stopped) {
+          try {
+            await runRow(next++);
+          } catch (e) {
+            stopped = true;
+            throw e;
+          }
+        }
+      };
+      const ended = await Promise.allSettled(Array.from({ length: limit }, slot));
+      const failure = ended.find((e): e is PromiseRejectedResult => e.status === 'rejected');
+      if (failure) throw failure.reason;
       if (input.failFast && statuses.includes('failed')) break;
     }
   } catch (e) {

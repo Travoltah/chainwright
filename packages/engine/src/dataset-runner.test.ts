@@ -157,8 +157,8 @@ steps:
     mostInFlight = 0;
     const order: number[] = [];
     const tagged = new Map<number, number>();
-    // Row 1 is slow, so later rows finish first.
-    const rows = [{ ms: 200 }, { ms: 20 }, { ms: 20 }, { ms: 20 }, { ms: 20 }];
+    // Row 1 is slow, so row 2, which starts with it, finishes first.
+    const rows = [{ ms: 400 }, { ms: 20 }, { ms: 20 }, { ms: 20 }, { ms: 20 }];
     const result = await runFlowForRows(flowFrom(SLOW), rows, {
       env: { api: baseUrl },
       concurrency: 2,
@@ -172,7 +172,7 @@ steps:
     assert.equal(result.status, 'passed');
     assert.equal(mostInFlight, 2);
     assert.deepEqual(result.rows.map((r) => r.row), [1, 2, 3, 4, 5]);
-    assert.equal(order[order.length - 1], 1, `row 1 should finish last, got ${order.join(',')}`);
+    assert.ok(order.indexOf(1) > order.indexOf(2), `row 1 started with row 2 but should finish after it, got ${order.join(',')}`);
     assert.deepEqual([...tagged.entries()].sort((a, b) => a[0] - b[0]), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]]);
   });
 

@@ -93,7 +93,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
 | Piece | Where | Holds |
 |---|---|---|
 | `scheduledRun` workflow | Temporal, `chainwright-flows` queue; started by a Temporal schedule | Stores a fresh run from the schedule (`startScheduledRun`), then runs it as a `suiteRun` child |
-| `suiteRun` workflow (id = run id) | Temporal, `chainwright-flows` queue | The list of flows and rows; starts one `flowRun` child per flow and per row, one after another |
+| `suiteRun` workflow (id = run id) | Temporal, `chainwright-flows` queue | The list of flows and rows; starts one `flowRun` child per flow and per row, one after another (up to `parallelRows` rows of a flow at once) |
 | `flowRun` workflow | Temporal, `chainwright-flows` | Loops: `runStep` until done, then `endRun`. No execution logic; handles cancellation and durable waits |
 | `runStep` activity | Worker on the step's channel queue | Loads the flow snapshot and `RunState` from Postgres, resolves secrets, calls `runNextStep`, writes the masked result and new state in one transaction, returns only the status |
 | `endRun` activity | The worker that owns the run's browser, or any | Calls `endRun` to close per-run adapter state |
@@ -141,7 +141,9 @@ built in milestone M2. The engine's part is the step API above; everything else 
   browsers idle for 30 minutes. Other channels create adapters per step.
 - **Runs (slice 2.5).** The API stores one `run_flows` row per flow, or per data row for flows with a dataset
   (`snapshotSuite()` in `packages/runs`), and starts `suiteRun` with the run id as its workflow id. `suiteRun`
-  runs one `flowRun` child per flow and row, one after another (`<run id>/flow-1-row-2`), stops after the first
+  runs one `flowRun` child per flow and row, one after another (`<run id>/flow-1-row-2`); for a flow with
+  `parallelRows` the input's `parallelRows[g]` lets up to that many row children run at once (ADR 0034), and once
+  one ends in an error or cancellation no new row starts. It stops after the first
   failed flow with `failFast`, and then calls `finishRun`, which rebuilds the suite result from the stored steps
   and stores the run's status, summary and JUnit report. A cancellation reaches the running child, which still
   runs its cleanup; the run ends `cancelled`.

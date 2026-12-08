@@ -122,8 +122,8 @@ Rows run one after another and do not share saved values. Validation warns when 
 the steps read. Full guide: [Test data](../guides/test-data.md).
 
 `parallelRows: <n>` (a whole number from 1 to 16) lets up to `n` rows run at the same time. Set it only when
-rows do not touch the same records. It has no effect without `data:` (validation warns). For now only `cw run`
-reads it; runs started through the API run rows one at a time.
+rows do not touch the same records. It has no effect without `data:` (validation warns). `cw run`, the API
+and the orchestrator all follow it.
 
 ## Extraction
 

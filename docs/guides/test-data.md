@@ -101,8 +101,8 @@ at a time.
 - Rows share database connections. Give the connection a `maxConnections` at least as large as `parallelRows`,
   or queries wait for a free connection (the wait counts toward the step's timeout).
 - Each row still gets its own browser session for web steps.
-- For now only `cw run` reads `parallelRows`. Runs started from the studio, the API, schedules or pull request
-  checks run rows one at a time.
+- Runs started from the studio, the API, schedules and pull request checks follow `parallelRows` too. While rows
+  run together, the studio's live view shows each step when it finishes rather than while it runs.
 
 ## Checks before running
 

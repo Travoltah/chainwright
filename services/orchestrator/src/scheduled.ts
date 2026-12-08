@@ -4,7 +4,7 @@
  * the flows folder as it is now, and the flows are snapshotted. A selection that can no longer run (a deleted
  * environment, a missing folder) still stores a run, ended in `error` with a message saying how to fix it.
  */
-import { notifyRun, prepareRun, projectFlows, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
+import { notifyRun, prepareRun, projectFlows, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { sql } from 'kysely';
 import type { ScheduledStart } from './types.js';
@@ -93,7 +93,7 @@ export async function startScheduledRun(
     });
     return {
       status: 'ready',
-      run: { runId: input.runId, name: prepared.name, groups, failFast: prepared.selection.failFast, problems: prepared.problems },
+      run: { runId: input.runId, name: prepared.name, groups, failFast: prepared.selection.failFast, problems: prepared.problems, ...rowLimits(prepared.entries) },
     };
   } catch (e) {
     if (!(e instanceof RunSelectionError)) throw e;

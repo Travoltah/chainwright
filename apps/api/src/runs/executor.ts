@@ -155,13 +155,19 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     }
   }
 
-  /** Runs the suite, writing each step as it finishes, in order. */
+  /**
+   * Runs the suite, writing each step as it finishes, in order. Positions follow the order steps finish, so event
+   * ids only grow. While rows of a flow with parallelRows run at the same time (ADR 0034), which step finishes next
+   * is not known when one starts, so its step:start is sent together with its step:end, as for Temporal runs.
+   */
   private async runAndRecord(job: RunJob, secrets: Record<string, string>): Promise<{ suite: SuiteRunResult; steps: number }> {
     const signal = this.controllers.get(job.runId)?.signal;
     let position = 0;
     let flow = { file: '', flowId: '' };
-    let row: { number: number; label: string } | null = null;
-    let stepStarted = new Date();
+    /** Whether the current flow's rows run at the same time. */
+    let parallel = false;
+    /** When each row's current step started. Key: the row number, or 0. */
+    const started = new Map<number, Date>();
     let writes: Promise<void> = Promise.resolve();
     let writeError: unknown;
     const queue = (work: () => Promise<unknown>): void => {
@@ -193,24 +199,28 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         onFlow: (e) => {
           if (e.type === 'flow:start') {
             flow = { file: e.entry.file, flowId: e.entry.flow.id };
-            row = null;
+            parallel = Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows?.length ?? 1) > 1;
+            started.clear();
           }
         },
-        onRow: (e) => {
-          row = e.type === 'row:start' ? { number: e.row, label: e.label } : null;
-        },
-        onEvent: (e) => {
+        onEvent: (e, ref) => {
+          const row = ref ? { number: ref.row, label: ref.label } : null;
+          const key = ref?.row ?? 0;
           if (e.type === 'step:start') {
-            stepStarted = new Date();
-            this.hub.publish(job.runId, stepStartEvent(placeOf(position, flow, row, e.phase, e.step.id, labelOf(e.step), e.step.channel)));
+            started.set(key, new Date());
+            if (!parallel) this.hub.publish(job.runId, stepStartEvent(placeOf(position, flow, row, e.phase, e.step.id, labelOf(e.step), e.step.channel)));
             return;
           }
           if (e.type !== 'step:end') return;
           const r = e.result;
+          const at = { position: position++, startedAt: started.get(key) ?? new Date() };
+          started.delete(key);
+          const where = placeOf(at.position, flow, row, r.phase, r.id, r.label ?? null, r.channel);
+          if (parallel) this.hub.publish(job.runId, stepStartEvent(where));
           this.hub.publish(
             job.runId,
             stepEndEvent({
-              ...placeOf(position, flow, row, r.phase, r.id, r.label ?? null, r.channel),
+              ...where,
               status: r.status,
               attempts: r.attempts,
               durationMs: Math.round(r.durationMs),
@@ -221,12 +231,12 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
           );
           const place = {
             runId: job.runId,
-            position: position++,
+            position: at.position,
             flowId: flow.flowId,
             file: flow.file,
             rowNumber: row?.number ?? null,
             rowLabel: row?.label ?? null,
-            startedAt: stepStarted,
+            startedAt: at.startedAt,
           };
           queue(async () => {
             const evidence = await storeEvidence(r.evidence, this.artifacts ?? undefined, `runs/${job.runId}/step-${place.position + 1}`);

@@ -47,6 +47,11 @@ export interface SuiteRunInput {
   /** Stop after the first flow that fails; the rest are listed as not run. */
   failFast: boolean;
   problems: RunProblem[];
+  /**
+   * Per group, how many of its rows may run at the same time (the flow's parallelRows; ADR 0034). Left out when
+   * every flow runs its rows one at a time, so runs started before it existed replay unchanged.
+   */
+  parallelRows?: number[];
   /** How long a step may go without a heartbeat before Temporal gives it to another worker. Default 30 s. */
   heartbeatTimeoutMs?: number;
 }

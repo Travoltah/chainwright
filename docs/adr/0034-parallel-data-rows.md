@@ -28,8 +28,14 @@ same time would help, but it is not always safe:
 4. **Events say which row they belong to.** `onEvent(event, row)` receives the row with every step event, because
    rows that run together interleave their events. The CLI holds each row's lines and prints the row as one block
    when it ends.
-5. **The API and the orchestrator follow in slice 6.4b.** Until then, runs started through the API run rows one at a
-   time; `parallelRows` is read only by `cw run`.
+5. **The API and the orchestrator follow the same setting** (slice 6.4b). Run preparation copies `parallelRows`
+   into each suite entry. The in-process executor passes it to the engine. The Temporal `suiteRun` workflow takes
+   an optional `parallelRows` list (one limit per flow) and starts up to that many row children at once; the field
+   is left out when every limit is 1, so runs started before it replay unchanged.
+6. **Step positions follow the order steps finish.** Stored positions and event ids only grow, so a live event
+   stream (which skips ids it has passed) misses nothing. While rows run together, which step will finish next is
+   not known when one starts, so an in-process run sends that step's `step:start` together with its `step:end`,
+   as Temporal runs always do.
 
 ## Consequences
 
@@ -38,7 +44,8 @@ same time would help, but it is not always safe:
   dataset order.
 - Steps in rows that run together share database pools, so a pool smaller than `parallelRows` makes queries wait;
   the step timeout includes that wait.
-- The run recorder in the API and the Temporal workflow must learn to place steps by row (6.4b).
+- While rows run together, the studio's live view shows each step when it finishes, not while it runs.
+- Steps of different rows interleave in a run's step list; the studio groups them by row.
 
 ## Alternatives considered
 

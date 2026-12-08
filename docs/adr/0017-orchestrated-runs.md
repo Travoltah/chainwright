@@ -26,7 +26,7 @@ the orchestrator (`services/orchestrator`), these questions need answers:
 ## Decision
 
 1. **Workflows.** A run is a `suiteRun` workflow (workflow id = the API's run id). It starts one `flowRun`
-   child workflow per flow, and per data row for flows with a dataset, one after another as today
+   child workflow per flow, and per data row for flows with a dataset, one after another as today (ADR 0034 later let a flow's rows run up to `parallelRows` at once)
    ([ADR 0012](0012-datasets-beside-flows.md), [ADR 0013](0013-suites-from-tags.md)). Child workflows keep each
    history small and let a later slice run rows or flows in parallel.
 

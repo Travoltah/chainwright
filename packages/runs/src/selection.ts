@@ -114,7 +114,16 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
   const entries: SuiteEntry[] = loaded
     .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
-    .map((l) => ({ file: l.rel, flow: l.flow as Flow, rows: l.rows, rowNumbers: l.rows?.map((_, i) => i + 1) }));
+    .map((l) => {
+      const flow = l.flow as Flow;
+      return {
+        file: l.rel,
+        flow,
+        rows: l.rows,
+        rowNumbers: l.rows?.map((_, i) => i + 1),
+        ...(flow.parallelRows !== undefined ? { rowConcurrency: flow.parallelRows } : {}),
+      };
+    });
 
   if (entries.length === 0 && problems.length === 0) {
     throw new RunSelectionError(

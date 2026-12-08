@@ -38,6 +38,15 @@ export async function snapshotFlows(db: Db, runId: string, snapshots: FlowSnapsh
 }
 
 /**
+ * The suiteRun input's `parallelRows`: per entry (so per group), how many rows may run at once. Empty when every
+ * entry runs its rows one at a time, so the workflow input stays as it was before parallel rows (ADR 0034).
+ */
+export function rowLimits(entries: SuiteEntry[]): { parallelRows?: number[] } {
+  const limits = entries.map((e) => (e.rows ? Math.max(1, Math.min(e.rowConcurrency ?? 1, e.rows.length)) : 1));
+  return limits.some((n) => n > 1) ? { parallelRows: limits } : {};
+}
+
+/**
  * Snapshots for a suite: one per flow, or one per data row for flows with a dataset, in run order. Returns the
  * flow run ids grouped by flow, as the suiteRun workflow takes them.
  */

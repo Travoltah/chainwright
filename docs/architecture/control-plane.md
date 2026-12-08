@@ -415,7 +415,9 @@ data: {"position":0,"file":"public-api-smoke.flow.yaml","flowId":"examples.publi
 - **Runs executing elsewhere** (Temporal workers, or another API instance) are followed through Postgres: every
   stored step and the final result send `NOTIFY chainwright_run_events`, and the API also checks every 2 seconds.
   The stream ends when the run finishes. Events come from stored rows here, so a step's `step:start` arrives
-  together with its `step:end`. In-process runs stream `step:start` as the step begins.
+  together with its `step:end`. In-process runs stream `step:start` as the step begins, except while data rows run
+  at the same time (`parallelRows`, ADR 0034): then each step's `step:start` comes with its `step:end`.
+- Positions follow the order steps finish, so ids only grow. Steps of rows that run together interleave.
 
 ## Secrets (built in slice 1.9)
 

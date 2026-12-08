@@ -5,7 +5,7 @@
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
-import { notifyRun, QUEUES, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
+import { notifyRun, QUEUES, rowLimits, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -29,7 +29,7 @@ export class TemporalRunExecutor implements RunExecutor {
     try {
       const starting = (async () => {
         const groups = await snapshotSuite(this.db, job.runId, job.entries);
-        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems: job.problems };
+        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems: job.problems, ...rowLimits(job.entries) };
         return await this.client.workflow.start<(input: SuiteRunInput) => Promise<SuiteRunOutput>>(WORKFLOWS.suiteRun, {
           taskQueue: QUEUES.flows,
           workflowId: job.runId,
