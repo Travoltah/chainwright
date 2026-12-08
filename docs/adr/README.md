@@ -40,3 +40,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0032](0032-pull-request-checks.md) | Pull requests into a linked branch run the project's chosen tests and report a commit status | Accepted |
 | [0033](0033-jira-defects.md) | Failed runs file one Jira issue per failing test, through the outbox | Accepted |
 | [0034](0034-parallel-data-rows.md) | Data rows run in parallel only when the flow asks, up to 16 at a time | Accepted |
+| [0035](0035-datasets-from-queries.md) | Datasets can come from a read-only database query, run once when the run starts | Accepted |

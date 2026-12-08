@@ -100,6 +100,30 @@ describe('parseFlow', () => {
     assert.match(issues.find((i) => i.level === 'warning')?.message ?? '', /no effect without data/);
   });
 
+  it('takes a dataset from a database query, read-only, with values from env, secrets and context only', () => {
+    const step = 'steps:\n  - id: a\n    channel: web\n    intent: Open \${data.msisdn}\n';
+    const ok = parseFlow(
+      `flow: X\nid: x\ncontext: { tier: gold }\ndata:\n  connection: reporting\n  query: SELECT msisdn FROM wallets WHERE tier = :tier AND region = :region LIMIT 20\n  params: { tier: "\${tier}", region: "\${env.region}" }\n${step}`,
+    );
+    assert.ok(ok.flow, JSON.stringify(ok.issues));
+    assert.deepEqual(ok.issues, []);
+    assert.equal(typeof ok.flow.data === 'object' && !Array.isArray(ok.flow.data) ? ok.flow.data.connection : '', 'reporting');
+
+    const bad = parseFlow(
+      `flow: X\nid: x\ndata:\n  query: DELETE FROM wallets WHERE id = :id AND x = :missing\n  params: { id: "\${data.id}", password: hunter22 }\n${step}`,
+    );
+    const messages = bad.issues.map((i) => i.message).join('\n');
+    assert.equal(bad.flow, undefined);
+    assert.match(messages, /A data query reads rows: start it with SELECT/);
+    assert.match(messages, /The data query uses :missing but params has no "missing"/);
+    assert.match(messages, /runs before any step or row, so \$\{data\.id\} cannot be used there/);
+    assert.match(messages, /"password" looks like a secret written in plain text/);
+    assert.equal(bad.issues.find((i) => /SELECT/.test(i.message))?.line, 4);
+
+    const typo = parseFlow(`flow: X\nid: x\ndata: { qeury: SELECT 1 }\n${step}`);
+    assert.equal(typo.flow, undefined);
+  });
+
   it('requires an intent or channel details', () => {
     const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: db\n';
     const { flow, issues } = parseFlow(src);

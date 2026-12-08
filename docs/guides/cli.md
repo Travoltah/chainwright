@@ -71,6 +71,10 @@ Row 1: Leanne (Gwenborough)
 Run passed: 3 of 3 row(s) passed, 0 failed, 0 incomplete in 1.1 s
 ```
 
+A flow whose `data:` is a database query reads its rows from the environment file's `databases:` before it
+starts; if the query fails, returns no rows or more than 500, the flow does not run and `cw run` says why (in a
+suite, it is listed with the invalid files and the other flows still run). `--data` replaces the query.
+
 When exactly one row does not pass, the summary suggests the `--row` option to rerun it. Missing columns
 are reported as warnings before the run starts. JUnit reports contain one suite per row.
 

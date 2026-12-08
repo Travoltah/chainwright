@@ -146,6 +146,12 @@ writable connections.
 - **Evidence.** Each step records the query, its parameters and the first 50 result rows. Secret values are
   masked as `••••`.
 
+## Datasets from a query
+
+A flow can also read its data rows from a database: `data: { connection, query, params }` runs a `SELECT` once,
+when the run starts, and runs the flow once per result row. See
+[Test data](test-data.md#1-choose-where-the-rows-live).
+
 ## Try it locally
 
 ```bash

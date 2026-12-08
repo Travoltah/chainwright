@@ -6,8 +6,8 @@
  *  - secrets are not written in plain text
  */
 import { collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
-import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, type Flow, type Phase, type Step } from './schema.js';
-import { findNamedParams } from './sql.js';
+import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, isDataQuery, type Flow, type Phase, type Step } from './schema.js';
+import { findNamedParams, isReadStatement } from './sql.js';
 import { parseWebAction, WebActionError } from './web.js';
 import { describeMissingDataKey, findMissingDataKeys, referencedDataKeys } from './dataset.js';
 
@@ -202,6 +202,37 @@ export function validateFlow(flow: Flow): Issue[] {
     for (const m of findMissingDataKeys(flow.data, referencedDataKeys(flow))) {
       issues.push(issue('warning', ['data', m.row - 1], describeMissingDataKey(m)));
     }
+  }
+  // Datasets from a query: read-only, every :name has a value, and values come from env, secrets or context only
+  // (the query runs before any row or step).
+  if (isDataQuery(flow.data)) {
+    const source = flow.data;
+    if (!isReadStatement(source.query)) {
+      issues.push(issue('error', ['data', 'query'], 'A data query reads rows: start it with SELECT (or WITH ... SELECT)'));
+    }
+    const params = source.params ?? {};
+    for (const name of findNamedParams(source.query)) {
+      if (!Object.hasOwn(params, name)) issues.push(issue('error', ['data', 'query'], `The data query uses :${name} but params has no "${name}"`));
+    }
+    const found: FoundTemplate[] = [];
+    collectTemplateStrings(source, ['data'], found, false);
+    for (const { at, text } of found) {
+      try {
+        for (const t of findTemplates(text)) {
+          for (const segments of collectPaths(parseExpression(t.source))) {
+            const root = String(segments[0]);
+            if (root === 'env' || root === 'secrets' || Object.hasOwn(flow.context, root)) continue;
+            issues.push(
+              issue('error', at, `The data query runs before any step or row, so \${${t.source}} cannot be used there. Use env., secrets. or a context value`),
+            );
+          }
+        }
+      } catch (e) {
+        if (!(e instanceof ExpressionError)) throw e;
+        issues.push(issue('error', at, e.message));
+      }
+    }
+    findPlainSecrets(source, ['data'], issues);
   }
   if (flow.parallelRows !== undefined && flow.data === undefined) {
     issues.push(issue('warning', ['parallelRows'], 'parallelRows has no effect without data: rows; add a data: section or remove it'));

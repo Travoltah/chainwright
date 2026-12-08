@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.5
-- **Last completed:** 6.4b Parallel data rows in the API and the orchestrator
+- **Next slice:** 6.5b
+- **Last completed:** 6.5 Datasets generated from database queries: flow format, engine and CLI
 
 ### Waiting on you
 
@@ -267,7 +267,11 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
   `runFlowForRows` with a concurrency limit; `cw run --parallel-rows` overrides it; output grouped per row (ADR 0034).
 - [x] **6.4b** Parallel data rows in the API and the orchestrator: the in-process run recorder places steps by row (positions in finish order),
   and the Temporal suite workflow runs a flow's row children up to `parallelRows` at once.
-- [ ] **6.5** Datasets generated from database queries.
+- [x] **6.5** Datasets generated from database queries: flow format, engine and CLI. `data: { connection, query,
+  params }`, run by `loadQueryRows` when the run starts (read-only, 1 to 500 rows); `cw run` reads it; the API
+  refuses such flows with a plain reason for now (ADR 0035).
+- [ ] **6.5b** Datasets from database queries in the API and the orchestrator: run the query when a run is
+  prepared, with the environment's connections and secrets, and snapshot its rows.
 - [ ] **6.6** Parallel flows in a suite (opt-in).
 - [ ] **6.7** Video and Playwright trace recording for web steps.
 - [ ] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow.

@@ -38,6 +38,26 @@ data:
   - { msisdn: "254700000002", amount: 50 }
 ```
 
+**A database query**, when the right customers are whoever is in the test database today. The query runs once,
+when the run starts, and each result row becomes a data row:
+
+```yaml
+data:
+  connection: reporting          # optional: a connection under databases: in the environment file; default "default"
+  query: SELECT msisdn, tier AS _label FROM wallets WHERE tier = :tier AND region = :region LIMIT 20
+  params: { tier: gold, region: "${env.region}" }
+```
+
+- The query must be a `SELECT` (or `WITH ... SELECT`); it runs on the connection as configured, read-only by default.
+- `:name` values come from `params`, which may use `${env.*}`, `${secrets.*}` and context values. Steps and
+  `${data.*}` do not exist yet when the query runs.
+- Column names become the row's names: `SELECT msisdn` gives `${data.msisdn}`; name a column `_label` to name rows.
+- At most 500 rows (each row is a separate run). A query that returns none, or more than 500, stops the flow
+  with a message; use `WHERE` or `LIMIT` to narrow it.
+- If the query fails, only that flow cannot run; in a suite the other flows still run.
+- For now only `cw run` reads datasets from queries. Runs started from the studio, the API, schedules or pull
+  request checks report such a flow as one that cannot run yet.
+
 ## 2. Point the flow at it
 
 ```yaml
@@ -105,6 +125,10 @@ at a time.
   run together, the studio's live view shows each step when it finishes rather than while it runs.
 
 ## Checks before running
+
+`cw validate` checks a data query without running it: it must be a `SELECT`, every `:name` needs a value in
+`params`, and `params` may only use `${env.*}`, `${secrets.*}` and context values. Missing columns are reported
+when `cw run` has the rows.
 
 `cw validate` loads each dataset file and reports:
 

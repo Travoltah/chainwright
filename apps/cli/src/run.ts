@@ -9,6 +9,7 @@ import {
   describeMissingDataKey,
   describeTagFilter,
   findMissingDataKeys,
+  isDataQuery,
   isEmptyTagFilter,
   matchesTags,
   parseTagFilter,
@@ -21,6 +22,7 @@ import {
   createDefaultAdapters,
   runFlow,
   runFlowForRows,
+  loadQueryRows,
   runSuite,
   toJUnitXml,
   type AdapterRegistry,
@@ -226,6 +228,13 @@ async function runSingle(
     } catch (e) {
       throw new UsageError((e as Error).message);
     }
+  } else if (isDataQuery(flow.data)) {
+    try {
+      rows = await loadQueryRows(flow, { adapters, env: envFile.env, secrets });
+    } catch (e) {
+      io.err(`${paint(io, 31, '✗')} ${loaded.rel} can't run: ${(e as Error).message}`);
+      return EXIT.failed;
+    }
   }
   let numbers = rows?.map((_, i) => i + 1) ?? [];
   if (opts.row !== undefined) {
@@ -294,6 +303,18 @@ async function runMany(
   if (entries.length === 0 && problems.length === 0) {
     io.err(`No flows match ${describeTagFilter(filter)} (${files.length} flow file(s) checked). See them with: cw list ${opts.paths.join(' ')}`);
     return EXIT.usage;
+  }
+
+  // Datasets from a database query are read now, one flow at a time; a query that fails stops only its flow.
+  for (const entry of [...entries]) {
+    if (!isDataQuery(entry.flow.data)) continue;
+    try {
+      entry.rows = await loadQueryRows(entry.flow, { adapters, env: envFile.env, secrets });
+      entry.rowNumbers = entry.rows.map((_, i) => i + 1);
+    } catch (e) {
+      problems.push({ file: entry.file, message: (e as Error).message });
+      entries.splice(entries.indexOf(entry), 1);
+    }
   }
 
   const quiet = opts.json;

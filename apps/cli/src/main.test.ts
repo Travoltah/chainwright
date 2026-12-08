@@ -185,6 +185,31 @@ describe('cw', () => {
     assert.match(bad.errors.join('\n'), /--parallel-rows needs a whole number from 1 to 16; got "17"/);
   });
 
+  it('reads a dataset from a database query, and explains when the query cannot run', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'qflows'), { recursive: true });
+    await writeFile(
+      join(dir, 'qflows', 'from-db.flow.yaml'),
+      ['flow: From the database', 'id: cli.query-rows', 'data:', '  query: SELECT id FROM users LIMIT 5', 'steps:', '  - { id: get, channel: api, request: { url: "${env.api}/users/${data.id}" } }'].join('\n'),
+    );
+    await writeFile(join(dir, 'qflows', 'plain.flow.yaml'), ['flow: Plain', 'id: cli.plain', 'steps:', '  - { id: get, channel: api, request: { url: "${env.api}/users/1" } }'].join('\n'));
+    // Nothing listens on port 1, so the query cannot run.
+    await writeFile(join(dir, 'down.yaml'), `env:\n  api: ${baseUrl}\ndatabases:\n  default: { host: 127.0.0.1, port: 1, database: d, user: u }\n`);
+
+    const one = fakeIo(dir);
+    assert.equal(await main(['run', 'qflows/from-db.flow.yaml', '--env-file', 'down.yaml'], one), EXIT.failed);
+    assert.match(one.errors.join('\n'), /from-db\.flow\.yaml can't run: The data query failed: Could not connect to the database at 127\.0\.0\.1:1\/d/);
+
+    const suite = fakeIo(dir);
+    assert.equal(await main(['run', 'qflows', '--env-file', 'down.yaml'], suite), EXIT.failed);
+    const out = suite.lines.join('\n');
+    assert.match(out, /✓ passed\s+Plain/);
+    assert.match(out, /! invalid\s+qflows\/from-db\.flow\.yaml\s+The data query failed/);
+
+    const validate = fakeIo(dir);
+    assert.equal(await main(['validate', 'qflows'], validate), EXIT.ok, validate.lines.join('\n'));
+  });
+
   it('uses --data to swap the dataset and warns about missing columns', async () => {
     await writeFile(join(dir, 'other.yaml'), 'qa:\n  - { id: 1 }\n');
     const io = fakeIo(dir);

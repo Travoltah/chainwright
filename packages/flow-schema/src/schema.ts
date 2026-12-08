@@ -83,6 +83,27 @@ export const DbStepSchema = z.strictObject({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
+/** The most rows a dataset from a database query may have; each row is a separate run. */
+export const MAX_QUERY_ROWS = 500;
+
+/**
+ * A dataset read from a database when the run starts: one row per result row. Read-only (SELECT or WITH only).
+ * `params` may use ${env.*}, ${secrets.*} and context values.
+ */
+export const DataQuerySchema = z.strictObject({
+  /** Named connection from the environment's databases:, as for database steps; defaults to "default". */
+  connection: z.string().min(1).optional(),
+  query: z.string().min(1, 'Give the data query a SELECT statement'),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type DataQuery = z.output<typeof DataQuerySchema>;
+
+/** True when a flow's data: is a database query rather than a file or inline rows. */
+export function isDataQuery(data: Flow['data']): data is DataQuery {
+  return typeof data === 'object' && data !== null && !Array.isArray(data);
+}
+
 export const UssdStepSchema = z.strictObject({
   ...common,
   channel: z.literal('ussd'),
@@ -151,13 +172,14 @@ export const FlowSchema = z.strictObject({
   /** Link to the requirement this flow covers, such as JIRA:PAY-412. */
   requirement: z.string().optional(),
   /**
-   * Test data; the flow runs once per row. Either a file next to the flow
-   * ("datasets/subscribers.csv", "datasets/subscribers.yaml#active_wallet") or an inline list of rows.
+   * Test data; the flow runs once per row. A file next to the flow ("datasets/subscribers.csv",
+   * "datasets/subscribers.yaml#active_wallet"), an inline list of rows, or a database query run when the run starts.
    */
   data: z
     .union([
       z.string().min(1),
-      z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name or a list of rows').min(1, 'data needs at least one row'),
+      z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name, a list of rows or a query').min(1, 'data needs at least one row'),
+      DataQuerySchema,
     ])
     .optional(),
   /**

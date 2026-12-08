@@ -107,3 +107,23 @@ export function compileNamedParams(sql: string, style: PlaceholderStyle = 'numbe
 export function findNamedParams(sql: string): string[] {
   return [...new Set(compileNamedParams(sql).names)];
 }
+
+const READ = /^(select|with)\b/i;
+
+/** The statement with leading comments and whitespace removed, to see what kind it is. */
+export function statementStart(text: string): string {
+  let s = text;
+  for (;;) {
+    const before = s;
+    s = s.replace(/^\s+/, '').replace(/^--[^\n]*(\n|$)/, '').replace(/^\/\*[\s\S]*?\*\//, '');
+    if (s === before) return s;
+  }
+}
+
+/**
+ * True for a statement a read-only connection runs: SELECT, or WITH ... SELECT. Used by drivers whose read-only
+ * transactions do not stop every write (SQL Server has none; Oracle commits DDL on its own).
+ */
+export function isReadStatement(text: string): boolean {
+  return READ.test(statementStart(text).replace(/^\(+\s*/, ''));
+}

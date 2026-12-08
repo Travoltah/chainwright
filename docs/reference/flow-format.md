@@ -116,6 +116,12 @@ It warns when you read a value that the referenced step does not list in `extrac
 | YAML or JSON file with one list of rows | `data: datasets/users.yaml` |
 | YAML or JSON file with named sets | `data: datasets/subscribers.yaml#active_wallet` |
 | Inline rows | `data: [ { msisdn: "254700000001" }, { msisdn: "254700000002" } ]` |
+| Database query, run when the run starts | `data: { connection: reporting, query: "SELECT msisdn FROM wallets WHERE tier = :tier LIMIT 20", params: { tier: gold } }` |
+
+A query dataset (`connection`, optional, default `default`; `query`; `params`, optional) must be a `SELECT` or
+`WITH ... SELECT`; every `:name` in it needs a value in `params`, and `params` may use only `${env.*}`,
+`${secrets.*}` and context values. Each result row is a data row (at most 500). Only `cw run` reads query
+datasets for now.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.
 Rows run one after another and do not share saved values. Validation warns when a row lacks a column

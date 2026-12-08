@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow } from '../runner.js';
+import { runFlowForRows } from '../dataset-runner.js';
+import { loadQueryRows } from '../query-dataset.js';
 import { createDefaultAdapters } from './registry.js';
 import { parseDatabases } from './db.js';
 
@@ -131,6 +133,39 @@ steps:
 `);
     const result = await runFlow(flow, { adapters, secrets });
     assert.equal(result.status, 'passed', result.steps[0]?.message);
+  });
+
+  it('reads a dataset from a query and runs the flow once per row', async () => {
+    const setup = flowFrom(`
+flow: Seed
+id: test.pg.seed
+steps:
+  - { id: create, channel: db, connection: writer, query: "CREATE TABLE IF NOT EXISTS cw_test_people (name text, tier text, born date)" }
+  - { id: seed, channel: db, connection: writer, query: "INSERT INTO cw_test_people VALUES ('Ann', 'gold', '1990-01-02'), ('Ben', 'gold', '1985-06-07'), ('Cy', 'basic', '2000-03-04')" }
+`);
+    assert.equal((await runFlow(setup, { adapters, secrets })).status, 'passed');
+    try {
+      const flow = flowFrom(`
+flow: Per person
+id: test.pg.query-rows
+data:
+  query: SELECT name AS _label, born FROM cw_test_people WHERE tier = :tier ORDER BY name
+  params: { tier: "\${env.tier}" }
+steps:
+  - id: check
+    channel: db
+    query: SELECT count(*)::int AS n FROM cw_test_people WHERE name = :name AND born = :born::date
+    params: { name: "\${data._label}", born: "\${data.born}" }
+    assert: { "rows[0].n": 1 }
+`);
+      const rows = await loadQueryRows(flow, { adapters, env: { tier: 'gold' }, secrets });
+      assert.deepEqual(rows.map((r) => r['_label']), ['Ann', 'Ben']);
+      const result = await runFlowForRows(flow, rows, { adapters, secrets });
+      assert.equal(result.status, 'passed', JSON.stringify(result.rows.map((r) => r.result.steps.map((s) => s.message))));
+      assert.deepEqual(result.rows.map((r) => r.label), ['Ann', 'Ben']);
+    } finally {
+      await runFlow(flowFrom('flow: Drop\nid: test.pg.drop\nsteps:\n  - { id: drop, channel: db, connection: writer, query: "DROP TABLE IF EXISTS cw_test_people" }\n'), { adapters, secrets });
+    }
   });
 
   it('explains connection failures', async () => {

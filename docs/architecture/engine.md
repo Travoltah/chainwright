@@ -249,6 +249,23 @@ assertion details and reports before anything leaves the engine. The API adapter
 Numbers are not masked, so keep secrets as text. Screenshot evidence is not masked, because it is image
 data; browsers hide password fields, but other on-screen data is visible.
 
+## Datasets from a query
+
+`loadQueryRows(flow, { adapters, env, secrets, missingSecretHint?, timeoutMs?, signal? })` runs the flow's
+`data: { connection, query, params }` and returns its rows ([ADR 0035](../adr/0035-datasets-from-queries.md)).
+
+- Callers run it once, before the rows: `cw run` does, for one flow and for each flow of a suite.
+- It goes through the Database channel adapter, so the connection, its password secret, its driver and its
+  read-only mode are the same as for database steps. The query must start with `SELECT` or `WITH` (checked by
+  validation and again here).
+- `params` are filled from `env`, `secrets` and the flow's context; there is no row or step yet.
+- Timeout 30 s by default. Errors become `EngineError`s starting "The data query failed:", with secret values
+  masked. No rows, or more than `MAX_QUERY_ROWS` (500), is an error too.
+- Validation (`validateFlow`) checks the query without running it: `SELECT` only, a value for every `:name`, and
+  `${...}` in it only from env, secrets or context.
+- Runs started through the API do not read query datasets yet: run preparation (`prepareRun` in
+  `packages/runs`) lists such a flow as a problem that fails the run.
+
 ## Data rows
 
 `runFlowForRows(flow, rows, options)` runs the flow once per row and returns a `DatasetRunResult`
