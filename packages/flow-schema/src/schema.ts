@@ -28,6 +28,8 @@ export const STEP_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
 export const FLOW_ID_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/;
 export const DURATION_PATTERN = /^\d+(\.\d+)?(ms|s|m)$/;
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The most data rows a flow may run at the same time (`parallelRows`). */
+export const MAX_PARALLEL_ROWS = 16;
 
 const Duration = z.string().regex(DURATION_PATTERN, 'Use a duration such as 500ms, 30s or 2m');
 
@@ -157,6 +159,16 @@ export const FlowSchema = z.strictObject({
       z.string().min(1),
       z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name or a list of rows').min(1, 'data needs at least one row'),
     ])
+    .optional(),
+  /**
+   * How many data rows may run at the same time (1 to 16). Default 1: rows run one after another. Only set it when
+   * rows do not touch the same records, since rows that run together see each other's changes.
+   */
+  parallelRows: z
+    .number('parallelRows must be a whole number from 1 to 16')
+    .int('parallelRows must be a whole number from 1 to 16')
+    .min(1, 'parallelRows must be a whole number from 1 to 16')
+    .max(MAX_PARALLEL_ROWS, 'parallelRows must be a whole number from 1 to 16')
     .optional(),
   /** Named values available to every step as ${name}. */
   context: z.record(z.string().regex(NAME_PATTERN, 'Context names must be identifiers'), z.unknown()).default({}),

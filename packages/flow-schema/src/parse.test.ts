@@ -86,6 +86,20 @@ describe('parseFlow', () => {
     assert.ok(issues.some((i) => /intnet/.test(i.message)), JSON.stringify(issues));
   });
 
+  it('takes parallelRows from 1 to 16, and warns when there are no rows', () => {
+    const rows = 'data: [ { a: 1 }, { a: 2 } ]\n';
+    const step = 'steps:\n  - { id: a, channel: web, intent: one }\n';
+    assert.equal(parseFlow(`flow: X\nid: x\n${rows}parallelRows: 4\n${step}`).flow?.parallelRows, 4);
+    for (const bad of ['0', '17', '2.5', 'four']) {
+      const { flow, issues } = parseFlow(`flow: X\nid: x\n${rows}parallelRows: ${bad}\n${step}`);
+      assert.equal(flow, undefined, bad);
+      assert.match(issues[0]?.message ?? '', /parallelRows must be a whole number from 1 to 16/, bad);
+    }
+    const { flow, issues } = parseFlow(`flow: X\nid: x\nparallelRows: 2\n${step}`);
+    assert.ok(flow);
+    assert.match(issues.find((i) => i.level === 'warning')?.message ?? '', /no effect without data/);
+  });
+
   it('requires an intent or channel details', () => {
     const src = 'flow: X\nid: x\nsteps:\n  - id: a\n    channel: db\n';
     const { flow, issues } = parseFlow(src);

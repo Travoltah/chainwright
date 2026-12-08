@@ -5,6 +5,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
+  MAX_PARALLEL_ROWS,
   describeMissingDataKey,
   describeTagFilter,
   findMissingDataKeys,
@@ -25,6 +26,7 @@ import {
   type AdapterRegistry,
   type DatasetRunResult,
   type RowEvent,
+  type RowRef,
   type RunEvent,
   type RunResult,
   type RunStatus,
@@ -61,6 +63,7 @@ interface RunArgs {
   json: boolean;
   data?: string;
   row?: number;
+  parallelRows?: number;
   tags: string[];
   excludeTags: string[];
   failFast: boolean;
@@ -85,6 +88,13 @@ export function parseRunArgs(args: string[]): RunArgs {
       const row = Number(v);
       if (!Number.isInteger(row) || row < 1) throw new UsageError(`--row needs a row number of 1 or more; got "${v}"`);
       out.row = row;
+    } else if (a === '--parallel-rows') {
+      const v = value('how many rows may run at once, e.g. --parallel-rows 4');
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_PARALLEL_ROWS) {
+        throw new UsageError(`--parallel-rows needs a whole number from 1 to ${MAX_PARALLEL_ROWS}; got "${v}"`);
+      }
+      out.parallelRows = n;
     } else if (a === '--tags') out.tags.push(value('a list of tags, e.g. --tags smoke,payments'));
     else if (a === '--exclude-tags') out.excludeTags.push(value('a list of tags, e.g. --exclude-tags wip'));
     else if (a === '--json') out.json = true;
@@ -128,11 +138,42 @@ function warnMissingColumns(flow: Flow, rows: DataRow[], numbers: number[], defa
   }
 }
 
-function rowPrinter(io: Io, indent: string): (e: RowEvent) => void {
-  return (e) => {
-    if (e.type === 'row:start') io.out(`\n${indent}${paint(io, 1, `Row ${e.row}: ${e.label}`)}`);
-    else io.out(`${indent}  ${paint(io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
+/** How many rows of this flow run at once: --parallel-rows, else the flow's parallelRows, else 1. */
+function rowsAtOnce(flow: Flow, opts: RunArgs): number {
+  return opts.parallelRows ?? flow.parallelRows ?? 1;
+}
+
+/**
+ * Prints each row's heading, step lines and result. Rows that run at the same time would mix their step lines,
+ * so while rows run together each row's lines are held and printed in one block when the row ends.
+ */
+class RowPrinter {
+  private readonly held = new Map<number, string[]>();
+  /** Set per flow: whether its rows run at the same time. */
+  parallel = false;
+
+  constructor(
+    private readonly io: Io,
+    private readonly indent: string,
+  ) {}
+
+  readonly onRow = (e: RowEvent): void => {
+    if (e.type === 'row:start') {
+      const heading = `\n${this.indent}${paint(this.io, 1, `Row ${e.row}: ${e.label}`)}`;
+      if (this.parallel) this.held.set(e.row, [heading]);
+      else this.io.out(heading);
+      return;
+    }
+    for (const line of this.held.get(e.run.row) ?? []) this.io.out(line);
+    this.held.delete(e.run.row);
+    this.io.out(`${this.indent}  ${paint(this.io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
   };
+
+  line(text: string, row: RowRef | undefined): void {
+    const held = row ? this.held.get(row.row) : undefined;
+    if (held) held.push(text);
+    else this.io.out(text);
+  }
 }
 
 function rowSummary(result: DatasetRunResult): string {
@@ -197,15 +238,19 @@ async function runSingle(
   if (rows) warnMissingColumns(flow, rows, numbers, envFile.data, io);
 
   const quiet = opts.json;
-  if (!quiet) io.out(`Running ${paint(io, 1, flow.flow)} (${loaded.rel}${rows ? `, ${rows.length} data row(s)` : ''})`);
+  const concurrency = rows ? Math.min(rowsAtOnce(flow, opts), rows.length) : 1;
+  const atOnce = concurrency > 1 ? `, ${concurrency} at a time` : '';
+  if (!quiet) io.out(`Running ${paint(io, 1, flow.flow)} (${loaded.rel}${rows ? `, ${rows.length} data row(s)${atOnce}` : ''})`);
   const indent = rows ? '  ' : '';
-  const onEvent = (e: RunEvent): void => {
-    if (!quiet && e.type === 'step:end') io.out(stepLine(e.result, io, indent));
+  const printer = new RowPrinter(io, '');
+  printer.parallel = concurrency > 1;
+  const onEvent = (e: RunEvent, row?: RowRef): void => {
+    if (!quiet && e.type === 'step:end') printer.line(stepLine(e.result, io, indent), row);
   };
   const common = { env: envFile.env, data: envFile.data, secrets, adapters, onEvent };
 
   if (rows) {
-    const result = await runFlowForRows(flow, rows, { ...common, rowNumbers: numbers, onRow: quiet ? undefined : rowPrinter(io, '') });
+    const result = await runFlowForRows(flow, rows, { ...common, rowNumbers: numbers, concurrency, onRow: quiet ? undefined : printer.onRow });
     if (!quiet) {
       io.out(`\n${paint(io, colourOf(result.status), `Run ${result.status}`)}: ${rowSummary(result)} in ${secondsInWords(result.durationMs)}`);
       const notPassed = result.rows.filter((r) => r.result.status !== 'passed');
@@ -238,7 +283,13 @@ async function runMany(
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
   const entries: SuiteEntry[] = loaded
     .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
-    .map((l) => ({ file: l.rel, flow: l.flow as Flow, rows: l.rows, rowNumbers: l.rows?.map((_, i) => i + 1) }));
+    .map((l) => ({
+      file: l.rel,
+      flow: l.flow as Flow,
+      rows: l.rows,
+      rowNumbers: l.rows?.map((_, i) => i + 1),
+      rowConcurrency: rowsAtOnce(l.flow as Flow, opts),
+    }));
 
   if (entries.length === 0 && problems.length === 0) {
     io.err(`No flows match ${describeTagFilter(filter)} (${files.length} flow file(s) checked). See them with: cw list ${opts.paths.join(' ')}`);
@@ -254,6 +305,7 @@ async function runMany(
 
   // Step lines are indented under their flow, and one level deeper under a dataset row.
   let indent = '  ';
+  const printer = new RowPrinter(io, '  ');
   const result = await runSuite(entries, {
     name,
     env: envFile.env,
@@ -266,15 +318,18 @@ async function runMany(
       if (quiet) return;
       if (e.type === 'flow:start') {
         indent = e.entry.rows ? '    ' : '  ';
-        io.out(`\n${paint(io, 1, `[${e.index + 1}/${e.total}] ${e.entry.flow.flow}`)} ${paint(io, 90, `(${e.entry.file})`)}`);
+        const concurrency = e.entry.rows ? Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows.length) : 1;
+        printer.parallel = concurrency > 1;
+        const atOnce = concurrency > 1 ? paint(io, 90, ` ${concurrency} rows at a time`) : '';
+        io.out(`\n${paint(io, 1, `[${e.index + 1}/${e.total}] ${e.entry.flow.flow}`)} ${paint(io, 90, `(${e.entry.file})`)}${atOnce}`);
         if (e.entry.rows) warnMissingColumns(e.entry.flow, e.entry.rows, e.entry.rowNumbers ?? [], envFile.data, io, '  ');
       } else {
         io.out(`  ${paint(io, colourOf(e.result.status), `→ ${e.result.status}`)} ${paint(io, 90, secondsInWords(e.result.durationMs))}`);
       }
     },
-    onRow: quiet ? undefined : rowPrinter(io, '  '),
-    onEvent: (e) => {
-      if (!quiet && e.type === 'step:end') io.out(stepLine(e.result, io, indent));
+    onRow: quiet ? undefined : printer.onRow,
+    onEvent: (e, row) => {
+      if (!quiet && e.type === 'step:end') printer.line(stepLine(e.result, io, indent), row);
     },
   });
 

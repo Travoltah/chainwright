@@ -14,6 +14,7 @@ description: Optional longer text
 tags: [smoke, payments]               # optional: used to pick suites
 requirement: JIRA:PAY-412             # optional: link to the requirement this flow covers
 data: datasets/subscribers.yaml#active_wallet   # optional: run once per row (see Test data below)
+parallelRows: 4                       # optional: let up to 4 rows run at the same time (1-16; default 1)
 context:                              # optional: named values every step can use as ${name}
   amount: 500
   fee: 10
@@ -119,6 +120,10 @@ It warns when you read a value that the referenced step does not list in `extrac
 File paths are relative to the flow file. A `_label` column names the row in output and reports.
 Rows run one after another and do not share saved values. Validation warns when a row lacks a column
 the steps read. Full guide: [Test data](../guides/test-data.md).
+
+`parallelRows: <n>` (a whole number from 1 to 16) lets up to `n` rows run at the same time. Set it only when
+rows do not touch the same records. It has no effect without `data:` (validation warns). For now only `cw run`
+reads it; runs started through the API run rows one at a time.
 
 ## Extraction
 

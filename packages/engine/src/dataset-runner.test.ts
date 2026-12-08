@@ -14,8 +14,23 @@ const wallets: Record<string, { balance: number; tier: string }> = {
   '254700000003': { balance: 700, tier: 'gold' },
 };
 
+/** Requests to /slow/<ms> being answered right now, and the most at once. */
+let inFlight = 0;
+let mostInFlight = 0;
+
 before(async () => {
   server = createServer((req, res) => {
+    const slow = /^\/slow\/(\d+)$/.exec(req.url ?? '');
+    if (slow) {
+      inFlight++;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      setTimeout(() => {
+        inFlight--;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{"ok":true}');
+      }, Number(slow[1]));
+      return;
+    }
     const m = /^\/wallets\/(\d+)\/cashout\?amount=(\d+)$/.exec(req.url ?? '');
     const wallet = m ? wallets[m[1] ?? ''] : undefined;
     res.writeHead(wallet ? 200 : 404, { 'content-type': 'application/json' });
@@ -119,6 +134,59 @@ describe('runFlowForRows', () => {
     assert.match(xml, /<testsuite name="Cash-out per customer \[ok\]" tests="1" failures="0"/);
     assert.match(xml, /<testsuite name="Cash-out per customer \[bad &lt;row&gt;\]" tests="1" failures="1"/);
     assert.match(xml, /classname="test\.rows\.row2\.steps"/);
+  });
+
+  const SLOW = `
+flow: Slow rows
+id: test.slow-rows
+steps:
+  - id: wait
+    channel: api
+    request: { url: "\${env.api}/slow/\${data.ms}" }
+    assert: { status: 200 }
+`;
+
+  it('runs rows one at a time by default', async () => {
+    mostInFlight = 0;
+    const result = await runFlowForRows(flowFrom(SLOW), [{ ms: 30 }, { ms: 30 }, { ms: 30 }], { env: { api: baseUrl } });
+    assert.equal(result.status, 'passed');
+    assert.equal(mostInFlight, 1);
+  });
+
+  it('runs up to `concurrency` rows at once, keeping results in dataset order and events tagged by row', async () => {
+    mostInFlight = 0;
+    const order: number[] = [];
+    const tagged = new Map<number, number>();
+    // Row 1 is slow, so later rows finish first.
+    const rows = [{ ms: 200 }, { ms: 20 }, { ms: 20 }, { ms: 20 }, { ms: 20 }];
+    const result = await runFlowForRows(flowFrom(SLOW), rows, {
+      env: { api: baseUrl },
+      concurrency: 2,
+      onRow: (e) => {
+        if (e.type === 'row:end') order.push(e.run.row);
+      },
+      onEvent: (e, row) => {
+        if (e.type === 'step:end' && row) tagged.set(row.row, (tagged.get(row.row) ?? 0) + 1);
+      },
+    });
+    assert.equal(result.status, 'passed');
+    assert.equal(mostInFlight, 2);
+    assert.deepEqual(result.rows.map((r) => r.row), [1, 2, 3, 4, 5]);
+    assert.equal(order[order.length - 1], 1, `row 1 should finish last, got ${order.join(',')}`);
+    assert.deepEqual([...tagged.entries()].sort((a, b) => a[0] - b[0]), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]]);
+  });
+
+  it('starts no more rows once cancelled, and keeps the rows that ran', async () => {
+    const controller = new AbortController();
+    const result = await runFlowForRows(flowFrom(SLOW), [{ ms: 50 }, { ms: 50 }, { ms: 50 }, { ms: 50 }, { ms: 50 }], {
+      env: { api: baseUrl },
+      concurrency: 2,
+      signal: controller.signal,
+      onRow: (e) => {
+        if (e.type === 'row:end') controller.abort();
+      },
+    });
+    assert.deepEqual(result.rows.map((r) => r.row), [1, 2]);
   });
 
   it('refuses an empty dataset', async () => {

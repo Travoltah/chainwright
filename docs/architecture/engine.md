@@ -252,14 +252,20 @@ data; browsers hide password fields, but other on-screen data is visible.
 `runFlowForRows(flow, rows, options)` runs the flow once per row and returns a `DatasetRunResult`
 with one `RowRun { row, label, result }` per row.
 
-- Rows run one after another, in order. Every row runs, even after one fails.
+- Rows run one after another, in order, unless `options.concurrency` (the flow's `parallelRows`) lets up to that
+  many run at the same time ([ADR 0034](../adr/0034-parallel-data-rows.md)). Each free slot takes the next row
+  that has not started. Every row runs, even after one fails. After a cancellation no new row starts; rows that
+  never started are left out of the result. If a row throws, no new row starts, the running rows finish, then
+  the error is passed on.
+- `rows` in the result are in dataset order, whatever order rows finished in.
 - Each row is a separate `runFlow` call, so saved step values never leak between rows.
 - Adapters are shared across rows (one database pool per connection). If no adapters are passed,
   they are created once and closed after the last row.
 - A row's data is `{ ...options.data, ...row }`: environment defaults, overridden by the row.
 - `label` is the row's `_label` value, else `row N`. `options.rowNumbers` keeps original numbers when running a subset.
 - Combined status: `failed` if any row failed, else `incomplete` if any row was incomplete, else `passed`.
-- `onRow` receives `row:start` and `row:end` events; `onEvent` still receives every step event.
+- `onRow` receives `row:start` and `row:end` events; `onEvent(event, row)` still receives every step event, with
+  the `{ row, label }` it belongs to, since rows that run together interleave their events.
 - `toJUnitXml` accepts a `DatasetRunResult` and writes one `<testsuite>` per row.
 
 See [ADR 0012](../adr/0012-datasets-beside-flows.md).
@@ -269,7 +275,8 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 `runSuite(entries, options)` runs several flows and returns a `SuiteRunResult` with one
 `SuiteFlowResult { file, flowId, flowName, status, durationMs, result }` per flow.
 
-- Entries run one after another. An entry with `rows` runs through `runFlowForRows`; others through `runFlow`.
+- Entries run one after another. An entry with `rows` runs through `runFlowForRows` (with its `rowConcurrency`,
+  default 1); others through `runFlow`.
 - Adapters are shared by every flow; when none are passed they are created once and closed at the end.
 - `failFast: true` stops after the first `failed` flow; remaining files are listed in `notRun`.
 - `problems` (files that could not be prepared, such as invalid flows) are carried into the result and make it `failed`.

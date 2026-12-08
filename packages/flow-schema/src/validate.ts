@@ -203,6 +203,9 @@ export function validateFlow(flow: Flow): Issue[] {
       issues.push(issue('warning', ['data', m.row - 1], describeMissingDataKey(m)));
     }
   }
+  if (flow.parallelRows !== undefined && flow.data === undefined) {
+    issues.push(issue('warning', ['parallelRows'], 'parallelRows has no effect without data: rows; add a data: section or remove it'));
+  }
 
   return issues;
 }

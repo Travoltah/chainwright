@@ -24,8 +24,12 @@ let baseUrl = '';
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'cw-cli-'));
   server = createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ id: 1, pin: req.headers['x-pin'] }));
+    // /slow/<ms> answers after a delay, for rows that run at the same time.
+    const delay = Number(/^\/slow\/(\d+)$/.exec(req.url ?? '')?.[1] ?? 0);
+    setTimeout(() => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ id: 1, pin: req.headers['x-pin'] }));
+    }, delay);
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -142,6 +146,43 @@ describe('cw', () => {
     const outOfRange = fakeIo(dir);
     assert.equal(await main(['run', 'flows/per-row.flow.yaml', '--row', '9'], outOfRange), EXIT.usage);
     assert.match(outOfRange.errors.join('\n'), /--row 9 is out of range; the dataset has 2 row\(s\)/);
+  });
+
+  it('runs rows at the same time with parallelRows, printing each row as one block', async () => {
+    await writeFile(
+      join(dir, 'flows', 'parallel.flow.yaml'),
+      [
+        'flow: Parallel rows',
+        'id: cli.parallel',
+        'data: [ { _label: Slow, ms: 300 }, { _label: Quick, ms: 5 }, { _label: Also quick, ms: 5 } ]',
+        'parallelRows: 3',
+        'steps:',
+        '  - { id: first, channel: api, request: { url: "${env.api}/slow/${data.ms}" }, assert: { status: 200 } }',
+        '  - { id: second, channel: api, request: { url: "${env.api}/slow/${data.ms}" }, assert: { status: 200 } }',
+      ].join('\n'),
+    );
+    const io = fakeIo(dir);
+    assert.equal(await main(['run', 'flows/parallel.flow.yaml', '--env-file', 'staging.yaml'], io), EXIT.ok, io.lines.join('\n'));
+    const out = io.lines.join('\n');
+    assert.match(out, /3 data row\(s\), 3 at a time/);
+    // The slow row finishes last, and every row's step lines stay under its heading.
+    assert.match(out, /Row 2: Quick\n  ✓ first.*\n  ✓ second.*\n  → passed/);
+    assert.match(out, /Row 1: Slow\n  ✓ first.*\n  ✓ second.*\n  → passed\n\nRun passed/);
+
+    const one = fakeIo(dir);
+    assert.equal(await main(['run', 'flows/parallel.flow.yaml', '--env-file', 'staging.yaml', '--parallel-rows', '1'], one), EXIT.ok);
+    assert.doesNotMatch(one.lines.join('\n'), /at a time/);
+    assert.ok(one.lines.join('\n').indexOf('Row 1: Slow') < one.lines.join('\n').indexOf('Row 2: Quick'));
+
+    const many = fakeIo(dir);
+    await main(['run', 'flows/parallel.flow.yaml', 'flows/per-row.flow.yaml', '--env-file', 'staging.yaml', '--parallel-rows', '2'], many);
+    const suiteOut = many.lines.join('\n');
+    assert.match(suiteOut, /\] Parallel rows \(.*parallel\.flow\.yaml\) 2 rows at a time/);
+    assert.match(suiteOut, /Row 1: Slow\n    ✓ first.*\n    ✓ second.*\n    → passed/);
+
+    const bad = fakeIo(dir);
+    assert.equal(await main(['run', 'flows/parallel.flow.yaml', '--parallel-rows', '17'], bad), EXIT.usage);
+    assert.match(bad.errors.join('\n'), /--parallel-rows needs a whole number from 1 to 16; got "17"/);
   });
 
   it('uses --data to swap the dataset and warns about missing columns', async () => {

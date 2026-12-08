@@ -54,6 +54,7 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--json` | Print the full run result as JSON instead of the step list |
 | `--data <file>` | One flow only: use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
 | `--row <n>` | One flow only: run only row `n` of the dataset (1-based); output and reports keep the row number |
+| `--parallel-rows <n>` | Run up to `n` data rows of each flow at the same time (1 to 16), overriding the flows' `parallelRows`; `1` runs rows one at a time |
 
 ### Flows with a dataset
 
@@ -72,6 +73,10 @@ Run passed: 3 of 3 row(s) passed, 0 failed, 0 incomplete in 1.1 s
 
 When exactly one row does not pass, the summary suggests the `--row` option to rerun it. Missing columns
 are reported as warnings before the run starts. JUnit reports contain one suite per row.
+
+When rows run at the same time (the flow's `parallelRows`, or `--parallel-rows`), the first line says how many
+(`3 data row(s), 3 at a time`) and each row is printed as one block when it finishes, so rows appear in the order
+they finish. JSON, JUnit and evidence keep dataset order.
 
 ```bash
 cw run flows/payments/cash-out.flow.yaml --env-file env/staging.yaml --junit reports/cash-out.xml

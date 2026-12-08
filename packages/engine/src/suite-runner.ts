@@ -14,6 +14,8 @@ export interface SuiteEntry {
   /** Data rows; when present the flow runs once per row. */
   rows?: DataRow[];
   rowNumbers?: number[];
+  /** How many of the rows may run at the same time (the flow's parallelRows). Default 1. */
+  rowConcurrency?: number;
 }
 
 /** A flow file that could not be run (invalid, unreadable dataset). It makes the suite fail. */
@@ -46,7 +48,7 @@ export type SuiteEvent =
   | { type: 'flow:start'; index: number; total: number; entry: SuiteEntry }
   | { type: 'flow:end'; index: number; total: number; result: SuiteFlowResult };
 
-export interface SuiteRunOptions extends Omit<DatasetRunOptions, 'rowNumbers'> {
+export interface SuiteRunOptions extends Omit<DatasetRunOptions, 'rowNumbers' | 'concurrency'> {
   name?: string;
   /** Stop after the first flow that fails; remaining flows are listed as not run. */
   failFast?: boolean;
@@ -75,7 +77,7 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
       onFlow?.({ type: 'flow:start', index, total: entries.length, entry });
       const shared = { ...runOptions, adapters };
       const result = entry.rows
-        ? await runFlowForRows(entry.flow, entry.rows, { ...shared, rowNumbers: entry.rowNumbers })
+        ? await runFlowForRows(entry.flow, entry.rows, { ...shared, rowNumbers: entry.rowNumbers, concurrency: entry.rowConcurrency })
         : await runFlow(entry.flow, shared);
       const flowResult: SuiteFlowResult = {
         file: entry.file,

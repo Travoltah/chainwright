@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.4
-- **Last completed:** 6.3 Database drivers: Oracle
+- **Next slice:** 6.4b
+- **Last completed:** 6.4 Parallel data rows: flow format, engine and CLI
 
 ### Waiting on you
 
@@ -263,7 +263,10 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 - [x] **6.1** Database drivers: MySQL.
 - [x] **6.2** Database drivers: SQL Server.
 - [x] **6.3** Database drivers: Oracle.
-- [ ] **6.4** Parallel data rows (opt-in, with a concurrency limit).
+- [x] **6.4** Parallel data rows: flow format, engine and CLI. `parallelRows` (1 to 16) in the flow, run by
+  `runFlowForRows` with a concurrency limit; `cw run --parallel-rows` overrides it; output grouped per row (ADR 0034).
+- [ ] **6.4b** Parallel data rows in the API and the orchestrator: the in-process run recorder places steps by row,
+  and the Temporal suite workflow runs a flow's row children up to `parallelRows` at once.
 - [ ] **6.5** Datasets generated from database queries.
 - [ ] **6.6** Parallel flows in a suite (opt-in).
 - [ ] **6.7** Video and Playwright trace recording for web steps.

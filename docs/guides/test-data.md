@@ -74,13 +74,35 @@ cw run flows/payments/cash-out.flow.yaml --env-file env/qa.yaml --data qa-subscr
 
 ## How rows run
 
-- **One after another**, in file order.
+- **One after another**, in file order, unless the flow sets `parallelRows` (below).
 - **Isolated.** Each row is a fresh run: values saved by steps (`${dial.txnRef}`) never carry over to the next row.
   Database connections are shared, so rows run quickly.
 - **Every row runs**, even after one fails, and each row's cleanup (teardown) runs.
 - **Defaults.** Values in the environment file's `data:` section apply to every row; a row's own value wins.
 - **Result.** The run fails if any row fails; it is incomplete if no row failed but one was incomplete; otherwise it passes.
 - **Reports.** JUnit output has one test suite per row, named `<flow> [<row label>]`, so CI shows the failing case.
+
+## Running rows at the same time
+
+Long datasets run faster when several rows run at once. Add `parallelRows` to the flow:
+
+```yaml
+data: datasets/subscribers.yaml#active_wallet
+parallelRows: 4      # up to 4 rows at the same time (1-16)
+```
+
+Only do this when rows are independent: each row uses its own customer, account or order. Rows that run
+together see each other's changes, so two rows debiting the same wallet would fail in ways that never happen one
+at a time.
+
+- `cw run --parallel-rows 2` overrides the flow for one run; `--parallel-rows 1` runs one at a time.
+- Output shows each row as one block when it finishes, so rows appear in the order they finish. JSON, JUnit and
+  evidence keep dataset order.
+- Rows share database connections. Give the connection a `maxConnections` at least as large as `parallelRows`,
+  or queries wait for a free connection (the wait counts toward the step's timeout).
+- Each row still gets its own browser session for web steps.
+- For now only `cw run` reads `parallelRows`. Runs started from the studio, the API, schedules or pull request
+  checks run rows one at a time.
 
 ## Checks before running
 

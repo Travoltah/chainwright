@@ -39,3 +39,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0031](0031-studio-saves-as-pull-requests.md) | Studio saves of projects linked to GitHub become pull requests, one per person and flow file | Accepted |
 | [0032](0032-pull-request-checks.md) | Pull requests into a linked branch run the project's chosen tests and report a commit status | Accepted |
 | [0033](0033-jira-defects.md) | Failed runs file one Jira issue per failing test, through the outbox | Accepted |
+| [0034](0034-parallel-data-rows.md) | Data rows run in parallel only when the flow asks, up to 16 at a time | Accepted |
