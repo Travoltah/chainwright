@@ -28,9 +28,12 @@ Constraints:
 3. **Values come from env, secrets and context only.** No row or step exists yet; validation says so.
 4. **At most 500 rows**, and at least one. Either limit stops the flow with a message saying how to narrow the
    query. A failing query stops only its flow; in a suite it is reported like an invalid file and the others run.
-5. **`cw run` first (slice 6.5).** Runs through the API need the environment's connections and secrets where the run
-   is prepared; slice 6.5b adds that. Until then the API reports such a flow as one that cannot run yet, with
-   a plain reason, and runs the rest.
+5. **The query runs where the run is prepared, with the run's environment.** `cw run` reads it before running
+   (slice 6.5). For runs started through the API, `prepareRun` leaves such flows without rows and
+   `resolveQueryRows` (in `packages/runs`) fills them in with the environment's env values, databases and
+   secrets: the in-process executor just before it runs, the Temporal executor just before it snapshots the
+   rows, and a scheduled run's worker before its snapshot (slice 6.5b). The workers then run fixed rows, so a
+   retried or resumed run never queries again. When one row was asked for, only that row of the result is kept.
 
 ## Consequences
 

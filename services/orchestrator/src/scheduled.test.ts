@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { commitFolder } from '@chainwright/runs';
 import { failRun, NO_FLOWS_ROOT, startScheduledRun } from './scheduled.js';
-import { createTestDb, pgSkip, type TestDb } from './test-support.js';
+import { createTestDb, pgServer, pgSkip, type TestDb } from './test-support.js';
 
 const flow = (id: string, tags: string[]): string =>
   `flow: ${id}\nid: ${id}\ntags: [${tags.join(', ')}]\nsteps:\n  - id: only\n    channel: api\n    request: { url: "\${env.baseUrl}/fast" }\n`;
@@ -125,6 +125,49 @@ describe('starting scheduled runs', { skip: pgSkip }, () => {
     const run = await t.db.selectFrom('runs').select(['status', 'message']).where('id', '=', noDir).executeTakeFirstOrThrow();
     assert.equal(run.status, 'error');
     assert.match(run.message ?? '', /takes its flows from acme\/payments-tests, but this service has no repositories folder\. Set CW_REPOS_DIR/);
+  });
+
+  it("reads a dataset from a database query with the schedule's environment and the worker's secrets (ADR 0035)", async () => {
+    await mkdir(join(root, 'qflows'));
+    await writeFile(
+      join(root, 'qflows', 'q.flow.yaml'),
+      [
+        'flow: Q',
+        'id: t.q',
+        'data:',
+        '  query: SELECT slug AS _label FROM projects WHERE slug LIKE :prefix ORDER BY slug',
+        '  params: { prefix: "${env.prefix}" }',
+        'steps:',
+        '  - { id: only, channel: api, request: { url: "http://127.0.0.1:1/${data._label}" } }',
+        '',
+      ].join('\n'),
+    );
+    const project = await t.db.insertInto('projects').values({ slug: 'queries', name: 'Queries', flows_path: 'qflows' }).returning('id').executeTakeFirstOrThrow();
+    const databases = { default: { host: pgServer.host, port: pgServer.port, database: t.settings.database, user: pgServer.user, passwordSecret: 'db_pw' } };
+    await t.db
+      .insertInto('environments')
+      .values({ project_id: project.id, name: 'qa', config: JSON.stringify({ env: { prefix: 'q%' }, databases }), secret_names: ['db_pw'] })
+      .execute();
+    const row = await t.db
+      .insertInto('schedules')
+      .values({ project_id: project.id, name: 'q', cron: '0 6 * * *', environment_name: 'qa', selection: JSON.stringify({ failFast: false }), created_by: 'test' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const secrets = { resolve: async (names: string[]): Promise<Record<string, string>> => (names.includes('db_pw') ? { db_pw: pgServer.password } : {}), missingHint: () => 'hint' };
+
+    const runId = randomUUID();
+    const start = await startScheduledRun(t.db, root, { scheduleId: row.id, runId }, undefined, secrets);
+    assert.ok(start.status === 'ready', JSON.stringify(start));
+    assert.deepEqual(start.run.problems, []);
+    assert.equal(start.run.groups[0]?.length, 1);
+    const flows = await t.db.selectFrom('run_flows').select(['row_number', 'row_label']).where('run_id', '=', runId).execute();
+    assert.deepEqual(flows.map((f) => [f.row_number, f.row_label]), [[1, 'queries']]);
+
+    // Without the password the query cannot run: the flow is reported, not run.
+    const without = await startScheduledRun(t.db, root, { scheduleId: row.id, runId: randomUUID() });
+    assert.ok(without.status === 'ready');
+    assert.deepEqual(without.run.groups, []);
+    assert.match(without.run.problems[0]?.message ?? '', /The data query failed: .*needs the secret "db_pw"/);
   });
 
   it('stores a run in error, saying how to fix it, when the environment is gone', async () => {

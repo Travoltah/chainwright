@@ -8,10 +8,6 @@ import { resolve } from 'node:path';
 import { FlowSourceError, findFlowFiles, isInside, loadFlowFile, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
 import { describeTagFilter, isDataQuery, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
 
-/** Why a flow whose dataset comes from a database query cannot run through the API yet. */
-export const QUERY_DATA_NOT_YET =
-  'This flow reads its dataset from a database query, which runs started through the API cannot do yet. Run it with cw run, or give it a dataset file or inline rows.';
-
 /** What to run, as `POST /v1/projects/:projectId/runs` and schedules take it. */
 export interface RunRequest {
   /** Files or folders inside the project's flows folder. Default: the whole folder. */
@@ -116,11 +112,9 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   const filter = parseTagFilter(selection.tags, selection.excludeTags);
   const loaded = await Promise.all(files.map((f) => loadFlowFile(f, folder, { root: flowsRoot })));
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
-  const matching = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
-  // Datasets from a database query are read by cw run only, for now (build plan 6.5b brings them to the API).
-  for (const l of matching.filter((m) => isDataQuery(m.flow?.data))) problems.push({ file: l.rel, message: QUERY_DATA_NOT_YET });
-  const entries: SuiteEntry[] = matching
-    .filter((l) => !isDataQuery(l.flow?.data))
+  // Flows whose dataset is a database query have no rows yet: resolveQueryRows reads them with the environment.
+  const entries: SuiteEntry[] = loaded
+    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
     .map((l) => {
       const flow = l.flow as Flow;
       return {
@@ -141,8 +135,6 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   }
 
   if (selection.row !== null) {
-    const query = problems.find((p) => p.message === QUERY_DATA_NOT_YET);
-    if (query && entries.length + problems.length === 1) throw new RunSelectionError(400, 'invalid_request', `${query.file}: ${QUERY_DATA_NOT_YET}`);
     const only = entries[0];
     if (entries.length !== 1 || problems.length > 0 || !only) {
       throw new RunSelectionError(
@@ -150,6 +142,11 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
         'invalid_request',
         `row works with one flow, but the selection has ${entries.length + problems.length} flow file(s). Select one file in paths.`,
       );
+    }
+    if (!only.rows && isDataQuery(only.flow.data)) {
+      // The rows come from a query when the run starts; resolveQueryRows keeps only this one.
+      only.rowNumbers = [selection.row];
+      return { name: isEmptyTagFilter(filter) ? 'chainwright' : describeTagFilter(filter), entries, problems, selection };
     }
     if (!only.rows) throw new RunSelectionError(400, 'invalid_request', `row needs a dataset, but ${only.file} has no data: section.`);
     const picked = only.rows[selection.row - 1];

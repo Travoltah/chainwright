@@ -254,7 +254,8 @@ data; browsers hide password fields, but other on-screen data is visible.
 `loadQueryRows(flow, { adapters, env, secrets, missingSecretHint?, timeoutMs?, signal? })` runs the flow's
 `data: { connection, query, params }` and returns its rows ([ADR 0035](../adr/0035-datasets-from-queries.md)).
 
-- Callers run it once, before the rows: `cw run` does, for one flow and for each flow of a suite.
+- Callers run it once, before the rows: `cw run` does, for one flow and for each flow of a suite; for runs through
+  the API and schedules, `resolveQueryRows` in `packages/runs` does (below).
 - It goes through the Database channel adapter, so the connection, its password secret, its driver and its
   read-only mode are the same as for database steps. The query must start with `SELECT` or `WITH` (checked by
   validation and again here).
@@ -263,8 +264,11 @@ data; browsers hide password fields, but other on-screen data is visible.
   masked. No rows, or more than `MAX_QUERY_ROWS` (500), is an error too.
 - Validation (`validateFlow`) checks the query without running it: `SELECT` only, a value for every `:name`, and
   `${...}` in it only from env, secrets or context.
-- Runs started through the API do not read query datasets yet: run preparation (`prepareRun` in
-  `packages/runs`) lists such a flow as a problem that fails the run.
+- Runs started through the API or a schedule: `prepareRun` (in `packages/runs`) leaves such flows without rows,
+  and `resolveQueryRows(prepared, environment, secretNames, secretProvider)` runs their queries with the run's
+  environment, in the in-process executor before running and in the Temporal executor (or the scheduled run's
+  worker) before the snapshot. A query that fails turns its flow into a problem, so the run fails and the other
+  flows still run. A `row` selection is kept as `rowNumbers: [n]` until the rows are known.
 
 ## Data rows
 

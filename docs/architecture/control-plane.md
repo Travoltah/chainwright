@@ -560,7 +560,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_GIT_SYNC_SECONDS` | How often linked repositories are pulled (default `300`; `0` turns the background pull off; at least 30 otherwise) |
 | `CW_GITHUB_WEBHOOK_SECRET` | Optional. The GitHub App's webhook secret (at least 16 characters). Without it, webhooks are refused, so pull requests are not checked |
 | `CW_STUDIO_URL` | Optional. The studio's address as people reach it; commit statuses link to the run there |
-| `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values |
+| `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values. In `temporal` mode the API reads it only for datasets from database queries (ADR 0035), which run when a run starts |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |
 | `CW_ARTIFACTS_ACCESS_KEY`, `CW_ARTIFACTS_SECRET_KEY` | Storage credentials, as separate settings (never inside the endpoint address) |

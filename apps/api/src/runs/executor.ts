@@ -16,7 +16,7 @@ import {
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import { CANCELLED_RUN_MESSAGE, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
+import { CANCELLED_RUN_MESSAGE, resolveQueryRows, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -101,7 +101,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     await Promise.allSettled([...this.active]);
   }
 
-  private async execute(job: RunJob): Promise<void> {
+  private async execute(prepared: RunJob): Promise<void> {
+    let job = prepared;
     let masker = new Masker([]);
     try {
       const started = await this.db
@@ -111,6 +112,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         .returning('started_at')
         .executeTakeFirstOrThrow();
       if (started.started_at) this.hub.publish(job.runId, startedEvent(job.runId, started.started_at));
+      // Datasets from database queries are read now, with the run's environment (ADR 0035).
+      job = { ...job, ...(await resolveQueryRows(job, job.environment, job.secretNames, this.secrets, this.controllers.get(job.runId)?.signal)) };
       // The environment's secret names plus every secret the selected flows use; nothing else is read.
       const names = new Set([...job.secretNames, ...job.entries.flatMap((entry) => secretNamesIn(entry.flow))]);
       const secrets = await this.secrets.resolve([...names].sort());

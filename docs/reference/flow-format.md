@@ -120,8 +120,8 @@ It warns when you read a value that the referenced step does not list in `extrac
 
 A query dataset (`connection`, optional, default `default`; `query`; `params`, optional) must be a `SELECT` or
 `WITH ... SELECT`; every `:name` in it needs a value in `params`, and `params` may use only `${env.*}`,
-`${secrets.*}` and context values. Each result row is a data row (at most 500). Only `cw run` reads query
-datasets for now.
+`${secrets.*}` and context values. Each result row is a data row (at most 500). The query runs when the
+run starts, from `cw run`, the studio, the API, schedules and pull request checks alike.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.
 Rows run one after another and do not share saved values. Validation warns when a row lacks a column

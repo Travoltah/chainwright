@@ -328,7 +328,7 @@ export function createActivities(deps: ActivityDeps): Activities {
     },
 
     async startScheduledRun(input) {
-      return await startScheduledRun(db, deps.flowsRoot, input, deps.reposDir);
+      return await startScheduledRun(db, deps.flowsRoot, input, deps.reposDir, secretProvider);
     },
 
     async failRun(input) {

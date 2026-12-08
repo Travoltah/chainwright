@@ -4,10 +4,16 @@
  * the flows folder as it is now, and the flows are snapshotted. A selection that can no longer run (a deleted
  * environment, a missing folder) still stores a run, ended in `error` with a message saying how to fix it.
  */
-import { notifyRun, prepareRun, projectFlows, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
+import type { SecretProvider } from '@chainwright/engine';
+import { notifyRun, prepareRun, projectFlows, resolveQueryRows, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { sql } from 'kysely';
 import type { ScheduledStart } from './types.js';
+
+const NO_SECRETS: SecretProvider = {
+  resolve: async () => ({}),
+  missingHint: () => 'This worker has no secrets folder. Set CW_SECRETS_DIR on the orchestrator and restart it.',
+};
 
 /** Used when the worker has no CW_FLOWS_ROOT. */
 export const NO_FLOWS_ROOT =
@@ -18,6 +24,8 @@ export async function startScheduledRun(
   flowsRoot: string | undefined,
   input: { scheduleId: string; runId: string },
   reposDir?: string,
+  /** Secrets for datasets from database queries; the worker's secrets folder. */
+  secrets: SecretProvider = NO_SECRETS,
 ): Promise<ScheduledStart> {
   const schedule = await db
     .selectFrom('schedules')
@@ -84,7 +92,10 @@ export async function startScheduledRun(
     if (!schedule.repo_provider && flowsRoot === undefined) throw new RunSelectionError(409, 'no_flows_root', NO_FLOWS_ROOT);
     // A project linked to a repository reads the commit it was last synced to (ADR 0030).
     const { folder, root } = await projectFlows({ flowsRoot, reposDir }, { ...schedule, id: schedule.project_id });
-    const prepared = await prepareRun(request, folder, root, schedule.slug);
+    const selected = await prepareRun(request, folder, root, schedule.slug);
+    // Datasets from database queries are read now, with the schedule's environment (ADR 0035).
+    const config = (environment?.config ?? {}) as { env?: Record<string, unknown>; databases?: unknown };
+    const prepared = { ...selected, ...(await resolveQueryRows(selected, config, environment?.secret_names ?? [], secrets)) };
     const groups = await db.transaction().execute(async (trx) => {
       // A repeated call replaces the snapshot it stored before; no step has run yet, suiteRun starts after this.
       await trx.deleteFrom('run_flows').where('run_id', '=', input.runId).execute();

@@ -16,7 +16,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Database channel: Postgres, read-only by default, real parameters, server-side timeouts
 - [x] Database drivers for MySQL, SQL Server and Oracle
 - [x] Data rows: run a flow once per row of a CSV, YAML, JSON or inline dataset (`data:`, `--data`, `--row`)
-- [ ] Parallel rows (opt-in) and datasets generated from database queries
+- [x] Parallel rows (opt-in) and datasets generated from database queries
 - [x] Suites and tags: `cw run flows/ --tags smoke`, `--exclude-tags`, `--fail-fast`, `cw list`
 - [ ] Parallel flows in a suite (opt-in)
 - [x] Control-plane API service (NestJS): tokens, projects, environments, flows, runs, live events, secrets folder, OpenAPI ([API guide](guides/api.md))

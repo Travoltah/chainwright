@@ -55,8 +55,9 @@ data:
 - At most 500 rows (each row is a separate run). A query that returns none, or more than 500, stops the flow
   with a message; use `WHERE` or `LIMIT` to narrow it.
 - If the query fails, only that flow cannot run; in a suite the other flows still run.
-- For now only `cw run` reads datasets from queries. Runs started from the studio, the API, schedules or pull
-  request checks report such a flow as one that cannot run yet.
+- Runs from `cw run`, the studio, the API, schedules and pull request checks all run the query when the run
+  starts, with the run's environment (its `databases:` and secrets). The run keeps each row's values, so a
+  failure can be repeated later with `--data` or inline rows even after the database has changed.
 
 ## 2. Point the flow at it
 

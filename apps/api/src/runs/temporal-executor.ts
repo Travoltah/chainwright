@@ -5,11 +5,12 @@
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
-import { notifyRun, QUEUES, rowLimits, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
+import type { SecretProvider } from '@chainwright/engine';
+import { notifyRun, QUEUES, resolveQueryRows, rowLimits, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
-import type { RunExecutor, RunJob } from './executor.js';
+import { SECRET_PROVIDER, type RunExecutor, type RunJob } from './executor.js';
 
 export const TEMPORAL_CLIENT = Symbol('TEMPORAL_CLIENT');
 
@@ -23,13 +24,16 @@ export class TemporalRunExecutor implements RunExecutor {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     @Inject(TEMPORAL_CLIENT) private readonly client: Client,
+    @Inject(SECRET_PROVIDER) private readonly secrets: SecretProvider,
   ) {}
 
   async start(job: RunJob): Promise<void> {
     try {
       const starting = (async () => {
-        const groups = await snapshotSuite(this.db, job.runId, job.entries);
-        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems: job.problems, ...rowLimits(job.entries) };
+        // Datasets from database queries are read before the snapshot, so the workers run fixed rows (ADR 0035).
+        const { entries, problems } = await resolveQueryRows(job, job.environment, job.secretNames, this.secrets);
+        const groups = await snapshotSuite(this.db, job.runId, entries);
+        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems, ...rowLimits(entries) };
         return await this.client.workflow.start<(input: SuiteRunInput) => Promise<SuiteRunOutput>>(WORKFLOWS.suiteRun, {
           taskQueue: QUEUES.flows,
           workflowId: job.runId,
