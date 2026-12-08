@@ -219,9 +219,12 @@ docker run -d --name cw-s3-test -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SE
 
 ## CI
 
-`.github/workflows/ci.yml` runs `npm ci`, `npm test` (with a Postgres service for the integration tests),
+`.github/workflows/ci.yml` runs `npm ci`, `npm test` (with Postgres and MySQL services for the integration tests),
 `npm run validate:examples`, the studio build, the studio end-to-end test (with Keycloak) and
 `npm run compose:check` on every push to `main` and every pull request.
+
+The `database-drivers` job runs the SQL Server and Oracle driver tests against their own service containers; their
+images are too large to share a runner's disk with Chromium and the rest of the build.
 
 The `api-guide` job starts Postgres, Temporal, the orchestrator and the API with Docker Compose (runs go through
 Temporal) and runs every `bash` example in

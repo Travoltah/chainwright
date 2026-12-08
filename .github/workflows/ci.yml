@@ -37,6 +37,68 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium for the Web-channel tests
+        run: npx playwright-core install --with-deps chromium chromium-headless-shell
+      - name: Start S3-compatible storage for the evidence tests
+        run: |
+          docker run -d --name evidence -p 8333:8333 -e AWS_ACCESS_KEY_ID=ci -e AWS_SECRET_ACCESS_KEY=ci-only-not-secret chrislusf/seaweedfs:4.52 server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8333/healthz && break; sleep 1; done
+      - name: Start Keycloak with the chainwright realm for the studio end-to-end test
+        # Started early so it is ready by the time the test runs.
+        run: |
+          docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:25.0 start-dev --import-realm
+      - name: Build and test (including Postgres, MySQL and browser integration tests)
+        run: npm test
+        env:
+          CW_TEST_MYSQL_HOST: 127.0.0.1
+          CW_TEST_MYSQL_PORT: 3306
+          CW_TEST_MYSQL_USER: root
+          CW_TEST_MYSQL_DATABASE: chainwright_test
+          CW_TEST_MYSQL_PASSWORD: ci-only-not-secret
+          CW_TEST_PG_HOST: localhost
+          CW_TEST_PG_PORT: 5432
+          CW_TEST_PG_USER: postgres
+          CW_TEST_PG_DATABASE: postgres
+          CW_TEST_PG_PASSWORD: ci-only-not-secret
+          # Runs the orchestrator tests against Temporal's local development server (downloaded on first use).
+          CW_TEST_TEMPORAL: '1'
+          CW_TEST_S3_ENDPOINT: http://127.0.0.1:8333
+          CW_TEST_S3_ACCESS_KEY: ci
+          CW_TEST_S3_SECRET_KEY: ci-only-not-secret
+      - name: Validate example flows
+        run: npm run validate:examples
+      - name: Build the web studio (Next.js, including its type check)
+        run: npm run build -w @chainwright/studio
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - name: Studio end to end (a business tester creates, runs and reads a cash-out test; Playwright, Keycloak)
+        run: |
+          for i in $(seq 1 90); do curl -sf http://localhost:8080/realms/chainwright/.well-known/openid-configuration >/dev/null && break; sleep 2; done
+          npm run test:e2e
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          KEYCLOAK_ADMIN_PASSWORD: ci-only-not-secret
+          CW_TEST_PG_HOST: localhost
+          CW_TEST_PG_PORT: 5432
+          CW_TEST_PG_USER: postgres
+          CW_TEST_PG_DATABASE: postgres
+          CW_TEST_PG_PASSWORD: ci-only-not-secret
+      - name: Show Keycloak logs
+        if: failure()
+        run: docker logs keycloak 2>&1 | tail -80
+
+  # SQL Server and Oracle images are large; with Chromium and the rest of build-and-test they fill the runner's disk,
+  # so their driver tests run in a job of their own.
+  database-drivers:
+    runs-on: ubuntu-latest
+    services:
       # Throwaway SQL Server for the SQL Server driver's integration tests.
       mssql:
         image: mcr.microsoft.com/mssql/server:2022-latest
@@ -71,24 +133,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Install Chromium for the Web-channel tests
-        run: npx playwright-core install --with-deps chromium chromium-headless-shell
-      - name: Start S3-compatible storage for the evidence tests
+      - name: SQL Server and Oracle driver tests
         run: |
-          docker run -d --name evidence -p 8333:8333 -e AWS_ACCESS_KEY_ID=ci -e AWS_SECRET_ACCESS_KEY=ci-only-not-secret chrislusf/seaweedfs:4.52 server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024
-          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8333/healthz && break; sleep 1; done
-      - name: Start Keycloak with the chainwright realm for the studio end-to-end test
-        # Started early so it is ready by the time the test runs.
-        run: |
-          docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:25.0 start-dev --import-realm
-      - name: Build and test (including Postgres, MySQL, SQL Server, Oracle and browser integration tests)
-        run: npm test
+          npx tsc -b packages/engine
+          node --test packages/engine/dist/adapters/sqlserver.test.js packages/engine/dist/adapters/oracle.test.js
         env:
-          CW_TEST_MYSQL_HOST: 127.0.0.1
-          CW_TEST_MYSQL_PORT: 3306
-          CW_TEST_MYSQL_USER: root
-          CW_TEST_MYSQL_DATABASE: chainwright_test
-          CW_TEST_MYSQL_PASSWORD: ci-only-not-secret
           CW_TEST_MSSQL_HOST: 127.0.0.1
           CW_TEST_MSSQL_PORT: 1433
           CW_TEST_MSSQL_USER: sa
@@ -98,37 +147,6 @@ jobs:
           CW_TEST_ORACLE_SERVICE: FREEPDB1
           CW_TEST_ORACLE_USER: chainwright
           CW_TEST_ORACLE_PASSWORD: ci-only-not-secret
-          CW_TEST_PG_HOST: localhost
-          CW_TEST_PG_PORT: 5432
-          CW_TEST_PG_USER: postgres
-          CW_TEST_PG_DATABASE: postgres
-          CW_TEST_PG_PASSWORD: ci-only-not-secret
-          # Runs the orchestrator tests against Temporal's local development server (downloaded on first use).
-          CW_TEST_TEMPORAL: '1'
-          CW_TEST_S3_ENDPOINT: http://127.0.0.1:8333
-          CW_TEST_S3_ACCESS_KEY: ci
-          CW_TEST_S3_SECRET_KEY: ci-only-not-secret
-      - name: Validate example flows
-        run: npm run validate:examples
-      - name: Build the web studio (Next.js, including its type check)
-        run: npm run build -w @chainwright/studio
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
-      - name: Studio end to end (a business tester creates, runs and reads a cash-out test; Playwright, Keycloak)
-        run: |
-          for i in $(seq 1 90); do curl -sf http://localhost:8080/realms/chainwright/.well-known/openid-configuration >/dev/null && break; sleep 2; done
-          npm run test:e2e
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
-          KEYCLOAK_ADMIN_PASSWORD: ci-only-not-secret
-          CW_TEST_PG_HOST: localhost
-          CW_TEST_PG_PORT: 5432
-          CW_TEST_PG_USER: postgres
-          CW_TEST_PG_DATABASE: postgres
-          CW_TEST_PG_PASSWORD: ci-only-not-secret
-      - name: Show Keycloak logs
-        if: failure()
-        run: docker logs keycloak 2>&1 | tail -80
 
   api-guide:
     # Starts Postgres and the API with Docker Compose and runs every curl example in docs/guides/api.md.
