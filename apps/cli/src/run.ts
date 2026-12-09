@@ -19,6 +19,7 @@ import {
   type TagFilter,
 } from '@chainwright/flow-schema';
 import {
+  MAX_PARALLEL_FLOWS,
   createDefaultAdapters,
   runFlow,
   runFlowForRows,
@@ -66,6 +67,7 @@ interface RunArgs {
   data?: string;
   row?: number;
   parallelRows?: number;
+  parallelFlows?: number;
   tags: string[];
   excludeTags: string[];
   failFast: boolean;
@@ -97,6 +99,13 @@ export function parseRunArgs(args: string[]): RunArgs {
         throw new UsageError(`--parallel-rows needs a whole number from 1 to ${MAX_PARALLEL_ROWS}; got "${v}"`);
       }
       out.parallelRows = n;
+    } else if (a === '--parallel-flows') {
+      const v = value('how many flows may run at once, e.g. --parallel-flows 4');
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_PARALLEL_FLOWS) {
+        throw new UsageError(`--parallel-flows needs a whole number from 1 to ${MAX_PARALLEL_FLOWS}; got "${v}"`);
+      }
+      out.parallelFlows = n;
     } else if (a === '--tags') out.tags.push(value('a list of tags, e.g. --tags smoke,payments'));
     else if (a === '--exclude-tags') out.excludeTags.push(value('a list of tags, e.g. --exclude-tags wip'));
     else if (a === '--json') out.json = true;
@@ -157,24 +166,26 @@ class RowPrinter {
   constructor(
     private readonly io: Io,
     private readonly indent: string,
+    /** Where finished lines go: the terminal, or the block of a flow that runs alongside others. */
+    private readonly write: (text: string) => void = (text) => io.out(text),
   ) {}
 
   readonly onRow = (e: RowEvent): void => {
     if (e.type === 'row:start') {
       const heading = `\n${this.indent}${paint(this.io, 1, `Row ${e.row}: ${e.label}`)}`;
       if (this.parallel) this.held.set(e.row, [heading]);
-      else this.io.out(heading);
+      else this.write(heading);
       return;
     }
-    for (const line of this.held.get(e.run.row) ?? []) this.io.out(line);
+    for (const line of this.held.get(e.run.row) ?? []) this.write(line);
     this.held.delete(e.run.row);
-    this.io.out(`${this.indent}  ${paint(this.io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
+    this.write(`${this.indent}  ${paint(this.io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
   };
 
   line(text: string, row: RowRef | undefined): void {
     const held = row ? this.held.get(row.row) : undefined;
     if (held) held.push(text);
-    else this.io.out(text);
+    else this.write(text);
   }
 }
 
@@ -319,14 +330,26 @@ async function runMany(
 
   const quiet = opts.json;
   const name = isEmptyTagFilter(filter) ? 'chainwright' : describeTagFilter(filter);
+  const flowsAtOnce = Math.max(1, Math.min(opts.parallelFlows ?? 1, entries.length));
   if (!quiet) {
-    io.out(`Running ${entries.length} flow(s) matching ${describeTagFilter(filter)} from ${opts.paths.join(', ')}`);
+    const atOnce = flowsAtOnce > 1 ? `, ${flowsAtOnce} at a time` : '';
+    io.out(`Running ${entries.length} flow(s) matching ${describeTagFilter(filter)} from ${opts.paths.join(', ')}${atOnce}`);
     for (const p of problems) io.err(`${paint(io, 31, '✗')} ${p.file} can't run: ${p.message}`);
   }
 
-  // Step lines are indented under their flow, and one level deeper under a dataset row.
-  let indent = '  ';
-  const printer = new RowPrinter(io, '  ');
+  // Each flow's output: step lines are indented under their flow, and one level deeper under a dataset row.
+  // Flows that run at the same time would mix their lines, so then each flow's output is held and printed in
+  // one block when the flow ends (ADR 0036).
+  interface FlowOutput {
+    indent: string;
+    printer: RowPrinter;
+    held?: (() => void)[];
+  }
+  const outputs = new Map<number, FlowOutput>();
+  const emit = (out: FlowOutput, print: () => void): void => {
+    if (out.held) out.held.push(print);
+    else print();
+  };
   const result = await runSuite(entries, {
     name,
     env: envFile.env,
@@ -334,23 +357,38 @@ async function runMany(
     secrets,
     adapters,
     failFast: opts.failFast,
+    parallelFlows: flowsAtOnce,
     problems,
     onFlow: (e) => {
       if (quiet) return;
       if (e.type === 'flow:start') {
-        indent = e.entry.rows ? '    ' : '  ';
+        const out: FlowOutput = {
+          indent: e.entry.rows ? '    ' : '  ',
+          printer: new RowPrinter(io, '  ', (text) => emit(out, () => io.out(text))),
+          ...(flowsAtOnce > 1 ? { held: [] } : {}),
+        };
+        outputs.set(e.index, out);
         const concurrency = e.entry.rows ? Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows.length) : 1;
-        printer.parallel = concurrency > 1;
+        out.printer.parallel = concurrency > 1;
         const atOnce = concurrency > 1 ? paint(io, 90, ` ${concurrency} rows at a time`) : '';
-        io.out(`\n${paint(io, 1, `[${e.index + 1}/${e.total}] ${e.entry.flow.flow}`)} ${paint(io, 90, `(${e.entry.file})`)}${atOnce}`);
-        if (e.entry.rows) warnMissingColumns(e.entry.flow, e.entry.rows, e.entry.rowNumbers ?? [], envFile.data, io, '  ');
+        emit(out, () => io.out(`\n${paint(io, 1, `[${e.index + 1}/${e.total}] ${e.entry.flow.flow}`)} ${paint(io, 90, `(${e.entry.file})`)}${atOnce}`));
+        const { flow, rows, rowNumbers } = e.entry;
+        if (rows) emit(out, () => warnMissingColumns(flow, rows, rowNumbers ?? [], envFile.data, io, '  '));
       } else {
-        io.out(`  ${paint(io, colourOf(e.result.status), `→ ${e.result.status}`)} ${paint(io, 90, secondsInWords(e.result.durationMs))}`);
+        const out = outputs.get(e.index);
+        if (!out) return;
+        out.held ??= [];
+        out.held.push(() => io.out(`  ${paint(io, colourOf(e.result.status), `→ ${e.result.status}`)} ${paint(io, 90, secondsInWords(e.result.durationMs))}`));
+        for (const print of out.held) print();
+        outputs.delete(e.index);
       }
     },
-    onRow: quiet ? undefined : printer.onRow,
-    onEvent: (e, row) => {
-      if (!quiet && e.type === 'step:end') printer.line(stepLine(e.result, io, indent), row);
+    onRow: (e, f) => {
+      if (!quiet) outputs.get(f.index)?.printer.onRow(e);
+    },
+    onEvent: (e, row, f) => {
+      const out = outputs.get(f.index);
+      if (!quiet && out && e.type === 'step:end') out.printer.line(stepLine(e.result, io, out.indent), row);
     },
   });
 

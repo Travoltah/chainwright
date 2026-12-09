@@ -81,7 +81,7 @@ Suite failed: 1 of 2 flow(s) passed, 1 failed, 0 incomplete in 5.3 s
 
 ## How suites run
 
-- Flows run **one after another**, in path order. Flows with datasets run once per row, as usual.
+- Flows run **one after another**, in path order (or several at once; see [Running flows at the same time](#running-flows-at-the-same-time)). Flows with datasets run once per row, as usual.
 - **Every selected flow runs**, unless you add `--fail-fast`, which stops after the first failed flow and
   lists the rest as "not run".
 - **Broken flow files fail the suite.** A file in the selected folders that has errors is listed as
@@ -94,6 +94,27 @@ Suite failed: 1 of 2 flow(s) passed, 1 failed, 0 incomplete in 5.3 s
 - The environment file, secrets and database connections are shared by every flow in the suite.
 
 `--data` and `--row` apply to a single flow file, so they are not accepted for suites.
+
+## Running flows at the same time
+
+`--parallel-flows <n>` lets up to `n` flows of the suite (1 to 16) run at the same time; each flow that ends
+makes room for the next one in path order:
+
+```bash
+cw run flows/ --tags smoke --parallel-flows 4
+```
+
+- Use it only for flows that **do not share test data**: two flows that use the same account or record at the
+  same moment can fail at random. Without the option, flows run one after another.
+- Each flow is printed as one block when it ends, so flows appear in the order they finish. The summary, JSON,
+  JUnit and evidence keep path order.
+- Each flow's rows still follow its own `parallelRows` ([Test data](test-data.md#running-rows-at-the-same-time)),
+  so up to `n × parallelRows` runs can be in progress at once. Database connections are shared, so steps may
+  wait for a free connection when a pool is smaller than that.
+- With `--fail-fast`, no flow starts after one fails; flows already running finish and appear in the results.
+
+Runs started from the studio, the API, schedules and pull request checks run one flow at a time for now; they
+get the same choice in a later release (build plan slice 6.6b).
 
 ## Flow ids must be unique
 

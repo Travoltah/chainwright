@@ -40,6 +40,7 @@ Run options
   --data <file>           One flow: use this dataset instead of its data: (csv, yaml, json; file.yaml#set)
   --row <n>               One flow: run only row n of its dataset (1-based)
   --parallel-rows <n>     Run up to n data rows of a flow at the same time (1-16); overrides parallelRows
+  --parallel-flows <n>    Suites: run up to n flows at the same time (1-16); default one after another
 
 Secrets
   Set CW_SECRET_<NAME> environment variables. CW_SECRET_PIN becomes \${secrets.pin}.

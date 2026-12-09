@@ -298,13 +298,18 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 `runSuite(entries, options)` runs several flows and returns a `SuiteRunResult` with one
 `SuiteFlowResult { file, flowId, flowName, status, durationMs, result }` per flow.
 
-- Entries run one after another. An entry with `rows` runs through `runFlowForRows` (with its `rowConcurrency`,
-  default 1); others through `runFlow`.
+- Entries run one after another, or up to `parallelFlows` at the same time (1 to `MAX_PARALLEL_FLOWS` = 16; ADR
+  0036): each free slot takes the next entry in suite order. `flows` stays in suite order whatever order flows end
+  in. An entry with `rows` runs through `runFlowForRows` (with its `rowConcurrency`, default 1); others through
+  `runFlow`.
 - Adapters are shared by every flow; when none are passed they are created once and closed at the end.
-- `failFast: true` stops after the first `failed` flow; remaining files are listed in `notRun`.
+- `failFast: true` stops after the first `failed` flow; remaining files are listed in `notRun`. A cancellation
+  (`signal`) starts no more flows either. Flows already running when either happens finish first.
 - `problems` (files that could not be prepared, such as invalid flows) are carried into the result and make it `failed`.
 - Combined status: `failed` if there are problems or any flow failed, else `incomplete` if any flow was incomplete, else `passed`.
-- `onFlow` receives `flow:start` and `flow:end`; `onRow` and `onEvent` still receive row and step events.
+- `onFlow` receives `flow:start` and `flow:end`. `onRow(event, flow)` and `onEvent(event, row, flow)` receive row
+  and step events with the flow they belong to (`FlowRef { index, file, flowId }`), since flows that run together
+  interleave their events.
 - `toJUnitXml(suite)` writes one `<testsuite>` per flow (or per row), plus suites for problems and flows not run.
 
 Choosing which flows form a suite (paths and tags) is the caller's job; see [ADR 0013](../adr/0013-suites-from-tags.md).

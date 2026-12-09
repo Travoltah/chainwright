@@ -39,8 +39,9 @@ on every system. Exit code `0`, or `2` when no files are found.
 ## `cw run <file | folder>... [options]`
 
 - **One flow file, no tag options:** runs that flow and prints each step as it finishes.
-- **Several files, a folder, or tag options:** runs a **suite**: every selected flow one after another,
-  then a summary, one report and one exit code. See [Suites and tags](suites-and-tags.md).
+- **Several files, a folder, or tag options:** runs a **suite**: every selected flow one after another (or
+  several at once with `--parallel-flows`), then a summary, one report and one exit code. See
+  [Suites and tags](suites-and-tags.md).
 
 | Option | Meaning |
 |---|---|
@@ -55,6 +56,7 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--data <file>` | One flow only: use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
 | `--row <n>` | One flow only: run only row `n` of the dataset (1-based); output and reports keep the row number |
 | `--parallel-rows <n>` | Run up to `n` data rows of each flow at the same time (1 to 16), overriding the flows' `parallelRows`; `1` runs rows one at a time |
+| `--parallel-flows <n>` | Suites: run up to `n` flows at the same time (1 to 16). Default: one after another. Use it only for flows that do not share test data |
 
 ### Flows with a dataset
 

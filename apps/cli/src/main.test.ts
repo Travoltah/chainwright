@@ -185,6 +185,39 @@ describe('cw', () => {
     assert.match(bad.errors.join('\n'), /--parallel-rows needs a whole number from 1 to 16; got "17"/);
   });
 
+  it('runs flows of a suite at the same time with --parallel-flows, printing each flow as one block', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'pflows'), { recursive: true });
+    const flowFile = (id: string, ms: number): string =>
+      [
+        `flow: ${id}`,
+        `id: cli.${id.toLowerCase()}`,
+        'steps:',
+        `  - { id: first, channel: api, request: { url: "\${env.api}/slow/${ms}" }, assert: { status: 200 } }`,
+        `  - { id: second, channel: api, request: { url: "\${env.api}/slow/${ms}" }, assert: { status: 200 } }`,
+      ].join('\n');
+    await writeFile(join(dir, 'pflows', 'a-slow.flow.yaml'), flowFile('Slow', 300));
+    await writeFile(join(dir, 'pflows', 'b-quick.flow.yaml'), flowFile('Quick', 5));
+
+    const io = fakeIo(dir);
+    assert.equal(await main(['run', 'pflows', '--env-file', 'staging.yaml', '--parallel-flows', '2'], io), EXIT.ok, io.lines.join('\n'));
+    const out = io.lines.join('\n');
+    assert.match(out, /Running 2 flow\(s\) .*, 2 at a time/);
+    // The quick flow ends first and prints first; each flow's lines stay together under its heading.
+    assert.match(out, /\[2\/2\] Quick .*\n  ✓ first.*\n  ✓ second.*\n  → passed.*\n\n\[1\/2\] Slow .*\n  ✓ first.*\n  ✓ second.*\n  → passed/);
+    // The summary keeps suite order.
+    assert.match(out, /Summary\n.*Slow.*\n.*Quick/);
+
+    const one = fakeIo(dir);
+    assert.equal(await main(['run', 'pflows', '--env-file', 'staging.yaml'], one), EXIT.ok);
+    assert.doesNotMatch(one.lines.join('\n'), /at a time/);
+    assert.ok(one.lines.join('\n').indexOf('Slow') < one.lines.join('\n').indexOf('Quick'));
+
+    const bad = fakeIo(dir);
+    assert.equal(await main(['run', 'pflows', '--parallel-flows', '0'], bad), EXIT.usage);
+    assert.match(bad.errors.join('\n'), /--parallel-flows needs a whole number from 1 to 16; got "0"/);
+  });
+
   it('reads a dataset from a database query, and explains when the query cannot run', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dir, 'qflows'), { recursive: true });
