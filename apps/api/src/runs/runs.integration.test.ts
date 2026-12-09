@@ -204,7 +204,7 @@ for (const mode of RUN_MODES) describe(`runs (integration, ${mode})`, { skip: pg
     const steps = (await detail(row2.id)).steps;
     assert.ok(steps.length > 0 && steps.every((s) => s.row === 2));
     assert.equal(row2.status, 'failed');
-    assert.deepEqual(row2.selection, { paths: ['users.flow.yaml'], tags: [], excludeTags: [], row: 2, failFast: false });
+    assert.deepEqual(row2.selection, { paths: ['users.flow.yaml'], tags: [], excludeTags: [], row: 2, failFast: false, parallelFlows: 1 });
   });
 
   it('explains selections that cannot run, before creating a run', async () => {

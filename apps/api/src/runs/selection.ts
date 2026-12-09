@@ -2,6 +2,7 @@
  * The run request body. Choosing the flows (paths, tags, rows) lives in @chainwright/runs, shared with the
  * orchestrator, which prepares runs started by schedules the same way.
  */
+import { MAX_PARALLEL_FLOWS } from '@chainwright/engine';
 import { z } from 'zod';
 
 export { prepareRun, type PreparedRun, type RunSelection } from '@chainwright/runs';
@@ -25,6 +26,8 @@ export const StartRunBody = z.strictObject({
   /** Run only this dataset row (1-based). Needs a selection of exactly one flow with a dataset. */
   row: z.number().int().min(1).optional(),
   failFast: z.boolean().optional(),
+  /** How many flows may run at the same time (1 to 16; ADR 0036). Default 1: one after another. */
+  parallelFlows: z.number().int().min(1).max(MAX_PARALLEL_FLOWS).optional(),
   /** Answer when the run has finished instead of straight away. */
   wait: z.boolean().optional(),
 });

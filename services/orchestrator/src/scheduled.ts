@@ -5,7 +5,7 @@
  * environment, a missing folder) still stores a run, ended in `error` with a message saying how to fix it.
  */
 import type { SecretProvider } from '@chainwright/engine';
-import { notifyRun, prepareRun, projectFlows, resolveQueryRows, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
+import { notifyRun, prepareRun, projectFlows, resolveQueryRows, flowLimit, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { sql } from 'kysely';
 import type { ScheduledStart } from './types.js';
@@ -104,7 +104,7 @@ export async function startScheduledRun(
     });
     return {
       status: 'ready',
-      run: { runId: input.runId, name: prepared.name, groups, failFast: prepared.selection.failFast, problems: prepared.problems, ...rowLimits(prepared.entries) },
+      run: { runId: input.runId, name: prepared.name, groups, failFast: prepared.selection.failFast, problems: prepared.problems, ...rowLimits(prepared.entries), ...flowLimit(prepared.selection.parallelFlows, groups.length) },
     };
   } catch (e) {
     if (!(e instanceof RunSelectionError)) throw e;

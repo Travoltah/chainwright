@@ -262,8 +262,8 @@ A pull request into a linked project's branch can run chosen tests from its own 
 pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md)).
 
 - `PUT .../repository/checks` (Admin) with `{ "paths": ["smoke"], "tags": [], "excludeTags": [], "environment": "staging",
-  "failFast": false }` chooses what runs; every field is optional (`paths` defaults to the whole flows folder,
-  `environment` to none). It is checked like a schedule: an unknown environment answers `404 environment_not_found`
+  "failFast": false, "parallelFlows": 1 }` chooses what runs; every field is optional (`paths` defaults to the whole flows folder,
+  `environment` to none, `parallelFlows` to 1). It is checked like a schedule: an unknown environment answers `404 environment_not_found`
   and a selection that matches no flows `400`. The repository answer shows it as `checks` (null when off).
   `DELETE .../repository/checks` turns checks off; unlinking does too. Audit log: `project.repository.checks`,
   `project.repository.checks.off`.
@@ -344,6 +344,7 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
 | `environment` | Environment name; its `env`, `data`, `databases` and `web` sections are used as with `--env-file` |
 | `row` | Run only this dataset row (1-based), like `--row`. Needs a selection of exactly one flow with a dataset |
 | `failFast` | Stop after the first failed flow; the rest are listed as not run |
+| `parallelFlows` | Run up to this many flows at the same time (1 to 16), like `--parallel-flows`; default 1, one after another ([ADR 0036](../adr/0036-parallel-flows.md)). Stored in the run's `selection` |
 | `wait` | `true`: answer `200` with the finished run. Otherwise answer `202` at once and follow the run with `GET /v1/runs/:runId` |
 
 - The selection is checked before a run is created. No matching flows (`no_flows_match`), a missing path
@@ -415,9 +416,10 @@ data: {"position":0,"file":"public-api-smoke.flow.yaml","flowId":"examples.publi
 - **Runs executing elsewhere** (Temporal workers, or another API instance) are followed through Postgres: every
   stored step and the final result send `NOTIFY chainwright_run_events`, and the API also checks every 2 seconds.
   The stream ends when the run finishes. Events come from stored rows here, so a step's `step:start` arrives
-  together with its `step:end`. In-process runs stream `step:start` as the step begins, except while data rows run
-  at the same time (`parallelRows`, ADR 0034): then each step's `step:start` comes with its `step:end`.
-- Positions follow the order steps finish, so ids only grow. Steps of rows that run together interleave.
+  together with its `step:end`. In-process runs stream `step:start` as the step begins, except while data rows or flows
+  run at the same time (`parallelRows`, ADR 0034; `parallelFlows`, ADR 0036): then each step's `step:start` comes
+  with its `step:end`.
+- Positions follow the order steps finish, so ids only grow. Steps of rows or flows that run together interleave.
 
 ## Secrets (built in slice 1.9)
 
@@ -470,7 +472,7 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/schedules -H "Authorization: Be
 | `cron` | Five fields: minute, hour, day of month, month, day of week (`0`-`7`, `SUN`-`SAT`; `*`, lists, ranges and `*/15` steps). Each field is checked, and a mistake names the field |
 | `timezone` | IANA time zone the cron expression is read in (default `UTC`) |
 | `environment` | Environment name, looked up when the schedule fires |
-| `paths`, `tags`, `excludeTags`, `failFast` | What to run, as for `POST /runs` (no `row`) |
+| `paths`, `tags`, `excludeTags`, `failFast`, `parallelFlows` | What to run, as for `POST /runs` (no `row`). The schedule's `selection` always shows `parallelFlows` (1 for schedules saved before it existed) |
 | `paused` | `true`: it fires only when triggered |
 
 - **Saved in two places.** The row in `schedules` and a Temporal schedule with the same id are created,

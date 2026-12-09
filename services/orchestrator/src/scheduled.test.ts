@@ -74,7 +74,7 @@ describe('starting scheduled runs', { skip: pgSkip }, () => {
     assert.equal(run.environment_name, 'staging');
     assert.deepEqual(run.environment_config, { env: { baseUrl: 'http://127.0.0.1:1' } });
     assert.deepEqual(run.secret_names, ['pin']);
-    assert.deepEqual(run.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], row: null, failFast: true });
+    assert.deepEqual(run.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], row: null, failFast: true, parallelFlows: 1 });
     const flows = await t.db.selectFrom('run_flows').select('file').where('run_id', '=', runId).execute();
     assert.deepEqual(flows.map((f) => f.file), ['a.flow.yaml']);
 
@@ -83,6 +83,19 @@ describe('starting scheduled runs', { skip: pgSkip }, () => {
     assert.equal(again.status, 'ready');
     assert.equal((await t.db.selectFrom('runs').select('id').where('schedule_id', '=', id).execute()).length, 1);
     assert.equal((await t.db.selectFrom('run_flows').select('id').where('run_id', '=', runId).execute()).length, 1);
+  });
+
+  it("passes the schedule's parallelFlows to the workflow, and leaves it out when flows run one after another (ADR 0036)", async () => {
+    const together = await schedule('together', { selection: { tags: [], excludeTags: [], failFast: false, parallelFlows: 4 } });
+    const start = await startScheduledRun(t.db, root, { scheduleId: together, runId: randomUUID() });
+    assert.ok(start.status === 'ready');
+    assert.equal(start.run.groups.length, 2);
+    assert.equal(start.run.parallelFlows, 2, 'never more than the flows');
+
+    const apart = await schedule('apart', { selection: { tags: [], excludeTags: [], failFast: false } });
+    const one = await startScheduledRun(t.db, root, { scheduleId: apart, runId: randomUUID() });
+    assert.ok(one.status === 'ready');
+    assert.equal('parallelFlows' in one.run, false);
   });
 
   it("reads a linked project's flows from the commit it was synced to, in CW_REPOS_DIR (ADR 0030)", async () => {

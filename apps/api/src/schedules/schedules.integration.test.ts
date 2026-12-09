@@ -142,7 +142,7 @@ describe('schedules (integration, temporal)', { skip: temporalSkip }, () => {
     const view = res.body as ScheduleView;
     assert.equal(view.name, 'nightly');
     assert.equal(view.environment, 'local');
-    assert.deepEqual(view.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], failFast: false });
+    assert.deepEqual(view.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], failFast: false, parallelFlows: 1 });
     assert.equal(view.paused, false);
     assert.equal(view.lastRun, null);
     // 06:00 in Nairobi (UTC+3, no daylight saving) is 03:00 UTC, once a day.

@@ -7,6 +7,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Logger, Optional, Para
 import { ScheduleNotFoundError, ScheduleOverlapPolicy, type Client, type ScheduleOptionsStartWorkflowAction, type ScheduleUpdateOptions, type Workflow } from '@temporalio/client';
 import { projectFlows, QUEUES, WORKFLOWS, type ScheduledRunInput } from '@chainwright/runs';
 import { sql } from 'kysely';
+import { MAX_PARALLEL_FLOWS } from '@chainwright/engine';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
@@ -42,6 +43,8 @@ const selectionFields = {
   tags: z.array(z.string()).max(20),
   excludeTags: z.array(z.string()).max(20),
   failFast: z.boolean(),
+  /** How many flows may run at the same time (ADR 0036). */
+  parallelFlows: z.number().int().min(1).max(MAX_PARALLEL_FLOWS),
 };
 
 /** Body of `POST /v1/projects/:projectId/schedules`. */
@@ -57,6 +60,7 @@ export const CreateScheduleBody = z.strictObject({
   tags: selectionFields.tags.optional(),
   excludeTags: selectionFields.excludeTags.optional(),
   failFast: selectionFields.failFast.optional(),
+  parallelFlows: selectionFields.parallelFlows.optional(),
   /** Create it paused: it starts runs only when triggered. */
   paused: z.boolean().optional(),
 });
@@ -72,9 +76,10 @@ export const UpdateScheduleBody = z
     tags: selectionFields.tags.optional(),
     excludeTags: selectionFields.excludeTags.optional(),
     failFast: selectionFields.failFast.optional(),
+    parallelFlows: selectionFields.parallelFlows.optional(),
     paused: z.boolean().optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, 'Send at least one field to change: cron, timezone, environment, paths, tags, excludeTags, failFast or paused.');
+  .refine((b) => Object.keys(b).length > 0, 'Send at least one field to change: cron, timezone, environment, paths, tags, excludeTags, failFast, parallelFlows or paused.');
 export type UpdateScheduleBody = z.infer<typeof UpdateScheduleBody>;
 
 /** What a schedule runs, as stored in `schedules.selection`. */
@@ -83,6 +88,8 @@ interface ScheduleSelection {
   tags: string[];
   excludeTags: string[];
   failFast: boolean;
+  /** Missing in schedules stored before ADR 0036: one after another. */
+  parallelFlows?: number;
 }
 
 export interface ScheduleView {
@@ -92,7 +99,7 @@ export interface ScheduleView {
   cron: string;
   timezone: string;
   environment: string | null;
-  selection: { paths: string[]; tags: string[]; excludeTags: string[]; failFast: boolean };
+  selection: { paths: string[]; tags: string[]; excludeTags: string[]; failFast: boolean; parallelFlows: number };
   paused: boolean;
   createdBy: string;
   createdAt: string;
@@ -155,6 +162,7 @@ export class SchedulesController {
       tags: body.tags ?? [],
       excludeTags: body.excludeTags ?? [],
       failFast: body.failFast ?? false,
+      parallelFlows: body.parallelFlows ?? 1,
     };
     await this.check(project, body.environment ?? null, selection);
 
@@ -232,6 +240,7 @@ export class SchedulesController {
       tags: body.tags ?? was.tags,
       excludeTags: body.excludeTags ?? was.excludeTags,
       failFast: body.failFast ?? was.failFast,
+      parallelFlows: body.parallelFlows ?? was.parallelFlows ?? 1,
     };
     const environment = body.environment === undefined ? current.environment_name : body.environment;
     await this.check(project, environment, selection);
@@ -368,7 +377,7 @@ export class SchedulesController {
       cron: row.cron,
       timezone: row.timezone,
       environment: row.environment_name,
-      selection: { paths: selection.paths ?? ['.'], tags: selection.tags, excludeTags: selection.excludeTags, failFast: selection.failFast },
+      selection: { paths: selection.paths ?? ['.'], tags: selection.tags, excludeTags: selection.excludeTags, failFast: selection.failFast, parallelFlows: selection.parallelFlows ?? 1 },
       paused: row.paused,
       createdBy: row.created_by,
       createdAt: row.created_at.toISOString(),

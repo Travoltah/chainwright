@@ -124,7 +124,7 @@ describe('pull request checks (integration)', { skip: pgSkip }, () => {
 
     const set = await call('PUT', '/v1/projects/payments/repository/checks', { paths: ['smoke'], environment: 'staging' });
     assert.equal(set.status, 200);
-    assert.deepEqual((set.body as RepositoryView).checks, { environment: 'staging', paths: ['smoke'], tags: [], excludeTags: [], failFast: false });
+    assert.deepEqual((set.body as RepositoryView).checks, { environment: 'staging', paths: ['smoke'], tags: [], excludeTags: [], failFast: false, parallelFlows: 1 });
     assert.deepEqual(((await call('GET', '/v1/projects/payments/repository')).body as RepositoryView).checks, (set.body as RepositoryView).checks);
   });
 

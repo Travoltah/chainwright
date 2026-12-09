@@ -69,6 +69,7 @@ export async function startRun(db: Db, executor: RunExecutor, input: StartRun): 
     entries: prepared.entries,
     problems: prepared.problems,
     failFast: prepared.selection.failFast,
+    parallelFlows: prepared.selection.parallelFlows,
     environment: environment?.config ?? {},
     secretNames: environment?.secret_names ?? [],
   };

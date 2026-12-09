@@ -170,7 +170,7 @@ chainwright/
 │     ├─ Dockerfile           Debian slim (Temporal's native core needs glibc)
 │     └─ src/
 │        ├─ types.ts          Queues, workflow and activity inputs and outputs; no Node imports (workflow-safe)
-│        ├─ workflows.ts      scheduledRun; suiteRun (flowRun children, failFast, finishRun); flowRun: one activity per step
+│        ├─ workflows.ts      scheduledRun; suiteRun (flowRun children, parallel rows and flows, failFast, finishRun); flowRun: one activity per step
 │        ├─ activities.ts     planFlow, runStep (idempotent, heartbeats), endRun, finishFlow, finishRun
 │        ├─ scheduled.ts      startScheduledRun(), failRun(): runs for schedules that fire
 │        ├─ pool.ts           AdapterPool: keeps a run's browser between web steps

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.6b
-- **Last completed:** 6.6 Parallel flows in a suite: engine and CLI
+- **Next slice:** 6.6c
+- **Last completed:** 6.6b Parallel flows in the API and the orchestrator
 
 ### Waiting on you
 
@@ -275,8 +275,10 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 - [x] **6.6** Parallel flows in a suite: engine and CLI. `runSuite` runs up to `parallelFlows` flows at once
   (1 to 16), results in suite order, events tagged with their flow; `cw run --parallel-flows` with output grouped
   per flow (ADR 0036).
-- [ ] **6.6b** Parallel flows in the API and the orchestrator: `parallelFlows` in run requests, schedules and pull
+- [x] **6.6b** Parallel flows in the API and the orchestrator: `parallelFlows` in run requests, schedules and pull
   request checks; the in-process executor and the Temporal `suiteRun` workflow run up to that many flows at once.
+- [ ] **6.6c** Parallel flows in the studio: a "flows at the same time" field in the run, schedule and pull request
+  check forms, and the setting shown on runs and schedules.
 - [ ] **6.7** Video and Playwright trace recording for web steps.
 - [ ] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow.
 

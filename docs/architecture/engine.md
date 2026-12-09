@@ -143,8 +143,9 @@ built in milestone M2. The engine's part is the step API above; everything else 
   (`snapshotSuite()` in `packages/runs`), and starts `suiteRun` with the run id as its workflow id. `suiteRun`
   runs one `flowRun` child per flow and row, one after another (`<run id>/flow-1-row-2`); for a flow with
   `parallelRows` the input's `parallelRows[g]` lets up to that many row children run at once (ADR 0034), and once
-  one ends in an error or cancellation no new row starts. It stops after the first
-  failed flow with `failFast`, and then calls `finishRun`, which rebuilds the suite result from the stored steps
+  one ends in an error or cancellation no new row starts. With `parallelFlows` in the input (left out when it is 1,
+  so older runs replay unchanged) up to that many flows run at once, each taking the next flow in order (ADR 0036).
+  No flow starts after the first failed flow with `failFast` (running ones finish), and then it calls `finishRun`, which rebuilds the suite result from the stored steps
   and stores the run's status, summary and JUnit report. A cancellation reaches the running child, which still
   runs its cleanup; the run ends `cancelled`.
 - **Durable waits (slice 2.6).** `runStep` calls the engine with `durableRetries`. When an attempt fails and the

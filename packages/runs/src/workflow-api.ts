@@ -52,6 +52,11 @@ export interface SuiteRunInput {
    * every flow runs its rows one at a time, so runs started before it existed replay unchanged.
    */
   parallelRows?: number[];
+  /**
+   * How many groups (flows) may run at the same time (ADR 0036). Left out when they run one after another, so runs
+   * started before it existed replay unchanged.
+   */
+  parallelFlows?: number;
   /** How long a step may go without a heartbeat before Temporal gives it to another worker. Default 30 s. */
   heartbeatTimeoutMs?: number;
 }

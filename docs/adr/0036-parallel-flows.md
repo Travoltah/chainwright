@@ -38,7 +38,8 @@ Constraints:
 6. **The API and the orchestrator follow the run's setting** (slice 6.6b): the in-process executor passes it to
    the engine and places steps in the order they finish (ADR 0034, point 6); the Temporal `suiteRun` workflow
    takes an optional `parallelFlows` and starts up to that many flow groups at once, the field left out when it
-   is 1 so runs started before it replay unchanged.
+   is 1 so runs started before it replay unchanged. Run requests, schedules and pull request checks validate it
+   (1 to 16) and store it in their selection; selections stored before it count as 1.
 
 ## Consequences
 

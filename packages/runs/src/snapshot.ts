@@ -47,6 +47,15 @@ export function rowLimits(entries: SuiteEntry[]): { parallelRows?: number[] } {
 }
 
 /**
+ * The suiteRun input's `parallelFlows` (ADR 0036): left out when flows run one after another, so the workflow input
+ * stays as it was before parallel flows.
+ */
+export function flowLimit(parallelFlows: number, groups: number): { parallelFlows?: number } {
+  const limit = Math.max(1, Math.min(parallelFlows, groups));
+  return limit > 1 ? { parallelFlows: limit } : {};
+}
+
+/**
  * Snapshots for a suite: one per flow, or one per data row for flows with a dataset, in run order. Returns the
  * flow run ids grouped by flow, as the suiteRun workflow takes them.
  */

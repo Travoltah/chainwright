@@ -107,7 +107,8 @@ curl -s "$API/v1/projects/examples/flows/source?file=public-api-smoke.flow.yaml"
 ## 6. Run a flow and wait for the result
 
 `wait: true` answers when the run has finished. Selection works like `cw run`: `paths`, `tags`, `excludeTags`,
-`row` (one dataset row of one flow) and `failFast`:
+`row` (one dataset row of one flow), `failFast` and `parallelFlows` (how many flows run at the same time, 1 to 16;
+like `--parallel-flows`):
 
 ```bash
 RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \

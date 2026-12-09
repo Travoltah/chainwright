@@ -6,7 +6,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
 import type { SecretProvider } from '@chainwright/engine';
-import { notifyRun, QUEUES, resolveQueryRows, rowLimits, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
+import { flowLimit, notifyRun, QUEUES, resolveQueryRows, rowLimits, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -33,7 +33,7 @@ export class TemporalRunExecutor implements RunExecutor {
         // Datasets from database queries are read before the snapshot, so the workers run fixed rows (ADR 0035).
         const { entries, problems } = await resolveQueryRows(job, job.environment, job.secretNames, this.secrets);
         const groups = await snapshotSuite(this.db, job.runId, entries);
-        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems, ...rowLimits(entries) };
+        const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems, ...rowLimits(entries), ...flowLimit(job.parallelFlows, groups.length) };
         return await this.client.workflow.start<(input: SuiteRunInput) => Promise<SuiteRunOutput>>(WORKFLOWS.suiteRun, {
           taskQueue: QUEUES.flows,
           workflowId: job.runId,

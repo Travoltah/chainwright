@@ -30,6 +30,8 @@ export interface RunJob {
   entries: SuiteEntry[];
   problems: SuiteProblem[];
   failFast: boolean;
+  /** How many flows may run at the same time (ADR 0036). */
+  parallelFlows: number;
   /** The environment's stored sections; empty when the run has no environment. */
   environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown };
   secretNames: string[];
@@ -160,17 +162,18 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
 
   /**
    * Runs the suite, writing each step as it finishes, in order. Positions follow the order steps finish, so event
-   * ids only grow. While rows of a flow with parallelRows run at the same time (ADR 0034), which step finishes next
-   * is not known when one starts, so its step:start is sent together with its step:end, as for Temporal runs.
+   * ids only grow. While rows of a flow with parallelRows (ADR 0034) or several flows (ADR 0036) run at the same
+   * time, which step finishes next is not known when one starts, so its step:start is sent together with its
+   * step:end, as for Temporal runs.
    */
   private async runAndRecord(job: RunJob, secrets: Record<string, string>): Promise<{ suite: SuiteRunResult; steps: number }> {
     const signal = this.controllers.get(job.runId)?.signal;
     let position = 0;
-    let flow = { file: '', flowId: '' };
-    /** Whether the current flow's rows run at the same time. */
-    let parallel = false;
-    /** When each row's current step started. Key: the row number, or 0. */
-    const started = new Map<number, Date>();
+    const flowsAtOnce = Math.max(1, Math.min(job.parallelFlows, job.entries.length));
+    /** Per running flow (by suite position): whether its steps can finish out of order. */
+    const running = new Map<number, { parallel: boolean }>();
+    /** When each row's current step started. Key: flow position and row number (0 without rows). */
+    const started = new Map<string, Date>();
     let writes: Promise<void> = Promise.resolve();
     let writeError: unknown;
     const queue = (work: () => Promise<unknown>): void => {
@@ -198,17 +201,19 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         adapters,
         ...(signal ? { signal } : {}),
         failFast: job.failFast,
+        parallelFlows: flowsAtOnce,
         problems: job.problems,
         onFlow: (e) => {
           if (e.type === 'flow:start') {
-            flow = { file: e.entry.file, flowId: e.entry.flow.id };
-            parallel = Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows?.length ?? 1) > 1;
-            started.clear();
+            running.set(e.index, { parallel: flowsAtOnce > 1 || Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows?.length ?? 1) > 1 });
+          } else {
+            running.delete(e.index);
           }
         },
-        onEvent: (e, ref) => {
+        onEvent: (e, ref, flow) => {
           const row = ref ? { number: ref.row, label: ref.label } : null;
-          const key = ref?.row ?? 0;
+          const key = `${flow.index}:${ref?.row ?? 0}`;
+          const parallel = running.get(flow.index)?.parallel ?? true;
           if (e.type === 'step:start') {
             started.set(key, new Date());
             if (!parallel) this.hub.publish(job.runId, stepStartEvent(placeOf(position, flow, row, e.phase, e.step.id, labelOf(e.step), e.step.channel)));

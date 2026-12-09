@@ -72,6 +72,7 @@ export const Repository = z.strictObject({
       tags: z.array(z.string()),
       excludeTags: z.array(z.string()),
       failFast: z.boolean(),
+      parallelFlows: z.number().int().optional().describe('How many flows run at the same time (ADR 0036); missing means 1'),
     })
     .nullable()
     .describe('What runs on pull requests into `branch` (ADR 0032); null when pull request checks are off'),
@@ -197,7 +198,7 @@ export const Run = z
     project: ProjectRef,
     environment: z.string().nullable(),
     status: z.enum(RUN_STATUSES),
-    selection: z.record(z.string(), z.unknown()).describe('paths, tags, excludeTags, row and failFast as requested'),
+    selection: z.record(z.string(), z.unknown()).describe('paths, tags, excludeTags, row, failFast and parallelFlows as requested'),
     trigger: z.string().describe('api, schedule for runs a schedule started, or pull_request for pull request checks'),
     scheduleId: Id.nullable().describe('The schedule that started the run'),
     pullRequest: z
@@ -325,7 +326,7 @@ export const Schedule = z
     cron: z.string().describe('Five fields: minute, hour, day of month, month, day of week'),
     timezone: z.string().describe('IANA time zone the cron expression is read in'),
     environment: z.string().nullable(),
-    selection: z.strictObject({ paths: z.array(z.string()), tags: z.array(z.string()), excludeTags: z.array(z.string()), failFast: z.boolean() }),
+    selection: z.strictObject({ paths: z.array(z.string()), tags: z.array(z.string()), excludeTags: z.array(z.string()), failFast: z.boolean(), parallelFlows: z.number().int() }),
     paused: z.boolean(),
     createdBy: z.string(),
     createdAt: Timestamp,

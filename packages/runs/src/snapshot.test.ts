@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
-import { rowLimits } from './snapshot.js';
+import { flowLimit, rowLimits } from './snapshot.js';
 
 const flow = (): Flow => {
   const { flow: f } = parseFlow('flow: F\nid: f\nsteps:\n  - { id: a, channel: web, intent: Open the page }\n');
@@ -24,5 +24,14 @@ describe('rowLimits', () => {
       ]),
       { parallelRows: [1, 2, 1, 4] },
     );
+  });
+});
+
+describe('flowLimit', () => {
+  it('is left out when flows run one after another, and never more than the flows', () => {
+    assert.deepEqual(flowLimit(1, 5), {});
+    assert.deepEqual(flowLimit(4, 1), {});
+    assert.deepEqual(flowLimit(4, 3), { parallelFlows: 3 });
+    assert.deepEqual(flowLimit(4, 9), { parallelFlows: 4 });
   });
 });

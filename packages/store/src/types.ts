@@ -65,6 +65,8 @@ export interface PullRequestChecks {
   tags: string[];
   excludeTags: string[];
   failFast: boolean;
+  /** How many flows may run at the same time (ADR 0036). Missing in checks stored before it: 1. */
+  parallelFlows?: number;
 }
 
 export interface EnvironmentsTable {
@@ -129,7 +131,7 @@ export interface SchedulesTable {
   timezone: ColumnType<string, string | undefined, string>;
   /** Looked up by name when the schedule fires; null runs without an environment. */
   environment_name: string | null;
-  /** paths, tags, excludeTags and failFast, as a run request takes them. */
+  /** paths, tags, excludeTags, failFast and parallelFlows, as a run request takes them. */
   selection: JSONColumnType<Record<string, unknown>>;
   paused: ColumnType<boolean, boolean | undefined, boolean>;
   created_by: string;

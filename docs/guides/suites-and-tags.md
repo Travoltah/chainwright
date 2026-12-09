@@ -113,8 +113,9 @@ cw run flows/ --tags smoke --parallel-flows 4
   wait for a free connection when a pool is smaller than that.
 - With `--fail-fast`, no flow starts after one fails; flows already running finish and appear in the results.
 
-Runs started from the studio, the API, schedules and pull request checks run one flow at a time for now; they
-get the same choice in a later release (build plan slice 6.6b).
+Runs started through the API take the same choice as `parallelFlows` in the run request, and schedules and pull
+request checks store it with what they run (see the [control-plane API](../architecture/control-plane.md)). The
+studio's forms get the field in a later release (build plan slice 6.6c).
 
 ## Flow ids must be unique
 

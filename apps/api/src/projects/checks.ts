@@ -14,6 +14,7 @@
  */
 import { Body, Controller, Delete, HttpCode, Inject, Injectable, Logger, Param, Post, Put, Req, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import type { Request } from 'express';
+import { MAX_PARALLEL_FLOWS } from '@chainwright/engine';
 import { z } from 'zod';
 import { GITHUB_WEBHOOK, receiveWebhook, type Connector, type TriggerDecision, type WebhookEvent } from '@chainwright/connector-sdk';
 import { checkoutCommit, githubConnector, pushedBranch, webhookRepository, type CommitState, type CommitStatusPayload, type PullRequestReport, type PullRequestSettings } from '@chainwright/github';
@@ -45,6 +46,8 @@ export const ChecksBody = z.strictObject({
   tags: z.array(z.string()).max(20).optional(),
   excludeTags: z.array(z.string()).max(20).optional(),
   failFast: z.boolean().optional(),
+  /** How many flows may run at the same time (1 to 16; ADR 0036). Default 1. */
+  parallelFlows: z.number().int().min(1).max(MAX_PARALLEL_FLOWS).optional(),
 });
 type ChecksBody = z.infer<typeof ChecksBody>;
 
@@ -306,6 +309,7 @@ export class RepositoryChecksController {
       tags: body.tags ?? [],
       excludeTags: body.excludeTags ?? [],
       failFast: body.failFast ?? false,
+      parallelFlows: body.parallelFlows ?? 1,
     };
     if (checks.environment !== null) await findEnvironment(this.db, project.id, project.slug, checks.environment);
     const { folder, root } = await projectFlows(this.config, project);

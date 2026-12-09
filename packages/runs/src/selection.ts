@@ -5,7 +5,7 @@
  */
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { FlowSourceError, findFlowFiles, isInside, loadFlowFile, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
+import { FlowSourceError, MAX_PARALLEL_FLOWS, findFlowFiles, isInside, loadFlowFile, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
 import { describeTagFilter, isDataQuery, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
 
 /** What to run, as `POST /v1/projects/:projectId/runs` and schedules take it. */
@@ -17,6 +17,8 @@ export interface RunRequest {
   /** Run only this dataset row (1-based). */
   row?: number;
   failFast?: boolean;
+  /** How many flows may run at the same time (1 to 16; ADR 0036). Default 1: one after another. */
+  parallelFlows?: number;
 }
 
 /** What is stored in `runs.selection`. */
@@ -26,6 +28,8 @@ export interface RunSelection {
   excludeTags: string[];
   row: number | null;
   failFast: boolean;
+  /** How many flows may run at the same time (ADR 0036). */
+  parallelFlows: number;
 }
 
 export interface PreparedRun {
@@ -85,7 +89,11 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
     excludeTags: request.excludeTags ?? [],
     row: request.row ?? null,
     failFast: request.failFast ?? false,
+    parallelFlows: request.parallelFlows ?? 1,
   };
+  if (!Number.isInteger(selection.parallelFlows) || selection.parallelFlows < 1 || selection.parallelFlows > MAX_PARALLEL_FLOWS) {
+    throw new RunSelectionError(400, 'invalid_request', `parallelFlows must be a whole number from 1 to ${MAX_PARALLEL_FLOWS}; got ${String(request.parallelFlows)}.`);
+  }
   for (const p of selection.paths) {
     if (!(await isInside(folder, resolve(folder, p)))) {
       throw new RunSelectionError(400, 'invalid_request', `The path "${p}" leads outside the project's flows folder.`);
