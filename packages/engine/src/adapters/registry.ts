@@ -5,7 +5,7 @@ import { createMysqlDriver } from './mysql.js';
 import { createOracleDriver } from './oracle.js';
 import { createPostgresDriver } from './postgres.js';
 import { createSqlServerDriver } from './sqlserver.js';
-import type { ChannelAdapter } from './types.js';
+import type { ChannelAdapter, Evidence, RunEnding } from './types.js';
 import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
 /** Maps each channel to the adapter that drives it. */
@@ -25,9 +25,13 @@ export class AdapterRegistry {
     return [...this.adapters.keys()];
   }
 
-  /** Ends one run's state in every adapter (e.g. closes its browser session). */
-  async endRun(runId: string): Promise<void> {
-    await Promise.allSettled([...this.adapters.values()].map((a) => a.endRun?.(runId)));
+  /**
+   * Ends one run's state in every adapter (e.g. closes its browser session) and returns the run evidence they kept
+   * (browser videos and traces). Without `ending`, adapters keep what they recorded as if the run had not passed.
+   */
+  async endRun(runId: string, ending?: RunEnding): Promise<Evidence[]> {
+    const ended = await Promise.allSettled([...this.adapters.values()].map((a) => a.endRun?.(runId, ending)));
+    return ended.flatMap((r) => (r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []));
   }
 
   /** Closes every adapter (database pools, browsers and similar). Safe to call more than once. */

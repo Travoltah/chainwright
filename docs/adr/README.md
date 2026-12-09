@@ -42,3 +42,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0034](0034-parallel-data-rows.md) | Data rows run in parallel only when the flow asks, up to 16 at a time | Accepted |
 | [0035](0035-datasets-from-queries.md) | Datasets can come from a read-only database query, run once when the run starts | Accepted |
 | [0036](0036-parallel-flows.md) | The flows of a suite run in parallel only when the run asks, up to 16 at a time | Accepted |
+| [0037](0037-browser-video-and-trace.md) | Browser videos and Playwright traces are recorded per run, opt-in, and kept as run evidence | Accepted |

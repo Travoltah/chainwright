@@ -49,8 +49,8 @@ for (let next; (next = await runNextStep(flow, state, { env, secrets, adapters }
   state = next.state;                              // store or pass on the new state
   results.push(next.result);                       // masked, like runFlow's step results
 }
-await endRun(state, adapters);                     // ends per-run adapter state, such as the browser
 const result = finishRun(flow, state, results);
+const evidence = await endRun(state, adapters, { passed: result.status === 'passed' }); // ends per-run state, such as the browser; returns its video and trace
 ```
 
 - `RunState` holds `runId`, `flowId`, `startedAt`, `next` (position in setup, steps, teardown), `blocked`
@@ -247,8 +247,9 @@ The control-plane API resolves secrets in the process that runs the flow, passes
 Every secret value of 3 or more characters is replaced with `••••` in step messages, evidence,
 assertion details and reports before anything leaves the engine. The API adapter also redacts
 `Authorization`, `Cookie`, `X-Api-Key` and `Proxy-Authorization` headers in evidence.
-Numbers are not masked, so keep secrets as text. Screenshot evidence is not masked, because it is image
-data; browsers hide password fields, but other on-screen data is visible.
+Numbers are not masked, so keep secrets as text. Screenshot, video and trace evidence is not masked, because it
+is binary data; browsers hide password fields, but other on-screen data is visible, and a trace holds every value
+typed, secrets included.
 
 ## Datasets from a query
 
@@ -343,7 +344,7 @@ An adapter drives one channel and implements:
 interface ChannelAdapter {
   readonly channel: Channel;
   execute(step: Step, ctx: AdapterContext): Promise<StepOutput>;
-  endRun?(runId: string): Promise<void>;  // release per-run state (e.g. a browser session) after teardown
+  endRun?(runId: string, ending?: { passed: boolean }): Promise<Evidence[] | void>; // release per-run state (e.g. a browser session) after teardown; may return run evidence
   close?(): Promise<void>;         // release connections when the adapter is no longer needed
 }
 
@@ -360,6 +361,7 @@ interface StepOutput {
   text?: string;                   // what regex extraction reads
   evidence?: Evidence[];           // request/response, transcript, query, message, screenshot, log
 }
+// Run evidence (RunResult.evidence) adds the kinds video and trace.
 ```
 
 Adapters receive the step with values already filled in. They throw only for problems that stop the
@@ -374,6 +376,12 @@ Its evidence (for example a screenshot of the page) is kept on the step. With `f
 **Per-run state.** Each `runFlow` call has a `runId`. After teardown, `runFlow` calls `registry.endRun(runId)`,
 which calls every adapter's `endRun`. The Web adapter uses this to close the run's browser session, so data
 rows and suite flows never share cookies or pages.
+
+**Run evidence.** `endRun` receives whether the run passed and may return evidence for the whole run.
+`runFlow` puts it in `RunResult.evidence`, after the steps. The Web adapter returns the session's video (`video`,
+WebM) and Playwright trace (`trace`, zip) when `web.video` or `web.trace` keeps them (`on`, or `on-failure` for a
+run that did not pass); a session closed early by a timed-out step adds its own. Without an outcome, `endRun`
+returns what was recorded ([ADR 0037](../adr/0037-browser-video-and-trace.md)).
 
 **Page snapshots.** `WebAdapter.snapshot(url)` opens a page in a fresh session and returns its title and
 accessibility snapshot (roles and accessible names). The AI Author uses it to ground web steps (`cw author --page`).

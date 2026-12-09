@@ -17,7 +17,7 @@ import {
 } from '@chainwright/flow-schema';
 import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
-import type { Evidence, StepOutput } from './adapters/types.js';
+import { BINARY_EVIDENCE, type Evidence, type RunEnding, type StepOutput } from './adapters/types.js';
 import { RunContext } from './context.js';
 import { EngineError, errorMessage, StepError, StepTimeoutError } from './errors.js';
 import { runExtract } from './extract.js';
@@ -48,6 +48,8 @@ export interface RunResult {
   startedAt: string;
   durationMs: number;
   steps: StepResult[];
+  /** Evidence that covers the whole run rather than one step: browser videos and traces (web.video, web.trace). */
+  evidence?: Evidence[];
 }
 
 export type RunEvent =
@@ -98,11 +100,15 @@ async function runWithAdapters(flow: Flow, options: RunOptions, adapters: Adapte
       state = next.state;
       results.push(next.result);
     }
-  } finally {
-    // Per-run state such as a browser session ends with the run, so rows and flows never share it.
+  } catch (e) {
     await adapters.endRun(state.runId);
+    throw e;
   }
   const result = finishRun(flow, state, results);
+  // Per-run state such as a browser session ends with the run, so rows and flows never share it. Its recordings
+  // (video, trace) are complete only now, so they belong to the run rather than to a step.
+  const evidence = await adapters.endRun(state.runId, { passed: result.status === 'passed' });
+  if (evidence.length > 0) result.evidence = evidence;
   options.onEvent?.({ type: 'run:end', result });
   return result;
 }
@@ -273,18 +279,18 @@ export function finishRun(flow: Flow, state: RunState, steps: StepResult[], fini
   };
 }
 
-/** Ends per-run adapter state (such as the browser session) after the last step. */
-export async function endRun(state: RunState, adapters: AdapterRegistry): Promise<void> {
-  await adapters.endRun(state.runId);
+/** Ends per-run adapter state (such as the browser session) after the last step, returning run evidence kept. */
+export async function endRun(state: RunState, adapters: AdapterRegistry, ending?: RunEnding): Promise<Evidence[]> {
+  return adapters.endRun(state.runId, ending);
 }
 
-/** Masks secrets everywhere except screenshot data, which is binary (base64) and would be corrupted. */
+/** Masks secrets everywhere except binary evidence (base64 screenshots), which masking would corrupt. */
 function maskResult(masker: Masker, result: StepResult): StepResult {
   const screenshots = new Map<number, Evidence>();
   result.evidence.forEach((e, i) => {
-    if (e.kind === 'screenshot') screenshots.set(i, e);
+    if (BINARY_EVIDENCE.has(e.kind)) screenshots.set(i, e);
   });
-  const masked = masker.maskDeep({ ...result, evidence: result.evidence.map((e) => (e.kind === 'screenshot' ? { ...e, content: '' } : e)) });
+  const masked = masker.maskDeep({ ...result, evidence: result.evidence.map((e) => (BINARY_EVIDENCE.has(e.kind) ? { ...e, content: '' } : e)) });
   masked.evidence = masked.evidence.map((e, i) => {
     const shot = screenshots.get(i);
     return shot ? { ...e, content: shot.content } : e;

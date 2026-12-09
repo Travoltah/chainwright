@@ -3,6 +3,9 @@
  * so each data row) gets its own browser session (cookies, storage, one page), closed when the run ends.
  * Behaviour is documented in docs/guides/web.md.
  */
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { z } from 'zod';
 import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import {
@@ -16,7 +19,7 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
+import type { AdapterContext, ChannelAdapter, Evidence, RunEnding, StepOutput } from './types.js';
 
 export const WebConfigSchema = z.strictObject({
   browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
@@ -39,6 +42,10 @@ export const WebConfigSchema = z.strictObject({
   locale: z.string().optional(),
   /** every-step: a screenshot after each web step and at failures. on-failure: only at failures. */
   screenshots: z.enum(['every-step', 'on-failure', 'off']).default('every-step'),
+  /** A video of each run's browser session (ADR 0037). on-failure keeps it only when the run did not pass. */
+  video: z.enum(['off', 'on-failure', 'on']).default('off'),
+  /** A Playwright trace of each run's browser session, opened with `npx playwright-core show-trace`. */
+  trace: z.enum(['off', 'on-failure', 'on']).default('off'),
 });
 
 export type WebConfig = z.output<typeof WebConfigSchema>;
@@ -71,6 +78,15 @@ class CheckFailed extends Error {}
 interface Session {
   context: BrowserContext;
   page: Page;
+  /** The temporary folder holding this session's video and trace, when either is recorded. */
+  dir?: string;
+}
+
+/** A closed session's recordings, kept until the run ends and says whether they are wanted. */
+interface Recording {
+  dir: string;
+  video?: string;
+  trace?: string;
 }
 
 type Root = Page | Locator;
@@ -156,6 +172,8 @@ export class WebAdapter implements ChannelAdapter {
   readonly channel = 'web' as const;
   private browser: Promise<Browser> | undefined;
   private readonly sessions = new Map<string, Promise<Session>>();
+  /** Recordings of sessions that ended before their run did (after a step timed out), by run. */
+  private readonly recordings = new Map<string, Promise<Recording | undefined>[]>();
 
   constructor(private readonly config: WebConfig) {}
 
@@ -174,7 +192,7 @@ export class WebAdapter implements ChannelAdapter {
     // A timed-out step leaves the page in an unknown state; end the session so later steps start clean.
     const onAbort = (): void => {
       this.sessions.delete(ctx.runId);
-      void session.context.close().catch(() => undefined);
+      this.keep(ctx.runId, this.closeSession(session));
     };
     ctx.signal.addEventListener('abort', onAbort, { once: true });
 
@@ -325,15 +343,74 @@ export class WebAdapter implements ChannelAdapter {
     return s;
   }
 
-  private async openSession(): Promise<Session> {
+  /** Opens a browser session; `record` (false for the Author's page snapshots) follows web.video and web.trace. */
+  private async openSession(record = true): Promise<Session> {
     const browser = await this.launch();
-    const context = await browser.newContext({
-      viewport: this.config.viewport,
-      ignoreHTTPSErrors: this.config.ignoreHttpsErrors,
-      ...(this.config.baseUrl ? { baseURL: this.config.baseUrl } : {}),
-      ...(this.config.locale ? { locale: this.config.locale } : {}),
-    });
-    return { context, page: await context.newPage() };
+    const { video, trace } = this.config;
+    const dir = record && (video !== 'off' || trace !== 'off') ? await mkdtemp(join(tmpdir(), 'cw-web-')) : undefined;
+    try {
+      const context = await browser.newContext({
+        viewport: this.config.viewport,
+        ignoreHTTPSErrors: this.config.ignoreHttpsErrors,
+        ...(this.config.baseUrl ? { baseURL: this.config.baseUrl } : {}),
+        ...(this.config.locale ? { locale: this.config.locale } : {}),
+        ...(dir && video !== 'off' ? { recordVideo: { dir } } : {}),
+      });
+      if (dir && trace !== 'off') await context.tracing.start({ screenshots: true, snapshots: true });
+      return { context, page: await context.newPage(), ...(dir ? { dir } : {}) };
+    } catch (e) {
+      if (dir) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      if (video !== 'off' && /ffmpeg/i.test((e as Error).message ?? '')) {
+        throw new EngineError("Recording a video needs Playwright's ffmpeg. Run: npx playwright-core install ffmpeg, or set web.video: off");
+      }
+      throw e;
+    }
+  }
+
+  /** Closes a session, saving its trace and video first when they are recorded. */
+  private async closeSession(session: Session): Promise<Recording | undefined> {
+    const { context, page, dir } = session;
+    if (!dir) {
+      await context.close().catch(() => undefined);
+      return undefined;
+    }
+    const recording: Recording = { dir };
+    if (this.config.trace !== 'off') {
+      const path = join(dir, 'trace.zip');
+      // Stopping fails when the browser is gone; the run still ends, without a trace.
+      if (await context.tracing.stop({ path }).then(() => true, () => false)) recording.trace = path;
+    }
+    const video = page.video();
+    await context.close().catch(() => undefined);
+    if (video) recording.video = await video.path().catch(() => undefined);
+    return recording;
+  }
+
+  private keep(runId: string, recording: Promise<Recording | undefined>): void {
+    this.recordings.set(runId, [...(this.recordings.get(runId) ?? []), recording]);
+  }
+
+  /** Reads the wanted recordings as evidence and deletes their temporary files. */
+  private async collect(recordings: (Recording | undefined)[], ending: RunEnding | undefined, discard = false): Promise<Evidence[]> {
+    const wanted = (mode: WebConfig['video']): boolean => !discard && (mode === 'on' || (mode === 'on-failure' && ending?.passed !== true));
+    const many = recordings.filter(Boolean).length > 1;
+    const out: Evidence[] = [];
+    for (const [i, r] of recordings.filter((x): x is Recording => x !== undefined).entries()) {
+      const n = many ? ` ${i + 1}` : '';
+      try {
+        if (r.video && wanted(this.config.video)) {
+          out.push({ kind: 'video', label: `Browser video${n}`, content: (await readFile(r.video)).toString('base64'), contentType: 'video/webm' });
+        }
+        if (r.trace && wanted(this.config.trace)) {
+          out.push({ kind: 'trace', label: `Playwright trace${n}`, content: (await readFile(r.trace)).toString('base64'), contentType: 'application/zip' });
+        }
+      } catch {
+        // A recording that could not be read is left out; the run's result does not depend on it.
+      } finally {
+        await rm(r.dir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+    return out;
   }
 
   private launch(): Promise<Browser> {
@@ -378,7 +455,7 @@ export class WebAdapter implements ChannelAdapter {
     if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !this.config.baseUrl) {
       throw new EngineError(`"${url}" is a relative path. Set web.baseUrl in the environment file, or use a full URL`);
     }
-    const { context, page } = await this.openSession();
+    const { context, page } = await this.openSession(false);
     try {
       page.setDefaultTimeout(timeoutMs);
       await page.goto(url, { waitUntil: 'load' });
@@ -390,14 +467,26 @@ export class WebAdapter implements ChannelAdapter {
     }
   }
 
-  async endRun(runId: string): Promise<void> {
-    const s = this.sessions.get(runId);
-    this.sessions.delete(runId);
-    if (s) await s.then((x) => x.context.close()).catch(() => undefined);
+  /**
+   * Closes the run's browser session and returns its video and trace when web.video or web.trace keeps them:
+   * `on` always, `on-failure` unless `ending` says the run passed.
+   */
+  async endRun(runId: string, ending?: RunEnding): Promise<Evidence[]> {
+    return this.finish(runId, ending, false);
   }
 
+  private async finish(runId: string, ending: RunEnding | undefined, discard: boolean): Promise<Evidence[]> {
+    const s = this.sessions.get(runId);
+    this.sessions.delete(runId);
+    if (s) this.keep(runId, s.then((x) => this.closeSession(x)).catch(() => undefined));
+    const recordings = await Promise.all(this.recordings.get(runId) ?? []);
+    this.recordings.delete(runId);
+    return this.collect(recordings, ending, discard);
+  }
+
+  /** Closes every session and the browser; recordings of runs that never ended are deleted. */
   async close(): Promise<void> {
-    await Promise.allSettled([...this.sessions.keys()].map((id) => this.endRun(id)));
+    await Promise.allSettled([...new Set([...this.sessions.keys(), ...this.recordings.keys()])].map((id) => this.finish(id, undefined, true)));
     const b = this.browser;
     this.browser = undefined;
     if (b) await b.then((x) => x.close()).catch(() => undefined);

@@ -48,8 +48,10 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--tags <a,b>` | Only flows tagged `a` or `b`. Repeat the option to require several groups (AND) |
 | `--exclude-tags <a,b>` | Leave out flows tagged `a` or `b` |
 | `--fail-fast` | Suites: stop after the first failed flow; the rest are listed as not run |
-| `--evidence <folder>` | Save each step's evidence as files: screenshots as `.png`, browser transcripts, requests, responses and queries as `.txt`, in `<folder>/<flow id>[/row-N]/<step>-<n>-<label>` |
+| `--evidence <folder>` | Save each step's evidence as files: screenshots as `.png`, browser transcripts, requests, responses and queries as `.txt`, in `<folder>/<flow id>[/row-N]/<step>-<n>-<label>`; each run's browser video and trace as `run-<n>-<label>.webm` and `.zip` |
 | `--headed` | Show the browser while web steps run (overrides `web.headless`) |
+| `--video <mode>` | Record a video of each run's browser: `off`, `on-failure` or `on` (overrides `web.video`; see [Web](web.md#videos-and-traces)) |
+| `--trace <mode>` | Record a Playwright trace of each run's browser: `off`, `on-failure` or `on` (overrides `web.trace`) |
 | `--env-file <file>` | YAML or JSON with `env:`, `data:`, `databases:` and `web:` sections for this environment |
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |

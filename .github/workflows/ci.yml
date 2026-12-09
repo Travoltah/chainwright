@@ -44,8 +44,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Install Chromium for the Web-channel tests
-        run: npx playwright-core install --with-deps chromium chromium-headless-shell
+      - name: Install Chromium and ffmpeg (video) for the Web-channel tests
+        run: npx playwright-core install --with-deps chromium chromium-headless-shell ffmpeg
       - name: Start S3-compatible storage for the evidence tests
         run: |
           docker run -d --name evidence -p 8333:8333 -e AWS_ACCESS_KEY_ID=ci -e AWS_SECRET_ACCESS_KEY=ci-only-not-secret chrislusf/seaweedfs:4.52 server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024

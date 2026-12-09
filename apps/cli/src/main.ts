@@ -35,8 +35,10 @@ Run options
   --tags <a,b>            Only flows tagged a OR b; repeat the option to require several (AND)
   --exclude-tags <a,b>    Leave out flows tagged a or b
   --fail-fast             Suites: stop after the first flow that fails
-  --evidence <folder>     Save screenshots, browser transcripts, requests and queries as files
+  --evidence <folder>     Save screenshots, browser transcripts, requests, queries, videos and traces as files
   --headed                Show the browser while web steps run
+  --video <mode>          Record a video of each browser session: off, on-failure or on (overrides web.video)
+  --trace <mode>          Record a Playwright trace of each browser session: off, on-failure or on (overrides web.trace)
   --data <file>           One flow: use this dataset instead of its data: (csv, yaml, json; file.yaml#set)
   --row <n>               One flow: run only row n of its dataset (1-based)
   --parallel-rows <n>     Run up to n data rows of a flow at the same time (1-16); overrides parallelRows

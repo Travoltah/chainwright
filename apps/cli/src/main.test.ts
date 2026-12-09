@@ -384,6 +384,16 @@ describe('cw', () => {
     assert.match(io.errors.at(-1) ?? '', /web-bad\.yaml: web\.browser:/);
   });
 
+  it('accepts --video and --trace modes and explains other values', async () => {
+    const ok = fakeIo(dir, { CW_SECRET_PIN: '9876' });
+    assert.equal(await main(['run', 'ok.flow.yaml', '--env-file', 'staging.yaml', '--video', 'on-failure', '--trace', 'on'], ok), EXIT.ok, [...ok.lines, ...ok.errors].join('\n'));
+    // A run without web steps records nothing, so there is nothing to save.
+    assert.doesNotMatch(ok.lines.join('\n'), /were recorded but not saved/);
+    const bad = fakeIo(dir);
+    assert.equal(await main(['run', 'ok.flow.yaml', '--trace', 'always'], bad), EXIT.usage);
+    assert.match(bad.errors.join('\n'), /--trace needs off, on-failure or on; got "always"/);
+  });
+
   it('writes evidence files with --evidence', async () => {
     const io = fakeIo(dir, { CW_SECRET_PIN: '9876' });
     const code = await main(['run', 'ok.flow.yaml', '--env-file', 'staging.yaml', '--evidence', 'evidence'], io);

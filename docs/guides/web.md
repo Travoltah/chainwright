@@ -28,6 +28,8 @@ Install a browser once per machine (CI does this in `.github/workflows/ci.yml`):
 npx playwright-core install chromium chromium-headless-shell
 ```
 
+To record videos (`video:` below), also install Playwright's ffmpeg: `npx playwright-core install ffmpeg`.
+
 Or use a browser that is already installed by setting `channel: msedge` (or `chrome`) in the environment file.
 
 ## 2. Configure it in the environment file
@@ -44,6 +46,8 @@ web:
   ignoreHttpsErrors: false   # true for test sites with self-signed certificates
   locale: en-KE              # optional browser language
   screenshots: every-step    # every-step (default), on-failure or off
+  video: off                 # off (default), on-failure or on: a video of each run's browser
+  trace: off                 # off (default), on-failure or on: a Playwright trace of each run's browser
 ```
 
 Every setting is optional. Unknown settings are rejected, so typos are caught.
@@ -137,9 +141,35 @@ Regex extraction reads the page's visible text: `extract: { ref: "regex:Ref (\\w
 - Every web step records a **transcript** of its actions with timings, and screenshots: one after the step and
   one at a failure (see `screenshots`). Save them as files with `cw run ... --evidence reports/evidence`.
 
+## Videos and traces
+
+With `video:` or `trace:` set, each run (each flow, or each data row) records its browser session from its first
+web step to its end ([ADR 0037](../adr/0037-browser-video-and-trace.md)):
+
+| Setting | Records | Keeps |
+|---|---|---|
+| `off` (default) | Nothing | Nothing |
+| `on-failure` | Every run | Runs that did not pass |
+| `on` | Every run | Every run |
+
+`cw run --video on-failure --trace on-failure` overrides the environment file for one run. With `--evidence`, each
+run's folder gets `run-1-browser-video.webm` and `run-2-playwright-trace.zip`; open a trace with
+
+```bash
+npx playwright-core show-trace reports/evidence/portal-login/run-2-playwright-trace.zip
+```
+
+to step through every action with the page, network requests and console as they were. If a step times out, the
+run's later web steps start a new browser session, so there can be two of each ("Browser video 1", "2").
+
+Recording makes runs a little slower; `on-failure` records every run to keep the ones that fail. Runs started from
+the studio or the API do not keep recordings yet (build plan slice 6.7b).
+
 ## Secrets and screenshots
 
 Type passwords and PINs with `${secrets.name}`; they are masked as `••••` in transcripts and messages.
 Validation warns when a literal value is typed into a field labelled password, PIN, secret or token.
 Screenshots are images and cannot be masked: browsers hide password fields, but anything else on screen is
-visible in them. Use test accounts and test data.
+visible in them. Videos are the same. **Traces hold every value typed, including secrets**, because Playwright
+records each action's input. Use test accounts and test data, and keep evidence folders where your test reports are
+protected.

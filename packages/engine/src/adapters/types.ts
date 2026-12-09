@@ -1,13 +1,21 @@
 import type { Channel, Step } from '@chainwright/flow-schema';
 
-export type EvidenceKind = 'request' | 'response' | 'transcript' | 'query' | 'message' | 'log' | 'screenshot';
+export type EvidenceKind = 'request' | 'response' | 'transcript' | 'query' | 'message' | 'log' | 'screenshot' | 'video' | 'trace';
+
+/** Evidence kinds whose content is base64 binary data rather than text: never masked, written as files. */
+export const BINARY_EVIDENCE: ReadonlySet<EvidenceKind> = new Set(['screenshot', 'video', 'trace']);
 
 export interface Evidence {
   kind: EvidenceKind;
   label: string;
-  /** Text content, or base64 for binary kinds such as screenshots. */
+  /** Text content, or base64 for binary kinds (screenshots, videos, traces). */
   content: string;
   contentType?: string;
+}
+
+/** How a run ended, for adapters that keep run evidence only when a run did not pass. */
+export interface RunEnding {
+  passed: boolean;
 }
 
 /** What a channel adapter returns for one step. */
@@ -38,8 +46,11 @@ export interface AdapterContext {
 export interface ChannelAdapter {
   readonly channel: Channel;
   execute(step: Step, ctx: AdapterContext): Promise<StepOutput>;
-  /** Releases state kept for one run (e.g. closes its browser session). Called after the run's teardown. */
-  endRun?(runId: string): Promise<void>;
+  /**
+   * Releases state kept for one run (e.g. closes its browser session). Called after the run's teardown. May return
+   * evidence that covers the whole run, such as a browser video or trace, which is only complete once the run ends.
+   */
+  endRun?(runId: string, ending?: RunEnding): Promise<Evidence[] | void>;
   /** Releases connections and other resources. Called once when the adapter is no longer needed. */
   close?(): Promise<void>;
 }

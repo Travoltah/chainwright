@@ -5,6 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
@@ -234,6 +236,48 @@ steps:
     }
   });
 
+  it('keeps a video and a trace of a run that did not pass, and none of a run that passed (on-failure)', async () => {
+    const recording = createDefaultAdapters({ web: parseWebConfig({ baseUrl, actionTimeout: '1s', screenshots: 'off', video: 'on-failure', trace: 'on-failure' }) });
+    const leftover = async (): Promise<string[]> => (await readdir(tmpdir())).filter((n) => n.startsWith('cw-web-'));
+    const before = new Set(await leftover());
+    try {
+      const passing = await runFlow(flowFrom(`flow: Passes\nid: test.web.rec-pass\nsteps:${LOGIN_STEP}`), { adapters: recording, env: { user: 'qa' }, secrets: { portal_password: 'pass1234' } });
+      assert.equal(passing.status, 'passed');
+      assert.equal(passing.evidence, undefined);
+
+      const failing = await runFlow(
+        flowFrom(`flow: Fails\nid: test.web.rec-fail\nsteps:${LOGIN_STEP}  - id: verify\n    channel: web\n    actions:\n      - expect: { target: { testId: who }, contains: nobody }\n`),
+        { adapters: recording, env: { user: 'qa' }, secrets: { portal_password: 'pass1234' } },
+      );
+      assert.equal(failing.status, 'failed');
+      assert.deepEqual(failing.evidence?.map((e) => [e.kind, e.label, e.contentType]), [
+        ['video', 'Browser video', 'video/webm'],
+        ['trace', 'Playwright trace', 'application/zip'],
+      ]);
+      const [video, trace] = (failing.evidence ?? []).map((e) => Buffer.from(e.content, 'base64'));
+      assert.equal(video?.subarray(0, 4).toString('hex'), '1a45dfa3', 'the video is a WebM file');
+      assert.equal(trace?.subarray(0, 2).toString(), 'PK', 'the trace is a zip file');
+      assert.ok(!(failing.steps.flatMap((s) => s.evidence).some((e) => e.kind === 'video' || e.kind === 'trace')), 'recordings belong to the run, not a step');
+      // Temporary recording folders are removed once the run ends.
+      assert.deepEqual((await leftover()).filter((n) => !before.has(n)), []);
+    } finally {
+      await recording.close();
+    }
+  });
+
+  it('keeps recordings of passing runs with on, and records nothing by default', async () => {
+    const always = createDefaultAdapters({ web: parseWebConfig({ baseUrl, screenshots: 'off', trace: 'on' }) });
+    try {
+      const result = await runFlow(flowFrom(`flow: Traced\nid: test.web.rec-on\nsteps:${LOGIN_STEP}`), { adapters: always, env: { user: 'qa' }, secrets: { portal_password: 'pass1234' } });
+      assert.equal(result.status, 'passed');
+      assert.deepEqual(result.evidence?.map((e) => e.kind), ['trace']);
+    } finally {
+      await always.close();
+    }
+    const plain = await runFlow(flowFrom(`flow: Plain\nid: test.web.rec-off\nsteps:${LOGIN_STEP}`), { adapters, env: { user: 'qa' }, secrets: { portal_password: 'pass1234' } });
+    assert.equal(plain.evidence, undefined);
+  });
+
   it('captures an accessibility snapshot of a page for the AI Author', async () => {
     const web = new WebAdapter(parseWebConfig({ baseUrl }));
     try {
@@ -269,7 +313,10 @@ describe('web settings', () => {
       slowMo: 0,
       ignoreHttpsErrors: false,
       screenshots: 'every-step',
+      video: 'off',
+      trace: 'off',
     });
+    assert.throws(() => parseWebConfig({ video: 'always' }), /web\.video:/);
     assert.throws(() => parseWebConfig({ browser: 'safari' }), /^Error: web\.browser:|web\.browser:/);
     assert.throws(() => parseWebConfig({ baseUrl: 'portal' }), /web\.baseUrl: baseUrl must be a full URL/);
     assert.throws(() => parseWebConfig({ headles: true }), /web: .*headles/);

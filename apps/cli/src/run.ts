@@ -38,7 +38,7 @@ import {
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import { writeEvidence } from './evidence.js';
+import { hasRecordings, writeEvidence } from './evidence.js';
 import { loadFlowFile, summariseErrors } from './flows.js';
 import {
   EXIT,
@@ -73,6 +73,17 @@ interface RunArgs {
   failFast: boolean;
   headed: boolean;
   evidence?: string;
+  /** Overrides web.video and web.trace from the environment file. */
+  video?: RecordMode;
+  trace?: RecordMode;
+}
+
+const RECORD_MODES = ['off', 'on-failure', 'on'] as const;
+type RecordMode = (typeof RECORD_MODES)[number];
+
+function recordMode(option: string, v: string): RecordMode {
+  if ((RECORD_MODES as readonly string[]).includes(v)) return v as RecordMode;
+  throw new UsageError(`${option} needs off, on-failure or on; got "${v}"`);
 }
 
 export function parseRunArgs(args: string[]): RunArgs {
@@ -112,6 +123,8 @@ export function parseRunArgs(args: string[]): RunArgs {
     else if (a === '--fail-fast') out.failFast = true;
     else if (a === '--headed') out.headed = true;
     else if (a === '--evidence') out.evidence = value('a folder, e.g. --evidence reports/evidence');
+    else if (a === '--video') out.video = recordMode(a, value('off, on-failure or on, e.g. --video on-failure'));
+    else if (a === '--trace') out.trace = recordMode(a, value('off, on-failure or on, e.g. --trace on-failure'));
     else if (a.startsWith('--')) throw new UsageError(`Unknown option ${a}`);
     else out.paths.push(a);
   }
@@ -130,7 +143,12 @@ export async function runCommand(args: string[], io: Io): Promise<number> {
   }
   const envFile = opts.envFile ? await loadEnvFile(opts.envFile, io.cwd) : emptyEnvFile();
   const secrets = secretsFromEnv(io.env);
-  const web = opts.headed ? { ...envFile.web, headless: false } : envFile.web;
+  const web = {
+    ...envFile.web,
+    ...(opts.headed ? { headless: false } : {}),
+    ...(opts.video ? { video: opts.video } : {}),
+    ...(opts.trace ? { trace: opts.trace } : {}),
+  };
   const adapters = createDefaultAdapters({ databases: envFile.databases, secrets, web });
   try {
     return single
@@ -211,6 +229,8 @@ async function finish(
   if (opts.evidence) {
     const count = await writeEvidence(report, opts.evidence, io.cwd);
     if (!opts.json) io.out(`Evidence: ${count} file(s) written to ${opts.evidence}`);
+  } else if (!opts.json && hasRecordings(report)) {
+    io.out('Browser videos and traces were recorded but not saved. Add --evidence <folder> to save them as files.');
   }
   if (opts.json) io.out(JSON.stringify(report, null, 2));
   return exitFor(report.status);
