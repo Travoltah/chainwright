@@ -3,6 +3,7 @@
  * link form, and saying in plain words where a project's flows come from.
  */
 import { noErrors, type FieldIssue, type FormErrors } from './forms.ts';
+import { PARALLEL_FLOWS_PROBLEM, parseParallelFlows } from './runs.ts';
 
 /** The repository a project takes its flows from, as GET /v1/projects/:p/repository returns it. */
 export interface RepositoryView {
@@ -27,6 +28,8 @@ export interface ChecksView {
   tags: string[];
   excludeTags: string[];
   failFast: boolean;
+  /** How many tests may run at the same time (ADR 0036); missing on checks saved before it, which run one at a time. */
+  parallelFlows?: number;
 }
 
 /** What the person typed into the pull request checks form. Lists are one per line or separated by commas. */
@@ -36,6 +39,8 @@ export interface ChecksForm {
   excludeTags: string;
   environment: string;
   failFast: boolean;
+  /** How many tests run at the same time, 1 to 16. */
+  parallelFlows: string;
 }
 
 const list = (text: string): string[] =>
@@ -47,7 +52,7 @@ const list = (text: string): string[] =>
 /** The form's starting values: the saved checks, or every test with no environment. */
 export function checksForm(checks: ChecksView | null | undefined): ChecksForm {
   const paths = checks?.paths.filter((p) => p !== '.') ?? [];
-  return { paths: paths.join('\n'), tags: checks?.tags.join(', ') ?? '', excludeTags: checks?.excludeTags.join(', ') ?? '', environment: checks?.environment ?? '', failFast: checks?.failFast ?? false };
+  return { paths: paths.join('\n'), tags: checks?.tags.join(', ') ?? '', excludeTags: checks?.excludeTags.join(', ') ?? '', environment: checks?.environment ?? '', failFast: checks?.failFast ?? false, parallelFlows: String(checks?.parallelFlows ?? 1) };
 }
 
 /** The body for PUT .../repository/checks, or the problems that stop the studio sending it. */
@@ -60,10 +65,12 @@ export function checksBody(form: ChecksForm): { body?: Record<string, unknown>; 
   const excludeTags = list(form.excludeTags);
   if (tags.length > 20) errors.fields['tags'] = 'Choose at most 20 tags.';
   if (excludeTags.length > 20) errors.fields['excludeTags'] = 'Choose at most 20 tags.';
+  const parallelFlows = parseParallelFlows(form.parallelFlows);
+  if (parallelFlows === undefined) errors.fields['parallelFlows'] = PARALLEL_FLOWS_PROBLEM;
   if (Object.keys(errors.fields).length > 0) return { errors };
   const environment = form.environment.trim();
   return {
-    body: { ...(paths.length > 0 ? { paths } : {}), tags, excludeTags, environment: environment || null, failFast: form.failFast },
+    body: { ...(paths.length > 0 ? { paths } : {}), tags, excludeTags, environment: environment || null, failFast: form.failFast, parallelFlows },
     errors,
   };
 }
@@ -76,7 +83,7 @@ export function checksErrors(status: number, body: unknown): FormErrors {
   if (status === 400 && Array.isArray(issues) && issues.length > 0) {
     for (const issue of issues) {
       const head = issue.field.split('.')[0] ?? '';
-      if (['paths', 'tags', 'excludeTags', 'environment'].includes(head)) out.fields[head] = issue.message;
+      if (['paths', 'tags', 'excludeTags', 'environment', 'parallelFlows'].includes(head)) out.fields[head] = issue.message;
       else out.general.push(issue.message);
     }
     return out;
@@ -97,7 +104,8 @@ export function checksText(checks: ChecksView | null | undefined, branch: string
   const tags = checks.tags.length > 0 ? ` tagged ${checks.tags.join(' and ')}` : '';
   const not = checks.excludeTags.length > 0 ? `, not ${checks.excludeTags.join(' or ')}` : '';
   const env = checks.environment ? ` with ${checks.environment}` : ' without an environment';
-  return `Pull requests into ${branch} run ${what}${tags}${not}${env}, and show the result on the pull request.`;
+  const pace = (checks.parallelFlows ?? 1) > 1 ? `, up to ${checks.parallelFlows} at the same time` : '';
+  return `Pull requests into ${branch} run ${what}${tags}${not}${env}${pace}, and show the result on the pull request.`;
 }
 
 /** What the person typed into the link form. */

@@ -40,6 +40,9 @@ Constraints:
    takes an optional `parallelFlows` and starts up to that many flow groups at once, the field left out when it
    is 1 so runs started before it replay unchanged. Run requests, schedules and pull request checks validate it
    (1 to 16) and store it in their selection; selections stored before it count as 1.
+7. **The studio offers it where several tests are chosen** (slice 6.6c): a "Tests at the same time" field (1 to 16,
+   default 1) in the run form for several tests and in the pull request checks form, and a line on the run page
+   when a run used more than 1. Schedules have no studio form yet; they take it through the API.
 
 ## Consequences
 

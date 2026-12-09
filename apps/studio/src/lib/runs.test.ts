@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, mergeRun, runTitle, describeSelection, firstToShow, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -128,9 +128,31 @@ describe('run words', () => {
   });
 
   it('builds the start request, and needs an environment', () => {
-    assert.deepEqual(startRunBody({ environment: '' }), { problem: 'Choose the environment to run against.' });
+    assert.deepEqual(startRunBody({ environment: '' }), { problem: 'Choose the environment to run against.', field: 'environment' });
     assert.deepEqual(startRunBody({ environment: 'staging', paths: ['a.flow.yaml'], failFast: true }).body, { environment: 'staging', paths: ['a.flow.yaml'], failFast: true });
     assert.deepEqual(startRunBody({ environment: 'staging', tags: ['smoke'], paths: [] }).body, { environment: 'staging', tags: ['smoke'] });
+  });
+
+  it('sends how many tests run at the same time only when it is more than one, and refuses other values', () => {
+    assert.deepEqual(startRunBody({ environment: 'staging', parallelFlows: '4' }).body, { environment: 'staging', parallelFlows: 4 });
+    assert.deepEqual(startRunBody({ environment: 'staging', parallelFlows: '1' }).body, { environment: 'staging' });
+    assert.deepEqual(startRunBody({ environment: 'staging', parallelFlows: '' }).body, { environment: 'staging' });
+    for (const bad of ['0', '17', '2.5', 'four', '-3']) {
+      const out = startRunBody({ environment: 'staging', parallelFlows: bad });
+      assert.equal(out.body, undefined, bad);
+      assert.equal(out.field, 'parallelFlows');
+      assert.match(out.problem ?? '', /from 1 to 16/);
+    }
+    assert.deepEqual([parseParallelFlows(' 16 '), parseParallelFlows(undefined), parseParallelFlows('99')], [16, 1, undefined]);
+    assert.deepEqual(PARALLEL_CHOICES, Array.from({ length: 16 }, (_, i) => i + 1));
+  });
+
+  it('says how many tests of a run ran at the same time', () => {
+    assert.equal(describeParallelFlows({ parallelFlows: 4 }), 'Up to 4 tests at the same time');
+    assert.equal(describeParallelFlows({ parallelFlows: 1 }), undefined);
+    assert.equal(describeParallelFlows({ parallelFlows: null }), undefined, 'runs from before the setting ran one at a time');
+    assert.equal(describeParallelFlows({}), undefined);
+    assert.equal(describeSelection({ paths: ['a', 'b'], parallelFlows: 4 }), '2 files', 'the title stays about which tests');
   });
 });
 

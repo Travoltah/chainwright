@@ -8,6 +8,7 @@ import { useFormStatus } from 'react-dom';
 import { secretField, settingField, slugify, type EnvironmentForm, type FormErrors, type FormState, type SettingRow } from '../lib/forms';
 import type { ChecksForm as ChecksValues } from '../lib/repository';
 import type { JiraForm as JiraValues } from '../lib/jira';
+import { PARALLEL_CHOICES } from '../lib/runs';
 import { createProject, deleteEnvironment, deleteProject, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
@@ -195,6 +196,7 @@ export function ChecksForm({ project, branch, environments, current, on }: { pro
   const f = state.errors?.fields ?? {};
   const v = (name: 'paths' | 'tags' | 'excludeTags' | 'environment') => state.values?.[name] ?? current[name];
   const failFast = state.values ? state.values['failFast'] === 'on' : current.failFast;
+  const parallelFlows = state.values?.['parallelFlows'] ?? current.parallelFlows;
   return (
     <form action={action} noValidate>
       <Problems errors={state.errors} />
@@ -215,6 +217,15 @@ export function ChecksForm({ project, branch, environments, current, on }: { pro
           {environments.map((e) => (
             <option key={e} value={e}>
               {e}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field id="checks-pflows" label="Tests at the same time" hint="Run several tests together only when they do not share accounts or other test data." error={f['parallelFlows']}>
+        <select key={`pf:${parallelFlows}`} id="checks-pflows" name="parallelFlows" defaultValue={parallelFlows} aria-invalid={Boolean(f['parallelFlows'])} aria-describedby={describedBy('checks-pflows', f['parallelFlows'], true)}>
+          {PARALLEL_CHOICES.map((n) => (
+            <option key={n} value={String(n)}>
+              {n === 1 ? '1 (one after another)' : n}
             </option>
           ))}
         </select>

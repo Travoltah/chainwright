@@ -72,38 +72,44 @@ describe('saves as pull requests', () => {
 });
 
 describe('pull request checks form', () => {
-  const empty = { paths: '', tags: '', excludeTags: '', environment: '', failFast: false };
+  const empty = { paths: '', tags: '', excludeTags: '', environment: '', failFast: false, parallelFlows: '1' };
 
   it('starts from the saved checks, or every test with no environment', () => {
     assert.deepEqual(checksForm(null), empty);
-    assert.deepEqual(checksForm({ environment: 'staging', paths: ['smoke', 'payments/cash-out.flow.yaml'], tags: ['fast'], excludeTags: ['slow', 'flaky'], failFast: true }), {
+    assert.deepEqual(checksForm({ environment: 'staging', paths: ['smoke', 'payments/cash-out.flow.yaml'], tags: ['fast'], excludeTags: ['slow', 'flaky'], failFast: true, parallelFlows: 4 }), {
       paths: 'smoke\npayments/cash-out.flow.yaml',
       tags: 'fast',
       excludeTags: 'slow, flaky',
       environment: 'staging',
       failFast: true,
+      parallelFlows: '4',
     });
     assert.equal(checksForm({ environment: null, paths: ['.'], tags: [], excludeTags: [], failFast: false }).paths, '', 'the whole folder shows as empty');
   });
 
   it('builds the request from lines and commas, and refuses folders outside the tests folder', () => {
-    assert.deepEqual(checksBody(empty).body, { tags: [], excludeTags: [], environment: null, failFast: false });
-    assert.deepEqual(checksBody({ paths: ' smoke/ \n./payments\\cash-out.flow.yaml,  ', tags: 'fast, api', excludeTags: 'slow', environment: ' staging ', failFast: true }).body, {
+    assert.deepEqual(checksBody(empty).body, { tags: [], excludeTags: [], environment: null, failFast: false, parallelFlows: 1 });
+    assert.deepEqual(checksBody({ paths: ' smoke/ \n./payments\\cash-out.flow.yaml,  ', tags: 'fast, api', excludeTags: 'slow', environment: ' staging ', failFast: true, parallelFlows: '8' }).body, {
       paths: ['smoke', 'payments/cash-out.flow.yaml'],
       tags: ['fast', 'api'],
       excludeTags: ['slow'],
       environment: 'staging',
       failFast: true,
+      parallelFlows: 8,
     });
     const bad = checksBody({ ...empty, paths: '../other' });
     assert.equal(bad.body, undefined);
     assert.match(bad.errors.fields['paths'] ?? '', /inside the tests folder/);
+    const tooMany = checksBody({ ...empty, parallelFlows: '17' });
+    assert.equal(tooMany.body, undefined);
+    assert.match(tooMany.errors.fields['parallelFlows'] ?? '', /from 1 to 16/);
   });
 
   it("puts the API's answers next to the field they are about", () => {
     assert.deepEqual(checksErrors(404, { error: { code: 'environment_not_found', message: 'No environment "x".' } }).fields, { environment: 'No environment "x".' });
     assert.deepEqual(checksErrors(400, { error: { code: 'no_flows_match', message: 'No *.flow.yaml files found in: missing.' } }).fields, { paths: 'No *.flow.yaml files found in: missing.' });
     assert.deepEqual(checksErrors(400, { error: { message: 'x', details: { issues: [{ field: 'paths.0', message: 'bad path' }, { field: 'odd', message: 'odd' }] } } }), { fields: { paths: 'bad path' }, general: ['odd'] });
+    assert.deepEqual(checksErrors(400, { error: { message: 'x', details: { issues: [{ field: 'parallelFlows', message: 'At most 16.' }] } } }).fields, { parallelFlows: 'At most 16.' });
     assert.deepEqual(checksErrors(404, { error: { code: 'no_repository', message: 'Not linked.' } }), { fields: {}, general: ['Not linked.'] });
   });
 
@@ -112,6 +118,10 @@ describe('pull request checks form', () => {
     assert.equal(
       checksText({ environment: 'staging', paths: ['smoke'], tags: ['fast'], excludeTags: ['slow'], failFast: false }, 'main'),
       'Pull requests into main run the tests in smoke tagged fast, not slow with staging, and show the result on the pull request.',
+    );
+    assert.equal(
+      checksText({ environment: 'staging', paths: ['.'], tags: [], excludeTags: [], failFast: false, parallelFlows: 4 }, 'main'),
+      'Pull requests into main run every test with staging, up to 4 at the same time, and show the result on the pull request.',
     );
     assert.equal(checksText({ environment: null, paths: ['.'], tags: [], excludeTags: [], failFast: false }, 'release'), 'Pull requests into release run every test without an environment, and show the result on the pull request.');
   });

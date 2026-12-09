@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Parallel flows in the studio (build plan 6.6c, ADR 0036): the run form for several tests and the pull request checks form have a **Tests at the same time** field (1 to 16, default 1, one after another); the run page says "Up to N tests at the same time" when a run used more than 1, and the pull request checks sentence says so too.
+
 - Parallel flows in the API and the orchestrator (build plan 6.6b, ADR 0036): `POST /v1/projects/<slug>/runs`, schedules and pull request checks take `parallelFlows` (1 to 16, default 1) and store it in their selection; schedules and checks saved before it run one flow at a time. In-process runs pass it to the engine and send each step's `step:start` with its `step:end` while flows run together. The Temporal `suiteRun` workflow starts up to that many flows at once (its input gains an optional `parallelFlows`, left out when it is 1, so older runs replay unchanged); with `failFast` no flow starts after one fails.
 
 - Parallel flows in a suite (build plan 6.6, ADR 0036): `cw run --parallel-flows <n>` lets up to `n` flows of a suite (1 to 16) run at the same time; without it flows still run one after another. Each flow prints as one block when it ends; the summary, JSON, JUnit and evidence keep suite order. With `--fail-fast` no flow starts after one fails and the running ones finish. In the engine, `runSuite` takes `parallelFlows`, and `onEvent` and `onRow` now also receive the flow each event belongs to. Use it only for flows that do not share test data. See [Suites and tags](docs/guides/suites-and-tags.md#running-flows-at-the-same-time).

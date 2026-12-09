@@ -8,12 +8,14 @@ import { count } from '../lib/format';
 import { channelName } from '../lib/flows';
 import {
   applyEvent,
+  describeParallelFlows,
   describeSelection,
   firstToShow,
   formatDuration,
   groupSteps,
   isFinished,
   mergeRun,
+  PARALLEL_CHOICES,
   runStatus,
   showValue,
   stepCounts,
@@ -42,6 +44,7 @@ function Submit({ children, busy, className = 'btn primary' }: { children: React
 export function RunForm({ project, environments, paths = [], tags = [], label, back, many }: { project: string; environments: string[]; paths?: string[]; tags?: string[]; label: string; back: string; many: boolean }) {
   const [state, action] = useActionState(startRun, initial);
   const envError = state.errors?.fields['environment'];
+  const pflowsError = state.errors?.fields['parallelFlows'];
   const general = state.errors?.general ?? [];
   if (environments.length === 0) {
     return <p className="hint">Add an environment to this project before running its tests.</p>;
@@ -67,12 +70,25 @@ export function RunForm({ project, environments, paths = [], tags = [], label, b
         ))}
       </select>
       {many ? (
-        <label className="check">
-          <input type="checkbox" name="failFast" /> Stop at the first failed test
-        </label>
+        <>
+          <label htmlFor="run-pflows" className="fieldlbl">
+            Tests at the same time
+          </label>
+          <select id="run-pflows" name="parallelFlows" defaultValue="1" aria-invalid={Boolean(pflowsError)} title="Run several tests together only when they do not share test data.">
+            {PARALLEL_CHOICES.map((n) => (
+              <option key={n} value={n}>
+                {n === 1 ? '1 (one after another)' : n}
+              </option>
+            ))}
+          </select>
+          <label className="check">
+            <input type="checkbox" name="failFast" /> Stop at the first failed test
+          </label>
+        </>
       ) : null}
       <Submit busy="Starting…">{label}</Submit>
       {envError ? <span className="err">{envError}</span> : null}
+      {pflowsError ? <span className="err">{pflowsError}</span> : null}
       {general.map((m) => (
         <span key={m} className="err" role="alert">
           {m}
@@ -346,6 +362,7 @@ export function RunView({ start, project, canCancel }: { start: RunDetail; proje
           <div>
             <dt>Tests</dt>
             <dd className="wrap-any">{describeSelection(run.selection)}</dd>
+            {describeParallelFlows(run.selection) ? <dd className="hint">{describeParallelFlows(run.selection)}</dd> : null}
           </div>
           <div>
             <dt>Started by</dt>

@@ -82,8 +82,8 @@ export async function unlinkRepository(_prev: FormState, data: FormData): Promis
 export async function saveChecks(_prev: FormState, data: FormData): Promise<FormState> {
   const project = text(data, 'project');
   const here = `/projects/${enc(project)}/settings`;
-  const form: ChecksForm = { paths: text(data, 'paths'), tags: text(data, 'tags'), excludeTags: text(data, 'excludeTags'), environment: text(data, 'environment'), failFast: data.get('failFast') === 'on' };
-  const values = { paths: form.paths, tags: form.tags, excludeTags: form.excludeTags, environment: form.environment, failFast: form.failFast ? 'on' : '' };
+  const form: ChecksForm = { paths: text(data, 'paths'), tags: text(data, 'tags'), excludeTags: text(data, 'excludeTags'), environment: text(data, 'environment'), failFast: data.get('failFast') === 'on', parallelFlows: text(data, 'parallelFlows') };
+  const values = { paths: form.paths, tags: form.tags, excludeTags: form.excludeTags, environment: form.environment, failFast: form.failFast ? 'on' : '', parallelFlows: form.parallelFlows };
   const built = checksBody(form);
   if (!built.body) return { errors: built.errors, values };
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/repository/checks`, here, { method: 'PUT', body: built.body });
@@ -174,10 +174,11 @@ export async function startRun(_prev: FormState, data: FormData): Promise<FormSt
     paths: data.getAll('path').map(String),
     tags: data.getAll('tag').map(String),
     failFast: data.get('failFast') === 'on',
+    parallelFlows: text(data, 'parallelFlows'),
   });
   if (!built.body) {
     const errors = noErrors();
-    errors.fields['environment'] = built.problem ?? 'Choose the environment to run against.';
+    errors.fields[built.field ?? 'environment'] = built.problem ?? 'Choose the environment to run against.';
     return { errors };
   }
   const res = await callApi<{ id?: string }>(`/v1/projects/${enc(project)}/runs`, back, { method: 'POST', body: built.body });

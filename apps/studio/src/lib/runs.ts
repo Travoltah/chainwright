@@ -59,7 +59,7 @@ export interface Run {
   project: { id: string; slug: string };
   environment: string | null;
   status: RunStatus;
-  selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null; failFast?: boolean | null };
+  selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null; failFast?: boolean | null; parallelFlows?: number | null };
   trigger: string;
   scheduleId: string | null;
   /** The pull request a pull request check ran for (ADR 0032); missing or null for other runs. */
@@ -308,12 +308,42 @@ export function showValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** The body of POST /v1/projects/:p/runs from the run form. */
-export function startRunBody(input: { environment: string; paths?: string[]; tags?: string[]; failFast?: boolean }): { body?: Record<string, unknown>; problem?: string } {
-  if (!input.environment) return { problem: 'Choose the environment to run against.' };
+/** The most tests of a run that may run at the same time (the API's limit, ADR 0036). */
+export const MAX_PARALLEL_FLOWS = 16;
+
+/** The choices of the "tests at the same time" fields: 1 to 16. */
+export const PARALLEL_CHOICES: readonly number[] = Array.from({ length: MAX_PARALLEL_FLOWS }, (_, i) => i + 1);
+
+/** The choice of "tests at the same time" from a form field; undefined when it is not a whole number from 1 to 16. */
+export function parseParallelFlows(text: string | null | undefined): number | undefined {
+  const value = (text ?? '').trim();
+  if (value === '') return 1;
+  if (!/^\d+$/.test(value)) return undefined;
+  const n = Number(value);
+  return n >= 1 && n <= MAX_PARALLEL_FLOWS ? n : undefined;
+}
+
+export const PARALLEL_FLOWS_PROBLEM = `Choose how many tests run at the same time, from 1 to ${MAX_PARALLEL_FLOWS}.`;
+
+/** How many tests a run lets run at the same time, in words, or undefined when they run one after another. */
+export function describeParallelFlows(sel: Pick<Run['selection'], 'parallelFlows'>): string | undefined {
+  const n = sel.parallelFlows ?? 1;
+  return n > 1 ? `Up to ${n} tests at the same time` : undefined;
+}
+
+/** The body of POST /v1/projects/:p/runs from the run form, or the problem and the field it is about. */
+export function startRunBody(input: { environment: string; paths?: string[]; tags?: string[]; failFast?: boolean; parallelFlows?: string }): {
+  body?: Record<string, unknown>;
+  problem?: string;
+  field?: 'environment' | 'parallelFlows';
+} {
+  if (!input.environment) return { problem: 'Choose the environment to run against.', field: 'environment' };
+  const parallelFlows = parseParallelFlows(input.parallelFlows);
+  if (parallelFlows === undefined) return { problem: PARALLEL_FLOWS_PROBLEM, field: 'parallelFlows' };
   const body: Record<string, unknown> = { environment: input.environment };
   if (input.paths && input.paths.length > 0) body['paths'] = input.paths;
   if (input.tags && input.tags.length > 0) body['tags'] = input.tags;
   if (input.failFast) body['failFast'] = true;
+  if (parallelFlows > 1) body['parallelFlows'] = parallelFlows;
   return { body };
 }

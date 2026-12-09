@@ -18,7 +18,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Data rows: run a flow once per row of a CSV, YAML, JSON or inline dataset (`data:`, `--data`, `--row`)
 - [x] Parallel rows (opt-in) and datasets generated from database queries
 - [x] Suites and tags: `cw run flows/ --tags smoke`, `--exclude-tags`, `--fail-fast`, `cw list`
-- [ ] Parallel flows in a suite (opt-in)
+- [x] Parallel flows in a suite (opt-in)
 - [x] Control-plane API service (NestJS): tokens, projects, environments, flows, runs, live events, secrets folder, OpenAPI ([API guide](guides/api.md))
 - [x] Temporal orchestrator calling the engine: one activity per step, runs that survive restarts, cancellation, durable waits, evidence files in S3 storage, schedules
 - [x] Web channel (Playwright): actions, people-style targets, page checks, session per run, screenshots and transcripts, `--evidence`, `--headed`

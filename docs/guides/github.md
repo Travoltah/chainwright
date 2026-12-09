@@ -116,6 +116,8 @@ run on pull requests**:
 - **Folders or files to run**: one per line inside the tests folder, for example `smoke`; leave empty for every test;
 - **Only tests tagged** and **Leave out tests tagged**: tags separated by commas;
 - **Environment**: the environment the tests run with, and whose secrets they get;
+- **Tests at the same time**: 1 runs them one after another; up to 16 run together, for tests that do not share
+  test data;
 - **Stop at the first failing test**.
 
 Chainwright checks the choice against the branch now and puts a problem, such as a folder with no tests or an

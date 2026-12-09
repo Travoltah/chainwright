@@ -70,7 +70,8 @@ first: see [Tests from GitHub](github.md).
 
 **Project settings → Pull request checks** (for a linked project) says in one sentence what runs on pull requests
 into the branch, or that checks are off. Admins and Owners choose the folders or files, tags to include or leave
-out, the environment and whether to stop at the first failure, and can turn checks off
+out, the environment, how many tests run at the same time and whether to stop at the first failure, and can turn
+checks off
 ([ADR 0032](../adr/0032-pull-request-checks.md)). Each pull request then runs those tests from its own commit and
 shows the result on GitHub; a run a pull request started shows the pull request, its commit and its author
 ([Tests from GitHub](github.md#5-pull-request-checks)).
@@ -187,8 +188,10 @@ change someone else made since you opened the test.
 Runners, Authors, Admins and Owners start runs from the studio:
 
 - On the **Tests** page, **Run all N tests** (or **Run the N tests shown**, when a tag or search narrows the list)
-  runs those tests against the environment you choose. With several tests you can stop at the first failure.
-  Broken tests are left out until they are fixed.
+  runs those tests against the environment you choose. With several tests you can choose **Tests at the same time**
+  (1 to 16; 1 runs them one after another) and stop at the first failure. Run tests together only when they do not
+  share accounts or other test data ([Suites and tags](suites-and-tags.md#running-flows-at-the-same-time)). Broken
+  tests are left out until they are fixed.
 - On a test's page, **Run this test**.
 
 Starting a run opens it. The run page updates live while the run goes on, with no need to reload:
