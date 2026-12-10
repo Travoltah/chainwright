@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Docker Compose: `POSTGRES_PORT` in `deploy/compose/.env` sets the local port of Chainwright's database (default 5432), for machines where another Postgres already uses 5432. Services inside Compose still reach it on 5432.
+
 - Browser videos and Playwright traces (build plan 6.7, ADR 0037): the environment file's `web.video` and `web.trace` take `off` (default), `on-failure` or `on`, and `cw run --video` / `--trace` override them. Each run records its browser session; with `--evidence` the kept recordings are written as `run-<n>-browser-video.webm` and `run-<n>-playwright-trace.zip` beside the run's step files (open a trace with `npx playwright-core show-trace`). In the engine, `endRun` receives whether the run passed and may return evidence, which `runFlow` puts in the new `RunResult.evidence` (kinds `video` and `trace`). Video needs Playwright's ffmpeg (`npx playwright-core install ffmpeg`). Traces hold typed values, secrets included; keep evidence folders protected.
 
 - Parallel flows in the studio (build plan 6.6c, ADR 0036): the run form for several tests and the pull request checks form have a **Tests at the same time** field (1 to 16, default 1, one after another); the run page says "Up to N tests at the same time" when a run used more than 1, and the pull request checks sentence says so too.

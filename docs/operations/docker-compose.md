@@ -21,7 +21,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 
 | Service | Image | Local port | Purpose |
 |---|---|---|---|
-| postgres | `pgvector/pgvector:pg16` | 5432 | Control-plane database and vector search |
+| postgres | `pgvector/pgvector:pg16` | 5432, or `POSTGRES_PORT` | Control-plane database and vector search. Set `POSTGRES_PORT` in `.env` (for example `15432`) when another Postgres already uses 5432; services inside Compose still reach it on 5432 |
 | redis | `redis:7.4-alpine` | 6379 | Cache, locks, live run state |
 | temporal | `temporalio/auto-setup:1.25.2` | 7233 | Durable flow orchestration |
 | temporal-ui | `temporalio/ui:2.31.2` | 8233 | Workflow inspection UI |
@@ -45,6 +45,7 @@ Optional profiles:
 | Variable | Used by | Notes |
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | postgres, temporal, api | Temporal stores its data in the same Postgres; the API receives them as `CW_DB_USER` and `CW_DB_PASSWORD` |
+| `POSTGRES_PORT` | postgres | Optional. The database's port on this machine (default 5432); only the port mapping changes |
 | `EVIDENCE_ACCESS_KEY`, `EVIDENCE_SECRET_KEY` | evidence, api, orchestrator | S3 credentials of the evidence service; the API and orchestrator receive them as `CW_ARTIFACTS_ACCESS_KEY` and `CW_ARTIFACTS_SECRET_KEY` |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | api, orchestrator | Optional. The evidence service's address in download links (default `http://127.0.0.1:8333`); change it when browsers reach the stack by another name |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin`. `npm run keycloak:dev-users` uses it to create local test users |
