@@ -68,9 +68,10 @@ export async function startFakeApi(): Promise<FakeApi> {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(payload));
     };
-    if (req.method === 'POST' && url.pathname === '/posts') return json(201, { id: 101, ...(JSON.parse(body || '{}') as object) });
-    if (url.pathname === '/users/1') return json(200, { id: 1, email: 'Sincere@april.biz' });
-    if (url.pathname === '/posts' && url.searchParams.get('userId') === '1') return json(200, [{ userId: 1, id: 1 }]);
+    // The example flow's endpoints, shaped like dummyjson.com's.
+    if (req.method === 'POST' && url.pathname === '/posts/add') return json(201, { id: 252, ...(JSON.parse(body || '{}') as object) });
+    if (url.pathname === '/users/1') return json(200, { id: 1, email: 'emily.johnson@x.dummyjson.com' });
+    if (url.pathname === '/posts/user/1') return json(200, { posts: [{ userId: 1, id: 15 }], total: 1 });
     if (url.pathname === '/fast') return json(200, { ok: true });
     if (url.pathname === '/whoami') return json(200, { token: req.headers['x-token'] });
     if (url.pathname === '/hang' || (url.pathname === '/slow-once' && n === 1)) {
