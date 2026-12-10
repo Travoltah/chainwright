@@ -72,6 +72,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- The orchestrator image includes headless Chromium and Playwright's ffmpeg, so web steps of runs started from the studio, the API, schedules and pull request checks run there instead of failing with "The chromium browser is not installed".
+
 - Docker Compose runs the Temporal web UI 2.58.1 (was 2.31.2, whose page stayed blank in current browsers because its security policy blocked its own scripts).
 
 - Studio plain-English editor: saving no longer rewraps long lines, re-flows `>` text, changes the spacing inside inline `{ }` and `[ ]` or before trailing comments, or drops the blank line above a moved step; untouched lines keep their exact text. Rows of fields sit side by side as intended, and the save bar no longer covers the page on phones.

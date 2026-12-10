@@ -45,6 +45,12 @@ COPY --from=build /repo/apps/studio/package.json apps/studio/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/orchestrator && npm cache clean --force
+# Chromium for web steps (the headless build only: servers have no screen) and Playwright's ffmpeg for web.video
+# (ADR 0037), with the system libraries they need. A shared folder, so the node user below can start them; the
+# browser version follows playwright-core in package-lock.json.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN npx --no-install playwright-core install --with-deps chromium-headless-shell ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
 COPY --from=build /repo/packages/engine/dist packages/engine/dist
 COPY --from=build /repo/packages/store/dist packages/store/dist
