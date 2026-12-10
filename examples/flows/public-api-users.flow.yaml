@@ -23,8 +23,7 @@ steps:
     name: Read the user's to-do list
     channel: api
     request:
-      url: "${env.baseUrl}/todos"
-      query: { userId: "${data.userId}" }
+      url: "${env.baseUrl}/todos/user/${data.userId}"
     assert:
       status: 200
-      body[0].userId: "${data.userId}"
+      body.todos[0].userId: "${data.userId}"

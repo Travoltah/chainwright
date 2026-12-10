@@ -79,7 +79,7 @@ secrets it needs. `PUT` creates it or replaces all of it:
 
 ```bash
 curl -s -X PUT $API/v1/projects/examples/environments/public -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"env": {"baseUrl": "https://jsonplaceholder.typicode.com"}}' | jq '{name, env, secrets}'
+  -d '{"env": {"baseUrl": "https://dummyjson.com"}}' | jq '{name, env, secrets}'
 ```
 
 Secret values are refused. This request answers `400` with code `secret_value` and says how to store the PIN:

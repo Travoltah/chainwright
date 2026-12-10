@@ -24,7 +24,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | postgres | `pgvector/pgvector:pg16` | 5432, or `POSTGRES_PORT` | Control-plane database and vector search. Set `POSTGRES_PORT` in `.env` (for example `15432`) when another Postgres already uses 5432; services inside Compose still reach it on 5432 |
 | redis | `redis:7.4-alpine` | 6379 | Cache, locks, live run state |
 | temporal | `temporalio/auto-setup:1.25.2` | 7233 | Durable flow orchestration |
-| temporal-ui | `temporalio/ui:2.31.2` | 8233 | Workflow inspection UI |
+| temporal-ui | `temporalio/ui:2.58.1` | 8233 | Workflow inspection UI (http://localhost:8233) |
 | evidence | `chrislusf/seaweedfs:4.52` | 8333 (S3 API) | Screenshots and transcripts of runs ([ADR 0018](../adr/0018-evidence-storage.md)). The API and the orchestrator upload to it; download links point at `127.0.0.1:8333` |
 | keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode); imports the `chainwright` realm from `keycloak/` on first start |
 | studio | built from `apps/studio/Dockerfile` | 3001 | Web studio ([guide](../guides/studio.md)) |

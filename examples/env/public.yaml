@@ -1,4 +1,4 @@
 # Environment values for examples/flows/public-api-smoke.flow.yaml.
 # Secrets never go in these files; use CW_SECRET_<NAME> environment variables.
 env:
-  baseUrl: https://jsonplaceholder.typicode.com
+  baseUrl: https://dummyjson.com

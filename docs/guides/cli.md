@@ -67,7 +67,7 @@ When the flow has a `data:` section (or you pass `--data`), the flow runs once p
 ```
 Running Public API user lookup (examples/flows/public-api-users.flow.yaml, 3 data row(s))
 
-Row 1: Leanne (Gwenborough)
+Row 1: Emily Johnson (Phoenix)
   ✓ get_user [API] Read the user 344 ms
   ✓ get_todos [API] Read the user's to-do list 135 ms
   → passed

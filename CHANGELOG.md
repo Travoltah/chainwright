@@ -72,6 +72,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Docker Compose runs the Temporal web UI 2.58.1 (was 2.31.2, whose page stayed blank in current browsers because its security policy blocked its own scripts).
+
 - Studio plain-English editor: saving no longer rewraps long lines, re-flows `>` text, changes the spacing inside inline `{ }` and `[ ]` or before trailing comments, or drops the blank line above a moved step; untouched lines keep their exact text. Rows of fields sit side by side as intended, and the save bar no longer covers the page on phones.
 
 - Docker Compose: the orchestrator no longer gets the API's sign-in settings (added to it by mistake in 4.1).
@@ -83,6 +85,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - OpenAI-compatible servers: a retired model (HTTP 410) now says "... no longer offers model ... Choose another model", and errors include the `detail` of problem+json bodies such as NVIDIA's.
 
 ### Changed
+
+- The public API examples (`public-api-smoke`, `public-api-users`, `examples/env/public.yaml`) use dummyjson.com, whose test data is in English, instead of jsonplaceholder.typicode.com. Environments copied from the old example need `baseUrl: https://dummyjson.com`.
 
 - Docker Compose mounts the flows folder writable for the API (the studio saves tests there); the orchestrator keeps it read-only.
 

@@ -13,7 +13,7 @@ steps:
     channel: api
     request:
       method: POST
-      url: "${env.baseUrl}/posts"
+      url: "${env.baseUrl}/posts/add"
       body: { title: "${title}", body: "Created by Chainwright", userId: 1 }
     extract: { postId: body.id, userId: body.userId }
     assert:
@@ -35,10 +35,9 @@ steps:
     name: List the author's posts and check there are some
     channel: api
     request:
-      url: "${env.baseUrl}/posts"
-      query: { userId: 1 }
+      url: "${env.baseUrl}/posts/user/1"
     retry: { attempts: 2, delay: 1s }
     timeout: 15s
     assert:
       status: 200
-      body[0].userId: 1
+      body.posts[0].userId: 1

@@ -48,7 +48,7 @@ services:
       - "127.0.0.1:7233:7233"
 
   temporal-ui:
-    image: temporalio/ui:2.31.2
+    image: temporalio/ui:2.58.1
     restart: unless-stopped
     environment:
       TEMPORAL_ADDRESS: temporal:7233
