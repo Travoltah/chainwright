@@ -23,6 +23,7 @@ Author options
   --write                 Save the compiled steps into the file (default: show the proposal only)
   --step <id>             Compile only this step (repeatable); also recompiles a step
   --page <url | /path>    Ground web steps in the real page (uses web: settings from --env-file)
+  --explore               Run the earlier steps for real to ground each web step in the page it starts on
   --spec <file>           Ground API steps in an API definition, e.g. openapi.yaml
   --model <id>            Claude model (default claude-opus-5-5)
   --effort <level>        low, medium, high (default), xhigh or max

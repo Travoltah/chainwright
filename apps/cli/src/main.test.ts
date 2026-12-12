@@ -7,8 +7,10 @@ import { join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { CompileResult } from '@chainwright/author';
+import { chromiumInstalled } from '@chainwright/engine';
 import { EXIT, main, secretsFromEnv, type Io } from './main.js';
 
+const browserInstalled = await chromiumInstalled();
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
 
 function fakeIo(cwd: string, env: Record<string, string> = {}): Io & { lines: string[]; errors: string[] } {
@@ -462,6 +464,47 @@ describe('cw', () => {
       const again = { ...fakeIo(dir), makeCompiler: scripted([]).factory };
       assert.equal(await main(['author', 'author.flow.yaml'], again), EXIT.ok);
       assert.match(again.lines.join('\n'), /Nothing to compile/);
+    });
+
+    it('--explore runs the earlier steps and grounds the next web step in the page they reach', { skip: browserInstalled ? false : 'Chromium is not installed' }, async () => {
+      const site = createServer((req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.end(
+          req.url === '/account'
+            ? '<!doctype html><title>Account</title><h1>Your account</h1><button>Close account</button>'
+            : '<!doctype html><title>Start</title><a href="/account">My account</a>',
+        );
+      });
+      await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+      try {
+        const siteUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+        await writeFile(join(dir, 'explore-env.yaml'), `web:\n  baseUrl: ${siteUrl}\n`);
+        await writeFile(
+          join(dir, 'explore.flow.yaml'),
+          [
+            'flow: Explore demo',
+            'id: cli.explore',
+            'steps:',
+            '  - id: open',
+            '    channel: web',
+            '    actions: [{ goto: / }, { click: { role: link, name: My account } }]',
+            '  - id: close',
+            '    channel: web',
+            '    intent: Press the close account button',
+          ].join('\n'),
+        );
+        const script = scripted([{ stepYaml: 'actions: [{ click: { role: button, name: Close account } }]' }]);
+        const io = { ...fakeIo(dir), makeCompiler: script.factory };
+        assert.equal(await main(['author', 'explore.flow.yaml', '--env-file', 'explore-env.yaml', '--explore'], io), EXIT.ok, io.lines.join('\n'));
+        const out = io.lines.join('\n');
+        assert.match(out, /Exploring: earlier steps run for real against http:\/\/127\.0\.0\.1:\d+/);
+        assert.match(out, /Page: Written against http:\/\/127\.0\.0\.1:\d+\/account after running open\./);
+        assert.match(script.asked[0] ?? '', /<page_snapshot url="http:\/\/127\.0\.0\.1:\d+\/account" title="Account">/);
+        assert.match(script.asked[0] ?? '', /button "Close account"/);
+      } finally {
+        site.closeAllConnections();
+        site.close();
+      }
     });
 
     it('returns the incomplete code when the Author asks a question', async () => {

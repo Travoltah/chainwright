@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseFlow } from '@chainwright/flow-schema';
+import { isCompiled, parseFlow, type Flow } from '@chainwright/flow-schema';
 import { authorFlow, mergeProposal } from './author.js';
 import type { CompileRequest, CompileResult, StepCompiler } from './compiler.js';
 
@@ -174,5 +174,64 @@ describe('mergeProposal', () => {
     assert.ok(original);
     assert.throws(() => mergeProposal(original, '- just\n- a list\n'), /must be a YAML mapping/);
     assert.throws(() => mergeProposal(original, 'a: [1'), /not valid YAML/);
+  });
+});
+
+describe('authorFlow with an explorer (ADR 0039)', () => {
+  const TWO_PAGES = `flow: Send money
+id: web.send
+steps:
+  - id: open
+    channel: web
+    intent: Open the home page
+  - id: transfer
+    channel: web
+    intent: Go to Send money
+`;
+
+  it("writes each web step against the explorer's page, seeing the steps compiled before it", async () => {
+    const asked: { id: string; compiled: boolean }[] = [];
+    const explorer = {
+      async pageBefore(flow: Flow, stepId: string) {
+        asked.push({ id: stepId, compiled: flow.steps[0] ? isCompiled(flow.steps[0]) : false });
+        return stepId === 'open'
+          ? { replayed: [] }
+          : { replayed: ['open'], page: { url: 'https://bank.test/home', title: 'Home', snapshot: '- link "Send money"' } };
+      },
+    };
+    const compiler = new ScriptedCompiler([{ stepYaml: 'actions: [{ goto: /home }]' }, { stepYaml: 'actions: [{ click: { role: link, name: Send money } }]' }]);
+    const out = await authorFlow(TWO_PAGES, {
+      compiler,
+      explorer,
+      grounding: { '*': { page: { url: 'https://bank.test/', title: 'Start', snapshot: '- heading "Start"' } } },
+    });
+    assert.deepEqual(asked, [
+      { id: 'open', compiled: false },
+      { id: 'transfer', compiled: true },
+    ]);
+    assert.deepEqual(out.results.map((r) => r.status), ['compiled', 'compiled']);
+    assert.match(out.results[0]?.grounding ?? '', /No earlier step opened a page\. Used the page given instead \(https:\/\/bank\.test\/\)/);
+    assert.equal(out.results[1]?.grounding, 'Written against https://bank.test/home after running open.');
+    const first = compiler.requests[0]?.userText ?? '';
+    const second = compiler.requests[1]?.userText ?? '';
+    assert.match(first, /<page_snapshot url="https:\/\/bank\.test\/"/);
+    assert.match(second, /This is the page the step starts on: the browser reached this page by running the earlier steps/);
+    assert.match(second, /<page_snapshot url="https:\/\/bank\.test\/home" title="Home">\n- link "Send money"/);
+  });
+
+  it('says why a step had no explored page, and never explores other channels', async () => {
+    const asked: string[] = [];
+    const explorer = {
+      async pageBefore(_flow: Flow, stepId: string): Promise<{ replayed: string[]; stopped?: string }> {
+        asked.push(stepId);
+        if (stepId === 'portal') throw new Error('Chromium is not installed\nmore detail');
+        return { replayed: [], stopped: 'Step "x" failed while exploring' };
+      },
+    };
+    const compiler = new ScriptedCompiler([{ stepYaml: PORTAL_YAML }, { stepYaml: 'waitFor: { to: "${data.msisdn}", contains: hi, timeout: 60s }' }]);
+    const out = await authorFlow(FLOW, { compiler, explorer });
+    assert.deepEqual(asked, ['portal'], 'only web steps are explored');
+    assert.equal(out.results[0]?.grounding, 'Exploring failed: Chromium is not installed. No page was available, so element names are guesses.');
+    assert.equal(out.results[1]?.grounding, undefined);
   });
 });

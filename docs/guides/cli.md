@@ -137,6 +137,7 @@ Secret values are masked as `••••` in the step list, JSON output and JUn
 
 Turns plain-English steps (`intent` without channel details) into runnable steps with Claude. Shows a proposal
 by default; `--write` saves it. Options: `--write`, `--step <id>` (repeatable), `--env-file`, `--page <url or /path>`,
+`--explore` (run the earlier steps for real, so each web step is grounded in the page it starts on; ADR 0039),
 `--spec <file>`, `--gateway <url>` (send requests through the [LLM gateway](../operations/llm-gateway.md), which
 chooses the model; reads `CW_GATEWAY_TOKEN`; not with `--provider`, `--model` or `--base-url`), `--project <slug>`
 (with `--gateway`: the project whose token budget the calls count against),

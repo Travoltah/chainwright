@@ -44,3 +44,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0036](0036-parallel-flows.md) | The flows of a suite run in parallel only when the run asks, up to 16 at a time | Accepted |
 | [0037](0037-browser-video-and-trace.md) | Browser videos and Playwright traces are recorded per run, opt-in, and kept as run evidence | Accepted |
 | [0038](0038-stored-run-recordings.md) | Run recordings are stored with the run, in evidence storage, behind the run's read permission | Accepted |
+| [0039](0039-author-explorer.md) | The Author explorer runs a flow's earlier steps to ground each web step in its real page | Accepted |

@@ -468,6 +468,22 @@ export class WebAdapter implements ChannelAdapter {
   }
 
   /**
+   * The page the run's browser session is on now (the Author's explorer, ADR 0039), or undefined when the run has
+   * not opened a browser yet.
+   */
+  async currentPage(runId: string, timeoutMs = 30_000): Promise<{ url: string; title: string; snapshot: string } | undefined> {
+    const s = this.sessions.get(runId);
+    if (!s) return undefined;
+    const { page } = await s;
+    try {
+      await page.waitForLoadState('load', { timeout: timeoutMs }).catch(() => undefined);
+      return { url: page.url(), title: await page.title(), snapshot: await page.locator('body').ariaSnapshot({ timeout: timeoutMs }) };
+    } catch (e) {
+      throw new EngineError(`Could not read the page the browser is on (${page.url()}): ${((e as Error).message ?? String(e)).split('\n')[0]}`);
+    }
+  }
+
+  /**
    * Closes the run's browser session and returns its video and trace when web.video or web.trace keeps them:
    * `on` always, `on-failure` unless `ending` says the run passed.
    */

@@ -20,3 +20,4 @@ export * from './report/junit.js';
 export * from './flow-source.js';
 export * from './secrets.js';
 export * from './query-dataset.js';
+export * from './explorer.js';

@@ -7,9 +7,9 @@ import { basename, resolve } from 'node:path';
 import { authorFlow, createCompiler, type CompilerOptions, type Effort, type Grounding, type StepAuthorResult } from '@chainwright/author';
 import { EFFORTS, PROVIDERS, type ProviderName } from '@chainwright/llm';
 import { CHANNEL_LABELS, parseFlow, type Channel } from '@chainwright/flow-schema';
-import { WebAdapter } from '@chainwright/engine';
+import { FlowExplorer, WebAdapter } from '@chainwright/engine';
 import { loadFlowFile } from './flows.js';
-import { EXIT, UsageError, emptyEnvFile, loadEnvFile, paint, type Io } from './shared.js';
+import { EXIT, UsageError, emptyEnvFile, loadEnvFile, paint, secretsFromEnv, type Io } from './shared.js';
 
 const MAX_SPEC_CHARS = 400_000;
 
@@ -19,6 +19,7 @@ interface AuthorArgs {
   write: boolean;
   envFile?: string;
   page?: string;
+  explore: boolean;
   spec?: string;
   provider?: ProviderName;
   baseUrl?: string;
@@ -31,7 +32,7 @@ interface AuthorArgs {
 }
 
 function parseAuthorArgs(args: string[]): AuthorArgs {
-  const out: AuthorArgs = { file: '', steps: [], write: false, json: false };
+  const out: AuthorArgs = { file: '', steps: [], write: false, explore: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     const value = (what: string): string => {
@@ -43,6 +44,7 @@ function parseAuthorArgs(args: string[]): AuthorArgs {
     else if (a === '--write') out.write = true;
     else if (a === '--env-file') out.envFile = value('a file name');
     else if (a === '--page') out.page = value('a URL or a path such as /login');
+    else if (a === '--explore') out.explore = true;
     else if (a === '--spec') out.spec = value('an API definition file, e.g. openapi.yaml');
     else if (a === '--model') out.model = value('a model id, e.g. claude-opus-5-5');
     else if (a === '--provider') {
@@ -136,6 +138,21 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
   );
 
   if (!opts.json) io.out(`Author: ${paint(io, 1, parsed.flow.flow)} (${opts.file}) with ${compiler.model}`);
+  // Exploring runs the earlier steps for real, with the first data row (ADR 0039).
+  const explorer = opts.explore
+    ? new FlowExplorer({
+        web: envFile.web,
+        databases: envFile.databases,
+        env: envFile.env,
+        data: { ...envFile.data, ...(loaded.rows?.[0] ?? {}) },
+        secrets: secretsFromEnv(io.env),
+      })
+    : undefined;
+  if (explorer && !opts.json) {
+    io.out(
+      paint(io, 33, `Exploring: earlier steps run for real${envFile.web.baseUrl ? ` against ${envFile.web.baseUrl}` : ''} to find each web step's page. Cleanup steps are not run; use a test environment.`),
+    );
+  }
   let outcome;
   try {
     outcome = await authorFlow(source, {
@@ -143,6 +160,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
       stepIds: opts.steps,
       available: { envKeys: Object.keys(envFile.env), dataColumns },
       grounding: { '*': grounding },
+      ...(explorer ? { explorer } : {}),
       onStep: (e) => {
         if (!opts.json && e.type === 'start') io.out(`\n${paint(io, 90, `Compiling ${e.id}…`)}`);
         if (!opts.json && e.type === 'end') printResult(e.result, channelOf.get(e.result.id), io);
@@ -150,6 +168,8 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
     });
   } catch (e) {
     throw new UsageError((e as Error).message);
+  } finally {
+    await explorer?.close();
   }
 
   if (outcome.results.length === 0) {
@@ -185,7 +205,7 @@ function printResult(r: StepAuthorResult, channel: Channel | undefined, io: Io):
     io.out(`${paint(io, 32, '✓')} ${where} compiled${paint(io, 90, `${conf}${r.attempts > 1 ? `, after ${r.attempts} attempts` : ''}`)}`);
     if (r.yaml) io.out(indent(r.yaml, '    '));
     if (r.confidence !== undefined && r.confidence < 0.6) {
-      io.out(`    ${paint(io, 33, 'Low confidence: check the element names against the page, or rerun with --page.')}`);
+      io.out(`    ${paint(io, 33, 'Low confidence: check the element names against the page, or rerun with --page or --explore.')}`);
     }
   } else if (r.status === 'needs_info') {
     io.out(`${paint(io, 33, '?')} ${where} needs information. Add it to the intent, then run cw author again:`);
@@ -194,6 +214,7 @@ function printResult(r: StepAuthorResult, channel: Channel | undefined, io: Io):
     io.out(`${paint(io, 31, '✗')} ${where} could not be compiled${r.attempts ? ` after ${r.attempts} attempt(s)` : ''}:`);
     for (const e of r.errors) io.out(`    ${paint(io, 31, e)}`);
   }
+  if (r.grounding) io.out(`    ${paint(io, 90, `Page: ${r.grounding}`)}`);
   if (r.notes) io.out(`    ${paint(io, 90, `Note: ${r.notes}`)}`);
   for (const w of r.warnings) io.out(`    ${paint(io, 33, `warning: ${w}`)}`);
 }

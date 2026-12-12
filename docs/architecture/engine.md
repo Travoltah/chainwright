@@ -385,6 +385,16 @@ returns what was recorded ([ADR 0037](../adr/0037-browser-video-and-trace.md)).
 
 **Page snapshots.** `WebAdapter.snapshot(url)` opens a page in a fresh session and returns its title and
 accessibility snapshot (roles and accessible names). The AI Author uses it to ground web steps (`cw author --page`).
+`WebAdapter.currentPage(runId)` reads the page a run's session is on now, or returns undefined before the run has
+opened one.
+
+**The Author explorer** (`explorer.ts`, [ADR 0039](../adr/0039-author-explorer.md)). `FlowExplorer.pageBefore(flow,
+stepId)` runs, with `runNextStep` and one `RunState`, every step before `stepId` that it has not run yet, then
+returns the session's current page with secret values masked (plain and URL-encoded). It takes the flow on each
+call, so steps the Author fills in between calls run in their new form. It stops for good at a step without
+channel details or one that does not pass, and returns why (`stopped`). It never records videos or traces;
+`close()` ends the run and closes its adapters without running cleanup steps. `cw author --explore` passes it to
+`authorFlow` as its `PageExplorer`.
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

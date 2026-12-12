@@ -63,10 +63,37 @@ below 0.6. Give it the real thing whenever you can:
 | Option | For | What it does |
 |---|---|---|
 | `--page /login` (or a full URL) | Web and mobile steps | Opens the page (with the `web:` settings from `--env-file`) and gives the Author its accessibility tree: the roles and names a person sees, such as `button "Log in"` and `textbox "Username"` |
+| `--explore` | Web steps after the first page | Runs the flow's earlier steps for real, in one browser, and gives each web step the page it starts on (see below) |
 | `--spec openapi.yaml` | API steps | Gives the Author your API definition (up to 400,000 characters; pass a smaller file with just the endpoints the flow uses if yours is bigger) |
 | `--env-file env/qa.yaml` | All steps | Tells the Author which `env.` names exist, and the `data.` columns your environment provides |
 
 The Author also knows your flow's context values, the dataset's columns, and what each earlier step saves.
+
+### Exploring a flow that visits several pages
+
+`--page` shows the Author one page. In a flow that logs in, opens a menu and fills a form, use `--explore`:
+
+```bash
+cw author flows/portal/send-money.flow.yaml --env-file env/qa.yaml --page /login --explore
+```
+
+Before each web step, the explorer runs every earlier step it has not run yet (any channel, with the first data
+row) in one browser session, then shows the Author the page the browser is on. Steps the Author has just written
+run too, so each page is the one the flow really reaches ([ADR 0039](../adr/0039-author-explorer.md)). `--page`
+still grounds the first web step, before any page is open. Each web step's result says which page it was written
+against:
+
+```text
+✓ open_transfer [Web] compiled confidence 0.92
+    actions: ...
+    Page: Written against https://portal.qa.example/home after running login.
+```
+
+- **Steps run for real** against the environment in `--env-file`, with secrets from `CW_SECRET_*`. Anything they
+  create stays; cleanup steps are not run. Use a test environment.
+- Exploring stops at the first step that cannot run yet (it needs information or failed to compile) or does not
+  pass; later web steps say so and use the `--page` page, or none.
+- Secret values are masked as `••••` in the page before the Author sees it, including in the page's address.
 
 ## 4. Review, then save
 
@@ -111,6 +138,7 @@ answer is added to the sentence and the Author tries again. Nothing is saved unt
 | `--step <id>` | Compile only this step (repeatable) |
 | `--env-file <file>` | Environment file: `env:` names, `data:` defaults and `web:` settings for `--page` |
 | `--page <url or /path>` | Ground web steps in the real page |
+| `--explore` | Run the earlier steps for real to ground each web step in the page it starts on |
 | `--spec <file>` | Ground API steps in an API definition |
 | `--gateway <url>` | Send every request through the [LLM gateway](../operations/llm-gateway.md); it chooses the model. Needs `CW_GATEWAY_TOKEN`, not a provider key |
 | `--api-key-env <NAME>` | With `--provider openai-compatible`: the environment variable holding the key (default `OPENAI_API_KEY`), e.g. `NVIDIA_API_KEY` |

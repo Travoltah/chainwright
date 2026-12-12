@@ -1,0 +1,114 @@
+/**
+ * The Author's explorer (build plan slice 6.8, ADR 0039): runs a flow's earlier steps for real, in one browser
+ * session, so each web step can be written against the page it starts on. The Author asks for the page before each
+ * web step in run order; the explorer runs every step it has not run yet up to that step, then reads the browser's
+ * page. It stops for good at a step that has no channel details yet or does not pass.
+ */
+import { isCompiled, type Flow } from '@chainwright/flow-schema';
+import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
+import type { DatabaseConfig } from './adapters/db.js';
+import { WebAdapter, type WebConfig } from './adapters/web.js';
+import { EngineError } from './errors.js';
+import { Masker } from './mask.js';
+import { runNextStep, startRun, stepsInOrder, type RunState } from './runner.js';
+
+export interface ExplorerOptions {
+  web: WebConfig;
+  databases?: Record<string, DatabaseConfig>;
+  env?: Record<string, unknown>;
+  /** Test data: the environment's data, plus the first dataset row for flows with rows. */
+  data?: Record<string, unknown>;
+  secrets?: Record<string, string>;
+  missingSecretHint?: (name: string) => string;
+  /** Tests: adapters to use instead of the default ones; `web` must be among them. */
+  adapters?: { registry: AdapterRegistry; web: WebAdapter };
+}
+
+/** A page as the Author is shown it: secret values masked. */
+export interface ExploredPage {
+  url: string;
+  title: string;
+  snapshot: string;
+}
+
+export interface Exploration {
+  /** The page the browser is on before the step; missing when no earlier step opened one or exploring stopped. */
+  page?: ExploredPage;
+  /** Ids of the steps run for this call, in order. */
+  replayed: string[];
+  /** Why the explorer could not reach the step, in plain words. */
+  stopped?: string;
+}
+
+export class FlowExplorer {
+  private readonly registry: AdapterRegistry;
+  private readonly web: WebAdapter;
+  private readonly masker: Masker;
+  private state: RunState | undefined;
+  private stopped: string | undefined;
+
+  constructor(private readonly options: ExplorerOptions) {
+    if (options.adapters) {
+      this.registry = options.adapters.registry;
+      this.web = options.adapters.web;
+    } else {
+      // Exploring never records videos or traces.
+      this.web = new WebAdapter({ ...options.web, video: 'off', trace: 'off' });
+      this.registry = createDefaultAdapters({ databases: options.databases ?? {}, secrets: options.secrets ?? {} }).register(this.web);
+    }
+    // Secrets typed into a form can come back in the address, URL-encoded.
+    const values = Object.values(options.secrets ?? {});
+    this.masker = new Masker([...new Set([...values, ...values.map(encodeURIComponent), ...values.map((v) => encodeURIComponent(v).replace(/%20/g, '+'))])]);
+  }
+
+  /**
+   * Runs the steps before `stepId` that have not run yet, then returns the page the browser is on. Steps are run at
+   * most once: ask for steps in run order. `flow` may change between calls as the Author fills in steps; their order
+   * and ids must stay the same.
+   */
+  async pageBefore(flow: Flow, stepId: string): Promise<Exploration> {
+    const order = stepsInOrder(flow);
+    const target = order.findIndex((p) => p.step.id === stepId);
+    if (target < 0) throw new EngineError(`No step with id "${stepId}" in flow ${flow.id}`);
+    if (this.stopped !== undefined) return { replayed: [], stopped: this.stopped };
+    let state = this.state ?? startRun(flow);
+    const replayed: string[] = [];
+    while (state.next < target) {
+      const planned = order[state.next];
+      if (!planned) break;
+      if (!isCompiled(planned.step)) {
+        this.stopped = `Step "${planned.step.id}" has no channel details yet, so the explorer could not go past it.`;
+        break;
+      }
+      const next = await runNextStep(flow, state, {
+        adapters: this.registry,
+        env: this.options.env ?? {},
+        data: this.options.data ?? {},
+        secrets: this.options.secrets ?? {},
+        ...(this.options.missingSecretHint ? { missingSecretHint: this.options.missingSecretHint } : {}),
+      });
+      if (next === null) break;
+      state = next.state;
+      replayed.push(planned.step.id);
+      if (next.result.status !== 'passed') {
+        const why = next.result.message ? `: ${next.result.message.split('\n')[0]}` : '';
+        this.stopped = `Step "${planned.step.id}" ${next.result.status === 'skipped' ? 'was skipped' : next.result.status === 'failed' ? 'failed' : 'did not run'} while exploring${why}`;
+        break;
+      }
+    }
+    this.state = state;
+    if (this.stopped !== undefined) return { replayed, stopped: this.stopped };
+    const page = await this.web.currentPage(state.runId);
+    if (!page) return { replayed };
+    return { replayed, page: { url: this.masker.mask(page.url), title: this.masker.mask(page.title), snapshot: this.masker.mask(page.snapshot) } };
+  }
+
+  /** Closes the browser and every connection the explorer opened. Cleanup steps are not run. */
+  async close(): Promise<void> {
+    try {
+      if (this.state) await this.registry.endRun(this.state.runId);
+    } finally {
+      await this.registry.close();
+    }
+  }
+}

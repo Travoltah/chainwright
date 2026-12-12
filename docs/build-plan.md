@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.8
-- **Last completed:** 6.7b Videos and traces in the API and the studio
+- **Next slice:** 6.8b
+- **Last completed:** 6.8 Author explorer (engine, Author and CLI)
 
 ### Waiting on you
 
@@ -283,7 +283,10 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
   recorded per run in the engine and written by `cw run --evidence`.
 - [x] **6.7b** Videos and traces in the API and the studio: store run recordings with the run's evidence (in-process
   and Temporal), and show or download them on the run page.
-- [ ] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow.
+- [x] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow (engine, Author and
+  `cw author --explore`).
+- [ ] **6.8b** Author explorer in the studio: an "Explore the real pages" choice when the studio runs the Author,
+  running earlier steps with the chosen environment (in the API process or a worker), with the page used shown per step.
 
 ### M7 MVP release 0.1
 

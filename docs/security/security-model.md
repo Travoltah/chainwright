@@ -61,14 +61,17 @@ See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connecti
 [LLM gateway](../operations/llm-gateway.md) routes to with `--gateway`) for each step it compiles: the flow's name, description, context values, every step's id,
 channel, name and intent, the names of values earlier steps save, `env.` key names (not values), dataset column
 names (not rows), names of secrets already used (never values), and, when you ask for them, the page's
-accessibility snapshot (`--page`) and the API definition (`--spec`).
+accessibility snapshot (`--page`), the pages the explorer reaches (`--explore`), and the API definition (`--spec`).
 
-**Never sent:** secret values, environment values, dataset rows, database credentials, run results.
+**Never sent:** secret values, environment values, dataset rows, database credentials, run results. With
+`--explore`, environment values and the first data row are used to run the earlier steps on your machine, and
+whatever the reached page shows is sent.
 
 | Control | Status |
 |---|---|
 | Secret values never leave the machine; the model may only write `${secrets.name}` | Built |
 | Page snapshots and API definitions are wrapped as untrusted data; the model is told to ignore instructions inside them | Built |
+| `--explore` masks secret values (plain and URL-encoded) in the page's address, title and snapshot before sending them; it runs earlier steps against the environment only when asked and says so ([ADR 0039](../adr/0039-author-explorer.md)) | Built |
 | Every proposal is validated like a hand-written step; invalid proposals are never written | Built |
 | Proposals are shown for review by default; `--write` saves them with a comment naming the model, date and confidence | Built |
 | Server-side refusal fallback; declined requests are reported, not hidden | Built |
@@ -76,7 +79,8 @@ accessibility snapshot (`--page`) and the API definition (`--spec`).
 | With `--gateway`, provider keys stay on the LLM gateway; callers hold only the gateway token | Built |
 | The gateway logs task, model, status and tokens per call, never prompts or answers | Built |
 
-Page snapshots contain whatever text the page shows. Point `--page` at test environments with test data.
+Page snapshots contain whatever text the page shows. Point `--page` and `--explore` at test environments with test
+data; exploring also creates whatever the earlier steps create there.
 
 ## AI safety
 

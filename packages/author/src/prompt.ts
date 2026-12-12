@@ -95,7 +95,7 @@ export interface AvailableValues {
 
 export interface Grounding {
   /** Accessibility snapshot of the page the step works on (web steps). */
-  page?: { url: string; title: string; snapshot: string };
+  page?: { url: string; title: string; snapshot: string; reachedBy?: string };
   /** API definition text, e.g. an OpenAPI document (api steps). */
   apiSpec?: { name: string; text: string };
 }
@@ -186,6 +186,7 @@ export function buildStepPrompt({ flow, phase, index, available, grounding }: St
   const isHttp = step.channel === 'api' || step.channel === 'perf';
   if (grounding.page && isUi) {
     lines.push('');
+    if (grounding.page.reachedBy) lines.push(`This is the page the step starts on: ${grounding.page.reachedBy}.`);
     lines.push(`<page_snapshot url="${grounding.page.url}" title="${grounding.page.title.replace(/"/g, "'")}">`);
     lines.push(grounding.page.snapshot);
     lines.push('</page_snapshot>');

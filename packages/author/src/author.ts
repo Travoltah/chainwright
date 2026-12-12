@@ -36,6 +36,23 @@ export interface StepAuthorResult {
   errors: string[];
   /** Validation warnings on the accepted step. */
   warnings: string[];
+  /** Which page a web step was written against, or why it had none, in plain words (with an explorer). */
+  grounding?: string;
+}
+
+/** A page the Author can be shown: its address, title and accessibility snapshot. */
+export interface PageSnapshot {
+  url: string;
+  title: string;
+  snapshot: string;
+}
+
+/**
+ * Runs a flow's earlier steps to find the page a web step starts on (ADR 0039). The engine's FlowExplorer is one.
+ * Called in run order, with the flow as it is so far.
+ */
+export interface PageExplorer {
+  pageBefore(flow: Flow, stepId: string): Promise<{ page?: PageSnapshot; replayed: string[]; stopped?: string }>;
 }
 
 export interface AuthorOptions {
@@ -46,6 +63,11 @@ export interface AuthorOptions {
   available?: Partial<AvailableValues>;
   /** Grounding per step id, or for all steps under "*". */
   grounding?: Record<string, Grounding>;
+  /**
+   * Finds the real page before each web step by running the steps before it (ADR 0039). Its page replaces the
+   * page in `grounding` for that step; when it has none, the `grounding` page is used.
+   */
+  explorer?: PageExplorer;
   /** Tries per step, including corrections after validation errors. Default 2. */
   maxAttempts?: number;
   /** Clock for the comment written above compiled steps (tests). */
@@ -200,10 +222,24 @@ export async function authorFlow(source: string, options: AuthorOptions): Promis
       secretNames: [...new Set([...(options.available?.secretNames ?? []), ...referencedSecretNames(current)])].sort(),
       dataColumns: [...new Set([...(options.available?.dataColumns ?? []), ...referencedDataKeys(current)])].sort(),
     };
-    const grounding = options.grounding?.[id] ?? options.grounding?.['*'] ?? {};
+    let grounding: Grounding = options.grounding?.[id] ?? options.grounding?.['*'] ?? {};
+    let groundingNote: string | undefined;
+    if (options.explorer && loc.step.channel === 'web') {
+      ({ grounding, note: groundingNote } = await explore(options.explorer, current, id, grounding));
+    }
     const userText = buildStepPrompt({ flow: current, phase: loc.phase, index: loc.index, available, grounding });
 
-    const result: StepAuthorResult = { id, phase: loc.phase, status: 'failed', questions: [], notes: '', attempts: 0, errors: [], warnings: [] };
+    const result: StepAuthorResult = {
+      id,
+      phase: loc.phase,
+      status: 'failed',
+      questions: [],
+      notes: '',
+      attempts: 0,
+      errors: [],
+      warnings: [],
+      ...(groundingNote !== undefined ? { grounding: groundingNote } : {}),
+    };
     let previous: CompileResult | undefined;
     let feedback: string | undefined;
 
@@ -262,4 +298,23 @@ export async function authorFlow(source: string, options: AuthorOptions): Promis
   }
 
   return { source: changed ? doc.toString() : source, changed, results };
+}
+
+/** Asks the explorer for the page before a web step; its page wins, else the given page is kept. */
+async function explore(explorer: PageExplorer, flow: Flow, id: string, given: Grounding): Promise<{ grounding: Grounding; note: string }> {
+  const fallback = given.page ? ` Used the page given instead (${given.page.url}).` : ' No page was available, so element names are guesses.';
+  try {
+    const found = await explorer.pageBefore(flow, id);
+    if (found.page) {
+      const ran = found.replayed.length > 0 ? ` after running ${found.replayed.join(', ')}` : '';
+      return {
+        grounding: { ...given, page: { ...found.page, reachedBy: 'the browser reached this page by running the earlier steps of this flow' } },
+        note: `Written against ${found.page.url}${ran}.`,
+      };
+    }
+    if (found.stopped) return { grounding: given, note: `${found.stopped}${fallback}` };
+    return { grounding: given, note: `No earlier step opened a page.${fallback}` };
+  } catch (e) {
+    return { grounding: given, note: `Exploring failed: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}.${fallback}` };
+  }
 }
