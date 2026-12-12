@@ -190,6 +190,21 @@ export interface RunStepsTable {
   flow_step: number | null;
 }
 
+/** The browser videos and Playwright traces of one flow run or data row (ADR 0038). */
+export interface RunRecordingsTable {
+  id: Generated<string>;
+  run_id: string;
+  /** The flow run that recorded them (orchestrated runs); at most one row each. */
+  run_flow_id: string | null;
+  flow_id: string;
+  flow_file: string | null;
+  row_number: number | null;
+  row_label: string | null;
+  /** Evidence entries of kind video and trace, files replaced by their key as in run_steps. */
+  evidence: JSONColumnType<unknown[]>;
+  created_at: CreatedAt;
+}
+
 export interface ApiTokensTable {
   id: Generated<string>;
   name: string;
@@ -270,6 +285,7 @@ export interface Database {
   audit_log: AuditLogTable;
   api_tokens: ApiTokensTable;
   run_flows: RunFlowsTable;
+  run_recordings: RunRecordingsTable;
   schedules: SchedulesTable;
   connector_outbox: ConnectorOutboxTable;
   flow_drafts: FlowDraftsTable;
@@ -284,6 +300,7 @@ export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;
 export type ApiToken = Selectable<ApiTokensTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
+export type RunRecording = Selectable<RunRecordingsTable>;
 export type Schedule = Selectable<SchedulesTable>;
 export type OutboxRow = Selectable<ConnectorOutboxTable>;
 export type FlowDraft = Selectable<FlowDraftsTable>;

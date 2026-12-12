@@ -46,7 +46,7 @@ See [ADR 0011](../adr/0011-read-only-database-steps.md). Also give test connecti
 | Each flow run (and data row) gets its own browser session; no cookies or storage are shared | Built |
 | `ignoreHttpsErrors` is off by default | Built |
 | Screenshots are not masked (image data). Browsers hide password fields; other on-screen data is visible, so use test accounts | Known limit |
-| Browser videos and Playwright traces (`web.video`, `web.trace`) are off by default and not masked. A trace holds every value typed, secrets included, so keep `--evidence` folders where reports are protected ([ADR 0037](../adr/0037-browser-video-and-trace.md)) | Known limit |
+| Browser videos and Playwright traces (`web.video`, `web.trace`) are off by default and not masked. A trace holds every value typed, secrets included, so keep `--evidence` folders where reports are protected ([ADR 0037](../adr/0037-browser-video-and-trace.md)). Runs started through the API keep them in evidence storage, and anyone who can read the run can download them through short-lived links ([ADR 0038](../adr/0038-stored-run-recordings.md)) | Known limit |
 
 ## Identity and access (planned)
 

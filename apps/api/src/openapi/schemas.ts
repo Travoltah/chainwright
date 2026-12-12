@@ -222,7 +222,7 @@ export const Run = z
 
 export const Evidence = z
   .looseObject({
-    kind: z.enum(['request', 'response', 'transcript', 'query', 'message', 'log', 'screenshot']),
+    kind: z.enum(['request', 'response', 'transcript', 'query', 'message', 'log', 'screenshot', 'video', 'trace']),
     label: z.string(),
     content: z.string().describe('Text, masked. Empty for files kept in evidence storage'),
     contentType: z.string().optional(),
@@ -230,14 +230,14 @@ export const Evidence = z
     artifact: z
       .strictObject({ key: z.string(), bytes: z.number().int() })
       .optional()
-      .describe('A screenshot or transcript kept in evidence storage (CW_ARTIFACTS_*)'),
+      .describe('A screenshot, transcript, browser video or Playwright trace kept in evidence storage (CW_ARTIFACTS_*)'),
     download: z
       .strictObject({ url: z.string().describe('Signed link; works without a token until it expires'), expiresAt: Timestamp })
       .nullable()
       .optional()
       .describe('A short-lived download link for the file; null when this API has no evidence storage settings'),
   })
-  .describe('One piece of evidence: a request, response, query, transcript, log or screenshot');
+  .describe('One piece of evidence: a request, response, query, transcript, log, screenshot, browser video or Playwright trace');
 
 export const Step = z
   .strictObject({
@@ -269,7 +269,21 @@ export const RunDefect = z.strictObject({
   error: z.string().nullable().describe('Why it is not filed yet, or why it was given up'),
 });
 
-export const RunDetail = Run.extend({ steps: z.array(Step), defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)') });
+export const Recording = z
+  .strictObject({
+    file: z.string().nullable(),
+    flowId: z.string(),
+    row: z.number().int().nullable(),
+    rowLabel: z.string().nullable(),
+    evidence: z.array(Evidence).describe('Browser videos (WebM) and Playwright traces (zip); never masked, so traces hold typed secrets'),
+  })
+  .describe('What a flow run (or one data row) recorded in the browser, when its environment sets web.video or web.trace (ADR 0038)');
+
+export const RunDetail = Run.extend({
+  steps: z.array(Step),
+  recordings: z.array(Recording).describe('Browser videos and traces, one entry per flow run or data row that kept some'),
+  defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)'),
+});
 
 export const Jira = z.strictObject({
   site: z.string(),

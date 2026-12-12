@@ -19,7 +19,7 @@ import {
   type StepResult,
 } from '@chainwright/engine';
 import { parseDuration, type Flow } from '@chainwright/flow-schema';
-import { finishStoredRun, notifyRun, stepRow, storeEvidence, type ArtifactStore } from '@chainwright/runs';
+import { finishStoredRun, notifyRun, recordingRow, stepRow, storeEvidence, type ArtifactStore } from '@chainwright/runs';
 import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
 import { AdapterPool } from './pool.js';
@@ -320,7 +320,24 @@ export function createActivities(deps: ActivityDeps): Activities {
     },
 
     async endRun(runFlowId: string): Promise<void> {
-      await pool.end(runFlowId);
+      if (!pool.has(runFlowId)) return;
+      const loaded = await loadFlowRun(db, runFlowId);
+      const steps = await db.selectFrom('run_steps').select('status').where('run_flow_id', '=', runFlowId).execute();
+      const passed = flowStatus(steps.map((s) => s.status), false) === 'passed';
+      const recorded = await pool.end(runFlowId, { passed });
+      if (recorded.length === 0) return;
+      // Browser videos and traces (ADR 0038), under keys fixed by the flow run, so a repeated activity overwrites them.
+      const evidence = await storeEvidence(recorded, deps.artifacts, `runs/${loaded.runId}/${runFlowId}/recordings`);
+      await db
+        .insertInto('run_recordings')
+        .values(
+          recordingRow(
+            { runId: loaded.runId, flowId: loaded.flow.id, file: loaded.file, rowNumber: loaded.rowNumber, rowLabel: loaded.rowLabel, runFlowId },
+            evidence,
+          ),
+        )
+        .onConflict((c) => c.column('run_flow_id').doUpdateSet({ evidence: JSON.stringify(evidence) }))
+        .execute();
     },
 
     async finishRun(input) {

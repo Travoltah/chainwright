@@ -3,6 +3,7 @@
  * result becomes a run_steps row, the run summary, and the run's JUnit report rebuilt from stored rows.
  */
 import {
+  BINARY_EVIDENCE,
   combineStatus,
   toJUnitXml,
   type DatasetRunResult,
@@ -16,19 +17,14 @@ import type { Flow } from '@chainwright/flow-schema';
 import type { Db, RunStep } from '@chainwright/store';
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '@chainwright/store';
+import { fileContentType, withoutStorage } from './artifacts.js';
 import { RUN_EVENTS_CHANNEL, type RunProblem, type SuiteRunOutput } from './workflow-api.js';
 
-/** Evidence as stored without evidence storage: screenshots are left out (see storeEvidence for files). */
+/** Evidence as stored without evidence storage: binary files (screenshots, videos, traces) are left out. */
 export function storedEvidence(evidence: Evidence[]): Record<string, unknown>[] {
   return evidence.map((e) =>
-    e.kind === 'screenshot'
-      ? {
-          kind: e.kind,
-          label: e.label,
-          contentType: e.contentType ?? 'image/png',
-          content: '',
-          omitted: 'Screenshots are kept only when evidence storage is set up (CW_ARTIFACTS_ENDPOINT).',
-        }
+    BINARY_EVIDENCE.has(e.kind)
+      ? { kind: e.kind, label: e.label, contentType: fileContentType(e), content: '', omitted: withoutStorage(e.kind) }
       : { ...e },
   );
 }
@@ -69,6 +65,29 @@ export function stepRow(result: StepResult, place: StepPlace, evidence: Record<s
     evidence: JSON.stringify(evidence),
     run_flow_id: place.runFlowId ?? null,
     flow_step: place.flowStep ?? null,
+  };
+}
+
+/** Where a run's recordings came from: a flow (or one data row of it), and its flow run when orchestrated. */
+export interface RecordingPlace {
+  runId: string;
+  flowId: string;
+  file: string | null;
+  rowNumber: number | null;
+  rowLabel: string | null;
+  runFlowId?: string;
+}
+
+/** The run_recordings row for a run's browser videos and traces (ADR 0038). Pass `evidence` from storeEvidence(). */
+export function recordingRow(place: RecordingPlace, evidence: Record<string, unknown>[]) {
+  return {
+    run_id: place.runId,
+    run_flow_id: place.runFlowId ?? null,
+    flow_id: place.flowId,
+    flow_file: place.file,
+    row_number: place.rowNumber,
+    row_label: place.rowLabel,
+    evidence: JSON.stringify(evidence),
   };
 }
 

@@ -5,7 +5,7 @@
  */
 import { CreateBucketCommand, GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { Evidence } from '@chainwright/engine';
+import { BINARY_EVIDENCE, type Evidence } from '@chainwright/engine';
 
 export interface ArtifactSettings {
   /** Where this process reaches the storage, for example http://minio:9000. */
@@ -144,38 +144,60 @@ export class S3ArtifactStore implements ArtifactStore {
 }
 
 /** Evidence kinds kept as files when artifact storage is set up. */
-const FILE_KINDS: ReadonlySet<string> = new Set(['screenshot', 'transcript']);
+const FILE_KINDS: ReadonlySet<string> = new Set(['screenshot', 'transcript', ...BINARY_EVIDENCE]);
 
-const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'text/plain': 'txt', 'application/json': 'json' };
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'text/plain': 'txt',
+  'application/json': 'json',
+  'video/webm': 'webm',
+  'application/zip': 'zip',
+};
+
+const DEFAULT_TYPES: Record<string, string> = { screenshot: 'image/png', video: 'video/webm', trace: 'application/zip' };
+
+/** The content type of a file evidence entry: its own, else the usual one for its kind. */
+export function fileContentType(e: Pick<Evidence, 'kind' | 'contentType'>): string {
+  return e.contentType ?? DEFAULT_TYPES[e.kind] ?? 'text/plain';
+}
+
+/** What a file kind is called in messages. */
+const NAMES: Record<string, string> = { screenshot: 'screenshot', video: 'browser video', trace: 'Playwright trace' };
+
+/** Why a binary file is not kept, when there is no evidence storage. */
+export function withoutStorage(kind: string): string {
+  return kind === 'screenshot'
+    ? 'Screenshots are kept only when evidence storage is set up (CW_ARTIFACTS_ENDPOINT).'
+    : 'Browser videos and traces are kept only when evidence storage is set up (CW_ARTIFACTS_ENDPOINT).';
+}
 
 /** A stored evidence entry: the engine's evidence, with files replaced by their key (`artifact`). */
 export type StoredEvidence = Record<string, unknown>;
 
 /**
- * Evidence as stored in run_steps. With a store, screenshots and transcripts are uploaded under `prefix` and kept
- * as `{ artifact: { key, bytes } }`; without one, screenshots are left out (their content would be too large)
- * and transcripts stay inline. An upload that fails leaves that file out with a message; the step result stands.
+ * Evidence as stored in run_steps and run_recordings. With a store, screenshots, transcripts, videos and traces are
+ * uploaded under `prefix` and kept as `{ artifact: { key, bytes } }`; without one, binary files are left out (their
+ * content would be too large) and transcripts stay inline. An upload that fails leaves that file out with a message;
+ * the step result stands.
  */
 export async function storeEvidence(evidence: Evidence[], store: ArtifactStore | undefined, prefix: string): Promise<StoredEvidence[]> {
   return await Promise.all(
     evidence.map(async (e, index): Promise<StoredEvidence> => {
       if (!FILE_KINDS.has(e.kind)) return { ...e };
-      const contentType = e.contentType ?? (e.kind === 'screenshot' ? 'image/png' : 'text/plain');
+      const binary = BINARY_EVIDENCE.has(e.kind);
+      const contentType = fileContentType(e);
       const base = { kind: e.kind, label: e.label, contentType, content: '' };
-      if (!store) {
-        return e.kind === 'screenshot'
-          ? { ...base, omitted: 'Screenshots are kept only when evidence storage is set up (CW_ARTIFACTS_ENDPOINT).' }
-          : { ...e };
-      }
-      const body = e.kind === 'screenshot' ? Buffer.from(e.content, 'base64') : Buffer.from(e.content, 'utf8');
+      if (!store) return binary ? { ...base, omitted: withoutStorage(e.kind) } : { ...e };
+      const body = binary ? Buffer.from(e.content, 'base64') : Buffer.from(e.content, 'utf8');
       const key = `${prefix}/${index + 1}-${e.kind}.${EXTENSIONS[contentType] ?? 'bin'}`;
       try {
         await store.put(key, body, contentType);
         return { ...base, artifact: { key, bytes: body.length } };
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        return e.kind === 'screenshot'
-          ? { ...base, omitted: `This screenshot could not be stored: ${reason}` }
+        return binary
+          ? { ...base, omitted: `This ${NAMES[e.kind] ?? e.kind} could not be stored: ${reason}` }
           : { ...e, note: `This transcript could not be stored as a file, so it is kept inline: ${reason}` };
       }
     }),

@@ -1,11 +1,12 @@
 export * from './workflow-api.js';
 export { flowLimit, rowLimits, snapshotFlows, snapshotSuite, type FlowSnapshot } from './snapshot.js';
-export { CANCELLED_RUN_MESSAGE, finishStoredRun, notifyRun, stepRow, storedEvidence, storedSuite, summarise, type StepPlace } from './results.js';
+export { CANCELLED_RUN_MESSAGE, finishStoredRun, notifyRun, recordingRow, stepRow, storedEvidence, storedSuite, summarise, type RecordingPlace, type StepPlace } from './results.js';
 export {
   readArtifactSettings,
   S3ArtifactStore,
   storeEvidence,
   withDownloadLinks,
+  withoutStorage,
   type ArtifactLink,
   type ArtifactSettings,
   type ArtifactStore,

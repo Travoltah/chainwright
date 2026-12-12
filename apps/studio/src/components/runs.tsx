@@ -21,6 +21,8 @@ import {
   stepCounts,
   stepStatus,
   viewEvidence,
+  recordingsFor,
+  type Evidence,
   type RunDetail,
   type RunEvent,
   type RunStep,
@@ -118,7 +120,31 @@ function CancelRun({ project, runId }: { project: string; runId: string }) {
 
 const EVENTS = ['run:queued', 'run:started', 'step:start', 'step:end', 'run:finished'] as const;
 
-function StepDetail({ step }: { step: RunStep }) {
+function EvidenceFigure({ evidence }: { evidence: Evidence }) {
+  const v = viewEvidence(evidence);
+  return (
+    <figure className="evidence">
+      <figcaption>
+        <b>{v.label}</b> <span className="hint">{v.kind}</span>
+        {v.link ? (
+          <a className="hint" href={v.link} target="_blank" rel="noreferrer">
+            {v.kind === 'trace' ? 'Download trace' : 'Open file'}
+          </a>
+        ) : null}
+      </figcaption>
+      {v.image ? (
+        // eslint-disable-next-line @next/next/no-img-element -- signed links from evidence storage
+        <img src={v.image} alt={`Screenshot: ${v.label}`} loading="lazy" />
+      ) : null}
+      {v.video ? <video src={v.video} controls preload="metadata" aria-label={`Video: ${v.label}`} /> : null}
+      {v.text !== undefined ? <pre className="code">{v.text}</pre> : null}
+      {v.note ? <p className="hint">{v.note}</p> : null}
+      {v.missing ? <p className="hint">{v.missing}</p> : null}
+    </figure>
+  );
+}
+
+function StepDetail({ step, recordings }: { step: RunStep; recordings: Evidence[] }) {
   const status = stepStatus(step.status);
   const values = Object.entries(step.extracted);
   return (
@@ -195,30 +221,22 @@ function StepDetail({ step }: { step: RunStep }) {
           <p className="hint">This step kept no evidence.</p>
         ) : (
           <div className="stack">
-            {step.evidence.map((e, i) => {
-              const v = viewEvidence(e);
-              return (
-                <figure className="evidence" key={i}>
-                  <figcaption>
-                    <b>{v.label}</b> <span className="hint">{v.kind}</span>
-                    {v.link ? (
-                      <a className="hint" href={v.link} target="_blank" rel="noreferrer">
-                        Open file
-                      </a>
-                    ) : null}
-                  </figcaption>
-                  {v.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- signed links from evidence storage
-                    <img src={v.image} alt={`Screenshot: ${v.label}`} loading="lazy" />
-                  ) : null}
-                  {v.text !== undefined ? <pre className="code">{v.text}</pre> : null}
-                  {v.missing ? <p className="hint">{v.missing}</p> : null}
-                </figure>
-              );
-            })}
+            {step.evidence.map((e, i) => (
+              <EvidenceFigure evidence={e} key={i} />
+            ))}
           </div>
         )}
       </section>
+      {recordings.length > 0 ? (
+        <section aria-label="Browser recording">
+          <h3 className="phase">Browser recording of this test{step.row !== null ? ' (this data row)' : ''}</h3>
+          <div className="stack">
+            {recordings.map((e, i) => (
+              <EvidenceFigure evidence={e} key={i} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -336,7 +354,7 @@ export function RunView({ start, project, canCancel }: { start: RunDetail; proje
       </section>
 
       <section className="card" aria-label="Step details">
-        {step ? <StepDetail step={step} /> : <p className="hint">Choose a step to see what happened.</p>}
+        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} /> : <p className="hint">Choose a step to see what happened.</p>}
       </section>
 
       <aside className="card summary" aria-label="Run summary">

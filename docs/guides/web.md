@@ -162,8 +162,14 @@ npx playwright-core show-trace reports/evidence/portal-login/run-2-playwright-tr
 to step through every action with the page, network requests and console as they were. If a step times out, the
 run's later web steps start a new browser session, so there can be two of each ("Browser video 1", "2").
 
-Recording makes runs a little slower; `on-failure` records every run to keep the ones that fail. Runs started from
-the studio or the API do not keep recordings yet (build plan slice 6.7b).
+Recording makes runs a little slower; `on-failure` records every run to keep the ones that fail.
+
+Runs started from the studio, the API, a schedule or a pull request check keep their recordings in evidence storage
+([ADR 0038](../adr/0038-stored-run-recordings.md)). On the studio's run page, choose any step of the test: the video
+plays under the step, and **Download trace** gets the trace, which you can open at
+[trace.playwright.dev](https://trace.playwright.dev) (the file stays in your browser) or with `npx playwright-core
+show-trace`. The API returns them as `recordings` in `GET /v1/runs/:runId`. Without evidence storage
+(`CW_ARTIFACTS_ENDPOINT`), recordings are not kept and the run page says so.
 
 ## Secrets and screenshots
 
@@ -172,4 +178,4 @@ Validation warns when a literal value is typed into a field labelled password, P
 Screenshots are images and cannot be masked: browsers hide password fields, but anything else on screen is
 visible in them. Videos are the same. **Traces hold every value typed, including secrets**, because Playwright
 records each action's input. Use test accounts and test data, and keep evidence folders where your test reports are
-protected.
+protected. Recordings kept by the API can be downloaded by anyone who can read the run.

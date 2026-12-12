@@ -60,6 +60,34 @@ describe('evidence files', () => {
     assert.equal(stored[2]?.['content'], 'CON Welcome\n1. Balance', 'the transcript stays inline');
   });
 
+  it('uploads browser videos and Playwright traces as files, or says why they are not kept', async () => {
+    const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2]);
+    const zip = Buffer.from('PK\x03\x04trace');
+    const recordings: Evidence[] = [
+      { kind: 'video', label: 'Browser video', content: webm.toString('base64'), contentType: 'video/webm' },
+      { kind: 'trace', label: 'Playwright trace', content: zip.toString('base64') },
+    ];
+    const store = new MemoryStore();
+    const stored = await storeEvidence(recordings, store, 'runs/r1/recordings/1');
+    assert.deepEqual(stored[0]?.['artifact'], { key: 'runs/r1/recordings/1/1-video.webm', bytes: webm.length });
+    assert.deepEqual(stored[1], {
+      kind: 'trace',
+      label: 'Playwright trace',
+      contentType: 'application/zip',
+      content: '',
+      artifact: { key: 'runs/r1/recordings/1/2-trace.zip', bytes: zip.length },
+    });
+    assert.deepEqual(store.files.get('runs/r1/recordings/1/1-video.webm'), { body: webm, contentType: 'video/webm' });
+    assert.deepEqual(store.files.get('runs/r1/recordings/1/2-trace.zip')?.body, zip);
+
+    const without = await storeEvidence(recordings, undefined, 'p');
+    assert.equal(without[0]?.['content'], '');
+    assert.match(String(without[0]?.['omitted']), /Browser videos and traces are kept only when evidence storage is set up/);
+    store.fail = true;
+    const failed = await storeEvidence(recordings, store, 'p');
+    assert.match(String(failed[1]?.['omitted']), /This Playwright trace could not be stored: storage is down/);
+  });
+
   it('adds short-lived download links to stored files only', async () => {
     const stored = await storeEvidence(evidence, new MemoryStore(), 'runs/r1/step-2');
     const linked = (await withDownloadLinks(stored, new MemoryStore())) as Record<string, unknown>[];

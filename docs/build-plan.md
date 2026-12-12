@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.7b
-- **Last completed:** 6.7 Video and trace recording for web steps (engine and CLI)
+- **Next slice:** 6.8
+- **Last completed:** 6.7b Videos and traces in the API and the studio
 
 ### Waiting on you
 
@@ -281,7 +281,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
   forms, and the setting shown on runs (the studio has no schedule forms; schedules take it through the API).
 - [x] **6.7** Video and Playwright trace recording for web steps: `web.video` and `web.trace` (off, on-failure, on),
   recorded per run in the engine and written by `cw run --evidence`.
-- [ ] **6.7b** Videos and traces in the API and the studio: store run recordings with the run's evidence (in-process
+- [x] **6.7b** Videos and traces in the API and the studio: store run recordings with the run's evidence (in-process
   and Temporal), and show or download them on the run page.
 - [ ] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow.
 

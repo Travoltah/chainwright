@@ -80,8 +80,18 @@ export interface StepView {
   evidence: unknown[];
 }
 
+/** The browser videos and Playwright traces of one flow run or data row (ADR 0038). */
+export interface RecordingView {
+  file: string | null;
+  flowId: string;
+  row: number | null;
+  rowLabel: string | null;
+  evidence: unknown[];
+}
+
 export interface RunDetail extends RunView {
   steps: StepView[];
+  recordings: RecordingView[];
   /** The Jira issues the run filed for its failing tests (slice 5.5); empty when the project has no Jira link. */
   defects: RunDefect[];
 }
@@ -336,7 +346,17 @@ export class RunsController {
     const views = await Promise.all(
       steps.map(async (s) => ({ ...stepView(s), evidence: (await withDownloadLinks(s.evidence, this.artifacts ?? undefined)) as unknown[] })),
     );
-    return { ...runView(run, slug), steps: views, defects: await runDefects(this.db, run.id) };
+    const recorded = await this.db.selectFrom('run_recordings').selectAll().where('run_id', '=', run.id).orderBy('created_at').orderBy('id').execute();
+    const recordings = await Promise.all(
+      recorded.map(async (r) => ({
+        file: r.flow_file,
+        flowId: r.flow_id,
+        row: r.row_number,
+        rowLabel: r.row_label,
+        evidence: (await withDownloadLinks(r.evidence, this.artifacts ?? undefined)) as unknown[],
+      })),
+    );
+    return { ...runView(run, slug), steps: views, recordings, defects: await runDefects(this.db, run.id) };
   }
 
   @Get(':runId/junit')

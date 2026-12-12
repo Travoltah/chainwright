@@ -201,7 +201,9 @@ Starting a run opens it. The run page updates live while the run goes on, with n
 - **The chosen step** (the first failure opens by itself): its message, each check with what was expected and what
   came back, the values it saved for later steps, and its evidence: requests and responses (JSON laid out to
   read), queries, transcripts, logs and screenshots. Screenshots and transcripts come from evidence storage
-  through short-lived links; without storage settings the page says so.
+  through short-lived links; without storage settings the page says so. When the environment records web runs
+  (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
+  **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
 - **The summary**: the result, counts, environment, what ran, who started it and how long it took. While the run
   goes on, Runners and above can **Cancel run** (the running step stops, cleanup steps still run, the rest are
   skipped). When it has finished, **Download JUnit report**.

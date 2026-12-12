@@ -196,7 +196,7 @@ table.flows td { overflow-wrap: anywhere; }
 .stack.wide { gap: 14px; }
 figure.evidence { margin: 0; display: grid; gap: 6px; }
 figure.evidence figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-figure.evidence img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+figure.evidence img, figure.evidence video { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 figure.evidence pre.code { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1180px) { .runlayout { grid-template-columns: minmax(0, 1fr); } .runlayout .summary { order: -1; } }
 

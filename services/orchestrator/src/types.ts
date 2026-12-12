@@ -125,7 +125,7 @@ export interface FlowActivities {
 /** Activities on the channel queues (and the flows queue, for steps whose browser was lost). */
 export interface StepActivities {
   runStep(input: StepInput): Promise<StepReport>;
-  /** Closes the run's browser on the worker that holds it. */
+  /** Closes the run's browser on the worker that holds it, storing its videos and traces (ADR 0038). */
   endRun(runFlowId: string): Promise<void>;
 }
 

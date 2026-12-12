@@ -371,6 +371,13 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   (`CW_ARTIFACTS_LINK_SECONDS`, default 15 minutes). Links are made when the run is read and never stored.
   Without storage settings, screenshots are left out with a message saying how to turn storage on; an upload
   that fails leaves that file out with the reason, and the step result stands.
+- **Run recordings** (built in slice 6.7b, [ADR 0038](../adr/0038-stored-run-recordings.md)): browser videos and
+  Playwright traces (`web.video`, `web.trace`) belong to a flow run or data row, not a step. They are uploaded the
+  same way and kept in `run_recordings`, one row per flow run or data row that kept any: by the in-process executor
+  when the flow finishes, and by the orchestrator's `endRun` activity on the worker that holds the browser, which
+  first reads whether the flow run passed (for `on-failure`). `GET /v1/runs/:runId` returns them as `recordings`
+  (`file`, `flowId`, `row`, `rowLabel`, `evidence`) with download links. Without storage they are left out with a
+  message.
 - Run status `error` means Chainwright, not the system under test, stopped the run; `message` says why. When
   the API starts, runs still `queued` or `running` from before are marked `error` ("The API restarted while
   this run was in progress"). When the API stops normally, it waits for running flows to finish first.
@@ -506,6 +513,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0008_flow_drafts` (slice 5.3) adds `flow_drafts`, each person's open pull request per flow file ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
 `0009_pull_request_checks` (slice 5.4) adds `projects.repo_checks` and `runs.trigger_key`, `trigger_details`, `report_to` and `reported_at` ([ADR 0032](../adr/0032-pull-request-checks.md)).
 `0010_jira_defects` (slice 5.5) adds `projects.jira` and `runs.defects_at` ([ADR 0033](../adr/0033-jira-defects.md)).
+`0011_run_recordings` (slice 6.7b) adds `run_recordings` ([ADR 0038](../adr/0038-stored-run-recordings.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -519,6 +527,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
+| `run_recordings` | `id`, `run_id`, `run_flow_id` (unique), `flow_id`, `flow_file`, `row_number`, `row_label`, `evidence` (jsonb), `created_at` | Browser videos and traces of one flow run or data row, as evidence entries with file keys; deleted with the run |
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
 | `connector_outbox` | `id`, `connector`, `operation`, `idempotency_key` (unique per connector), `project_id`, `payload` (jsonb), `status`, `attempts`, `max_attempts`, `next_attempt_at`, `locked_until`, `last_error`, `result` (jsonb), timestamps, `delivered_at` | One write to an outside service. `status`: `pending`, `delivering`, `delivered`, `dead`. Written and delivered by `packages/connector-sdk`; deleted with its project |
 | `flow_drafts` | `id`, `project_id`, `actor`, `file` (unique together), `repo_owner`, `repo_name`, `base_branch`, `branch`, `pr_number`, `pr_url`, timestamps | A person's pull request for one flow file of a linked project (ADR 0031); replaced when that pull request is merged or closed and they save again; deleted with its project |

@@ -2,7 +2,7 @@
  * Adapters kept alive between steps on one worker, so a run's browser session survives from one web step to
  * the next (ADR 0017, decision 7). Other channels create adapters per step and do not use the pool.
  */
-import type { AdapterRegistry } from '@chainwright/engine';
+import type { AdapterRegistry, Evidence, RunEnding } from '@chainwright/engine';
 
 interface Entry {
   adapters: AdapterRegistry;
@@ -33,13 +33,16 @@ export class AdapterPool {
     return this.entries.has(runFlowId);
   }
 
-  /** Ends the run's per-run state (the browser) and closes its adapters. */
-  async end(runFlowId: string): Promise<void> {
+  /**
+   * Ends the run's per-run state (the browser) and closes its adapters. Returns the run's recordings (browser videos
+   * and traces, ADR 0037) that `ending` says to keep.
+   */
+  async end(runFlowId: string, ending?: RunEnding): Promise<Evidence[]> {
     const entry = this.entries.get(runFlowId);
-    if (!entry) return;
+    if (!entry) return [];
     this.entries.delete(runFlowId);
     try {
-      await entry.adapters.endRun(runFlowId);
+      return await entry.adapters.endRun(runFlowId, ending);
     } finally {
       await entry.adapters.close();
     }
@@ -47,12 +50,13 @@ export class AdapterPool {
 
   async closeAll(): Promise<void> {
     clearInterval(this.sweeper);
-    await Promise.allSettled([...this.entries.keys()].map((id) => this.end(id)));
+    await Promise.allSettled([...this.entries.keys()].map(async (id) => await this.end(id)));
   }
 
   private async sweep(): Promise<void> {
     const now = Date.now();
     for (const [id, entry] of this.entries) {
+      // Recordings of a run whose workflow stopped asking for it are dropped.
       if (now - entry.lastUsed > this.idleMs) await this.end(id).catch(() => undefined);
     }
   }

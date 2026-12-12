@@ -17,7 +17,7 @@ export interface Assertion {
 }
 
 export interface Evidence {
-  kind: 'request' | 'response' | 'transcript' | 'query' | 'message' | 'log' | 'screenshot';
+  kind: 'request' | 'response' | 'transcript' | 'query' | 'message' | 'log' | 'screenshot' | 'video' | 'trace';
   label: string;
   content: string;
   contentType?: string;
@@ -90,8 +90,19 @@ export function startedBy(run: Pick<Run, 'trigger' | 'createdBy' | 'pullRequest'
   return run.createdBy.replace(/^user:/, '');
 }
 
+/** The browser videos and Playwright traces of one flow run or data row (ADR 0038). */
+export interface Recording {
+  file: string | null;
+  flowId: string;
+  row: number | null;
+  rowLabel: string | null;
+  evidence: Evidence[];
+}
+
 export interface RunDetail extends Run {
   steps: RunStep[];
+  /** Browser videos and traces (ADR 0038); missing from older APIs. */
+  recordings?: Recording[];
   /** Jira issues filed for the run's failing tests (ADR 0033); missing from older APIs. */
   defects?: RunDefect[];
 }
@@ -267,8 +278,12 @@ export interface EvidenceView {
   text?: string;
   /** An image to show: a signed link, or the inline image. */
   image?: string;
+  /** A video to play: a signed link. */
+  video?: string;
   /** A link to download the file. */
   link?: string;
+  /** How to use the file. */
+  note?: string;
   /** Why the file is not available. */
   missing?: string;
 }
@@ -282,11 +297,31 @@ export function viewEvidence(e: Evidence): EvidenceView {
     if (e.content && /^image\//.test(e.contentType ?? 'image/png')) return { ...base, image: `data:${e.contentType ?? 'image/png'};base64,${e.content}` };
     return { ...base, missing: 'The screenshot is not available. Evidence storage may not be set up (CW_ARTIFACTS_*).' };
   }
+  if (e.kind === 'video' || e.kind === 'trace') {
+    if (!e.download?.url) {
+      return {
+        ...base,
+        missing: e.artifact
+          ? 'The file is kept in evidence storage, but this API cannot make download links.'
+          : 'The recording is not available. Evidence storage may not be set up (CW_ARTIFACTS_*).',
+      };
+    }
+    return e.kind === 'video' ? { ...base, video: e.download.url, link: e.download.url } : { ...base, link: e.download.url, note: TRACE_NOTE };
+  }
   if (e.artifact) {
     if (e.download?.url) return { ...base, link: e.download.url, ...(e.content ? { text: e.content } : {}) };
     return { ...base, missing: 'The file is kept in evidence storage, but this API cannot make download links.' };
   }
   return { ...base, text: pretty(e.content, e.contentType) };
+}
+
+/** How to open a Playwright trace. */
+export const TRACE_NOTE =
+  'Download the trace and open it at trace.playwright.dev (the file stays in your browser) or with npx playwright show-trace. It shows every action with the page, network and console. Values typed from secrets are in it, so share it with care.';
+
+/** The recordings of the flow run (or data row) a step belongs to. */
+export function recordingsFor(run: Pick<RunDetail, 'recordings'>, step: Pick<RunStep, 'file' | 'flowId' | 'row'>): Evidence[] {
+  return (run.recordings ?? []).filter((r) => r.flowId === step.flowId && r.file === step.file && r.row === step.row).flatMap((r) => r.evidence);
 }
 
 function pretty(text: string, contentType: string | undefined): string {

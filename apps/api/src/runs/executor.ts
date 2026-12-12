@@ -13,10 +13,11 @@ import {
   toJUnitXml,
   type SecretProvider,
   type SuiteEntry,
+  type SuiteFlowResult,
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import { CANCELLED_RUN_MESSAGE, resolveQueryRows, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
+import { CANCELLED_RUN_MESSAGE, recordingRow, resolveQueryRows, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -208,6 +209,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
             running.set(e.index, { parallel: flowsAtOnce > 1 || Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows?.length ?? 1) > 1 });
           } else {
             running.delete(e.index);
+            this.queueRecordings(job.runId, e.index, e.result, queue);
           }
         },
         onEvent: (e, ref, flow) => {
@@ -258,6 +260,22 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     await writes;
     if (writeError !== undefined) throw writeError;
     return { suite, steps: position };
+  }
+  /** Stores the browser videos and traces of a finished flow (each of its data rows), when it recorded any (ADR 0038). */
+  private queueRecordings(runId: string, index: number, flow: SuiteFlowResult, queue: (work: () => Promise<unknown>) => void): void {
+    const runs = 'rows' in flow.result ? flow.result.rows.map((r) => ({ row: r.row, label: r.label, result: r.result })) : [{ row: null, label: null, result: flow.result }];
+    for (const { row, label, result } of runs) {
+      const recorded = result.evidence ?? [];
+      if (recorded.length === 0) continue;
+      queue(async () => {
+        const prefix = `runs/${runId}/recordings/flow-${index + 1}${row === null ? '' : `-row-${row}`}`;
+        const evidence = await storeEvidence(recorded, this.artifacts ?? undefined, prefix);
+        await this.db
+          .insertInto('run_recordings')
+          .values(recordingRow({ runId, flowId: flow.flowId, file: flow.file, rowNumber: row, rowLabel: label }, evidence))
+          .execute();
+      });
+    }
   }
 }
 

@@ -22,7 +22,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Control-plane API service (NestJS): tokens, projects, environments, flows, runs, live events, secrets folder, OpenAPI ([API guide](guides/api.md))
 - [x] Temporal orchestrator calling the engine: one activity per step, runs that survive restarts, cancellation, durable waits, evidence files in S3 storage, schedules
 - [x] Web channel (Playwright): actions, people-style targets, page checks, session per run, screenshots and transcripts, `--evidence`, `--headed`
-- [ ] Video and trace recording for web steps
+- [x] Video and trace recording for web steps
 - [x] AI Author: compile plain-English intents into validated steps with Claude (`cw author`), grounded by page snapshots and API definitions
 - [ ] Author explorer: replay earlier steps to ground multi-page web flows on every page
 - [x] LLM gateway with PII redaction, budgets, audit log and pluggable providers

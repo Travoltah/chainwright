@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -106,6 +106,35 @@ describe('evidence (done when)', () => {
     });
     assert.match(viewEvidence({ kind: 'screenshot', label: 's', content: '', omitted: 'Evidence storage is not set up.' }).missing ?? '', /not set up/);
     assert.match(viewEvidence({ kind: 'screenshot', label: 's', content: '', artifact: { key: 'k', bytes: 1 }, download: null }).missing ?? '', /not available/);
+  });
+
+  it('plays browser videos and offers traces for download, with how to open them', () => {
+    const download = { url: 'https://evidence/r1/v.webm?sig', expiresAt: '' };
+    assert.deepEqual(viewEvidence({ kind: 'video', label: 'Browser video', content: '', artifact: { key: 'v', bytes: 9 }, download }), {
+      kind: 'video',
+      label: 'Browser video',
+      video: download.url,
+      link: download.url,
+    });
+    const trace = viewEvidence({ kind: 'trace', label: 'Playwright trace', content: '', artifact: { key: 't', bytes: 9 }, download });
+    assert.equal(trace.link, download.url);
+    assert.equal(trace.note, TRACE_NOTE);
+    assert.match(TRACE_NOTE, /trace\.playwright\.dev/);
+    assert.match(viewEvidence({ kind: 'video', label: 'v', content: '', omitted: 'Browser videos and traces are kept only when evidence storage is set up.' }).missing ?? '', /evidence storage/);
+    assert.match(viewEvidence({ kind: 'trace', label: 't', content: '', artifact: { key: 't', bytes: 1 }, download: null }).missing ?? '', /cannot make download links/);
+  });
+
+  it("finds the recordings of a step's test and data row", () => {
+    const video = { kind: 'video' as const, label: 'Browser video', content: '' };
+    const run = {
+      recordings: [
+        { file: 'login.flow.yaml', flowId: 'login', row: 1, rowLabel: 'first', evidence: [video] },
+        { file: 'login.flow.yaml', flowId: 'login', row: 2, rowLabel: 'second', evidence: [{ ...video, label: 'Row 2 video' }] },
+      ],
+    };
+    assert.deepEqual(recordingsFor(run, { file: 'login.flow.yaml', flowId: 'login', row: 2 }).map((e) => e.label), ['Row 2 video']);
+    assert.deepEqual(recordingsFor(run, { file: 'other.flow.yaml', flowId: 'other', row: null }), []);
+    assert.deepEqual(recordingsFor({}, { file: 'login.flow.yaml', flowId: 'login', row: 1 }), []);
   });
 
   it('pretty-prints JSON in requests and responses, and leaves other text alone', () => {
