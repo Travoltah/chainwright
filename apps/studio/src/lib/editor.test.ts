@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { applyDraft, checkDraft, fileFor, flowIdFor, newFlowSource, newKey, readDraft, stepIdFor, withAnswer, type EditorDraft, type EditorStep } from './editor.ts';
+import { applyDraft, authorBody, checkDraft, fileFor, flowIdFor, newFlowSource, newKey, readDraft, stepIdFor, withAnswer, type EditorDraft, type EditorStep } from './editor.ts';
 
 const SOURCE = [
   '# Agent cash-out: the reference flow.',
@@ -153,5 +153,13 @@ describe('plain-English editor (done when, logic)', () => {
     assert.match(problems['name'] ?? '', /Give the test a name/);
     assert.match(problems[last?.key ?? ''] ?? '', /Write what this step should do/);
     assert.equal(withAnswer('Check the balance went down by the fee.', 'use the tariff table fee'), 'Check the balance went down by the fee. Use the tariff table fee.');
+  });
+
+  it('asks the Author for one step, exploring only with an environment (slice 6.8b)', () => {
+    const base = { file: 'web/send.flow.yaml', content: 'flow: X\n', stepId: 'open' };
+    assert.deepEqual(authorBody(base), { file: 'web/send.flow.yaml', content: 'flow: X\n', stepIds: ['open'] });
+    assert.deepEqual(authorBody({ ...base, environment: 'qa', explore: true }), { file: 'web/send.flow.yaml', content: 'flow: X\n', stepIds: ['open'], environment: 'qa', explore: true });
+    assert.deepEqual(authorBody({ ...base, environment: 'qa', explore: false }), { file: 'web/send.flow.yaml', content: 'flow: X\n', stepIds: ['open'], environment: 'qa' });
+    assert.equal('explore' in authorBody({ ...base, explore: true }), false, 'no environment, no exploring');
   });
 });

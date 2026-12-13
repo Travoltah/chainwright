@@ -146,6 +146,14 @@ Authors, Admins and Owners write tests without YAML ([ADR 0027](../adr/0027-stud
    English, one step at a time, through the AI gateway. Choose the environment whose setting names it may use. Each
    step then shows **Written** (with how sure the Author is, its notes, and what it wrote), **The Author has a
    question**, or why it could not write the step.
+
+   Tick **Explore the real pages** for a web test that visits several pages, such as log in, open a menu, fill a
+   form. Before writing each web step, the API runs the earlier steps for real against the chosen environment
+   (with its secrets) and shows the Author the page the browser reaches, so element names come from the real page
+   ([ADR 0040](../adr/0040-studio-explores-in-the-api.md)). Each written step then shows **Page used:** with that
+   page, or why there was none (for example, an earlier step still has a question). The earlier steps run again
+   for every step the Author writes, and cleanup steps are not run, so anything they create stays: use a test
+   environment. Secret values are masked before the Author sees the page.
 5. **Answer questions** in the box under the step: the answer is added to the sentence and the Author tries again.
 6. **Save test.** Nothing is saved before this. Saving checks the test is valid and refuses to overwrite a change
    someone else made since you opened it (reload to see theirs).

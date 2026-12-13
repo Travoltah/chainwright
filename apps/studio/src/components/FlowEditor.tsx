@@ -9,6 +9,7 @@ import {
   applyDraft,
   CHANNELS,
   checkDraft,
+  EXPLORE_NOTE,
   fileFor,
   flowIdFor,
   newKey,
@@ -74,6 +75,8 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
   const [pr, setPr] = useState<PullRequestRef | null>(pullRequest);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [environment, setEnvironment] = useState(environments[0] ?? '');
+  // Run the earlier steps against the environment so web steps are written against real pages (ADR 0039).
+  const [explore, setExplore] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -156,8 +159,9 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
     let model = '';
     for (const [i, id] of ids.entries()) {
       const step = d.steps.find((s) => s.id === id);
-      setBusy(`The Author is writing step ${i + 1} of ${ids.length}: ${step?.sentence ?? id}`);
-      const answer = await authorStep({ project, file: target, content, stepId: id, ...(environment ? { environment } : {}) });
+      const exploring = explore && environment ? ' (running the earlier steps to find its page)' : '';
+      setBusy(`The Author is writing step ${i + 1} of ${ids.length}${exploring}: ${step?.sentence ?? id}`);
+      const answer = await authorStep({ project, file: target, content, stepId: id, ...(environment ? { environment, explore } : {}) });
       if (!answer.ok) {
         setMessage({ tone: 'problem', text: answer.problem });
         break;
@@ -390,6 +394,7 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
                         />
                       </details>
                     </div>
+                    {result?.grounding ? <p className="hint grounding">Page used: {result.grounding}</p> : null}
                     {result?.notes ? <p className="hint">{result.notes}</p> : null}
                     {result?.status === 'needs_info' ? (
                       <div className="question">
@@ -460,6 +465,11 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
                   </select>
                 </label>
               ) : null}
+              {environments.length > 0 ? (
+                <label className="check" title={EXPLORE_NOTE}>
+                  <input type="checkbox" checked={explore} onChange={(e) => setExplore(e.target.checked)} /> Explore the real pages
+                </label>
+              ) : null}
               <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => askAuthor()}>
                 Ask the Author to write the steps
               </button>
@@ -480,7 +490,8 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
           ) : null}
         </div>
         <p className="hint">
-          The Author writes each step through the AI gateway; check what it wrote before saving. {saveHint(saved?.file, linked, pr)}
+          The Author writes each step through the AI gateway; check what it wrote before saving.
+          {explore && environment ? ` Exploring "${environment}": ${EXPLORE_NOTE}` : ''} {saveHint(saved?.file, linked, pr)}
           {pr ? (
             <>
               {' '}

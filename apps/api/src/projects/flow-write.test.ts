@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { CompileRequest, CompileResult, StepCompiler } from '@chainwright/author';
+import { chromiumInstalled, type SecretProvider } from '@chainwright/engine';
 import { authorDraft } from './author-draft.js';
 import { hashOf, writeFlowSource } from './flow-file.js';
 
@@ -117,5 +120,76 @@ describe('saving flows from the studio', () => {
     assert.deepEqual(one.results.map((r) => r.id), ['pay'], 'one step at a time');
     await assert.rejects(authorDraft(folder, root, { file: 'x.flow.yaml', content: DRAFT, stepIds: ['nope'] }, { envKeys: [], secretNames: [] }, new ScriptedCompiler()), (e: Error & { status?: number }) => e.status === 400 && /No step with id "nope"/.test(e.message));
     await assert.rejects(authorDraft(folder, root, { file: 'x.flow.yaml', content: 'flow: X\nsteps: 3\n' }, { envKeys: [], secretNames: [] }, new ScriptedCompiler()), (e: Error & { status?: number }) => e.status === 400 && /Fix the flow's errors/.test(e.message));
+  });
+
+  it('explores the earlier steps with the environment, so a web step is written against its real page (slice 6.8b)', async (t) => {
+    if (!(await chromiumInstalled())) return t.skip('Chromium is not installed');
+    const SECRET = 'hunter2 s@cret';
+    const pages: Record<string, string> = {
+      '/login':
+        '<!doctype html><title>Sign in</title><form action="/home"><label>Username <input name="user"></label>' +
+        '<label>Password <input name="pw" type="password"></label><button>Log in</button></form>',
+      '/home': '<!doctype html><title>Home</title><h1>Welcome</h1><a href="/transfer">Send money</a>',
+    };
+    const server = createServer((req, res) => {
+      const html = pages[(req.url ?? '').split('?')[0] ?? ''];
+      res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' });
+      res.end(html ?? '<h1>Not found</h1>');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const asked: string[] = [];
+    const secrets: SecretProvider = {
+      resolve: async (names) => {
+        asked.push(...names);
+        return Object.fromEntries(names.filter((n) => n === 'portal_pw').map((n) => [n, SECRET]));
+      },
+      missingHint: () => 'add it',
+    };
+    const prompts: string[] = [];
+    const compiler: StepCompiler = {
+      model: 'scripted-model',
+      async compile(request: CompileRequest): Promise<CompileResult> {
+        prompts.push(request.userText);
+        return { status: 'compiled', stepYaml: 'actions:\n  - click: { role: link, name: Send money }\n', questions: [], notes: '', confidence: 0.9, model: 'scripted-model' };
+      },
+    };
+    const draft = [
+      'flow: Send money',
+      'id: test.explore',
+      'steps:',
+      '  - id: login',
+      '    channel: web',
+      '    actions:',
+      '      - goto: /login',
+      '      - fill: { target: { label: Username }, value: "${env.user}" }',
+      '      - fill: { target: { label: Password }, value: "${secrets.portal_pw}" }',
+      '      - click: { role: button, name: Log in }',
+      '      - waitFor: { role: heading, name: Welcome }',
+      '  - id: open_transfer',
+      '    channel: web',
+      '    intent: Open the Send money page',
+      '',
+    ].join('\n');
+    try {
+      const outcome = await authorDraft(
+        folder,
+        root,
+        { file: 'web/send.flow.yaml', content: draft, stepIds: ['open_transfer'] },
+        { envKeys: ['user'], secretNames: ['other'] },
+        compiler,
+        { environment: { env: { user: 'agent-7' }, web: { baseUrl, actionTimeout: '10s' } }, secrets },
+      );
+      const result = outcome.results[0];
+      assert.equal(result?.status, 'compiled');
+      assert.match(result?.grounding ?? '', /^Written against http:\/\/127\.0\.0\.1:\d+\/home\?.* after running login\.$/);
+      assert.ok(!(result?.grounding ?? '').includes('hunter2'), 'the secret is masked in the page address');
+      assert.match(prompts[0] ?? '', /heading "Welcome"/, 'the Author saw the page the earlier step reached');
+      assert.ok(!prompts.join('\n').includes('hunter2'), 'the secret never reaches the model');
+      assert.deepEqual(asked, ['other', 'portal_pw'], "only the environment's and the flow's secrets are read");
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });

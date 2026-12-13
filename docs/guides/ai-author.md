@@ -95,6 +95,9 @@ against:
   pass; later web steps say so and use the `--page` page, or none.
 - Secret values are masked as `••••` in the page before the Author sees it, including in the page's address.
 
+In the studio, tick **Explore the real pages** in the plain-English editor; the API runs the earlier steps with the
+chosen environment ([studio guide](studio.md#writing-tests-in-plain-english), [ADR 0040](../adr/0040-studio-explores-in-the-api.md)).
+
 ## 4. Review, then save
 
 - Without `--write`, `cw author` only shows the proposal.

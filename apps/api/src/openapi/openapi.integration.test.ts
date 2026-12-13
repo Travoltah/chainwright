@@ -119,6 +119,10 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/bad.flow.yaml', content: 'flow: Bad\nsteps: 3\n', hash: null })).status, 400);
     // No gateway in this test: the Author is not set up.
     assert.equal((await call('POST', '/v1/projects/demo/flows/author', { file: 'drafts/draft.flow.yaml', content: draft })).status, 503);
+    // Exploring runs earlier steps against an environment, so it needs one.
+    const noEnv = await call('POST', '/v1/projects/demo/flows/author', { file: 'drafts/draft.flow.yaml', content: draft, explore: true });
+    assert.equal(noEnv.status, 400);
+    assert.match(JSON.stringify(noEnv.body), /Choose the environment to explore with/);
 
     const queued = (await call('POST', '/v1/projects/demo/runs', { paths: ['ping.flow.yaml'], environment: 'local' })).body as { id: string };
     const run = (await call('POST', '/v1/projects/demo/runs', { environment: 'local', wait: true })).body as { id: string };

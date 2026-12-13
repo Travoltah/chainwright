@@ -233,5 +233,10 @@ steps:
     assert.deepEqual(asked, ['portal'], 'only web steps are explored');
     assert.equal(out.results[0]?.grounding, 'Exploring failed: Chromium is not installed. No page was available, so element names are guesses.');
     assert.equal(out.results[1]?.grounding, undefined);
+
+    // A reason without a full stop still reads as two sentences.
+    const stopped = { pageBefore: async () => ({ replayed: [], stopped: 'Step "login" did not run while exploring: not ready within 2 s' }) };
+    const again = await authorFlow(FLOW, { compiler: new ScriptedCompiler([{ stepYaml: PORTAL_YAML }]), explorer: stopped, stepIds: ['portal'] });
+    assert.equal(again.results[0]?.grounding, 'Step "login" did not run while exploring: not ready within 2 s. No page was available, so element names are guesses.');
   });
 });

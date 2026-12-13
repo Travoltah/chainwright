@@ -150,6 +150,7 @@ export const AuthorOutcome = z.strictObject({
       attempts: z.number().int(),
       errors: z.array(z.string()),
       warnings: z.array(z.string()),
+      grounding: z.string().optional().describe('With explore: which page a web step was written against, or why it had none'),
     }),
   ),
 });

@@ -319,13 +319,14 @@ export const ROUTES: RouteDoc[] = [
     tag: 'Flows',
     summary: 'Ask the AI Author to compile plain-English steps of a draft',
     description:
-      'Runs the Author through the LLM gateway on the draft and returns the text with accepted proposals, plus questions where it needs more detail. Nothing is saved. `environment` lends its setting and secret names to the Author.',
+      'Runs the Author through the LLM gateway on the draft and returns the text with accepted proposals, plus questions where it needs more detail. Nothing is saved. `environment` lends its setting and secret names to the Author. With `explore`, the earlier steps run for real in the API process against `environment` (cleanup steps are not run), and each web step is written against the page it starts on; each result says which page in `grounding`.',
     role: 'author',
     body: AuthorDraftBody,
     responses: {
       200: ok('Proposals, questions and the updated text', S.AuthorOutcome),
-      400: ok('The draft has errors, or names a step that does not exist', S.ErrorResponse),
-      503: ok('The API has no LLM gateway set up (CW_GATEWAY_URL)', S.ErrorResponse),
+      400: ok('The draft has errors, names a step that does not exist, or asks to explore without an environment', S.ErrorResponse),
+      429: ok('Too many explorations are running on this API at once', S.ErrorResponse),
+      503: ok('The API has no LLM gateway set up (CW_GATEWAY_URL), or no browser for exploring', S.ErrorResponse),
     },
   },
   {

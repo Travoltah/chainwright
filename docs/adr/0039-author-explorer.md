@@ -35,8 +35,8 @@ Constraints:
 5. **Opt-in and visible.** `cw author --explore` turns it on and says that steps run for real against the
    environment. Cleanup steps are not run.
 6. **A seam in the Author.** `authorFlow` takes any `PageExplorer` (`pageBefore(flow, stepId)`), so the Author
-   package does not depend on the engine and tests use a scripted one. The studio and the API come next (slice
-   6.8b).
+   package does not depend on the engine and tests use a scripted one. The studio and the API use the same
+   explorer ([ADR 0040](0040-studio-explores-in-the-api.md)).
 
 ## Consequences
 

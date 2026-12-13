@@ -29,10 +29,12 @@ COPY connectors connectors
 RUN npx tsc -b apps/api
 
 # ---------- runtime ----------
-FROM node:24-alpine
+# Debian, not Alpine: the AI Author's explorer starts Playwright's Chromium in this process (ADR 0039), and
+# Playwright's browsers do not run on Alpine.
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production
 # Git pulls the repositories that linked projects take their flows from (ADR 0030).
-RUN apk add --no-cache git
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /repo/package.json /repo/package-lock.json ./
 COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
@@ -50,6 +52,11 @@ COPY --from=build /repo/apps/studio/package.json apps/studio/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache clean --force
+# Headless Chromium for "Explore the real pages" in the studio's Author, with its system libraries. No ffmpeg:
+# exploring never records video. A shared folder, so the node user below can start it; the browser version
+# follows playwright-core in package-lock.json.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN npx --no-install playwright-core install --with-deps chromium-headless-shell   && rm -rf /var/lib/apt/lists/*
 # The API validates environments with the engine, which uses flow-schema.
 COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
 COPY --from=build /repo/packages/engine/dist packages/engine/dist

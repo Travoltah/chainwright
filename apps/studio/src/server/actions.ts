@@ -6,6 +6,7 @@
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
 import { checksBody, checksErrors, repositoryBody, repositoryErrors, type ChecksForm, type PullRequestRef } from '../lib/repository';
+import { authorBody, type AuthorRequest } from '../lib/editor';
 import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
 import { startRunBody } from '../lib/runs';
 import { callApi } from './studio';
@@ -206,13 +207,15 @@ export interface AuthorStepResult {
   model?: string;
   errors: string[];
   warnings: string[];
+  /** When exploring: which page a web step was written against, or why it had none. */
+  grounding?: string;
 }
 
 export type AuthorAnswer = { ok: true; source: string; changed: boolean; model: string; results: AuthorStepResult[] } | { ok: false; problem: string };
 
 /** Asks the Author to write one step of the draft (one at a time, so each answer comes back within minutes). */
-export async function authorStep(input: { project: string; file: string; content: string; stepId: string; environment?: string }): Promise<AuthorAnswer> {
-  const body = { file: input.file, content: input.content, stepIds: [input.stepId], ...(input.environment ? { environment: input.environment } : {}) };
+export async function authorStep(input: AuthorRequest & { project: string }): Promise<AuthorAnswer> {
+  const body = authorBody(input);
   const res = await callApi<{ source: string; changed: boolean; model: string; results: AuthorStepResult[]; error?: { message: string } }>(
     `/v1/projects/${enc(input.project)}/flows/author`,
     `/projects/${enc(input.project)}/editor`,

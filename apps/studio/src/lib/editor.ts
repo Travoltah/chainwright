@@ -362,3 +362,27 @@ export function withAnswer(sentence: string, answer: string): string {
   const a = answer.trim().replace(/[.\s]+$/, '');
   return a ? `${s}. ${a.charAt(0).toUpperCase()}${a.slice(1)}.` : sentence;
 }
+
+/** What asking the Author to write one step sends to the API. Exploring needs an environment to run against. */
+export interface AuthorRequest {
+  file: string;
+  content: string;
+  stepId: string;
+  environment?: string;
+  explore?: boolean;
+}
+
+/** Body of POST /v1/projects/:p/flows/author for one step (build plan slices 4.5 and 6.8b). */
+export function authorBody(input: AuthorRequest): { file: string; content: string; stepIds: string[]; environment?: string; explore?: true } {
+  return {
+    file: input.file,
+    content: input.content,
+    stepIds: [input.stepId],
+    ...(input.environment ? { environment: input.environment } : {}),
+    ...(input.explore && input.environment ? { explore: true as const } : {}),
+  };
+}
+
+/** Shown next to the explore choice: what exploring does, in plain words (ADR 0039). */
+export const EXPLORE_NOTE =
+  'The earlier steps run for real against this environment, once for each step the Author writes, to find the page each web step starts on. Cleanup steps are not run, so use a test environment.';

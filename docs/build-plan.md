@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 6.8b
-- **Last completed:** 6.8 Author explorer (engine, Author and CLI)
+- **Next slice:** 7.1
+- **Last completed:** 6.8b Author explorer in the studio
 
 ### Waiting on you
 
@@ -285,7 +285,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
   and Temporal), and show or download them on the run page.
 - [x] **6.8** Author explorer: replay earlier steps to ground every page of a multi-page web flow (engine, Author and
   `cw author --explore`).
-- [ ] **6.8b** Author explorer in the studio: an "Explore the real pages" choice when the studio runs the Author,
+- [x] **6.8b** Author explorer in the studio: an "Explore the real pages" choice when the studio runs the Author,
   running earlier steps with the chosen environment (in the API process or a worker), with the page used shown per step.
 
 ### M7 MVP release 0.1

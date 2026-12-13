@@ -312,7 +312,7 @@ async function explore(explorer: PageExplorer, flow: Flow, id: string, given: Gr
         note: `Written against ${found.page.url}${ran}.`,
       };
     }
-    if (found.stopped) return { grounding: given, note: `${found.stopped}${fallback}` };
+    if (found.stopped) return { grounding: given, note: `${found.stopped.trim().replace(/([^.])$/, '$1.')}${fallback}` };
     return { grounding: given, note: `No earlier step opened a page.${fallback}` };
   } catch (e) {
     return { grounding: given, note: `Exploring failed: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}.${fallback}` };

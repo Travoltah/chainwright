@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Res }
 import type { Response } from 'express';
 import { createCompiler, type StepCompiler } from '@chainwright/author';
 import { projectFlows } from '@chainwright/runs';
-import { findFlowFiles, listingOf, loadFlowFile, type FlowListing } from '@chainwright/engine';
+import { findFlowFiles, listingOf, loadFlowFile, type FlowListing, type SecretProvider } from '@chainwright/engine';
 import { matchesTags, parseTagFilter } from '@chainwright/flow-schema';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -12,8 +12,9 @@ import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
+import { SECRET_PROVIDER } from '../runs/executor.js';
 import { ZodPipe } from '../validation.js';
-import { authorDraft, type DraftOutcome } from './author-draft.js';
+import { authorDraft, type DraftOutcome, type ExploreSetup } from './author-draft.js';
 import { readFlowSource, writeFlowSource, type FlowSource } from './flow-file.js';
 import { linked, myVersion, saveAsPullRequest, type PullRequestSave, type PullRequestView } from './flow-pull-requests.js';
 import { findProject } from './lookup.js';
@@ -49,6 +50,8 @@ export const AuthorDraftBody = z.strictObject({
   content: z.string(),
   stepIds: z.array(z.string().min(1)).max(20).optional(),
   environment: z.string().min(1).optional(),
+  /** Run the earlier steps for real with `environment`, so web steps are written against real pages (ADR 0039). */
+  explore: z.boolean().optional(),
 });
 type AuthorDraftBody = z.infer<typeof AuthorDraftBody>;
 
@@ -63,6 +66,7 @@ export class FlowsController {
     @Inject(DATABASE) private readonly db: Db,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(RepositorySync) private readonly repos: RepositorySync,
+    @Inject(SECRET_PROVIDER) private readonly secrets: SecretProvider,
   ) {}
 
   @Get()
@@ -142,7 +146,8 @@ export class FlowsController {
 
   /**
    * POST /v1/projects/:projectId/flows/author (build plan slice 4.5): the AI Author compiles plain-English steps of
-   * a draft through the LLM gateway. Nothing is saved.
+   * a draft through the LLM gateway. Nothing is saved. With `explore` (slice 6.8b) the earlier steps run for real
+   * in this process with the chosen environment.
    */
   @Post('author')
   @HttpCode(200)
@@ -150,7 +155,11 @@ export class FlowsController {
   async author(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(AuthorDraftBody)) body: AuthorDraftBody): Promise<DraftOutcome> {
     const project = await findProject(this.db, ref, principal);
     const { folder, root } = await projectFlows(this.config, project);
+    if (body.explore && !body.environment) {
+      throw new ApiError(400, 'explore_needs_environment', 'Choose the environment to explore with: exploring runs the earlier steps against it.');
+    }
     const values = { envKeys: [] as string[], secretNames: [] as string[] };
+    let config: ExploreSetup['environment'] = {};
     if (body.environment) {
       const env = await this.db
         .selectFrom('environments')
@@ -159,10 +168,21 @@ export class FlowsController {
         .where('name', '=', body.environment)
         .executeTakeFirst();
       if (!env) throw new ApiError(404, 'environment_not_found', `Environment "${body.environment}" does not exist in project "${project.slug}".`);
-      values.envKeys = Object.keys((env.config as { env?: Record<string, unknown> }).env ?? {});
+      config = env.config as ExploreSetup['environment'];
+      values.envKeys = Object.keys(config.env ?? {});
       values.secretNames = env.secret_names;
     }
-    return authorDraft(folder, root, body, values, this.compilerFor(project.slug));
+    const compiler = this.compilerFor(project.slug);
+    if (body.explore) {
+      // Exploring runs steps against the environment, so it is in the audit log like a run.
+      await writeAudit(this.db, principal, {
+        action: 'flow.explore',
+        targetType: 'flow',
+        targetId: `${project.slug}/${body.file}`,
+        details: { project: project.slug, file: body.file, environment: body.environment, steps: body.stepIds ?? [] },
+      });
+    }
+    return authorDraft(folder, root, body, values, compiler, body.explore ? { environment: config, secrets: this.secrets } : undefined);
   }
 
   private compilerFor(project: string): StepCompiler {

@@ -322,10 +322,21 @@ answers `200` with `source` (the text with accepted steps written in), `changed`
 `status` compiled, needs_info or failed, `questions`, `notes`, `confidence`, `yaml`, `errors`, `warnings`). Nothing
 is saved. Body: `file` (where the draft is or will be, so datasets next to it are found), `content`, optional
 `stepIds` (default: every step that only has an intent) and `environment` (its setting and secret names are
-offered to the Author). The studio sends one step per request.
+offered to the Author), and `explore` (slice 6.8b). The studio sends one step per request.
+
+With `explore: true` the API runs the draft's earlier steps for real in its own process, in a fresh headless
+browser, with `environment`'s settings, its first data row and the secret values it and the flow name (from
+`CW_SECRETS_DIR`), so each web step is written against the page it starts on
+([ADR 0039](../adr/0039-author-explorer.md), [ADR 0040](../adr/0040-studio-explores-in-the-api.md)). Each web
+step's result gains `grounding` (which page it was written against, or why it had none). Cleanup steps are not
+run. Audit log: `flow.explore`, with the file, environment and steps. At most two explorations run at a time per
+API process.
 
 - `400 invalid_flow`: the draft has errors. `400 author_request`: a step id that does not exist.
-- `503 author_unavailable`: the API has no `CW_GATEWAY_URL`.
+  `400 explore_needs_environment`: `explore` without `environment`.
+- `429 explore_busy`: two explorations are already running on this API.
+- `503 author_unavailable`: the API has no `CW_GATEWAY_URL`. `503 explore_unavailable`: the API has no browser
+  (the `chainwright/api` image includes one).
 - The calls count against the project's budget on the gateway (ADR 0023).
 
 ## Runs (built in slice 1.7)
