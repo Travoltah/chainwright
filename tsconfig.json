@@ -42,6 +42,9 @@
     },
     {
       "path": "services/llm-gateway"
+    },
+    {
+      "path": "services/demo-money"
     }
   ]
 }

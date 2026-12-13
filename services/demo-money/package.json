@@ -1,0 +1,24 @@
+{
+  "name": "@chainwright/demo-money",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Demo Money: a small mobile-money system to test in the end-to-end demo (cash-out API, wallets database, agent portal).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@chainwright/engine": "0.1.0",
+    "@chainwright/flow-schema": "0.1.0",
+    "yaml": "^2.9.1"
+  }
+}

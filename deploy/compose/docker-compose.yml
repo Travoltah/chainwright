@@ -246,6 +246,35 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
 
+  # ---------- Optional: the end-to-end demo's system under test (profile "demo") ----------
+  demo-money:
+    # A small mobile-money service to test: cash-out API, wallets database, agent portal (docs/guides/demo.md).
+    profiles: [demo]
+    build:
+      context: ../..
+      dockerfile: services/demo-money/Dockerfile
+    image: chainwright/demo-money:dev
+    restart: unless-stopped
+    environment:
+      DEMO_MONEY_PORT: 8070
+      # Its own database (demo_money) on the stack's Postgres, plus a read-only login for flows' database steps.
+      DEMO_MONEY_DB_HOST: postgres
+      DEMO_MONEY_DB_USER: ${POSTGRES_USER}
+      DEMO_MONEY_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # The same secret files the flows use, so each value is written once.
+      DEMO_MONEY_API_TOKEN_FILE: /run/chainwright/secrets/demo_money_token
+      DEMO_MONEY_AGENT_PASSWORD_FILE: /run/chainwright/secrets/demo_agent_password
+      DEMO_MONEY_READER_PASSWORD_FILE: /run/chainwright/secrets/demo_money_reader_password
+      # none, or double-fee to make the demo flow fail (also switchable at PUT /api/admin/fault).
+      DEMO_MONEY_FAULT: ${DEMO_MONEY_FAULT:-none}
+    volumes:
+      - ./secrets:/run/chainwright/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8070:8070"
+
   # ---------- Optional: local test doubles (profile "telco") ----------
   mailpit:
     profiles: [telco]

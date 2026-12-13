@@ -94,6 +94,7 @@ flowchart TB
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
 | `packages/runs` | Run records shared by the API and the orchestrator: flow snapshots, step rows, summaries, JUnit from stored steps, workflow names. |
 | `services/llm-gateway` | The LLM gateway: `POST /v1/complete` routes each AI call by task to a provider, holds the provider keys, redacts personal data, enforces project token budgets and keeps an audit log. See [LLM gateway](../operations/llm-gateway.md). |
+| `services/demo-money` | Demo Money, the end-to-end demo's system under test (not part of Chainwright): a cash-out API, a wallets database and an agent portal. See [the demo](../guides/demo.md) and [ADR 0041](../adr/0041-demo-system-under-test.md). |
 | `services/orchestrator` | Temporal workflows and the worker: suites and rows as child workflows, one activity per step, cleanup after cancellation, one browser owner per run. The API starts runs here when `CW_RUN_EXECUTOR=temporal`. See [Orchestrated runs](engine.md#orchestrated-runs). |
 
 Dependencies point one way: `cli → author, engine → flow-schema`, `api → runs, engine, store` and `orchestrator → runs, engine, store`.

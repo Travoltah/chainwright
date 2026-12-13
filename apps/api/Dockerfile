@@ -20,6 +20,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
 COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
+COPY services/demo-money/package.json services/demo-money/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY apps apps
@@ -51,6 +52,7 @@ COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/apps/studio/package.json apps/studio/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
+COPY --from=build /repo/services/demo-money/package.json services/demo-money/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/api && npm cache clean --force
 # Headless Chromium for "Explore the real pages" in the studio's Author, with its system libraries. No ffmpeg:
 # exploring never records video. A shared folder, so the node user below can start it; the browser version

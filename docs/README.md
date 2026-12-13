@@ -3,6 +3,7 @@
 ## Using Chainwright
 
 - [Getting started](guides/getting-started.md): install, run the tests, run your first flow
+- [The end-to-end demo](guides/demo.md): test Demo Money's cash-out across its API, database and agent portal
 - [Writing flows](guides/writing-flows.md): build a cross-channel flow step by step
 - [AI Author](guides/ai-author.md): turn plain-English steps into runnable steps with Claude
 - [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion

@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M6 Phase 1 completions (M1 Control-plane API, M2 Temporal orchestrator, M3 LLM gateway, M4 Web studio and M5 Git sync and Jira are complete)
-- **Next slice:** 7.1
-- **Last completed:** 6.8b Author explorer in the studio
+- **Milestone:** M7 MVP release 0.1 (M1 to M6 are complete)
+- **Next slice:** 7.1b
+- **Last completed:** 7.1a Demo system under test (Demo Money)
 
 ### Waiting on you
 
@@ -290,7 +290,13 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 
 ### M7 MVP release 0.1
 
-- [ ] **7.1** End-to-end demo: cash-out flow written in the studio, run through Temporal with evidence in S3 storage, failure filed in Jira.
+- [x] **7.1a** Demo system under test: Demo Money (cash-out API, wallets database, agent portal) in Compose under
+  the `demo` profile, with a fault switch, and the demo cash-out flow (API, database, web) passing and failing with
+  `cw run` (ADR 0041).
+- [ ] **7.1b** Demo in the stack: a demo project and environment seeded in one command; the cash-out written in the
+  studio's plain-English editor, run through Temporal with evidence in S3 storage, and the failure seen on the run page.
+- [ ] **7.1c** Demo failure filed in Jira: the failed run files one issue (a real Jira site, or a local stand-in when
+  none is set up), and the demo guide walks the whole loop.
 - [ ] **7.2** Getting-started guide for the full stack; `docker compose up` brings up everything with sample data.
 - [ ] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.
 - [ ] **7.4** Tag `v0.1.0`, release notes from the changelog.

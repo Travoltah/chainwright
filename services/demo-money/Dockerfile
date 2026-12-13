@@ -1,0 +1,54 @@
+# Demo Money, the end-to-end demo's system under test (build plan 7.1a). Build from the repository root:
+#   docker build -f services/demo-money/Dockerfile -t chainwright/demo-money .
+
+# ---------- build ----------
+FROM node:24-alpine AS build
+WORKDIR /repo
+# Workspace manifests first, so dependency installs are cached until a manifest changes.
+COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
+COPY packages/engine/package.json packages/engine/
+COPY packages/store/package.json packages/store/
+COPY packages/runs/package.json packages/runs/
+COPY packages/llm/package.json packages/llm/
+COPY packages/author/package.json packages/author/
+COPY packages/connector-sdk/package.json packages/connector-sdk/
+COPY connectors/github/package.json connectors/github/
+COPY connectors/jira/package.json connectors/jira/
+COPY apps/cli/package.json apps/cli/
+COPY apps/api/package.json apps/api/
+COPY apps/studio/package.json apps/studio/
+COPY services/orchestrator/package.json services/orchestrator/
+COPY services/llm-gateway/package.json services/llm-gateway/
+COPY services/demo-money/package.json services/demo-money/
+RUN npm ci --ignore-scripts
+COPY packages packages
+COPY services services
+RUN npx tsc -b services/demo-money
+
+# ---------- runtime ----------
+FROM node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /repo/package.json /repo/package-lock.json ./
+COPY --from=build /repo/packages/flow-schema/package.json packages/flow-schema/
+COPY --from=build /repo/packages/engine/package.json packages/engine/
+COPY --from=build /repo/packages/store/package.json packages/store/
+COPY --from=build /repo/packages/runs/package.json packages/runs/
+COPY --from=build /repo/packages/llm/package.json packages/llm/
+COPY --from=build /repo/packages/author/package.json packages/author/
+COPY --from=build /repo/packages/connector-sdk/package.json packages/connector-sdk/
+COPY --from=build /repo/connectors/github/package.json connectors/github/
+COPY --from=build /repo/connectors/jira/package.json connectors/jira/
+COPY --from=build /repo/apps/cli/package.json apps/cli/
+COPY --from=build /repo/apps/api/package.json apps/api/
+COPY --from=build /repo/apps/studio/package.json apps/studio/
+COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
+COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
+COPY --from=build /repo/services/demo-money/package.json services/demo-money/
+RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/demo-money && npm cache clean --force
+COPY --from=build /repo/services/demo-money/dist services/demo-money/dist
+ENV DEMO_MONEY_HOST=0.0.0.0
+USER node
+EXPOSE 8070
+HEALTHCHECK --interval=10s --timeout=3s --retries=5   CMD node -e "fetch('http://127.0.0.1:'+(process.env.DEMO_MONEY_PORT||8070)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+CMD ["node", "services/demo-money/dist/main.js"]

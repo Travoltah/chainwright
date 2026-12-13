@@ -1,0 +1,17 @@
+# Demo Money on this machine, from the Compose "demo" profile (see docs/guides/demo.md):
+#   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env --profile demo up -d demo-money
+# Secrets come from CW_SECRET_DEMO_MONEY_TOKEN, CW_SECRET_DEMO_AGENT_PASSWORD, CW_SECRET_DEMO_PIN and
+# CW_SECRET_DEMO_MONEY_READER_PASSWORD. Never write their values here.
+env:
+  demoMoney: http://localhost:8070
+
+web:
+  baseUrl: http://localhost:8070
+
+databases:
+  demo_money:
+    host: localhost
+    port: 5432             # POSTGRES_PORT from deploy/compose/.env, when you changed it
+    database: demo_money
+    user: demo_money_reader
+    passwordSecret: demo_money_reader_password

@@ -36,6 +36,7 @@ Optional profiles:
 
 | Profile | Adds | Start with |
 |---|---|---|
+| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API and agent portal on 8070, its own `demo_money` database) | `--profile demo` |
 | `telco` | Mailpit email test server (UI on 8025, SMTP on 1025); USSD and SMS simulators will join here | `--profile telco` |
 | `analytics` | ClickHouse for results analytics | `--profile analytics` |
 | `observability` | Grafana on 3002 | `--profile observability` |
@@ -53,6 +54,7 @@ Optional profiles:
 | `CW_GATEWAY_TOKEN` | llm-gateway, api | At least 24 random characters. Callers of the gateway send it; `cw author --gateway` reads it from `CW_GATEWAY_TOKEN` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY` | llm-gateway | Optional. Provider keys for the gateway's models ([list](llm-gateway.md#models-and-routes)); no other service receives them. The example `llm-gateway.yaml` routes everything to NVIDIA's free Nemotron 3.5 Super (`nvidia-nemotron-3.5-super`), which needs `NVIDIA_API_KEY` |
 | `CW_FLOWS_DIR` | api, orchestrator | Optional. Folder of flows mounted at `/flows` (default `../../examples`, relative to `deploy/compose`): writable for the API, so the studio's editor can save tests there (ADR 0027), read-only for the orchestrator. Point it at your own tests folder; with the default, studio edits change the repository's examples ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
+| `DEMO_MONEY_FAULT` | demo-money | Optional. `none` (default) or `double-fee`, the bug the [demo](../guides/demo.md) switches on |
 | `CW_RUN_EXECUTOR` | api | Optional. `temporal` (default): runs execute in the orchestrator. `in-process`: the API runs them itself, without Temporal |
 | `CW_GITHUB_APP_ID` | api | Optional. The Chainwright GitHub App's id, for projects that take their tests from GitHub ([guide](../guides/github.md)). Save the app's private key as `deploy/compose/github/app.pem` (Git ignores it); Compose points `CW_GITHUB_APP_PRIVATE_KEY_FILE` at it only when the id is set. Checkouts go in the `repos` volume, which the orchestrator reads too |
 | `CW_GIT_SYNC_SECONDS` | api | Optional. Seconds between pulls of linked repositories (default 300; `0` turns pulling off) |

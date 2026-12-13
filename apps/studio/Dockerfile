@@ -21,6 +21,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
 COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
+COPY services/demo-money/package.json services/demo-money/
 RUN npm ci --ignore-scripts
 # The visual builder checks flows in the browser with the flow-schema package, so build it first.
 COPY packages/flow-schema packages/flow-schema

@@ -20,6 +20,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
 COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
+COPY services/demo-money/package.json services/demo-money/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY services services
@@ -44,6 +45,7 @@ COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/apps/studio/package.json apps/studio/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
+COPY --from=build /repo/services/demo-money/package.json services/demo-money/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/orchestrator && npm cache clean --force
 # Chromium for web steps (the headless build only: servers have no screen) and Playwright's ffmpeg for web.video
 # (ADR 0037), with the system libraries they need. A shared folder, so the node user below can start them; the
