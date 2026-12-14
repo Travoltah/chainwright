@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M7 MVP release 0.1 (M1 to M6 are complete)
-- **Next slice:** 7.4
-- **Last completed:** 7.3 Security pass
+- **Milestone:** M7 MVP release 0.1 is complete (v0.1.0); Phase 1 is done
+- **Next slice:** Phase 2, once it is broken into slices (see below)
+- **Last completed:** 7.4 Release 0.1.0 (Phase 1 done)
 
 ### Waiting on you
 
@@ -299,7 +299,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
   none is set up), and the demo guide walks the whole loop.
 - [x] **7.2** Getting-started guide for the full stack; `docker compose up` brings up everything with sample data.
 - [x] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.
-- [ ] **7.4** Tag `v0.1.0`, release notes from the changelog.
+- [x] **7.4** Tag `v0.1.0`, release notes from the changelog ([release notes](releases/v0.1.0.md)).
 
 ---
 

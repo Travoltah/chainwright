@@ -3,7 +3,7 @@
 This page tracks what is built. Update it in the same change that builds something.
 The order of work and the definition of done for each piece are in the [build plan](build-plan.md).
 
-## Phase 1: MVP foundation (in progress)
+## Phase 1: MVP foundation (done: [v0.1.0](releases/v0.1.0.md), 2026-12-14)
 
 - [x] Monorepo, strict TypeScript, CI on GitHub Actions
 - [x] Flow format with schema and semantic validation (line-numbered issues)
@@ -28,6 +28,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] LLM gateway with PII redaction, budgets, audit log and pluggable providers
 - [x] Web studio: plain-English editor, visual builder, run viewer, dashboard
 - [x] Git sync (GitHub first), Jira defects
+- [x] Full stack with sample data, an end-to-end demo, a security pass, and release 0.1.0
 
 ## Phase 2: Process power
 
