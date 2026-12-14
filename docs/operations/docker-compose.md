@@ -36,7 +36,7 @@ Optional profiles:
 
 | Profile | Adds | Start with |
 |---|---|---|
-| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API and agent portal on 8070, its own `demo_money` database) | `--profile demo`, or `npm run demo:seed` |
+| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API and agent portal on 8070, its own `demo_money` database), and Demo Jira, where its failures are filed (8071) | `--profile demo`, or `npm run demo:seed` |
 | `telco` | Mailpit email test server (UI on 8025, SMTP on 1025); USSD and SMS simulators will join here | `--profile telco` |
 | `analytics` | ClickHouse for results analytics | `--profile analytics` |
 | `observability` | Grafana on 3002 | `--profile observability` |
@@ -59,6 +59,7 @@ Optional profiles:
 | `CW_GITHUB_APP_ID` | api | Optional. The Chainwright GitHub App's id, for projects that take their tests from GitHub ([guide](../guides/github.md)). Save the app's private key as `deploy/compose/github/app.pem` (Git ignores it); Compose points `CW_GITHUB_APP_PRIVATE_KEY_FILE` at it only when the id is set. Checkouts go in the `repos` volume, which the orchestrator reads too |
 | `CW_GIT_SYNC_SECONDS` | api | Optional. Seconds between pulls of linked repositories (default 300; `0` turns pulling off) |
 | `CW_GITHUB_WEBHOOK_SECRET` | api | Optional. The GitHub App's webhook secret, for pull request checks ([guide](../guides/github.md#5-pull-request-checks)). GitHub must reach the API's `/v1/webhooks/github` from the internet, for example through your reverse proxy |
+| `CW_JIRA_HTTP_HOSTS` | api | Optional. Jira hosts reachable over plain HTTP (default `demo-jira`, the demo's stand-in; set it empty to allow none) |
 | `CW_STUDIO_URL` | api, studio | Optional. The studio's address as people reach it (default `http://localhost:3001`): sign-in returns there, and pull request results link to runs there. When you change it, add the new address to the `chainwright-studio` client's redirect URIs and web origins in Keycloak |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |
 

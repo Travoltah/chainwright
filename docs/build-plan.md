@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M7 MVP release 0.1 (M1 to M6 are complete)
-- **Next slice:** 7.1c
-- **Last completed:** 7.1b Demo in the stack
+- **Next slice:** 7.2
+- **Last completed:** 7.1c Demo failure filed in Jira
 
 ### Waiting on you
 
@@ -295,7 +295,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
   `cw run` (ADR 0041).
 - [x] **7.1b** Demo in the stack: a demo project and environment seeded in one command; the cash-out written in the
   studio's plain-English editor, run through Temporal with evidence in S3 storage, and the failure seen on the run page.
-- [ ] **7.1c** Demo failure filed in Jira: the failed run files one issue (a real Jira site, or a local stand-in when
+- [x] **7.1c** Demo failure filed in Jira: the failed run files one issue (a real Jira site, or a local stand-in when
   none is set up), and the demo guide walks the whole loop.
 - [ ] **7.2** Getting-started guide for the full stack; `docker compose up` brings up everything with sample data.
 - [ ] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.

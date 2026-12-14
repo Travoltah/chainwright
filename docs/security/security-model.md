@@ -17,6 +17,7 @@ and it uses AI models. This page lists each control and whether it is **built** 
 | Database passwords come only from secrets (`passwordSecret`); a `password:` key in an environment file is rejected | Built |
 | The control-plane API resolves secrets from a mounted folder in the process that runs flows, reads only the names a run needs, and never stores or streams the values ([control plane](../architecture/control-plane.md#secrets-built-in-slice-19)) | Built |
 | Secrets resolved inside runners from Vault or a cloud KMS; never sent to the control plane or an LLM | Planned |
+| Jira API tokens are sent only to `https://` sites, `localhost`, or hosts named in `CW_JIRA_HTTP_HOSTS`; Docker Compose names only `demo-jira`, the demo's stand-in with a made-up token ([ADR 0042](../adr/0042-demo-jira-stand-in.md)) | Built |
 | The control plane stores secret names only; environments with secret-like values are rejected with a message saying how to reference the secret ([control plane](../architecture/control-plane.md#projects-and-environments-built-in-slice-15)) | Built |
 | API tokens stored only as SHA-256 hashes, shown once, scoped to a role and a project, optionally expiring; no one can grant a role above their own ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) | Built |
 

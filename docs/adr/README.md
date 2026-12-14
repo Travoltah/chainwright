@@ -47,3 +47,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0039](0039-author-explorer.md) | The Author explorer runs a flow's earlier steps to ground each web step in its real page | Accepted |
 | [0040](0040-studio-explores-in-the-api.md) | The studio's Author explores in the API process, one fresh browser per step | Accepted |
 | [0041](0041-demo-system-under-test.md) | The end-to-end demo tests Demo Money, a small system kept in the repository | Accepted |
+| [0042](0042-demo-jira-stand-in.md) | The demo files its failure in Demo Jira, a local stand-in, reached over plain HTTP only by name | Accepted |

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { checkHealth, ConnectorRegistry, MemoryOutboxStore, Outbox } from '@chainwright/connector-sdk';
-import { isJiraSite, JiraClient, JiraError } from './client.js';
+import { isJiraSite, JiraClient, JiraError, jiraHttpHosts } from './client.js';
 import { defectFingerprint, issueSummary, jiraConnector, marker, type DefectPayload, type DefectReport } from './connector.js';
 import { adfText, startFakeJira, type FakeJira } from './testing.js';
 
@@ -131,6 +131,12 @@ describe('Jira defects against a stand-in Jira', () => {
     assert.equal(isJiraSite('http://127.0.0.1:8080'), true);
     for (const bad of ['http://acme.atlassian.net', 'acme.atlassian.net', 'https://user:pw@acme.atlassian.net', 'ftp://x']) assert.equal(isJiraSite(bad), false, bad);
     assert.throws(() => new JiraClient({ site: 'http://acme.atlassian.net', email: 'a', token: 'b' }), /https:\/\//);
+    // A local stand-in named in CW_JIRA_HTTP_HOSTS (the demo's Demo Jira) may use plain HTTP; nothing else may.
+    assert.deepEqual(jiraHttpHosts(' demo-jira, Other '), ['demo-jira', 'other']);
+    assert.deepEqual(jiraHttpHosts(undefined), []);
+    assert.equal(isJiraSite('http://demo-jira:8071', ['demo-jira']), true);
+    assert.equal(isJiraSite('http://Demo-Jira:8071', ['demo-jira']), true);
+    assert.equal(isJiraSite('http://acme.atlassian.net', ['demo-jira']), false);
     assert.equal(issueSummary(report({ step: null })), 'Agent cash-out fails');
     assert.match(defectFingerprint('p', 'x'), /^chainwright-[0-9a-f]{12}$/);
   });

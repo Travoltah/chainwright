@@ -36,7 +36,7 @@ export const JiraBody = z.strictObject({
     .string()
     .trim()
     .transform((s) => s.replace(/\/+$/, ''))
-    .refine(isJiraSite, 'site is the Jira site\'s https:// address, for example https://acme.atlassian.net'),
+    .refine((s) => isJiraSite(s), 'site is the Jira site\'s https:// address, for example https://acme.atlassian.net'),
   /** The project key: the letters before the issue numbers, such as PAY in PAY-12. */
   projectKey: z
     .string()

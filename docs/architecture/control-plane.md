@@ -294,7 +294,8 @@ A project can file its failing tests as Jira issues ([ADR 0033](../adr/0033-jira
   project and its issue types before it saves; it answers `409 jira_token_missing`, `jira_auth`,
   `jira_permission`, `jira_project_not_found` or `jira_issue_type` with what to fix, `502 jira_unreachable` when
   Jira cannot be reached, and `400` for a site that is not `https://`. The answer (and `GET`) is the link with
-  `since`, the time from which failed runs are filed. `DELETE` unlinks; issues already filed stay in Jira. Audit log:
+  `since`, the time from which failed runs are filed. Plain `http://` sites are refused except `localhost` and hosts
+  in `CW_JIRA_HTTP_HOSTS` (Compose: `demo-jira`, the demo's stand-in, [ADR 0042](../adr/0042-demo-jira-stand-in.md)). `DELETE` unlinks; issues already filed stay in Jira. Audit log:
   `project.jira.link`, `project.jira.unlink`.
 - When a run of a linked project ends `failed`, each failing test (and each file that could not run) is queued in
   the outbox as a `jira` `defect`, keyed `defect:<run id>:<test>`. The connector comments on the open issue labelled
@@ -582,6 +583,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_GIT_SYNC_SECONDS` | How often linked repositories are pulled (default `300`; `0` turns the background pull off; at least 30 otherwise) |
 | `CW_GITHUB_WEBHOOK_SECRET` | Optional. The GitHub App's webhook secret (at least 16 characters). Without it, webhooks are refused, so pull requests are not checked |
 | `CW_STUDIO_URL` | Optional. The studio's address as people reach it; commit statuses link to the run there |
+| `CW_JIRA_HTTP_HOSTS` | Optional. Comma-separated host names a linked Jira site may use over plain `http://` (a local stand-in such as `demo-jira`); every other site must be `https://` |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values. In `temporal` mode the API reads it only for datasets from database queries (ADR 0035), which run when a run starts |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |

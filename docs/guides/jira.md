@@ -59,6 +59,10 @@ With the API: `PUT /v1/projects/<slug>/jira` with
 `{"site": "https://acme.atlassian.net", "projectKey": "PAY", "email": "qa-bot@acme.example"}`
 ([control plane](../architecture/control-plane.md#jira-defects-built-in-slice-55)).
 
+The site must be an `https://` address. The only exceptions are `localhost` and hosts named in the API's
+`CW_JIRA_HTTP_HOSTS`, which Docker Compose sets to `demo-jira`: Demo Jira, the end-to-end demo's local stand-in
+([demo](demo.md#5-the-failure-filed-in-jira), [ADR 0042](../adr/0042-demo-jira-stand-in.md)).
+
 ## What gets filed
 
 - **One issue per failing test** of a run that ends *Failed*, whichever way it started: from the studio, a schedule

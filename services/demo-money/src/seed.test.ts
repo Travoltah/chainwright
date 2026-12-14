@@ -22,7 +22,7 @@ describe('writeMissingSecrets', () => {
   it('writes every missing secret, keeps existing ones, and uses the made-up customer PIN', async () => {
     await writeFile(join(dir, 'demo_money_token'), 'kept-token');
     const written = await writeMissingSecrets(dir);
-    assert.deepEqual(written.sort(), ['demo_agent_password', 'demo_money_reader_password', 'demo_pin']);
+    assert.deepEqual(written.sort(), ['demo_agent_password', 'demo_jira_token', 'demo_money_reader_password', 'demo_pin']);
     assert.equal(await readFile(join(dir, 'demo_money_token'), 'utf8'), 'kept-token');
     assert.equal(await readFile(join(dir, 'demo_pin'), 'utf8'), '1357');
     const password = await readFile(join(dir, 'demo_agent_password'), 'utf8');
@@ -30,7 +30,7 @@ describe('writeMissingSecrets', () => {
     assert.ok((await stat(join(dir, 'demo_agent_password'))).isFile());
     assert.deepEqual(await writeMissingSecrets(dir), [], 'a second run writes nothing');
     assert.equal(await readFile(join(dir, 'demo_agent_password'), 'utf8'), password);
-    assert.deepEqual(Object.keys(DEMO_SECRETS).sort(), ['demo_agent_password', 'demo_money_reader_password', 'demo_money_token', 'demo_pin']);
+    assert.deepEqual(Object.keys(DEMO_SECRETS).sort(), ['demo_agent_password', 'demo_jira_token', 'demo_money_reader_password', 'demo_money_token', 'demo_pin']);
   });
 });
 
@@ -48,6 +48,8 @@ describe('seedApi against a stand-in for the API', () => {
   let projectExists = false;
   let environmentExists = false;
   let refuse = false;
+  /** The Jira site the project is linked to, if any. */
+  let jiraSite: string | undefined;
 
   before(async () => {
     server = createServer((req: IncomingMessage, res) => {
@@ -72,6 +74,13 @@ describe('seedApi against a stand-in for the API', () => {
           environmentExists = true;
           return answer(status, { name: 'stack' });
         }
+        if (req.method === 'GET' && req.url === '/v1/projects/demo/jira') {
+          return jiraSite ? answer(200, { site: jiraSite }) : answer(404, { error: { code: 'no_jira', message: 'Not linked.' } });
+        }
+        if (req.method === 'PUT' && req.url === '/v1/projects/demo/jira') {
+          jiraSite = (JSON.parse(text) as { site: string }).site;
+          return answer(200, { site: jiraSite });
+        }
         return answer(404, { error: { code: 'not_found', message: 'No such path.' } });
       });
     });
@@ -85,11 +94,18 @@ describe('seedApi against a stand-in for the API', () => {
 
   it('creates the project and the stack environment, then brings them up to date on a second run', async () => {
     const first = await seedApi({ apiUrl: url, token: 'cwt_test', environmentFile: STACK_ENV });
-    assert.deepEqual(first, { project: 'created', environment: 'created' });
+    assert.deepEqual(first, { project: 'created', environment: 'created', jira: 'linked' });
     assert.deepEqual(
       seen.map((s) => `${s.method} ${s.url}`),
-      ['GET /v1/projects/demo', 'POST /v1/projects', 'PUT /v1/projects/demo/environments/stack'],
+      ['GET /v1/projects/demo', 'POST /v1/projects', 'PUT /v1/projects/demo/environments/stack', 'GET /v1/projects/demo/jira', 'PUT /v1/projects/demo/jira'],
     );
+    assert.deepEqual(seen[4]?.body, {
+      site: 'http://demo-jira:8071',
+      projectKey: 'DM',
+      email: 'chainwright@demo-money.example',
+      tokenSecret: 'demo_jira_token',
+      labels: ['demo'],
+    });
     assert.ok(seen.every((s) => s.auth === 'Bearer cwt_test'));
     assert.deepEqual(seen[1]?.body, { slug: 'demo', name: 'Demo Money', flowsPath: 'demo/flows' });
     const environment = seen[2]?.body as { env: unknown; web: unknown; databases: Record<string, Record<string, unknown>>; secrets: string[] };
@@ -102,11 +118,19 @@ describe('seedApi against a stand-in for the API', () => {
 
     seen.length = 0;
     const second = await seedApi({ apiUrl: url, token: 'cwt_test', environmentFile: STACK_ENV });
-    assert.deepEqual(second, { project: 'updated', environment: 'updated' });
+    assert.deepEqual(second, { project: 'updated', environment: 'updated', jira: 'linked' });
     assert.deepEqual(
       seen.map((s) => `${s.method} ${s.url}`),
-      ['GET /v1/projects/demo', 'PATCH /v1/projects/demo', 'PUT /v1/projects/demo/environments/stack'],
+      ['GET /v1/projects/demo', 'PATCH /v1/projects/demo', 'PUT /v1/projects/demo/environments/stack', 'GET /v1/projects/demo/jira', 'PUT /v1/projects/demo/jira'],
     );
+
+    // Linked to a real Jira site by someone: the seed keeps that link.
+    jiraSite = 'https://acme.atlassian.net';
+    seen.length = 0;
+    const third = await seedApi({ apiUrl: url, token: 'cwt_test', environmentFile: STACK_ENV });
+    assert.equal(third.jira, 'kept');
+    assert.ok(!seen.some((s) => s.method === 'PUT' && s.url.endsWith('/jira')));
+    assert.equal(jiraSite, 'https://acme.atlassian.net');
   });
 
   it('says plainly when the token is refused or the API cannot be reached', async () => {

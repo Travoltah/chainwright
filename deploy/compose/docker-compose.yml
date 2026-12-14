@@ -133,6 +133,8 @@ services:
       CW_GITHUB_APP_ID: ${CW_GITHUB_APP_ID:-}
       CW_GITHUB_APP_PRIVATE_KEY_FILE: ${CW_GITHUB_APP_ID:+/run/chainwright/github/app.pem}
       CW_GIT_SYNC_SECONDS: ${CW_GIT_SYNC_SECONDS:-300}
+      # Jira sites must use https://, except these hosts: Demo Jira, the demo's local stand-in (profile "demo").
+      CW_JIRA_HTTP_HOSTS: ${CW_JIRA_HTTP_HOSTS-demo-jira}
       # Optional: the GitHub App's webhook secret, for pull request checks (docs/guides/github.md, step 5).
       CW_GITHUB_WEBHOOK_SECRET: ${CW_GITHUB_WEBHOOK_SECRET:-}
       # Where people open the studio; the result on a pull request links to the run there.
@@ -274,6 +276,30 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8070:8070"
+
+  demo-jira:
+    # Demo Jira: a local stand-in for Jira, where the demo's failed runs are filed (docs/guides/demo.md). Issues are
+    # kept in memory. Open http://127.0.0.1:8071 to see them.
+    profiles: [demo]
+    image: chainwright/demo-money:dev
+    restart: unless-stopped
+    command: ["node", "services/demo-money/dist/jira-main.js"]
+    environment:
+      DEMO_JIRA_HOST: 0.0.0.0
+      DEMO_JIRA_PORT: 8071
+      DEMO_JIRA_TOKEN_FILE: /run/chainwright/secrets/demo_jira_token
+    volumes:
+      - ./secrets:/run/chainwright/secrets:ro
+    depends_on:
+      demo-money:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8071/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "127.0.0.1:8071:8071"
 
   # ---------- Optional: local test doubles (profile "telco") ----------
   mailpit:

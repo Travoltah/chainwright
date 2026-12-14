@@ -22,6 +22,7 @@ COPY services/llm-gateway/package.json services/llm-gateway/
 COPY services/demo-money/package.json services/demo-money/
 RUN npm ci --ignore-scripts
 COPY packages packages
+COPY connectors connectors
 COPY services services
 RUN npx tsc -b services/demo-money
 

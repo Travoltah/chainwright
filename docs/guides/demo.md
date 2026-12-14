@@ -3,7 +3,8 @@
 Chainwright tests business processes that cross channels. The demo shows that on a system you can run on your
 laptop: **Demo Money**, a small mobile-money service with a cash-out API, a wallets database and an agent portal.
 An agent cash-out flow checks all three, passes, then fails when you switch on a bug. Sections 1 to 3 run it with
-the command line; [section 4](#4-the-demo-in-the-full-stack) runs it in the full stack, from the studio.
+the command line; [section 4](#4-the-demo-in-the-full-stack) runs it in the full stack, from the studio, and
+[section 5](#5-the-failure-filed-in-jira) files the failure in Jira. [The whole loop](#the-whole-loop) sums it up.
 
 Demo Money is a system *to test*, not part of Chainwright ([ADR 0041](../adr/0041-demo-system-under-test.md)).
 Its data is made up.
@@ -121,20 +122,24 @@ npm run demo:seed
 ```
 
 ```text
-Wrote secrets: demo_money_token, demo_agent_password, demo_money_reader_password, demo_pin (in deploy/compose/secrets/)
-Starting Demo Money (docker compose --profile demo up -d --wait demo-money)...
+Wrote secrets: demo_money_token, demo_agent_password, demo_money_reader_password, demo_pin, demo_jira_token (in deploy/compose/secrets/)
+Starting Demo Money and Demo Jira (docker compose --profile demo up -d --build --wait demo-money demo-jira)...
 Project "demo" created (tests folder demo/flows)
 Environment "stack" created
+Jira: failed runs are filed in Demo Jira (http://demo-jira:8071); see them at http://127.0.0.1:8071
 ```
 
-It does three things, and running it again changes nothing that is already right:
+It does four things, and running it again changes nothing that is already right:
 
 1. Writes the demo's secret files in `deploy/compose/secrets/` when they are missing: random values, and the PIN
    1357 (the made-up customer's). Files you already wrote are kept.
-2. Starts Demo Money with the `demo` profile and waits until it is healthy (`--no-start` skips this).
+2. Builds and starts Demo Money and **Demo Jira** (below) with the `demo` profile and waits until they are healthy
+   (`--no-start` skips this).
 3. Creates the **Demo Money** project (slug `demo`, tests folder `demo/flows`, so it holds this demo's flows) and its
    **stack** environment, [`examples/demo/env/stack.yaml`](../../examples/demo/env/stack.yaml): Demo Money and its
    database by their Compose names (`demo-money`, `postgres`), as the API and the orchestrator reach them.
+4. Links the project to Demo Jira, so failed runs file issues there. When you have linked the project to your own
+   Jira site instead ([Defects in Jira](jira.md)), that link is kept.
 
 It signs in to the API with `CW_TOKEN` (an all-projects token with the Admin role or higher) or, when that is not
 set, `CW_BOOTSTRAP_TOKEN` from `deploy/compose/.env`. `CW_API_URL` changes the address (default
@@ -199,6 +204,45 @@ again.
 
 Exploring runs the cash-out for real each time the Author writes a web step, and cleanup steps are not run then;
 `POST /api/admin/reset` puts the wallets back.
+
+## 5. The failure filed in Jira
+
+When a run of the demo project fails, Chainwright files the failing test as a Jira issue
+([Defects in Jira](jira.md), [ADR 0033](../adr/0033-jira-defects.md)). Without a Jira account, the demo files it in
+**Demo Jira**, a small stand-in that `npm run demo:seed` starts on <http://127.0.0.1:8071>
+([ADR 0042](../adr/0042-demo-jira-stand-in.md)). It answers only the Jira calls Chainwright makes, shows the issues as
+web pages, and keeps them in memory, so they are gone when it restarts.
+
+Switch on the bug and run the test from the studio, as in [See the failure on the run page](#see-the-failure-on-the-run-page).
+A few seconds after the run ends:
+
+- The run page lists the issue under **Jira**: **DM-1** filed for `payments/cash-out.flow.yaml`. The link names
+  `http://demo-jira:8071/browse/DM-1`, the address the API uses inside Docker; open
+  <http://127.0.0.1:8071/browse/DM-1> in your browser instead.
+- Demo Jira shows **DM-1: Agent cash-out fails at "Check the wallet balance went down by the amount plus the fee"**,
+  a Bug labelled `chainwright` and `demo`, with the failing step, the cause (`rows[0].balance: expected to be 4490,
+  got 4480`), the environment, who started the run and a link to the run in the studio.
+- Run it again while the bug is still on: no second issue is filed. The new failure is added to DM-1 as a comment,
+  and the run page says "this failure was added to the open issue for" the test.
+- **Mark as done** on DM-1 (as fixing the defect would), and the next failure files a new issue, DM-2.
+
+Switch the bug off and run again: the test passes and files nothing.
+
+**With your own Jira site:** link the demo project in **Project settings → Defects in Jira** (an Admin or Owner, with
+the account's API token in `deploy/compose/secrets/`, see [Defects in Jira](jira.md)). The seed keeps that link when
+you run it again, and the same failure is filed in your Jira project.
+
+## The whole loop
+
+1. `npm run demo:seed` puts Demo Money, Demo Jira, the project and its environment in the stack.
+2. In the studio, a tester writes the cash-out in plain English, and the AI Author writes the technical part against
+   the real API, database and portal pages ([section 4](#write-it-in-plain-english)).
+3. The test runs from the studio through Temporal; its requests, queries, screenshots and browser actions are kept in
+   evidence storage and shown on the run page ([section 4](#run-it-from-the-studio)).
+4. A developer ships the double fee. The API still reports a fee of 10, so a check of the API alone passes; the balance
+   check fails, and the run page shows by how much ([section 4](#see-the-failure-on-the-run-page)).
+5. The failure is filed in Jira once, with the evidence linked, and later failures add to that issue
+   ([section 5](#5-the-failure-filed-in-jira)).
 
 ## Running Demo Money without Docker
 

@@ -42,8 +42,22 @@ export interface JiraIssueRef {
 
 type Fetch = typeof fetch;
 
-/** True for a site address Chainwright sends credentials to: HTTPS, or HTTP to this machine (tests). */
-export function isJiraSite(site: string): boolean {
+/**
+ * Host names that may be reached over plain HTTP, from CW_JIRA_HTTP_HOSTS (comma-separated), for a local stand-in
+ * such as the end-to-end demo's Demo Jira inside Docker Compose. Empty unless set.
+ */
+export function jiraHttpHosts(value = process.env.CW_JIRA_HTTP_HOSTS): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * True for a site address Chainwright sends credentials to: HTTPS, or HTTP to this machine (tests) or to a host
+ * named in `httpHosts` (CW_JIRA_HTTP_HOSTS by default).
+ */
+export function isJiraSite(site: string, httpHosts: string[] = jiraHttpHosts()): boolean {
   let u: URL;
   try {
     u = new URL(site);
@@ -52,7 +66,7 @@ export function isJiraSite(site: string): boolean {
   }
   if (u.username || u.password || u.search || u.hash) return false;
   if (u.protocol === 'https:') return true;
-  return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+  return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || httpHosts.includes(u.hostname.toLowerCase()));
 }
 
 export class JiraClient {

@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { DEMO_JIRA_EMAIL, DEMO_JIRA_PROJECT } from './jira.js';
 
 export const DEMO_PROJECT = { slug: 'demo', name: 'Demo Money', flowsPath: 'demo/flows' } as const;
 export const DEMO_ENVIRONMENT = 'stack';
@@ -21,7 +22,11 @@ export const DEMO_SECRETS: Readonly<Record<string, () => string>> = {
   demo_agent_password: () => randomBytes(18).toString('base64url'),
   demo_money_reader_password: () => randomBytes(18).toString('base64url'),
   demo_pin: () => '1357',
+  demo_jira_token: () => randomBytes(24).toString('base64url'),
 };
+
+/** Where the API reaches Demo Jira inside Docker Compose (CW_JIRA_HTTP_HOSTS lets it use plain HTTP). */
+export const DEMO_JIRA_SITE = 'http://demo-jira:8071';
 
 /** Secret names the flows use directly (the reader password is named by the environment's database). */
 const FLOW_SECRETS = ['demo_money_token', 'demo_agent_password', 'demo_pin'];
@@ -55,6 +60,8 @@ export interface SeedApiOptions {
 export interface SeedApiResult {
   project: 'created' | 'updated';
   environment: 'created' | 'updated';
+  /** `linked` to Demo Jira, or `kept`: the project is linked to another Jira site, which is left as it is. */
+  jira: 'linked' | 'kept';
 }
 
 /** An answer from Chainwright's API that the seed cannot carry on from, with the API's own message. */
@@ -108,7 +115,27 @@ export async function seedApi(options: SeedApiOptions): Promise<SeedApiResult> {
   const file = parse(await readFile(options.environmentFile, 'utf8')) as Record<string, unknown> | null;
   const put = await call('PUT', `/v1/projects/${DEMO_PROJECT.slug}/environments/${DEMO_ENVIRONMENT}`, { ...file, secrets: FLOW_SECRETS });
   expect(put, [200, 201], `store the "${DEMO_ENVIRONMENT}" environment`);
-  return { project, environment: put.status === 201 ? 'created' : 'updated' };
+
+  // File failed runs in Demo Jira, unless someone linked the project to a real Jira site.
+  const link = await call('GET', `/v1/projects/${DEMO_PROJECT.slug}/jira`);
+  if (link.status !== 404) expect(link, [200], "read the demo project's Jira link");
+  const site = (link.body as { site?: unknown } | undefined)?.site;
+  let jira: SeedApiResult['jira'] = 'kept';
+  if (link.status === 404 || site === DEMO_JIRA_SITE) {
+    expect(
+      await call('PUT', `/v1/projects/${DEMO_PROJECT.slug}/jira`, {
+        site: DEMO_JIRA_SITE,
+        projectKey: DEMO_JIRA_PROJECT,
+        email: DEMO_JIRA_EMAIL,
+        tokenSecret: 'demo_jira_token',
+        labels: ['demo'],
+      }),
+      [200],
+      'link the demo project to Demo Jira',
+    );
+    jira = 'linked';
+  }
+  return { project, environment: put.status === 201 ? 'created' : 'updated', jira };
 }
 
 function apiMessage(body: unknown): string {

@@ -11,33 +11,12 @@
  * The token and passwords can also come from files, with `_FILE` names (`DEMO_MONEY_API_TOKEN_FILE`), so Compose
  * reads them from the same secrets folder the flows use.
  */
-import { readFileSync } from 'node:fs';
 import { DemoMoney, FAULTS, type Fault } from './app.js';
 import { PgStore } from './pg-store.js';
+import { required as need, setting } from './settings.js';
 import { MemoryStore, type DemoStore } from './store.js';
 
-/** A setting from `NAME`, or from the file named by `NAME_FILE` (a trailing line break is removed). */
-function setting(name: string): string | undefined {
-  const file = process.env[`${name}_FILE`];
-  if (file) {
-    try {
-      return readFileSync(file, 'utf8').replace(/\r?\n$/, '');
-    } catch {
-      console.error(`Could not read ${name}_FILE (${file}). Create the file, or set ${name} instead.`);
-      process.exit(1);
-    }
-  }
-  return process.env[name];
-}
-
-function required(name: string): string {
-  const v = setting(name);
-  if (!v) {
-    console.error(`Set ${name} (or ${name}_FILE) before starting Demo Money (see services/demo-money/src/main.ts).`);
-    process.exit(1);
-  }
-  return v;
-}
+const required = (name: string): string => need(name, 'Demo Money', 'services/demo-money/src/main.ts');
 
 const fault = (process.env.DEMO_MONEY_FAULT ?? 'none') as Fault;
 if (!FAULTS.includes(fault)) {
