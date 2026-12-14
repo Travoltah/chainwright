@@ -9,14 +9,12 @@ The full reference is the OpenAPI document at `/openapi.json`. How the API works
 
 ## 1. Start the API
 
-From the repository root, create `deploy/compose/.env`, add a bootstrap token, and start Postgres, Temporal, the
+From the repository root, create `deploy/compose/.env` with a bootstrap token, and start Postgres, Temporal, the
 orchestrator (which runs the flows) and the API:
 
 <!-- not checked -->
 ```bash
-cp deploy/compose/.env.example deploy/compose/.env
-# Edit deploy/compose/.env and replace every CHANGE_ME value, then:
-echo "CW_BOOTSTRAP_TOKEN=$(openssl rand -hex 24)" >> deploy/compose/.env
+npm run stack:env    # writes deploy/compose/.env with random values and a bootstrap token
 docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres temporal orchestrator api
 ```
 
@@ -67,10 +65,12 @@ A project points at a folder of flows inside the API's flows folder. In Compose,
 
 ```bash
 curl -s -X POST $API/v1/projects -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"slug": "examples", "name": "Examples", "flowsPath": "flows"}' | jq
+  -d '{"slug": "walkthrough", "name": "API walkthrough", "flowsPath": "flows"}' | jq
 ```
 
-`:projectId` in every path accepts the slug (`examples`) or the id.
+`:projectId` in every path accepts the slug (`walkthrough`) or the id. On its first start the stack also added
+an **Examples** project with the same folder and a `public` environment (sample data, `CW_SAMPLE_DATA`); this guide
+makes its own, so it works on any stack.
 
 ## 4. Add an environment
 
@@ -78,14 +78,14 @@ An environment holds what an `--env-file` holds (`env`, `data`, `databases`, `we
 secrets it needs. `PUT` creates it or replaces all of it:
 
 ```bash
-curl -s -X PUT $API/v1/projects/examples/environments/public -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X PUT $API/v1/projects/walkthrough/environments/public -H "$AUTH" -H 'content-type: application/json' \
   -d '{"env": {"baseUrl": "https://dummyjson.com"}}' | jq '{name, env, secrets}'
 ```
 
 Secret values are refused. This request answers `400` with code `secret_value` and says how to store the PIN:
 
 ```bash
-curl -s -X PUT $API/v1/projects/examples/environments/broken -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X PUT $API/v1/projects/walkthrough/environments/broken -H "$AUTH" -H 'content-type: application/json' \
   -d '{"env": {"loginPin": "1234"}}' | jq -r .error.message
 ```
 
@@ -94,14 +94,14 @@ curl -s -X PUT $API/v1/projects/examples/environments/broken -H "$AUTH" -H 'cont
 The same entries as `cw list --json`, with optional `tags` and `excludeTags` filters:
 
 ```bash
-curl -s "$API/v1/projects/examples/flows?tags=example" -H "$AUTH" | jq '.flows[] | {file, name, tags, issues: (.issues | length)}'
+curl -s "$API/v1/projects/walkthrough/flows?tags=example" -H "$AUTH" | jq '.flows[] | {file, name, tags, issues: (.issues | length)}'
 ```
 
 Read one flow file, as the studio's flow view does: its text, its issues with line numbers, and an outline of its
 steps with the line each starts on. Use a `file` value from the list:
 
 ```bash
-curl -s "$API/v1/projects/examples/flows/source?file=public-api-smoke.flow.yaml" -H "$AUTH" | jq '{file, name: .listing.name, steps: [.outline[] | {id, channel, line}]}'
+curl -s "$API/v1/projects/walkthrough/flows/source?file=public-api-smoke.flow.yaml" -H "$AUTH" | jq '{file, name: .listing.name, steps: [.outline[] | {id, channel, line}]}'
 ```
 
 ## 6. Run a flow and wait for the result
@@ -111,7 +111,7 @@ curl -s "$API/v1/projects/examples/flows/source?file=public-api-smoke.flow.yaml"
 like `--parallel-flows`):
 
 ```bash
-RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+RUN=$(curl -s -X POST $API/v1/projects/walkthrough/runs -H "$AUTH" -H 'content-type: application/json' \
   -d '{"paths": ["public-api-smoke.flow.yaml"], "environment": "public", "wait": true}' | jq -r .id)
 curl -s $API/v1/runs/$RUN -H "$AUTH" | jq '{status, steps: [.steps[] | {stepId, status, durationMs}]}'
 ```
@@ -128,7 +128,7 @@ Without `wait`, the API answers `202` at once. Follow the run as server-sent eve
 run finishes:
 
 ```bash
-RUN=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+RUN=$(curl -s -X POST $API/v1/projects/walkthrough/runs -H "$AUTH" -H 'content-type: application/json' \
   -d '{"paths": ["public-api-users.flow.yaml"], "environment": "public"}' | jq -r .id)
 curl -sN $API/v1/runs/$RUN/events -H "$AUTH"
 ```
@@ -152,7 +152,7 @@ Events: `run:queued`, `run:started`, `step:start`, `step:end`, `run:finished`. R
 curl -s $API/v1/runs/$RUN/junit -H "$AUTH" -o "chainwright-run-$RUN.xml"
 head -c 300 "chainwright-run-$RUN.xml"; echo
 rm "chainwright-run-$RUN.xml"
-curl -s "$API/v1/projects/examples/runs?limit=5" -H "$AUTH" | jq '{runs: [.runs[] | {id, status, queuedAt}], next}'
+curl -s "$API/v1/projects/walkthrough/runs?limit=5" -H "$AUTH" | jq '{runs: [.runs[] | {id, status, queuedAt}], next}'
 ```
 
 When `next` is set, pass it as `?before=<next>` for the next page.
@@ -161,7 +161,7 @@ The project dashboard, as the studio shows it: recent runs, the pass rate of eac
 flows whose latest result is not a pass, with the first step that failed. `days` is 1 to 90 (default 30):
 
 ```bash
-curl -s "$API/v1/projects/examples/dashboard?days=7" -H "$AUTH" | jq '{runs: .runs.total, passRate: .runs.passRate, processes: [.processes[] | {name, passRate, last: .last.status}], failing: [.failing[] | {name, failedStep}]}'
+curl -s "$API/v1/projects/walkthrough/dashboard?days=7" -H "$AUTH" | jq '{runs: .runs.total, passRate: .runs.passRate, processes: [.processes[] | {name, passRate, last: .last.status}], failing: [.failing[] | {name, failedStep}]}'
 ```
 
 ## 9. Cancel a run
@@ -170,7 +170,7 @@ A runner can cancel a run that has not finished. The API answers `202` at once; 
 rest is skipped, cleanup steps still run, and the run ends `cancelled`:
 
 ```bash
-STOP=$(curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+STOP=$(curl -s -X POST $API/v1/projects/walkthrough/runs -H "$AUTH" -H 'content-type: application/json' \
   -d '{"paths": ["public-api-users.flow.yaml"], "environment": "public"}' | jq -r .id)
 curl -s -X POST $API/v1/runs/$STOP/cancel -H "$AUTH" | jq '{id, status, error: .error.code}'
 ```
@@ -185,7 +185,7 @@ A schedule starts a run on a cron expression (minute, hour, day of month, month,
 zone. The selection works like a run request, and the flows and environment are read when it fires:
 
 ```bash
-curl -s -X POST $API/v1/projects/examples/schedules -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST $API/v1/projects/walkthrough/schedules -H "$AUTH" -H 'content-type: application/json' \
   -d '{"name": "weekday-smoke", "cron": "0 6 * * 1-5", "timezone": "UTC", "environment": "public", "paths": ["public-api-smoke.flow.yaml"]}' \
   | jq '{name, cron, timezone, nextRuns: .nextRuns[:3]}'
 ```
@@ -193,12 +193,12 @@ curl -s -X POST $API/v1/projects/examples/schedules -H "$AUTH" -H 'content-type:
 Start its run now, then pause it (`"paused": false` resumes it):
 
 ```bash
-curl -s -X POST $API/v1/projects/examples/schedules/weekday-smoke/trigger -H "$AUTH" | jq '{name, lastRun}'
-curl -s -X PATCH $API/v1/projects/examples/schedules/weekday-smoke -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST $API/v1/projects/walkthrough/schedules/weekday-smoke/trigger -H "$AUTH" | jq '{name, lastRun}'
+curl -s -X PATCH $API/v1/projects/walkthrough/schedules/weekday-smoke -H "$AUTH" -H 'content-type: application/json' \
   -d '{"paused": true}' | jq '{name, paused}'
 ```
 
-`GET /v1/projects/examples/schedules/weekday-smoke` shows `lastRun` once the run is stored. Its runs have
+`GET /v1/projects/walkthrough/schedules/weekday-smoke` shows `lastRun` once the run is stored. Its runs have
 `"trigger": "schedule"`. If a scheduled run cannot start (for example its environment was deleted), it is stored
 as `error` with a message saying what to fix. `DELETE` removes the schedule and keeps its runs.
 
@@ -221,7 +221,7 @@ Give CI a `runner` token limited to one project, with an expiry:
 
 ```bash
 curl -s -X POST $API/v1/tokens -H "$AUTH" -H 'content-type: application/json' \
-  -d '{"name": "jenkins-examples", "role": "runner", "project": "examples", "expiresInDays": 90}' | jq '{name, role, project, expiresAt}'
+  -d '{"name": "jenkins-examples", "role": "runner", "project": "walkthrough", "expiresInDays": 90}' | jq '{name, role, project, expiresAt}'
 ```
 
 A pipeline then starts a run with `"wait": true`, fails the build unless `status` is `passed`, and archives the
@@ -232,13 +232,13 @@ JUnit report. Revoke a token with `DELETE /v1/tokens/<id>`.
 Every error has the same shape, with a plain message that says how to fix it:
 
 ```json
-{ "error": { "code": "environment_not_found", "message": "Environment \"prod\" does not exist in project \"examples\". Pick one of: public, or create it with PUT /v1/projects/examples/environments/prod." } }
+{ "error": { "code": "environment_not_found", "message": "Environment \"prod\" does not exist in project \"walkthrough\". Pick one of: public, or create it with PUT /v1/projects/walkthrough/environments/prod." } }
 ```
 
 Invalid requests (`400 invalid_request`) list every problem in `error.details.issues` as `{ field, message }`.
 
 ```bash
-curl -s -X POST $API/v1/projects/examples/runs -H "$AUTH" -H 'content-type: application/json' \
+curl -s -X POST $API/v1/projects/walkthrough/runs -H "$AUTH" -H 'content-type: application/json' \
   -d '{"environment": "prod"}' | jq .error
 ```
 
