@@ -22,7 +22,8 @@
     "compose:check": "docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env.example config --quiet",
     "check:api-guide": "node scripts/check-api-guide.mjs",
     "test:e2e": "node --test --test-concurrency=1 \"apps/studio/e2e/*.e2e.mjs\"",
-    "keycloak:dev-users": "node scripts/keycloak-dev-users.mjs"
+    "keycloak:dev-users": "node scripts/keycloak-dev-users.mjs",
+    "demo:seed": "node services/demo-money/dist/seed-main.js"
   },
   "devDependencies": {
     "@temporalio/testing": "1.26.0",

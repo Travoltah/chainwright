@@ -172,6 +172,7 @@ steps:
       ['not_compiled', 'skipped'],
     );
     assert.equal(result.steps[0]?.label, 'Open the agent portal');
+    assert.match(result.steps[0]?.message ?? '', /Add the Web details to run it, or have the AI Author write them: cw author, or "Ask the Author to write the steps"/);
   });
 
   it('reports channels that have no runner yet as errors', async () => {

@@ -28,6 +28,8 @@ describe('checkAssertions', () => {
       [true, true, true, true],
     );
     assert.deepEqual(pass({ status: 'not:200', 'body.missing': 'exists', 'body.note': 'absent' }), [false, false, true]);
+    // A space after the colon, as a model wrote it in the demo, is not part of the value.
+    assert.deepEqual(pass({ 'body.state': 'eq: COMPLETED', status: 'not: 500 ', 'body.amount': 'eq: 500' }), [true, true, true]);
   });
   it('explains failures in plain words', () => {
     const [r] = checkAssertions({ 'body.state': 'REVERSED' }, data);

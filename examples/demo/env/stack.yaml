@@ -1,0 +1,18 @@
+# Demo Money as the Chainwright stack sees it, from inside Docker Compose (see docs/guides/demo.md).
+# `npm run demo:seed` stores this as the "stack" environment of the "demo" project; the API and the orchestrator
+# then reach Demo Money and its database by their Compose service names. Secret values come from
+# deploy/compose/secrets/ (demo_money_token, demo_agent_password, demo_pin, demo_money_reader_password).
+# Never write their values here.
+env:
+  demoMoney: http://demo-money:8070
+
+web:
+  baseUrl: http://demo-money:8070
+
+databases:
+  demo_money:
+    host: postgres
+    port: 5432
+    database: demo_money
+    user: demo_money_reader
+    passwordSecret: demo_money_reader_password

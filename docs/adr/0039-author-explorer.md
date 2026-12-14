@@ -45,6 +45,9 @@ Constraints:
   says to explore against a test environment.
 - A step that cannot run yet (needs information, failed to compile, or fails) ends exploring for the steps after
   it, which is visible in the output.
+- Later change (slice 7.1b): when no earlier step opened a page, the explorer shows the start page, `web.baseUrl`,
+  unless a page was given with `--page`. The studio has no `--page`, and in the end-to-end demo the first web step's
+  guessed button name ("Login" for "Log in") made it fail.
 
 ## Alternatives considered
 

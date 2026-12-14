@@ -321,8 +321,8 @@ loaded, or `null` to create a new file. It answers `201` (created) or `200` with
 answers `200` with `source` (the text with accepted steps written in), `changed`, `model` and `results` (per step:
 `status` compiled, needs_info or failed, `questions`, `notes`, `confidence`, `yaml`, `errors`, `warnings`). Nothing
 is saved. Body: `file` (where the draft is or will be, so datasets next to it are found), `content`, optional
-`stepIds` (default: every step that only has an intent) and `environment` (its setting and secret names are
-offered to the Author), and `explore` (slice 6.8b). The studio sends one step per request.
+`stepIds` (default: every step that only has an intent) and `environment` (its setting, secret and database
+connection names are offered to the Author), and `explore` (slice 6.8b). The studio sends one step per request.
 
 With `explore: true` the API runs the draft's earlier steps for real in its own process, in a fresh headless
 browser, with `environment`'s settings, its first data row and the secret values it and the flow name (from

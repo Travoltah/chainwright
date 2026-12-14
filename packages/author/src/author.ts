@@ -52,7 +52,8 @@ export interface PageSnapshot {
  * Called in run order, with the flow as it is so far.
  */
 export interface PageExplorer {
-  pageBefore(flow: Flow, stepId: string): Promise<{ page?: PageSnapshot; replayed: string[]; stopped?: string }>;
+  /** `start` marks a page opened at the environment's base URL because no earlier step opened one. */
+  pageBefore(flow: Flow, stepId: string): Promise<{ page?: PageSnapshot; replayed: string[]; stopped?: string; start?: boolean }>;
 }
 
 export interface AuthorOptions {
@@ -221,6 +222,7 @@ export async function authorFlow(source: string, options: AuthorOptions): Promis
       envKeys: [...(options.available?.envKeys ?? [])].sort(),
       secretNames: [...new Set([...(options.available?.secretNames ?? []), ...referencedSecretNames(current)])].sort(),
       dataColumns: [...new Set([...(options.available?.dataColumns ?? []), ...referencedDataKeys(current)])].sort(),
+      connections: [...(options.available?.connections ?? [])].sort(),
     };
     let grounding: Grounding = options.grounding?.[id] ?? options.grounding?.['*'] ?? {};
     let groundingNote: string | undefined;
@@ -305,6 +307,14 @@ async function explore(explorer: PageExplorer, flow: Flow, id: string, given: Gr
   const fallback = given.page ? ` Used the page given instead (${given.page.url}).` : ' No page was available, so element names are guesses.';
   try {
     const found = await explorer.pageBefore(flow, id);
+    if (found.page && found.start) {
+      // The page given explicitly (cw author --page) is more specific than the start page.
+      if (given.page) return { grounding: given, note: `No earlier step opened a page. Used the page given instead (${given.page.url}).` };
+      return {
+        grounding: { ...given, page: { ...found.page, reachedBy: "no earlier step opened a page, so this is the environment's start page (web.baseUrl)" } },
+        note: `No earlier step opened a page, so it was written against the start page, ${found.page.url}.`,
+      };
+    }
     if (found.page) {
       const ran = found.replayed.length > 0 ? ` after running ${found.replayed.join(', ')}` : '';
       return {

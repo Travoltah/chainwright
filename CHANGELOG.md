@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The end-to-end demo in the stack (build plan 7.1b): `npm run demo:seed` writes the demo's missing secret files in `deploy/compose/secrets/` (random values; the PIN is 1357), starts Demo Money with `--profile demo`, and creates the `demo` project (tests folder `demo/flows`) with its `stack` environment (`examples/demo/env/stack.yaml`) through the API; running it again brings them up to date. It uses `CW_TOKEN` (an all-projects Admin token), or `CW_BOOTSTRAP_TOKEN` from `deploy/compose/.env`, and `CW_API_URL`. The [demo guide](docs/guides/demo.md) now runs the cash-out from the studio through Temporal, with its evidence in storage, shows the failure on the run page, and writes the test in plain English.
+
 - Demo Money, the end-to-end demo's system under test (build plan 7.1a, ADR 0041): a small mobile-money service in `services/demo-money` with a cash-out API, a wallets database (its own `demo_money` database on the stack's Postgres, read by flows through the read-only login `demo_money_reader`) and an agent portal. It runs in Docker Compose under the new `demo` profile on port 8070 and reads its token and passwords from `deploy/compose/secrets/`. Its `double-fee` fault (`PUT /api/admin/fault` or `DEMO_MONEY_FAULT`) takes the fee twice while reporting the normal fee. The demo flow `examples/demo/flows/payments/cash-out.flow.yaml` checks the API, the balance and the portal, and fails at the balance check when the fault is on. New guide: [the end-to-end demo](docs/guides/demo.md).
 
 - The Author explorer in the studio (build plan 6.8b, ADR 0040): the plain-English editor has **Explore the real pages** next to the environment the Author uses. The API then runs the earlier steps for real with that environment and its secrets, in a fresh browser for each step it writes, and grounds each web step in the page it reaches. Each written step shows **Page used:** with that page, or why it had none. `POST /v1/projects/:projectId/flows/author` takes `explore: true` (needs `environment`; 400 without one, 429 when two explorations already run on the API, 503 without a browser), results gain `grounding`, and each exploration is audited as `flow.explore`. The API image now runs on Debian (`node:24-bookworm-slim`) with Playwright's headless Chromium. `chromiumInstalled()` in the engine now also finds the headless-only build that server images have.
@@ -80,6 +82,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- The `eq:` and `not:` matchers ignore spaces around their value, like the numeric matchers, so `body.state: "eq: COMPLETED"` passes on `COMPLETED` (it compared against " COMPLETED"). `contains:` and `matches:` still use the text exactly.
+
 - The orchestrator image includes headless Chromium and Playwright's ffmpeg, so web steps of runs started from the studio, the API, schedules and pull request checks run there instead of failing with "The chromium browser is not installed".
 
 - Docker Compose runs the Temporal web UI 2.58.1 (was 2.31.2, whose page stayed blank in current browsers because its security policy blocked its own scripts).
@@ -95,6 +99,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - OpenAI-compatible servers: a retired model (HTTP 410) now says "... no longer offers model ... Choose another model", and errors include the `detail` of problem+json bodies such as NVIDIA's.
 
 ### Changed
+
+- A step written only in plain English now says to add its details or have the AI Author write them (`cw author`, or the studio's plain-English editor), instead of saying the Author is not built yet.
+
+- The AI Author is now offered the environment's database connection names (`cw author --env-file`, and the studio's environment), so database steps name the right `connection:` instead of falling back to `default`. Its instructions also show that `click` takes its target directly (`click: { role: button, name: Log in }`), a mistake a model made while writing the demo. When no earlier step has opened a page, the Author explorer now shows the environment's start page (`web.baseUrl`) for the first web step, unless `cw author --page` gives one; in the studio, that step used to get no page and guessed its element names.
 
 - The public API examples (`public-api-smoke`, `public-api-users`, `examples/env/public.yaml`) use dummyjson.com, whose test data is in English, instead of jsonplaceholder.typicode.com. Environments copied from the old example need `baseUrl: https://dummyjson.com`.
 

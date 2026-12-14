@@ -36,6 +36,11 @@ export interface Exploration {
   page?: ExploredPage;
   /** Ids of the steps run for this call, in order. */
   replayed: string[];
+  /**
+   * True when no earlier step opened a page, so `page` is the environment's start page (web.baseUrl), opened on its
+   * own. A page the caller was given explicitly should win over it.
+   */
+  start?: boolean;
   /** Why the explorer could not reach the step, in plain words. */
   stopped?: string;
 }
@@ -98,9 +103,15 @@ export class FlowExplorer {
     }
     this.state = state;
     if (this.stopped !== undefined) return { replayed, stopped: this.stopped };
-    const page = await this.web.currentPage(state.runId);
+    const current = await this.web.currentPage(state.runId);
+    // No earlier step opened a page: show the start page, which the first web step usually begins on.
+    const page = current ?? (this.options.web.baseUrl ? await this.web.snapshot(this.options.web.baseUrl) : undefined);
     if (!page) return { replayed };
-    return { replayed, page: { url: this.masker.mask(page.url), title: this.masker.mask(page.title), snapshot: this.masker.mask(page.snapshot) } };
+    return {
+      replayed,
+      ...(current ? {} : { start: true }),
+      page: { url: this.masker.mask(page.url), title: this.masker.mask(page.title), snapshot: this.masker.mask(page.snapshot) },
+    };
   }
 
   /** Closes the browser and every connection the explorer opened. Cleanup steps are not run. */

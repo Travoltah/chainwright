@@ -87,12 +87,13 @@ describe('authorFlow', () => {
     await authorFlow(FLOW, {
       compiler,
       stepIds: ['portal'],
-      available: { envKeys: ['portalUser'], secretNames: ['core_token'] },
+      available: { envKeys: ['portalUser'], secretNames: ['core_token'], connections: ['wallets', 'core'] },
       grounding: { portal: { page: { url: 'https://portal.test/login', title: 'Sign in', snapshot: '- textbox "Username"\n- button "Log in"' } } },
     });
     const prompt = compiler.requests[0]?.userText ?? '';
     assert.match(prompt, /env: env\.portalUser/);
     assert.match(prompt, /secrets: secrets\.core_token/);
+    assert.match(prompt, /database connections: core, wallets \(database steps name one with connection:/);
     assert.match(prompt, /context: amount = 500/);
     assert.match(prompt, /- create \[API\] "".*saves: txnRef/);
     assert.match(prompt, /Later steps \(context only/);
@@ -178,6 +179,32 @@ describe('mergeProposal', () => {
 });
 
 describe('authorFlow with an explorer (ADR 0039)', () => {
+  it("writes the first web step against the explorer's start page, unless a page was given", async () => {
+    const start = { url: 'https://bank.test/login', title: 'Sign in', snapshot: '- button "Log in"' };
+    const explorer = { pageBefore: async () => ({ replayed: [], start: true, page: start }) };
+    const flow = `flow: Log in
+id: web.login
+steps:
+  - id: open
+    channel: web
+    intent: Log in
+`;
+    const compiler = new ScriptedCompiler([{ stepYaml: 'actions: [{ click: { role: button, name: Log in } }]' }]);
+    const out = await authorFlow(flow, { compiler, explorer });
+    assert.equal(out.results[0]?.grounding, 'No earlier step opened a page, so it was written against the start page, https://bank.test/login.');
+    const prompt = compiler.requests[0]?.userText ?? '';
+    assert.match(prompt, /This is the page the step starts on: no earlier step opened a page, so this is the environment's start page/);
+    assert.match(prompt, /<page_snapshot url="https:\/\/bank\.test\/login" title="Sign in">/);
+
+    const given = new ScriptedCompiler([{ stepYaml: 'actions: [{ goto: /home }]' }]);
+    const again = await authorFlow(flow, {
+      compiler: given,
+      explorer,
+      grounding: { '*': { page: { url: 'https://bank.test/home', title: 'Home', snapshot: '- heading "Home"' } } },
+    });
+    assert.equal(again.results[0]?.grounding, 'No earlier step opened a page. Used the page given instead (https://bank.test/home).');
+  });
+
   const TWO_PAGES = `flow: Send money
 id: web.send
 steps:

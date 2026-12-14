@@ -158,7 +158,7 @@ export class FlowsController {
     if (body.explore && !body.environment) {
       throw new ApiError(400, 'explore_needs_environment', 'Choose the environment to explore with: exploring runs the earlier steps against it.');
     }
-    const values = { envKeys: [] as string[], secretNames: [] as string[] };
+    const values = { envKeys: [] as string[], secretNames: [] as string[], connections: [] as string[] };
     let config: ExploreSetup['environment'] = {};
     if (body.environment) {
       const env = await this.db
@@ -171,6 +171,7 @@ export class FlowsController {
       config = env.config as ExploreSetup['environment'];
       values.envKeys = Object.keys(config.env ?? {});
       values.secretNames = env.secret_names;
+      values.connections = Object.keys((config.databases as Record<string, unknown> | undefined) ?? {});
     }
     const compiler = this.compilerFor(project.slug);
     if (body.explore) {

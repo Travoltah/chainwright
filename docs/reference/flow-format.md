@@ -157,6 +157,9 @@ Extraction makes the dependency explicit and is checked by validation.
 | `eq:<value>` | The value matches `<value>` (use when the value itself starts with a keyword) |
 | `gt:<n>` `gte:<n>` `lt:<n>` `lte:<n>` | Numeric comparison |
 
+Spaces around the value of `not:`, `eq:` and the numeric matchers are ignored (`eq: COMPLETED` is `eq:COMPLETED`);
+`contains:` and `matches:` use the text exactly as written.
+
 Failure messages say what was expected and what was found, for example
 `body.state: expected to be "COMPLETED", got "REVERSED"`.
 

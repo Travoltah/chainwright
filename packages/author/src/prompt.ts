@@ -50,10 +50,10 @@ Output: rows (list of column maps), rowCount, columns, durationMs.
 ## web channel
 actions: a list; each action is a map with exactly one key:
 - goto: /path (relative to the base URL) or a full URL
-- click: <target>
+- click: <target>, written directly: click: { role: button, name: Log in } (never click: { target: ... })
 - fill: { target: <target>, value: <text> }
 - select: { target: <target>, option: <label or value> }
-- check: <target> / uncheck: <target>
+- check: <target> / uncheck: <target> (written directly, like click)
 - press: Enter, or { key: Enter, target: <target> }
 - waitFor: <target>, or { target: <target>, state: visible | hidden | attached | detached }
 - expect: { target: <target>, and one or more of text: <exact>, contains: <text>, visible: true|false, value: <text>, count: <n> }
@@ -91,6 +91,8 @@ export interface AvailableValues {
   envKeys: string[];
   secretNames: string[];
   dataColumns: string[];
+  /** Database connection names in the environment, for database steps' `connection:`. */
+  connections?: string[];
 }
 
 export interface Grounding {
@@ -169,6 +171,9 @@ export function buildStepPrompt({ flow, phase, index, available, grounding }: St
   lines.push('Available values:');
   lines.push(`  env: ${available.envKeys.length ? available.envKeys.map((k) => `env.${k}`).join(', ') : '(none listed)'}`);
   lines.push(`  secrets: ${available.secretNames.length ? available.secretNames.map((k) => `secrets.${k}`).join(', ') : '(none listed)'}`);
+  if (available.connections?.length) {
+    lines.push(`  database connections: ${available.connections.join(', ')} (database steps name one with connection:; without it "default" is used)`);
+  }
   lines.push(`  data: ${available.dataColumns.length ? available.dataColumns.map((k) => `data.${k}`).join(', ') : '(none)'}`);
   const ctx = Object.entries(flow.context);
   lines.push(`  context: ${ctx.length ? ctx.map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ') : '(none)'}`);

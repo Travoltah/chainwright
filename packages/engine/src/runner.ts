@@ -328,7 +328,7 @@ async function runStep(
     return finish({
       ...baseResult(step, phase),
       status: 'not_compiled',
-      message: `This step is written in plain English only. Add the ${CHANNEL_LABELS[step.channel]} details to run it; the AI author that does this automatically is not built yet.`,
+      message: `This step is written in plain English only. Add the ${CHANNEL_LABELS[step.channel]} details to run it, or have the AI Author write them: cw author, or "Ask the Author to write the steps" in the studio's plain-English editor.`,
     });
   }
   const adapter = adapters.get(step.channel);

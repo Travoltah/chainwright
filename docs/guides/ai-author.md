@@ -79,9 +79,9 @@ cw author flows/portal/send-money.flow.yaml --env-file env/qa.yaml --page /login
 
 Before each web step, the explorer runs every earlier step it has not run yet (any channel, with the first data
 row) in one browser session, then shows the Author the page the browser is on. Steps the Author has just written
-run too, so each page is the one the flow really reaches ([ADR 0039](../adr/0039-author-explorer.md)). `--page`
-still grounds the first web step, before any page is open. Each web step's result says which page it was written
-against:
+run too, so each page is the one the flow really reaches ([ADR 0039](../adr/0039-author-explorer.md)). Before any
+page is open (the first web step), `--page` grounds it; without `--page`, the explorer shows the start page,
+`web.baseUrl` (slice 7.1b). Each web step's result says which page it was written against:
 
 ```text
 ✓ open_transfer [Web] compiled confidence 0.92
@@ -139,7 +139,7 @@ answer is added to the sentence and the Author tries again. Nothing is saved unt
 |---|---|
 | `--write` | Save accepted steps into the file |
 | `--step <id>` | Compile only this step (repeatable) |
-| `--env-file <file>` | Environment file: `env:` names, `data:` defaults and `web:` settings for `--page` |
+| `--env-file <file>` | Environment file: `env:` names, `databases:` connection names (so database steps name the right `connection:`), `data:` defaults and `web:` settings for `--page` |
 | `--page <url or /path>` | Ground web steps in the real page |
 | `--explore` | Run the earlier steps for real to ground each web step in the page it starts on |
 | `--spec <file>` | Ground API steps in an API definition |

@@ -147,3 +147,9 @@ describe('LlmCompiler with any provider', () => {
     assert.throws(() => createCompiler({ provider: 'openai-compatible' }, {}), (e: unknown) => e instanceof AuthorError && /needs a base URL and a model/.test(e.message));
   });
 });
+
+describe('the Author system prompt', () => {
+  it('shows that click takes its target directly, the mistake models made in the demo', () => {
+    assert.match(SYSTEM_PROMPT, /click: <target>, written directly: click: \{ role: button, name: Log in \} \(never click: \{ target: \.\.\. \}\)/);
+  });
+});

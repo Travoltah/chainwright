@@ -392,7 +392,9 @@ opened one.
 stepId)` runs, with `runNextStep` and one `RunState`, every step before `stepId` that it has not run yet, then
 returns the session's current page with secret values masked (plain and URL-encoded). It takes the flow on each
 call, so steps the Author fills in between calls run in their new form. It stops for good at a step without
-channel details or one that does not pass, and returns why (`stopped`). It never records videos or traces;
+channel details or one that does not pass, and returns why (`stopped`). When no earlier step opened a page (the
+first web step), it returns the page at `web.baseUrl`, opened in a separate session, with `start: true`; without a
+base URL, no page. It never records videos or traces;
 `close()` ends the run and closes its adapters without running cleanup steps. `cw author --explore` passes it to
 `authorFlow` as its `PageExplorer`.
 

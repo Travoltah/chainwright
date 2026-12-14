@@ -158,7 +158,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
     outcome = await authorFlow(source, {
       compiler,
       stepIds: opts.steps,
-      available: { envKeys: Object.keys(envFile.env), dataColumns },
+      available: { envKeys: Object.keys(envFile.env), dataColumns, connections: Object.keys(envFile.databases ?? {}) },
       grounding: { '*': grounding },
       ...(explorer ? { explorer } : {}),
       onStep: (e) => {

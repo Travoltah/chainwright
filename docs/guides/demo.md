@@ -2,7 +2,8 @@
 
 Chainwright tests business processes that cross channels. The demo shows that on a system you can run on your
 laptop: **Demo Money**, a small mobile-money service with a cash-out API, a wallets database and an agent portal.
-An agent cash-out flow checks all three, passes, then fails when you switch on a bug.
+An agent cash-out flow checks all three, passes, then fails when you switch on a bug. Sections 1 to 3 run it with
+the command line; [section 4](#4-the-demo-in-the-full-stack) runs it in the full stack, from the studio.
 
 Demo Money is a system *to test*, not part of Chainwright ([ADR 0041](../adr/0041-demo-system-under-test.md)).
 Its data is made up.
@@ -104,6 +105,100 @@ Run failed: 4 passed, 1 failed, 0 not compiled, 1 skipped in 0.3 s
 The cleanup still runs and gives back everything that was taken. Switch the fault off with `{"fault":"none"}`, or
 start Demo Money with `DEMO_MONEY_FAULT=double-fee` in `deploy/compose/.env`. `POST /api/admin/reset` puts the
 wallets back if a run was stopped before its cleanup.
+
+## 4. The demo in the full stack
+
+The same demo, the way a team uses Chainwright: the test lives in a project, runs from the studio through Temporal,
+keeps its evidence in storage, and is written in plain English. Start the stack first
+([Docker Compose](../operations/docker-compose.md)), with the default tests folder (`CW_FLOWS_DIR` unset: the
+repository's `examples` folder).
+
+### Seed the demo in one command
+
+```bash
+npm run build
+npm run demo:seed
+```
+
+```text
+Wrote secrets: demo_money_token, demo_agent_password, demo_money_reader_password, demo_pin (in deploy/compose/secrets/)
+Starting Demo Money (docker compose --profile demo up -d --wait demo-money)...
+Project "demo" created (tests folder demo/flows)
+Environment "stack" created
+```
+
+It does three things, and running it again changes nothing that is already right:
+
+1. Writes the demo's secret files in `deploy/compose/secrets/` when they are missing: random values, and the PIN
+   1357 (the made-up customer's). Files you already wrote are kept.
+2. Starts Demo Money with the `demo` profile and waits until it is healthy (`--no-start` skips this).
+3. Creates the **Demo Money** project (slug `demo`, tests folder `demo/flows`, so it holds this demo's flows) and its
+   **stack** environment, [`examples/demo/env/stack.yaml`](../../examples/demo/env/stack.yaml): Demo Money and its
+   database by their Compose names (`demo-money`, `postgres`), as the API and the orchestrator reach them.
+
+It signs in to the API with `CW_TOKEN` (an all-projects token with the Admin role or higher) or, when that is not
+set, `CW_BOOTSTRAP_TOKEN` from `deploy/compose/.env`. `CW_API_URL` changes the address (default
+`http://127.0.0.1:3000`).
+
+### Run it from the studio
+
+Open the studio (<http://localhost:3001>), sign in as a Runner or above, and pick the **Demo Money** project. On
+**Tests**, open **Agent cash-out** and choose **Run this test** with the **stack** environment
+([Studio](studio.md#runs)).
+
+The API starts the run as a Temporal workflow, and an orchestrator worker runs one activity per step (watch it in
+the Temporal UI, <http://localhost:8233>). The run page fills in as each step finishes: the query and the row it
+returned, each request and response (the token and PIN shown as `••••`), and for the portal step the browser's
+actions and a screenshot of the transaction history. The screenshot and transcript are kept in evidence storage
+and opened through short-lived links.
+
+### See the failure on the run page
+
+Switch on the bug, run the test again from the studio, then switch it off:
+
+```bash
+TOKEN=$(cat deploy/compose/secrets/demo_money_token)
+curl -X PUT http://127.0.0.1:8070/api/admin/fault -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"fault":"double-fee"}'
+# ... run the test in the studio ...
+curl -X PUT http://127.0.0.1:8070/api/admin/fault -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"fault":"none"}'
+```
+
+The run fails and its page opens on the failed step: **Check the wallet balance went down by the amount plus the
+fee**, with `rows[0].balance: expected to be 4490, got 4480` and the balance it read. The API steps before it
+passed, since the API still reports a fee of 10. The portal step is skipped, and **Reverse the withdrawal to clean
+up** passed, so the wallet is back at 5,000.
+
+### Write it in plain English
+
+The flow above was written by hand. To write it as a business tester would, sign in as an Author or above, choose
+**New test** on the Tests page, give it a name (for example *Agent cash-out (plain English)*) and these steps:
+
+| When | Channel | Sentence |
+|---|---|---|
+| Before the test | DB | In the demo_money database, read the balance of the wallet whose msisdn is 254700000001 from the wallets table and save it as balance. |
+| Step | API | POST to ${env.demoMoney}/api/cash-outs with bearer token secrets.demo_money_token and body msisdn 254700000001, agent 40211, amount 500 and pin secrets.demo_pin. Expect status 201, state COMPLETED and fee 10. Save the ref field as txnRef. |
+| Step | API | GET ${env.demoMoney}/api/transactions/ with the saved txnRef at the end of the path, with the same bearer token. Expect status 200, state COMPLETED and amount 500. |
+| Step | DB | In the demo_money database, check the wallet balance of 254700000001 now equals ${before.balance - 510}. |
+| Step | Web | Open /portal/login, log in with agent number 40211 and password secrets.demo_agent_password, then open Transaction history. |
+| Step | Web | Check the row for the saved txnRef shows Completed. |
+| Afterwards | API | POST to ${env.demoMoney}/api/admin/reversals with the same bearer token and body ref set to the saved txnRef. Expect status 200. |
+
+Choose the **stack** environment, tick **Explore the real pages**, and **Ask the Author to write the steps**
+([Writing tests in plain English](studio.md#writing-tests-in-plain-english)). The Author needs a model on the AI
+gateway ([AI Author](ai-author.md)). It is offered the environment's setting, secret and database connection
+names, so it uses `${env.demoMoney}`, `${secrets.demo_pin}` and `connection: demo_money`. Before writing a web
+step, the API runs the earlier steps for real and shows the Author the page they reach, named under the step as
+**Page used:**. No earlier step opens a page for the first web step, so it is written against the start page (the
+environment's web base URL, which Demo Money sends to `/portal/login`); the check is a step of its own so that it
+is written against the real transaction history (`/portal/transactions`). Read what it wrote, **Save test**, and
+run it like the hand-written one. Checked with an NVIDIA Nemotron model on the gateway: the written test passed all
+7 steps. Models do not write the same thing every time: when a step comes back wrong, change its sentence or ask
+again.
+
+Exploring runs the cash-out for real each time the Author writes a web step, and cleanup steps are not run then;
+`POST /api/admin/reset` puts the wallets back.
 
 ## Running Demo Money without Docker
 

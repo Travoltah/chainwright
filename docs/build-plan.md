@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M7 MVP release 0.1 (M1 to M6 are complete)
-- **Next slice:** 7.1b
-- **Last completed:** 7.1a Demo system under test (Demo Money)
+- **Next slice:** 7.1c
+- **Last completed:** 7.1b Demo in the stack
 
 ### Waiting on you
 
@@ -293,7 +293,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 - [x] **7.1a** Demo system under test: Demo Money (cash-out API, wallets database, agent portal) in Compose under
   the `demo` profile, with a fault switch, and the demo cash-out flow (API, database, web) passing and failing with
   `cw run` (ADR 0041).
-- [ ] **7.1b** Demo in the stack: a demo project and environment seeded in one command; the cash-out written in the
+- [x] **7.1b** Demo in the stack: a demo project and environment seeded in one command; the cash-out written in the
   studio's plain-English editor, run through Temporal with evidence in S3 storage, and the failure seen on the run page.
 - [ ] **7.1c** Demo failure filed in Jira: the failed run files one issue (a real Jira site, or a local stand-in when
   none is set up), and the demo guide walks the whole loop.

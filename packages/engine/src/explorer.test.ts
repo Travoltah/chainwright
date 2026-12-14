@@ -106,17 +106,27 @@ describe('the Author explorer (browser)', { skip: browserInstalled ? false : 'Ch
     }
   });
 
-  it('has no page before the first browser step', async () => {
-    const x = explorer();
-    try {
-      const flow = flowWith(`
+  it('shows the start page (web.baseUrl) before the first browser step, and nothing without a base URL', async () => {
+    const flow = flowWith(`
   - id: start
     channel: web
     intent: Open the login page
 `);
-      assert.deepEqual(await x.pageBefore(flow, 'start'), { replayed: [] });
+    const x = new FlowExplorer({ web: parseWebConfig({ baseUrl: `${baseUrl}/login`, actionTimeout: '2s' }) });
+    try {
+      const found = await x.pageBefore(flow, 'start');
+      assert.equal(found.start, true);
+      assert.deepEqual(found.replayed, []);
+      assert.equal(found.page?.url, `${baseUrl}/login`);
+      assert.match(found.page?.snapshot ?? '', /button "Log in"/);
     } finally {
       await x.close();
+    }
+    const none = new FlowExplorer({ web: parseWebConfig({ actionTimeout: '2s' }) });
+    try {
+      assert.deepEqual(await none.pageBefore(flow, 'start'), { replayed: [] });
+    } finally {
+      await none.close();
     }
   });
 

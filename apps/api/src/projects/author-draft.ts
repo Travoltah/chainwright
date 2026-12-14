@@ -34,6 +34,8 @@ export interface DraftValues {
   envKeys: string[];
   /** Secret names the chosen environment needs. */
   secretNames: string[];
+  /** Database connection names in the chosen environment. */
+  connections?: string[];
 }
 
 export interface DraftOutcome {
@@ -103,7 +105,7 @@ export async function authorDraft(
     const outcome = await authorFlow(request.content, {
       compiler,
       ...(request.stepIds && request.stepIds.length > 0 ? { stepIds: request.stepIds } : {}),
-      available: { envKeys: values.envKeys, secretNames: values.secretNames, dataColumns },
+      available: { envKeys: values.envKeys, secretNames: values.secretNames, dataColumns, connections: values.connections ?? [] },
       ...(explorer ? { explorer } : {}),
     });
     return { source: outcome.source, changed: outcome.changed, model: compiler.model, results: outcome.results };

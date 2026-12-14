@@ -5,6 +5,7 @@
  * or a matcher string:
  *   exists | absent | contains:<text> | matches:<regex> | not:<value>
  *   gt:<n> | gte:<n> | lt:<n> | lte:<n> | eq:<value>
+ * Spaces around the value of not, eq and the numeric matchers are ignored; contains and matches keep them.
  */
 import { isDeepStrictEqual } from 'node:util';
 import { asNumber } from '@chainwright/flow-schema';
@@ -69,10 +70,11 @@ function checkOne(path: string, expected: unknown, data: Record<string, unknown>
           }
           return result(found && re.test(String(actual)), `to match /${arg}/`);
         }
+        // Spaces around the value are ignored, as for the numeric matchers: "eq: COMPLETED" is "eq:COMPLETED".
         case 'not':
-          return result(found && !looseEqual(actual, arg), `not to be ${JSON.stringify(arg)}`);
+          return result(found && !looseEqual(actual, arg.trim()), `not to be ${JSON.stringify(arg.trim())}`);
         case 'eq':
-          return result(found && looseEqual(actual, arg), `to be ${JSON.stringify(arg)}`);
+          return result(found && looseEqual(actual, arg.trim()), `to be ${JSON.stringify(arg.trim())}`);
         default: {
           const a = asNumber(actual);
           const b = asNumber(arg.trim());

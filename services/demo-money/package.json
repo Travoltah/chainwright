@@ -11,14 +11,15 @@
   ],
   "scripts": {
     "build": "tsc -b",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "seed": "node dist/seed-main.js"
   },
   "dependencies": {
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@chainwright/engine": "0.1.0",
-    "@chainwright/flow-schema": "0.1.0",
-    "yaml": "^2.9.1"
+    "@chainwright/flow-schema": "0.1.0"
   }
 }
