@@ -24,7 +24,9 @@
     "test:e2e": "node --test --test-concurrency=1 \"apps/studio/e2e/*.e2e.mjs\"",
     "keycloak:dev-users": "node scripts/keycloak-dev-users.mjs",
     "demo:seed": "node services/demo-money/dist/seed-main.js",
-    "stack:env": "node scripts/stack-env.mjs"
+    "stack:env": "node scripts/stack-env.mjs",
+    "audit:deps": "npm audit --audit-level=moderate",
+    "secret-scan": "node scripts/secret-scan.mjs"
   },
   "devDependencies": {
     "@temporalio/testing": "1.26.0",

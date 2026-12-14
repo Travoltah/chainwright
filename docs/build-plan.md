@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M7 MVP release 0.1 (M1 to M6 are complete)
-- **Next slice:** 7.3
-- **Last completed:** 7.2 Getting started with the full stack
+- **Next slice:** 7.4
+- **Last completed:** 7.3 Security pass
 
 ### Waiting on you
 
@@ -298,7 +298,7 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 - [x] **7.1c** Demo failure filed in Jira: the failed run files one issue (a real Jira site, or a local stand-in when
   none is set up), and the demo guide walks the whole loop.
 - [x] **7.2** Getting-started guide for the full stack; `docker compose up` brings up everything with sample data.
-- [ ] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.
+- [x] **7.3** Security pass: dependency audit, secret scan, a review of the threat model in `docs/security/`.
 - [ ] **7.4** Tag `v0.1.0`, release notes from the changelog.
 
 ---
@@ -350,8 +350,12 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   and API token). Data Center needs personal access tokens and REST v2; priority, components and assignee are not set.
 - **Roles per project for signed-in people** (found in 4.1): Keycloak roles cover every project; map project
   membership (for example Keycloak groups per project) onto the principal's project scope, as API tokens have.
-- **Keycloak 26 and production mode** (found in 4.1): Compose runs Keycloak 25 in development mode; upgrading renames
-  the admin settings (`KC_BOOTSTRAP_ADMIN_*`).
+- **Studio script Content-Security-Policy** (found in 7.3): the studio sends frame and sniffing headers, but no
+  `script-src`; Next.js inlines scripts, so it needs a per-request nonce set in middleware.
+- **Container images: digests, scanning, SBOMs** (found in 7.3): third-party images in Compose are pinned to tags, not
+  digests, and no image is scanned; add an image scan to CI and pin by digest for releases.
+- **Keycloak production mode** (found in 4.1): Compose runs Keycloak (26.8 since 7.3) in development mode, which keeps
+  its data inside the container; production needs `start`, a database and TLS.
 - **Slim the orchestrator image** (735 MB): Temporal's native package ships binaries for every platform; keep only
   linux-x64 and linux-arm64 in the image (found in 2.3).
 - **Postgres host port in Compose:** `127.0.0.1:5432` clashes with a locally installed Postgres. Consider making the host

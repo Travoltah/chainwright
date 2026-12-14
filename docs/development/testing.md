@@ -136,7 +136,7 @@ docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.e
 CW_TEST_PG_HOST=127.0.0.1 CW_TEST_PG_PORT=55432 CW_TEST_PG_USER=postgres CW_TEST_PG_PASSWORD=cw-local-test npm run test:e2e
 ```
 
-Set `CW_E2E_SCREENSHOTS` to a folder to keep a screenshot of each stage. CI starts Keycloak 25 with the realm and
+Set `CW_E2E_SCREENSHOTS` to a folder to keep a screenshot of each stage. CI starts Keycloak 26.8 with the realm and
 runs the test after building the studio.
 
 ## Postgres integration tests
@@ -225,6 +225,11 @@ docker run -d --name cw-s3-test -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SE
 
 The `database-drivers` job runs the SQL Server and Oracle driver tests against their own service containers; their
 images are too large to share a runner's disk with Chromium and the rest of the build.
+
+The `security` job checks out the whole history and runs `npm run audit:deps` (fails on a known vulnerability of
+moderate severity or worse) and `npm run secret-scan`, on the tracked files and then with `-- --history` on every
+commit ([ADR 0043](../adr/0043-security-checks-in-ci.md)). Run both locally before pushing a change to dependencies.
+Fake keys in tests must be built from pieces or marked with the comment `secret-scan: allow`.
 
 The `api-guide` job starts Postgres, Temporal, the orchestrator and the API with Docker Compose (runs go through
 Temporal) and runs every `bash` example in

@@ -75,15 +75,15 @@ services:
       retries: 20
 
   keycloak:
-    image: quay.io/keycloak/keycloak:25.0
+    image: quay.io/keycloak/keycloak:26.8.2
     restart: unless-stopped
     # Imports the chainwright realm (clients and roles, no users) on first start. Add dev users with
     # npm run keycloak:dev-users (docs/guides/studio.md).
     command: start-dev --import-realm
     environment:
-      # Keycloak 25 names; Keycloak 26 renames them KC_BOOTSTRAP_ADMIN_USERNAME and KC_BOOTSTRAP_ADMIN_PASSWORD.
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      # The admin user Keycloak creates on its first start (Keycloak 26 names).
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       # Tokens always name http://localhost:8080 as issuer, even when the studio and API reach Keycloak as keycloak:8080.
       KC_HOSTNAME: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"

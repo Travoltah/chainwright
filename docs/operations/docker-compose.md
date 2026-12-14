@@ -29,7 +29,7 @@ All ports are bound to `127.0.0.1`, so nothing is reachable from other machines.
 | temporal | `temporalio/auto-setup:1.25.2` | 7233 | Durable flow orchestration |
 | temporal-ui | `temporalio/ui:2.58.1` | 8233 | Workflow inspection UI (http://localhost:8233) |
 | evidence | `chrislusf/seaweedfs:4.52` | 8333 (S3 API) | Screenshots and transcripts of runs ([ADR 0018](../adr/0018-evidence-storage.md)). The API and the orchestrator upload to it; download links point at `127.0.0.1:8333` |
-| keycloak | `quay.io/keycloak/keycloak:25.0` | 8080 | Single sign-on (development mode); imports the `chainwright` realm from `keycloak/` on first start |
+| keycloak | `quay.io/keycloak/keycloak:26.8.2` | 8080 | Single sign-on (development mode); imports the `chainwright` realm from `keycloak/` on first start |
 | studio | built from `apps/studio/Dockerfile` | 3001 | Web studio ([guide](../guides/studio.md)) |
 | api | built from `apps/api/Dockerfile` | 3000 | Control-plane API ([control plane](../architecture/control-plane.md)); `curl 127.0.0.1:3000/health`. Starts runs as Temporal workflows (`CW_RUN_EXECUTOR=temporal`). The image includes headless Chromium for the studio's **Explore the real pages** ([ADR 0040](../adr/0040-studio-explores-in-the-api.md)), which runs earlier steps with `deploy/compose/secrets/` |
 | llm-gateway | built from `services/llm-gateway/Dockerfile` | 8090 | Every AI call: routes each task to a provider, holds the provider keys, redacts personal data, keeps budgets and the audit log ([LLM gateway](llm-gateway.md)); settings in `deploy/compose/llm-gateway.yaml`, usage, model choices and audit log in the `llm-gateway-data` volume. Dashboard at `http://127.0.0.1:8090/dashboard`. `cw author --gateway http://127.0.0.1:8090` |

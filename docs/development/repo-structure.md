@@ -183,6 +183,7 @@ chainwright/
 │  └─ env/                    Example environment files
 ├─ deploy/compose/            Docker Compose stack, .env.example, llm-gateway.yaml (gateway settings) and the secrets/ folder
 ├─ scripts/check-api-guide.mjs  Runs the API guide's curl examples against a running API
+├─ scripts/secret-scan.mjs      Looks for committed credentials in the tracked files or the whole history
 ├─ docs/                      Documentation (start at docs/README.md)
 ├─ .github/workflows/ci.yml   CI: build, test, validate examples, check Compose, run the API guide
 ├─ CLAUDE.md                  Instructions for AI assistants working in this repo

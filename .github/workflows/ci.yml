@@ -53,7 +53,7 @@ jobs:
       - name: Start Keycloak with the chainwright realm for the studio end-to-end test
         # Started early so it is ready by the time the test runs.
         run: |
-          docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:25.0 start-dev --import-realm
+          docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
       - name: Build and test (including Postgres, MySQL and browser integration tests)
         run: npm test
         env:
@@ -163,6 +163,23 @@ jobs:
       - name: Show API logs
         if: failure()
         run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api orchestrator evidence llm-gateway
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history, so the secret scan sees every commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Dependency audit (fails on moderate or worse)
+        run: npm run audit:deps
+      - name: Secret scan of the tracked files and the whole Git history
+        run: |
+          npm run secret-scan
+          npm run secret-scan -- --history
 
   compose:
     runs-on: ubuntu-latest

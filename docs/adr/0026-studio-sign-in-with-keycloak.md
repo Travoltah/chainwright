@@ -42,7 +42,8 @@ API stays the one place where permissions are decided.
 - The session cookie holds two Keycloak tokens, encrypted, about 3 KB: within cookie limits, but a realm that adds
   many claims to tokens could exceed them.
 - Keycloak 25's admin settings are `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD`; Compose used Keycloak 26's names,
-  so no admin user was created before this slice. Fixed here.
+  so no admin user was created before this slice. Fixed here. (Slice 7.3 moved to Keycloak 26.8, which uses
+  `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD`.)
 
 ## Alternatives considered
 
