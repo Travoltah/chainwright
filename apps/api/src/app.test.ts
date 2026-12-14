@@ -187,6 +187,9 @@ describe('loadConfig', () => {
     assert.throws(() => loadConfig({ ...baseEnv, CW_STUDIO_URL: 'studio' }), /CW_STUDIO_URL is "studio"/);
     assert.equal(loadConfig({ ...baseEnv, CW_STUDIO_URL: 'https://studio.example/' }).studioUrl, 'https://studio.example');
     assert.throws(() => loadConfig({ ...baseEnv, CW_GIT_SYNC_SECONDS: '5' }), /CW_GIT_SYNC_SECONDS is "5"; set it to 0 \(off\) or a whole number of seconds from 30 up/);
+    assert.equal(loadConfig(baseEnv).sampleData, false);
+    assert.equal(loadConfig({ ...baseEnv, CW_SAMPLE_DATA: 'on' }).sampleData, true);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_SAMPLE_DATA: 'yes' }), /CW_SAMPLE_DATA is "yes"; set it to on or off\./);
   });
 
   it('reads single sign-on settings, with Keycloak defaults', () => {

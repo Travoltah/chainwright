@@ -133,6 +133,8 @@ services:
       CW_GITHUB_APP_ID: ${CW_GITHUB_APP_ID:-}
       CW_GITHUB_APP_PRIVATE_KEY_FILE: ${CW_GITHUB_APP_ID:+/run/chainwright/github/app.pem}
       CW_GIT_SYNC_SECONDS: ${CW_GIT_SYNC_SECONDS:-300}
+      # On first start with an empty database, add the Examples project and its public environment (docs/guides/getting-started.md).
+      CW_SAMPLE_DATA: ${CW_SAMPLE_DATA:-on}
       # Jira sites must use https://, except these hosts: Demo Jira, the demo's local stand-in (profile "demo").
       CW_JIRA_HTTP_HOSTS: ${CW_JIRA_HTTP_HOSTS-demo-jira}
       # Optional: the GitHub App's webhook secret, for pull request checks (docs/guides/github.md, step 5).

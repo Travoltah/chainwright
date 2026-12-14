@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from './db/database.js';
 import { markInterruptedRuns } from './runs/executor.js';
+import { addSampleData, SAMPLE_ENVIRONMENT, SAMPLE_PROJECT } from './sample-data.js';
 
 class TemporalUnreachableError extends Error {}
 
@@ -34,6 +35,14 @@ try {
       ? `Database ${describeDatabase(config.db)}: applied ${applied.join(', ')}`
       : `Database ${describeDatabase(config.db)}: schema is up to date`,
   );
+  if (config.sampleData) {
+    const sample = await addSampleData(db, config.flowsRoot);
+    console.log(
+      sample.added
+        ? `Sample data: added project "${SAMPLE_PROJECT.slug}" with environment "${SAMPLE_ENVIRONMENT}" (CW_SAMPLE_DATA=on).`
+        : `Sample data: not added, because ${sample.reason}.`,
+    );
+  }
   let temporalClient: Client | undefined;
   if (config.runExecutor === 'temporal') {
     // Runs live in Temporal and survive API restarts, so unfinished runs are left alone.

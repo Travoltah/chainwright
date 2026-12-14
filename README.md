@@ -18,20 +18,34 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | `${...}` expressions: chaining values between steps, arithmetic | Working |
 | Run engine: setup/steps/teardown, extraction, assertions, retries, timeouts, secret masking | Working |
 | API channel (HTTP/JSON) | Working |
-| Database channel: Postgres, read-only by default, real query parameters, server-side timeouts | Working |
-| Data rows: run a flow once per row of a CSV, YAML or JSON dataset | Working |
-| Web channel (Playwright): browser actions, page checks, screenshots, session per run | Working |
-| AI Author: plain-English steps compiled into runnable steps with Claude (`cw author`) | Working (needs a Claude API key) |
-| `cw validate`, `cw list` and `cw run` CLI, JUnit reports for CI | Working |
-| Suites chosen by folders and tags (`cw run flows/ --tags smoke`) | Working |
-| Docker Compose infrastructure (Postgres, Redis, Temporal, S3-compatible evidence storage, Keycloak) | Defined |
-| MySQL, SQL Server and Oracle drivers | Planned |
-| USSD, SMS, Mobile, Performance channels | Planned |
-| Web studio, self-healing, triage and other agents, integrations | Planned |
+| Database channel: Postgres, MySQL, SQL Server and Oracle, read-only by default, real query parameters | Working |
+| Data rows from CSV, YAML, JSON or database queries; parallel rows and flows (opt-in) | Working |
+| Web channel (Playwright): browser actions, page checks, screenshots, videos and traces | Working |
+| `cw validate`, `cw list`, `cw run` and `cw author` CLI, suites by folders and tags, JUnit reports for CI | Working |
+| AI Author: plain-English steps written as runnable steps, grounded in the real pages (Claude, or any model through the LLM gateway) | Working |
+| LLM gateway: model routing, personal-data redaction, budgets, audit log | Working |
+| Control-plane API, Temporal orchestration, evidence storage, schedules | Working |
+| Web studio: plain-English editor, visual builder, live run pages, dashboard, sign-in through Keycloak | Working |
+| GitHub (tests from a repository, saves as pull requests, checks) and Jira defects | Working |
+| Docker Compose stack with sample data, and an end-to-end demo system | Working |
+| USSD, SMS, Mobile and Performance channels | Planned |
+| Self-healing, triage and other agents; more integrations | Planned |
 
 ## Quick start
 
-Requirements: Node.js 22 or later (24 recommended), npm 10+. Docker is only needed for the infrastructure stack.
+**The full stack** (studio, API, orchestrated runs, sample tests) needs Docker and Node.js 22 or later:
+
+```bash
+npm run stack:env              # writes deploy/compose/.env with random values
+cd deploy/compose && docker compose up -d
+cd ../.. && npm run keycloak:dev-users -- author   # a studio user; the password is shown once
+```
+
+Then open http://localhost:3001, sign in as `dev-author`, and run the tests of the **Examples** project. The
+[getting-started guide](docs/guides/getting-started.md) walks through it, and [the end-to-end demo](docs/guides/demo.md)
+shows a cross-channel test catching a bug and filing it in Jira.
+
+**The command line only** needs Node.js 22 or later (24 recommended) and npm 10+:
 
 ```bash
 npm install

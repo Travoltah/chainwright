@@ -15,7 +15,7 @@ export interface AuditRecord {
  */
 export async function writeAudit(
   db: Kysely<Database> | Transaction<Database>,
-  principal: Principal,
+  principal: Pick<Principal, 'actor'>,
   record: AuditRecord,
 ): Promise<void> {
   await db

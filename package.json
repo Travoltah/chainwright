@@ -17,13 +17,14 @@
     "build": "tsc -b",
     "clean": "tsc -b --clean",
     "typecheck": "tsc -b",
-    "test": "npm run build && node --test \"packages/*/dist/**/*.test.js\" \"apps/*/dist/**/*.test.js\" \"services/*/dist/**/*.test.js\" \"connectors/*/dist/**/*.test.js\"",
+    "test": "npm run build && node --test \"packages/*/dist/**/*.test.js\" \"apps/*/dist/**/*.test.js\" \"services/*/dist/**/*.test.js\" \"connectors/*/dist/**/*.test.js\" \"scripts/*.test.mjs\"",
     "validate:examples": "node apps/cli/dist/bin.js validate examples/flows examples/demo/flows",
     "compose:check": "docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env.example config --quiet",
     "check:api-guide": "node scripts/check-api-guide.mjs",
     "test:e2e": "node --test --test-concurrency=1 \"apps/studio/e2e/*.e2e.mjs\"",
     "keycloak:dev-users": "node scripts/keycloak-dev-users.mjs",
-    "demo:seed": "node services/demo-money/dist/seed-main.js"
+    "demo:seed": "node services/demo-money/dist/seed-main.js",
+    "stack:env": "node scripts/stack-env.mjs"
   },
   "devDependencies": {
     "@temporalio/testing": "1.26.0",

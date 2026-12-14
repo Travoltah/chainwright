@@ -9,6 +9,8 @@ diagram next to their YAML), runs and environments.
 
 ## Start it locally
 
+The quickest way is [Getting started: the full stack](getting-started.md#the-full-stack). Step by step:
+
 1. In `deploy/compose/.env`, set `KEYCLOAK_ADMIN_PASSWORD` and `CW_STUDIO_SESSION_SECRET` (at least 32 random
    characters, for example from `openssl rand -base64 32`), with the other values from `.env.example`.
 2. Start the stack:

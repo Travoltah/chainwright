@@ -103,6 +103,7 @@ export async function startTestApi(
     flowsRoot: options.flowsRoot ?? process.cwd(),
     reposDir: options.reposDir ?? (await mkdtemp(join(tmpdir(), 'cw-api-repos-'))),
     gitSyncSeconds: 0,
+    sampleData: false,
     runExecutor: executor,
     temporal: { address: 'unused', namespace: 'default' },
   };

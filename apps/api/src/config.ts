@@ -30,6 +30,11 @@ export interface ApiConfig {
   githubWebhookSecret?: string;
   /** The studio's address as people reach it (CW_STUDIO_URL); commit statuses link to the run there. */
   studioUrl?: string;
+  /**
+   * Add the Examples project and its public environment when the database has no projects (CW_SAMPLE_DATA=on;
+   * Docker Compose turns it on). Default off.
+   */
+  sampleData: boolean;
   /** First admin token, used to create real tokens. */
   bootstrapToken?: string;
   /** Folder the secret provider reads, one file per secret name. */
@@ -132,6 +137,7 @@ export function loadConfig(env: Env): ApiConfig {
     flowsRoot: resolve(readOptional(env, 'CW_FLOWS_ROOT') ?? '.'),
     reposDir: resolve(readOptional(env, 'CW_REPOS_DIR') ?? '.chainwright/repos'),
     gitSyncSeconds: 300,
+    sampleData: false,
     runExecutor: 'in-process',
     temporal: {
       address: readOptional(env, 'CW_TEMPORAL_ADDRESS') ?? 'localhost:7233',
@@ -184,6 +190,11 @@ export function loadConfig(env: Env): ApiConfig {
     const seconds = Number(syncRaw);
     if (!Number.isInteger(seconds) || seconds < 0 || (seconds > 0 && seconds < 30)) problems.push(`CW_GIT_SYNC_SECONDS is "${syncRaw}"; set it to 0 (off) or a whole number of seconds from 30 up.`);
     else config.gitSyncSeconds = seconds;
+  }
+  const sampleData = readOptional(env, 'CW_SAMPLE_DATA');
+  if (sampleData !== undefined) {
+    if (sampleData === 'on' || sampleData === 'off') config.sampleData = sampleData === 'on';
+    else problems.push(`CW_SAMPLE_DATA is "${sampleData}"; set it to on or off.`);
   }
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);
