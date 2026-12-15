@@ -5,6 +5,7 @@ menu such as `*123#` on a basic phone. Chainwright plays the mobile network's pa
 application in the system under test, so no phone or SIM card is needed ([ADR 0044](../adr/0044-ussd-runner.md)).
 
 USSD steps run with `cw run` today. Runs from the API, the orchestrator and the studio arrive in build plan slice 8.4.
+To try one, Demo Money has a USSD menu at `*123#`: see [the demo](demo.md#the-same-cash-out-over-ussd).
 
 ## A step
 

@@ -18,6 +18,7 @@ Its data is made up.
 | Reversals | `POST /api/admin/reversals` | Gives back what a cash-out took (`{ "ref": ... }`); used by the flow's cleanup |
 | Fault switch | `GET` / `PUT /api/admin/fault` | `none`, or `double-fee`: cash-outs take the fee twice but still report the normal fee |
 | Reset | `POST /api/admin/reset` | Puts the wallets back to their starting balances and removes all transactions |
+| USSD menu | `POST /ussd` (`*123#`) | The customer's menu over the CON/END callback ([USSD steps](ussd.md)): **1** balance (PIN), **2** withdraw cash (agent number, amount, a confirmation with the fee, PIN), **3** mini statement (PIN, last three transactions). Cash-outs here take the same fault |
 | Agent portal | `/portal/login` | An agent logs in with their agent number and the portal password, then opens **Transaction history** |
 | Wallets database | `demo_money` on the stack's Postgres | Tables `wallets`, `agents` and `transactions`; flows read them through the read-only login `demo_money_reader` |
 
@@ -103,7 +104,24 @@ node apps/cli/dist/bin.js run examples/demo/flows/payments/cash-out.flow.yaml --
 Run failed: 4 passed, 1 failed, 0 not compiled, 1 skipped in 0.3 s
 ```
 
-The cleanup still runs and gives back everything that was taken. Switch the fault off with `{"fault":"none"}`, or
+The cleanup still runs and gives back everything that was taken.
+
+### The same cash-out over USSD
+
+`cash-out-ussd.flow.yaml` makes the withdrawal the way the customer does: it dials `*123#`, chooses **2**, enters the
+agent, the amount and the PIN, and checks the confirmation screen shows the KES 10 fee. Then it checks the
+transactions API and the balance. `examples/demo/env/local.yaml` names Demo Money's USSD callback in its `ussd:`
+section:
+
+```bash
+node apps/cli/dist/bin.js run examples/demo/flows/payments/cash-out-ussd.flow.yaml --env-file examples/demo/env/local.yaml
+```
+
+With the fault on, the USSD step still passes (the customer is shown the normal fee) and the balance check fails
+the same way: `expected to be 4490, got 4480`. From the studio, this flow needs USSD in the stack's environment,
+which arrives in build plan 8.4; until then it stops and asks for a `ussd:` section.
+
+Switch the fault off with `{"fault":"none"}`, or
 start Demo Money with `DEMO_MONEY_FAULT=double-fee` in `deploy/compose/.env`. `POST /api/admin/reset` puts the
 wallets back if a run was stopped before its cleanup.
 

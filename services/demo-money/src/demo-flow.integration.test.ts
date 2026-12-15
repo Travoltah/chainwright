@@ -1,7 +1,8 @@
 /**
- * The end-to-end demo's flow (examples/demo/flows/payments/cash-out.flow.yaml) against Demo Money on Postgres
- * (build plan slice 7.1a): it passes, and with the double-fee fault on, the balance check fails while the cleanup
- * still reverses the withdrawal. Needs Postgres (CW_TEST_PG_HOST) and Playwright's Chromium.
+ * The end-to-end demo's flows against Demo Money on Postgres: the cash-out through the API and the web portal
+ * (cash-out.flow.yaml, build plan slice 7.1a) and the cash-out over USSD (cash-out-ussd.flow.yaml, slice 8.3). Both
+ * pass, and with the double-fee fault on, both fail at the balance check while the cleanup still reverses the
+ * withdrawal. Needs Postgres (CW_TEST_PG_HOST) and Playwright's Chromium.
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +10,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
-import { chromiumInstalled, createDefaultAdapters, parseDatabases, parseWebConfig, runFlow, WebAdapter, type RunResult } from '@chainwright/engine';
+import { chromiumInstalled, createDefaultAdapters, parseDatabases, parseUssdConfig, parseWebConfig, runFlow, WebAdapter, type RunResult } from '@chainwright/engine';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { parse } from 'yaml';
 import { DemoMoney } from './app.js';
@@ -37,7 +38,8 @@ describe('the demo cash-out flow against Demo Money (integration)', { skip }, ()
   let store: PgStore;
   let server: Server;
   let flow: Flow;
-  let environment: { env: Record<string, unknown>; web: unknown; databases: Record<string, Record<string, unknown>> };
+  let ussdFlow: Flow;
+  let environment: { env: Record<string, unknown>; web: unknown; ussd: Record<string, unknown>; databases: Record<string, Record<string, unknown>> };
   let demoUrl = '';
 
   before(async () => {
@@ -52,10 +54,14 @@ describe('the demo cash-out flow against Demo Money (integration)', { skip }, ()
     const parsed = parseFlow(await readFile(`${REPO}examples/demo/flows/payments/cash-out.flow.yaml`, 'utf8'));
     assert.ok(parsed.flow, JSON.stringify(parsed.issues));
     flow = parsed.flow;
+    const ussdParsed = parseFlow(await readFile(`${REPO}examples/demo/flows/payments/cash-out-ussd.flow.yaml`, 'utf8'));
+    assert.ok(ussdParsed.flow, JSON.stringify(ussdParsed.issues));
+    ussdFlow = ussdParsed.flow;
     // The example environment, pointed at this test's service and database.
     environment = parse(await readFile(`${REPO}examples/demo/env/local.yaml`, 'utf8'));
     environment.env.demoMoney = demoUrl;
     environment.web = { baseUrl: demoUrl, actionTimeout: '10s' };
+    environment.ussd = { ...environment.ussd, url: `${demoUrl}/ussd` };
     environment.databases.demo_money = { ...environment.databases.demo_money, host: pg.host, port: pg.port, database: 'demo_money_test' };
   });
 
@@ -65,12 +71,14 @@ describe('the demo cash-out flow against Demo Money (integration)', { skip }, ()
     await store?.close();
   });
 
-  async function run(): Promise<RunResult> {
-    const adapters = createDefaultAdapters({ databases: parseDatabases(environment.databases), secrets: SECRETS }).register(
-      new WebAdapter(parseWebConfig(environment.web)),
-    );
+  async function run(which: Flow = flow): Promise<RunResult> {
+    const adapters = createDefaultAdapters({
+      databases: parseDatabases(environment.databases),
+      secrets: SECRETS,
+      ussd: parseUssdConfig(environment.ussd),
+    }).register(new WebAdapter(parseWebConfig(environment.web)));
     try {
-      return await runFlow(flow, { env: environment.env, secrets: SECRETS, adapters });
+      return await runFlow(which, { env: environment.env, secrets: SECRETS, adapters });
     } finally {
       await adapters.close();
     }
@@ -86,13 +94,42 @@ describe('the demo cash-out flow against Demo Money (integration)', { skip }, ()
     assert.equal(environment.databases.demo_money?.user, READER_ROLE);
   });
 
-  it('fails at the balance check when the fee is taken twice, and still cleans up', async () => {
+  async function setFault(fault: string): Promise<void> {
     const res = await fetch(`${demoUrl}/api/admin/fault`, {
       method: 'PUT',
       headers: { authorization: `Bearer ${SECRETS.demo_money_token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ fault: 'double-fee' }),
+      body: JSON.stringify({ fault }),
     });
     assert.equal(res.status, 200);
+  }
+
+  it('passes over USSD too: the screens, the API and the balance, then the cleanup', async () => {
+    const result = await run(ussdFlow);
+    assert.equal(result.status, 'passed', JSON.stringify(result.steps.map((s) => s.message)));
+    assert.deepEqual(statuses(result), ['before:passed', 'dial:passed', 'verify_api:passed', 'verify_db:passed', 'reverse:passed']);
+    assert.match(result.steps[1]?.extracted.txnRef as string, /^TX\w+$/);
+    assert.ok(!JSON.stringify(result).includes(`*${SECRETS.demo_pin}`), 'the PIN is masked in the screens');
+    assert.equal((await store.wallet('254700000001'))?.balance, 5000);
+  });
+
+  it('fails at the balance check over USSD when the fee is taken twice', async () => {
+    await setFault('double-fee');
+    try {
+      const result = await run(ussdFlow);
+      assert.equal(result.status, 'failed');
+      const byId = new Map(result.steps.map((s) => [s.id, s]));
+      assert.equal(byId.get('dial')?.status, 'passed', 'the customer still sees the normal fee');
+      assert.equal(byId.get('verify_db')?.status, 'failed');
+      assert.match(byId.get('verify_db')?.message ?? '', /4490/);
+      assert.equal(byId.get('reverse')?.status, 'passed');
+      assert.equal((await store.wallet('254700000001'))?.balance, 5000);
+    } finally {
+      await setFault('none');
+    }
+  });
+
+  it('fails at the balance check when the fee is taken twice, and still cleans up', async () => {
+    await setFault('double-fee');
     const result = await run();
     assert.equal(result.status, 'failed');
     const byId = new Map(result.steps.map((s) => [s.id, s]));

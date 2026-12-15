@@ -4,12 +4,14 @@
  *
  * - `/api/*` needs `Authorization: Bearer <api token>`.
  * - `/portal/*` is a small web site: an agent logs in with their agent number and the portal password.
+ * - `/ussd` is the USSD menu (`*123#`), answered over the CON/END HTTP callback (build plan slice 8.3).
  * - The `double-fee` fault makes cash-outs take the fee twice while still reporting the normal fee, so the demo
  *   flow's balance check fails.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DemoStore, Transaction } from './store.js';
+import { ussdAnswer, type CashOutResult } from './ussd.js';
 
 export const FAULTS = ['none', 'double-fee'] as const;
 export type Fault = (typeof FAULTS)[number];
@@ -151,6 +153,16 @@ export class DemoMoney {
     if (path === '/health') return sendJson(res, 200, { status: 'ok', service: 'demo-money', fault: this.fault });
     if (path === '/' || path === '/portal') return redirect(res, '/portal/login');
     if (path.startsWith('/portal/')) return this.portal(req, res, path, method);
+    if (path === '/ussd') {
+      if (method !== 'POST') throw new HttpError(405, 'method', 'The USSD callback takes POST.');
+      const form = new URLSearchParams(await readBody(req));
+      const answer = await ussdAnswer(
+        { msisdn: form.get('phoneNumber') ?? '', text: form.get('text') ?? '' },
+        { store: this.options.store, cashOut: (m, a, amount, pin) => this.cashOut(m, a, amount, pin), checkPin: sameSecret, feeFor },
+      );
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(answer);
+      return;
+    }
     if (path.startsWith('/api/')) {
       this.checkToken(req);
       return this.api(req, res, path, method);
@@ -173,21 +185,19 @@ export class DemoMoney {
       const msisdn = requireText(body, 'msisdn');
       const agentCode = requireText(body, 'agent');
       const pin = requireText(body, 'pin');
-      const amount = Number(body.amount);
-      if (!Number.isInteger(amount) || amount < 50 || amount > 70000) {
-        throw new HttpError(400, 'bad_amount', 'amount is a whole number from 50 to 70,000.');
+      const result = await this.cashOut(msisdn, agentCode, Number(body.amount), pin);
+      if (!result.ok) {
+        const status = { bad_amount: 400, unknown_wallet: 404, unknown_agent: 404, wrong_pin: 403, insufficient_funds: 409 }[result.code];
+        const message = {
+          bad_amount: 'amount is a whole number from 50 to 70,000.',
+          unknown_wallet: `No wallet for ${msisdn}.`,
+          unknown_agent: `No agent ${agentCode}.`,
+          wrong_pin: 'The PIN is wrong.',
+          insufficient_funds: `The wallet does not hold ${money(result.needed ?? 0)}.`,
+        }[result.code];
+        throw new HttpError(status, result.code, message);
       }
-      const wallet = await store.wallet(msisdn);
-      if (!wallet) throw new HttpError(404, 'unknown_wallet', `No wallet for ${msisdn}.`);
-      if (!(await store.agent(agentCode))) throw new HttpError(404, 'unknown_agent', `No agent ${agentCode}.`);
-      if (!sameSecret(pin, wallet.pin)) throw new HttpError(403, 'wrong_pin', 'The PIN is wrong.');
-      const fee = feeFor(amount);
-      // The demo's bug: the fee is taken twice, but the customer is told the normal fee.
-      const debit = amount + (this.fault === 'double-fee' ? fee * 2 : fee);
-      const ref = newRef();
-      if ((await store.cashOut({ ref, msisdn, agent: agentCode, amount, fee, debit })) === 'insufficient') {
-        throw new HttpError(409, 'insufficient_funds', `The wallet does not hold ${money(amount + fee)}.`);
-      }
+      const { ref, amount, fee } = result;
       return sendJson(res, 201, { ref, state: 'COMPLETED', amount, fee, message: `Ref ${ref}: ${money(amount)} paid out by agent ${agentCode}.` });
     }
     const txn = /^\/api\/transactions\/([A-Za-z0-9]+)$/.exec(path);
@@ -219,6 +229,24 @@ export class DemoMoney {
       return sendJson(res, 200, { reset: true });
     }
     throw new HttpError(404, 'not_found', `Nothing at ${method} ${path}.`);
+  }
+
+  /** A cash-out, shared by the API and the USSD menu. The `double-fee` fault applies to both. */
+  private async cashOut(msisdn: string, agentCode: string, amount: number, pin: string): Promise<CashOutResult> {
+    const { store } = this.options;
+    if (!Number.isInteger(amount) || amount < 50 || amount > 70000) return { ok: false, code: 'bad_amount' };
+    const wallet = await store.wallet(msisdn);
+    if (!wallet) return { ok: false, code: 'unknown_wallet' };
+    if (!(await store.agent(agentCode))) return { ok: false, code: 'unknown_agent' };
+    if (!sameSecret(pin, wallet.pin)) return { ok: false, code: 'wrong_pin' };
+    const fee = feeFor(amount);
+    // The demo's bug: the fee is taken twice, but the customer is told the normal fee.
+    const debit = amount + (this.fault === 'double-fee' ? fee * 2 : fee);
+    const ref = newRef();
+    if ((await store.cashOut({ ref, msisdn, agent: agentCode, amount, fee, debit })) === 'insufficient') {
+      return { ok: false, code: 'insufficient_funds', needed: amount + fee };
+    }
+    return { ok: true, ref, amount, fee };
   }
 
   private async portal(req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<void> {

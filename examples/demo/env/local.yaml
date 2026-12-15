@@ -8,6 +8,10 @@ env:
 web:
   baseUrl: http://localhost:8070
 
+ussd:
+  url: http://localhost:8070/ussd    # Demo Money's USSD callback (*123#)
+  serviceCode: "*123#"
+
 databases:
   demo_money:
     host: localhost

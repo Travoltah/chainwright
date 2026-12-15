@@ -166,6 +166,14 @@ export class PgStore implements DemoStore {
     return r.rows.map(toTransaction);
   }
 
+  async walletTransactions(msisdn: string, limit: number): Promise<Transaction[]> {
+    const r = await this.db.query<TransactionRow>(
+      'SELECT * FROM transactions WHERE msisdn = $1 ORDER BY created_at DESC, ref LIMIT $2',
+      [msisdn, limit],
+    );
+    return r.rows.map(toTransaction);
+  }
+
   async reset(): Promise<void> {
     await this.db.query('DELETE FROM transactions');
     await this.seed(true);

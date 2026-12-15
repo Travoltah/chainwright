@@ -45,6 +45,8 @@ export interface DemoStore {
   reverse(ref: string): Promise<Transaction | 'already' | undefined>;
   /** An agent's transactions, newest first. */
   transactionsFor(agent: string): Promise<Transaction[]>;
+  /** A wallet's latest transactions, newest first (the USSD mini statement). */
+  walletTransactions(msisdn: string, limit: number): Promise<Transaction[]>;
   /** Puts the demo wallets back to their starting balances and removes every transaction. */
   reset(): Promise<void>;
   close(): Promise<void>;
@@ -101,6 +103,14 @@ export class MemoryStore implements DemoStore {
 
   async transactionsFor(agent: string): Promise<Transaction[]> {
     return this.transactions.filter((t) => t.agent === agent).reverse().map((t) => ({ ...t }));
+  }
+
+  async walletTransactions(msisdn: string, limit: number): Promise<Transaction[]> {
+    return this.transactions
+      .filter((t) => t.msisdn === msisdn)
+      .reverse()
+      .slice(0, limit)
+      .map((t) => ({ ...t }));
   }
 
   async reset(): Promise<void> {

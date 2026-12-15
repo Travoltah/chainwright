@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 8.3
-- **Last completed:** 8.2 USSD runner in the engine and CLI
+- **Next slice:** 8.4
+- **Last completed:** 8.3 Demo Money USSD menu
 
 ### Waiting on you
 
@@ -339,7 +339,7 @@ USSD application, sends each reply, and reads each screen.
   replies that come from secrets. It is tested against a small USSD application in the tests.
   *Done when:* `cw run` passes a USSD flow against that test application, and fails with a plain message when a
   screen times out or the session ends early.
-- [ ] **8.3 Demo Money USSD menu.** Demo Money answers USSD at `*123#`: cash-out (agent, amount, PIN), the balance,
+- [x] **8.3 Demo Money USSD menu.** Demo Money answers USSD at `*123#`: cash-out (agent, amount, PIN), the balance,
   and a mini statement. The same `double-fee` fault applies.
   *Done when:* the cash-out flow's USSD step passes against Demo Money with `cw run`, and the fault shows in the
   balance check.
