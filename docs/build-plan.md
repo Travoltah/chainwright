@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M7 MVP release 0.1 is complete (v0.1.0); Phase 1 is done
-- **Next slice:** Phase 2, once it is broken into slices (see below)
-- **Last completed:** 7.4 Release 0.1.0 (Phase 1 done)
+- **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 8.1
+- **Last completed:** 7.4 Release 0.1.0 (Phase 1 done); Phase 2 broken into slices
 
 ### Waiting on you
 
@@ -77,12 +77,24 @@ flowchart LR
   M4 --> M6["M6 Phase 1 completions"]
   M5 --> M6
   M6 --> M7["M7 MVP release 0.1"]
-  M7 --> P2["Phase 2"] --> P3["Phase 3"] --> P4["Phase 4"]
+  M7 --> M8["M8 USSD"] --> M9["M9 SMS"]
+  M7 --> M10["M10 MCP server"]
+  M9 --> M11["M11 Test data"]
+  M10 --> M11
+  M11 --> M12["M12 Self-healing + Triage"]
+  M12 --> M13["M13 Templates"] --> M14["M14 Notifications"] --> M15["M15 Test management"]
+  M15 --> M16["M16 Figma + visual"] --> M17["M17 Recorder"] --> M18["M18 Release 0.2"]
+  M18 --> P3["Phase 3"] --> P4["Phase 4"]
 ```
 
 Why this order: everything that runs tests centrally (studio, schedules, Git and Jira) needs the API
 and the orchestrator. The gateway comes before the studio so the studio's plain-English editor calls
 Claude through the gateway from the start, not directly.
+
+Phase 2's order: USSD and SMS come first because the flow format already has them, the reference cash-out flow uses
+them, and they are what sets Chainwright apart for mobile money. The MCP server needs only the API, so it can be
+built alongside them. Test data comes before self-healing, so parallel runs are reliable before agents learn from
+them. The rest are independent and ordered by how often customers ask for them.
 
 ---
 
@@ -305,18 +317,188 @@ Smaller roadmap items. Each is one or two slices; order is flexible.
 
 ## Phase 2: Process power
 
-Broken into slices when Phase 1 is done. Rough order:
+Goal: test whole mobile-money processes the way customers run them, over USSD and SMS as well as API, database
+and web, and make tests cheaper to write and keep working. Phase 2 ends with release 0.2.0.
 
-1. **USSD channel** with a session simulator (menus, timeouts, session ids) and a USSD runner.
-2. **SMS channel** with an SMPP simulator; "wait for an SMS containing …" using durable waits from M2.
-3. **MCP server** so AI assistants can list, run and read tests through the API (from the architecture overview).
-4. **Test data manager:** reusable data sets, generators and reservation of accounts across parallel runs.
-5. **Self-healing** with a review queue (element fingerprints in pgvector, [ADR 0007](adr/0007-pgvector-first.md)), then the **Triage agent**.
-6. **Process template library:** cash-out, P2P transfer, airtime, loan disbursement, SIM swap, KYC.
-7. **Notifications:** Slack and Microsoft Teams.
-8. **Test management:** Excel import and export, TestRail, Zephyr, Xray.
-9. **Figma:** tests from prototypes, visual checks.
-10. **Web recorder.**
+Numbering continues from Phase 1. Slices marked **b** or **c** bring an engine or CLI feature into the API,
+the orchestrator and the studio, as in Phase 1.
+
+### M8 USSD channel
+
+Goal: `ussd` steps run. Chainwright plays the mobile network's part: it opens a session with the system under test's
+USSD application, sends each reply, and reads each screen.
+
+- [ ] **8.1 Design and ADR.** How the USSD runner talks to a USSD application (first protocol: the HTTP callback
+  most aggregators use, with a session id, phone number, service code, the replies so far, and `CON`/`END`
+  answers; others behind a protocol interface). Also covers the environment section (`ussd: { url, protocol,
+  serviceCode, msisdn, screenTimeout }`), the step outputs (`screens`, `finalScreen`, `sessionId`), and timeouts
+  and ended sessions.
+  *Done when:* the ADR is accepted and the flow-format reference and engine docs describe USSD steps as designed.
+- [ ] **8.2 USSD runner in the engine and CLI.** The USSD adapter, the `ussd:` environment section, an optional
+  `msisdn` on the step, validation (replies after the session ends, missing `ussd:` section), and masking of
+  replies that come from secrets. It is tested against a small USSD application in the tests.
+  *Done when:* `cw run` passes a USSD flow against that test application, and fails with a plain message when a
+  screen times out or the session ends early.
+- [ ] **8.3 Demo Money USSD menu.** Demo Money answers USSD at `*123#`: cash-out (agent, amount, PIN), the balance,
+  and a mini statement. The same `double-fee` fault applies.
+  *Done when:* the cash-out flow's USSD step passes against Demo Money with `cw run`, and the fault shows in the
+  balance check.
+- [ ] **8.4 USSD in the API, the orchestrator and the studio.** USSD steps run on the `chainwright-telco` queue.
+  The run page shows the screens as a conversation. The studio's environment form gets the `ussd:` section, and the
+  Author can write USSD steps. A step whose queue no worker serves now ends with a message naming the queue
+  (from "Found along the way").
+  *Done when:* a USSD flow started from the studio runs through Temporal and its screens show on the run page.
+
+### M9 SMS channel
+
+Goal: "wait for an SMS containing …" works against a system that sends SMS through SMPP or an HTTP SMS provider.
+
+- [ ] **9.1 Design and ADR.** **Telco Sim** (`services/telco-sim`) is an SMS centre stand-in. The system under test
+  sends SMS to it over SMPP or an HTTP send API, and Chainwright reads its inbox over HTTP. The ADR also covers
+  the `sms:` environment section, the step outputs (`text`, `from`, `receivedAt`), what "after the step started"
+  means for matching, and how long waits stay durable in Temporal.
+  *Done when:* the ADR is accepted and the docs describe SMS steps as designed.
+- [ ] **9.2 Telco Sim.** An SMPP server (bind, `submit_sm`, delivery receipts), an HTTP send endpoint, an inbox API
+  (`GET /messages?to=&since=`) and an inbox page, with messages kept in memory. It runs in Compose under the
+  `demo` profile and with the `telco` profile.
+  *Done when:* a test client sends over SMPP and over HTTP, and both messages appear in the inbox API.
+- [ ] **9.3 SMS waits in the engine and CLI.** The SMS adapter polls the inbox until a message to `to` matches
+  `from` and `contains` (messages from before the step started don't count), or the timeout passes. Regex extraction
+  works on the text.
+  *Done when:* `cw run` passes an SMS step against Telco Sim, and a timeout fails it with the last messages to that
+  number in the evidence.
+- [ ] **9.4 SMS in the orchestrator.** Long waits become short checks with workflow timers between them (from
+  "Found along the way"), so a 30-minute wait holds no worker. The run page shows the received message.
+  *Done when:* an SMS step started through the API survives a worker restart during its wait and passes.
+- [ ] **9.5 The whole cash-out demo.** Demo Money sends its receipt SMS through Telco Sim. The demo's cash-out flow
+  becomes the reference flow: USSD, API, database, SMS and web, all running. The demo guide and the Compose seed
+  are updated.
+  *Done when:* the demo cash-out passes all its steps from the studio, and fails at the balance check with the
+  fault on.
+
+### M10 MCP server
+
+Goal: AI assistants (Claude Code, Claude Desktop and others) list, read, validate and run tests through the API.
+
+- [ ] **10.1 Design and ADR.** The tools (list projects, list and read flows, validate a flow, start a run, read a
+  run and its failed steps), the prompts, authentication with an API token (role limits apply), the transports
+  (stdio for local use, Streamable HTTP in Compose), and what is never exposed (secret values, evidence links
+  beyond the token's reach).
+  *Done when:* the ADR is accepted and the architecture overview names the tools.
+- [ ] **10.2 MCP server, read tools.** `apps/mcp` on the official MCP SDK, over stdio: projects, flows, flow source
+  and validation.
+  *Done when:* an MCP client in the tests lists the Examples project's flows through a real API.
+- [ ] **10.3 Run tools.** Start a run (waiting or not), read a run, its failed steps with messages, and its evidence
+  as short-lived links.
+  *Done when:* an MCP client starts `public-api-smoke` and reads its passed result.
+- [ ] **10.4 HTTP transport and guide.** Streamable HTTP in Compose (token per caller), and a guide for adding it to
+  Claude Code and Claude Desktop.
+  *Done when:* the Compose MCP service answers a tool call, and the guide's configuration is checked in CI.
+
+### M11 Test data manager
+
+Goal: reusable test data that parallel runs don't trip over.
+
+- [ ] **11.1 Design and ADR.** Generators in expressions (for example `${gen.msisdn}`, `${gen.uuid}`,
+  `${gen.digits(6)}`, seeded per run so a rerun is the same), project data sets stored in the control plane, and
+  account pools with reservation (a row leased by one run at a time, released at the end or when the lease
+  expires).
+  *Done when:* the ADR is accepted and the flow-format reference describes the design.
+- [ ] **11.2 Generators.** In the expression language and validation, with the seed in the run's result.
+  *Done when:* a flow that uses generators passes, and rerunning with its seed produces the same values.
+- [ ] **11.3 Data sets in the control plane.** CRUD for named data sets per project (CSV, YAML or JSON), used by
+  `data: { set: name }`. Values that look like secrets are refused, as in environments.
+  *Done when:* a flow runs once per row of a stored data set through the API.
+- [ ] **11.4 Account pools with reservation.** `data: { pool: agents, take: 1 }` leases rows in Postgres for the run.
+  Parallel rows and flows never get the same row, and leases are released at the end or when they expire. The CLI
+  reserves within its own process.
+  *Done when:* two parallel runs on a one-row pool run one after the other, never together.
+- [ ] **11.5 Data in the studio.** Pages for data sets and pools: rows, leases held and by which run, and a
+  manual release.
+  *Done when:* the studio e2e test creates a pool and sees a running test's lease.
+
+### M12 Self-healing and the Triage agent
+
+Goal: when a page changes, a web step finds the moved element and proposes the fix for review. When a run fails,
+an agent says what probably went wrong.
+
+- [ ] **12.1 Design and ADR.** Element fingerprints (role, name, text, attributes, nearby labels, position, and an
+  embedding in pgvector per [ADR 0007](adr/0007-pgvector-first.md)). Matching combines rules and similarity. The
+  policy: a heal is used for the rest of the run only when set to, and changes to files always go through review.
+  The review queue and the Triage agent's categories (product bug, test needs updating, environment, flaky) are
+  covered too.
+  *Done when:* the ADR is accepted.
+- [ ] **12.2 Fingerprints.** Passing web steps record their target's fingerprint. The API stores them per flow
+  and step.
+  *Done when:* a passing web run stores one fingerprint per targeted step.
+- [ ] **12.3 Healing candidates.** When a target is not found, the engine ranks elements on the page against the
+  fingerprint and records the best candidate with its score and evidence. Rules come first, then embeddings
+  through the LLM gateway.
+  *Done when:* a test page with a renamed button produces the right candidate, and an unrelated page produces none.
+- [ ] **12.4 Review queue.** The API and the studio list proposed fixes with before and after screenshots.
+  Accepting one changes the flow file, saved directly or as a pull request for linked projects. Rejecting one
+  is remembered.
+  *Done when:* accepting a fix in the studio e2e test makes the next run pass.
+- [ ] **12.5 Triage agent.** For each failed run, it classifies the failure from the step, the message, the
+  evidence and recent history, through the gateway with redaction. The result shows on the run page and goes
+  into Jira issues.
+  *Done when:* the demo's fault is classified as a product bug and a renamed button as "test needs updating", in
+  tests with a recorded model answer.
+
+### M13 Process template library
+
+- [ ] **13.1 Template format and `cw new`.** A template is a flow with named parameters and a description.
+  `cw new --template <name>` asks for the parameters (or takes `--set`) and writes a flow.
+  *Done when:* `cw new --template cash-out` writes a flow that validates.
+- [ ] **13.2 Templates.** Cash-out, P2P transfer, airtime top-up, loan disbursement, SIM swap check and KYC
+  upgrade, each with a guide entry. Those Demo Money can serve run in the demo.
+  *Done when:* every template writes a valid flow, and the cash-out, P2P and airtime flows pass against Demo Money.
+- [ ] **13.3 Templates in the studio.** "New test from a template" with a form for the parameters.
+  *Done when:* the studio e2e test creates a test from a template and runs it.
+
+### M14 Notifications
+
+- [ ] **14.1 Slack.** A Slack connector (incoming webhook or app token from a secret). Project rules send a
+  message on a failure, on recovery, or on every run, with a summary and a link to the run.
+  *Done when:* a failed run posts once to a Slack stand-in, and a recovery posts once.
+- [ ] **14.2 Microsoft Teams.** The same rules through a Teams workflow webhook (Adaptive Card).
+  *Done when:* the same checks pass against a Teams stand-in.
+- [ ] **14.3 Notifications in the studio.** Project settings for channels and rules, with a test message button.
+  *Done when:* the studio e2e test sets a rule and sends a test message.
+
+### M15 Test management
+
+- [ ] **15.1 Excel import and export.** One row per step, with sentences, channel and expected result. Import
+  writes flows with plain-English steps for the Author. Export writes a sheet business testers can read.
+  *Done when:* a round trip of the example flows keeps every step's name and intent.
+- [ ] **15.2 TestRail.** Map flows to test cases (`requirement:` or a mapping) and push run results to a test run.
+  *Done when:* results reach a TestRail stand-in, with a link back to Chainwright.
+- [ ] **15.3 Zephyr Scale and Xray.** The same for Jira's two main test management apps.
+  *Done when:* results reach each stand-in.
+
+### M16 Figma and visual checks
+
+- [ ] **16.1 Visual checks.** `expect: { screenshot: name }` compares against a stored baseline with a tolerance and
+  masked areas. Approving a new baseline is a review action.
+  *Done when:* a changed page fails with a difference image, and the same page passes.
+- [ ] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a
+  secret), and use them to ground the Author before the page exists.
+  *Done when:* the Author writes a valid web flow from a recorded Figma file in the tests.
+- [ ] **16.3 Compare with the design.** A visual check against a Figma frame instead of a stored baseline.
+  *Done when:* a page that matches its frame passes, and a changed colour fails with a difference image.
+
+### M17 Web recorder
+
+- [ ] **17.1 `cw record`.** Opens a browser, records clicks, typing and navigation as web steps with people-style
+  targets (role and name, not CSS), and turns typed values that look like secrets into `${secrets.…}`.
+  *Done when:* recording the TodoMVC demo produces a flow that passes when run.
+- [ ] **17.2 Recorder in the studio.** Recording through a browser the API runs, streamed to the studio page.
+  *Done when:* the studio e2e test records two steps and saves them.
+
+### M18 Release 0.2
+
+- [ ] **18.1** Security pass (dependencies, secrets, threat model for the telco, MCP and agent additions), then tag
+  `v0.2.0` with release notes.
 
 ## Phase 3: Scale
 
@@ -360,13 +542,8 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   linux-x64 and linux-arm64 in the image (found in 2.3).
 - **Postgres host port in Compose:** `127.0.0.1:5432` clashes with a locally installed Postgres. Consider making the host
   port configurable (`CW_PG_PORT`, default 5432) (found in 2.3).
-- **A queue no worker serves leaves steps waiting** (for example `chainwright-telco` when a worker runs with
-  `CW_WORKER_QUEUES=flows,api`). Add a schedule-to-start timeout that ends such a step in `error` with a message naming
-  the queue (found in 2.4).
 - **Live `step:start` in Temporal mode:** events for runs in workers come from stored rows, so `step:start` arrives with
   `step:end`. Have `runStep` notify (without storing) when a step begins, if the studio needs it (found in 2.5).
-- **SMS `waitFor` as a durable wait:** when the SMS adapter is built, split its wait into short checks with workflow
-  timers between them, as retries with a delay are now (found in 2.6).
 - **Show retry attempts while a step waits:** a step waiting between attempts has no stored row or event until it
   ends. Add a `step:retry` event (attempt, next try) for the studio (found in 2.6).
 - (The two items found in 2.1, `RunState` in Temporal history and one browser owner per run, are decided in ADR 0017.)
