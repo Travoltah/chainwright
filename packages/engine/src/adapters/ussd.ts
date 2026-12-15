@@ -62,6 +62,13 @@ export interface UssdProtocol {
   send(request: UssdRequest, signal: AbortSignal): Promise<UssdAnswer>;
 }
 
+/**
+ * The content type of a USSD session transcript. Its lines are "Dial <code> from <number> (session <id>)", "> <reply>",
+ * the screen's lines indented by two spaces, a blank line between screens, and "(session ended)", "(no screen)" or
+ * "(error)". The control plane keeps it inline and the studio shows it as a conversation.
+ */
+export const USSD_SESSION_TYPE = 'text/x-ussd-session';
+
 const MAX_QUOTE = 200;
 const quote = (text: string): string => JSON.stringify(text.length > MAX_QUOTE ? `${text.slice(0, MAX_QUOTE)}…` : text);
 
@@ -137,7 +144,9 @@ export class UssdAdapter implements ChannelAdapter {
     const sessionId = `cw-${randomUUID()}`;
     const screens: UssdScreen[] = [];
     const transcript = [`Dial ${serviceCode} from ${msisdn} (session ${sessionId})`];
-    const evidence = (): Evidence[] => [{ kind: 'transcript', label: `USSD session ${serviceCode}`, content: transcript.join('\n') }];
+    const evidence = (): Evidence[] => [
+      { kind: 'transcript', label: `USSD session ${serviceCode}`, content: transcript.join('\n'), contentType: USSD_SESSION_TYPE },
+    ];
     const started = performance.now();
     let ended = false;
 
@@ -181,7 +190,14 @@ export class UssdAdapter implements ChannelAdapter {
     return {
       data: { screens, finalScreen, ended, sessionId, durationMs: Math.round(performance.now() - started) },
       text: finalScreen,
-      evidence: [{ kind: 'transcript', label: `USSD session ${serviceCode}`, content: transcript.filter((l, i, all) => l !== '' || i < all.length - 1).join('\n') }],
+      evidence: [
+        {
+          kind: 'transcript',
+          label: `USSD session ${serviceCode}`,
+          content: transcript.filter((l, i, all) => l !== '' || i < all.length - 1).join('\n'),
+          contentType: USSD_SESSION_TYPE,
+        },
+      ],
     };
   }
 }

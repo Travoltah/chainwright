@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { chromiumInstalled, parseWebConfig } from './adapters/web.js';
+import { parseUssdConfig } from './adapters/ussd.js';
 import { FlowExplorer } from './explorer.js';
 
 const browserInstalled = await chromiumInstalled();
@@ -180,5 +181,51 @@ describe('the Author explorer (browser)', { skip: browserInstalled ? false : 'Ch
     } finally {
       await x.close();
     }
+  });
+});
+
+describe('FlowExplorer.ussdMenu (build plan 8.4b)', () => {
+  let server: Server;
+  let url = '';
+  const seen: URLSearchParams[] = [];
+
+  before(async () => {
+    server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c: Buffer) => (body += c.toString()));
+      req.on('end', () => {
+        seen.push(new URLSearchParams(body));
+        res.writeHead(200, { 'content-type': 'text/plain' }).end('CON Welcome, agent s3cret-code\n1. Balance\n2. Withdraw');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ussd`;
+  });
+  after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  const explorer = (ussd: Record<string, unknown> | undefined): FlowExplorer =>
+    new FlowExplorer({ web: parseWebConfig({}), ussd: parseUssdConfig(ussd), secrets: { code: 's3cret-code' } });
+
+  it('dials once without replying and returns the first screen with secrets masked', async () => {
+    const e = explorer({ url, serviceCode: '*123#', msisdn: '254700000001' });
+    try {
+      const found = await e.ussdMenu();
+      assert.deepEqual(found, { menu: { serviceCode: '*123#', screen: 'Welcome, agent ••••\n1. Balance\n2. Withdraw' } });
+      assert.equal(seen.length, 1);
+      assert.equal(seen[0]?.get('text'), '');
+      assert.match(seen[0]?.get('sessionId') ?? '', /^cw-explore-/);
+      assert.equal((await e.ussdMenu('*456#')).menu?.serviceCode, '*456#', "the step's own code wins");
+    } finally {
+      await e.close();
+    }
+  });
+
+  it('says why when the environment names no USSD application, code or phone number', async () => {
+    assert.match((await explorer(undefined).ussdMenu()).reason ?? '', /no ussd: section/);
+    assert.match((await explorer({ url, msisdn: '254700000001' }).ussdMenu()).reason ?? '', /No code to dial/);
+    assert.match((await explorer({ url, serviceCode: '*123#' }).ussdMenu()).reason ?? '', /no ussd\.msisdn/);
   });
 });

@@ -54,6 +54,11 @@ export interface PageSnapshot {
 export interface PageExplorer {
   /** `start` marks a page opened at the environment's base URL because no earlier step opened one. */
   pageBefore(flow: Flow, stepId: string): Promise<{ page?: PageSnapshot; replayed: string[]; stopped?: string; start?: boolean }>;
+  /**
+   * Dials a USSD code (the environment's service code when none is given) and returns its first screen, so the
+   * Author can choose menu numbers. Undefined, with a reason, when the environment names no USSD application.
+   */
+  ussdMenu?(serviceCode?: string): Promise<{ menu?: { serviceCode: string; screen: string }; reason?: string }>;
 }
 
 export interface AuthorOptions {
@@ -223,11 +228,15 @@ export async function authorFlow(source: string, options: AuthorOptions): Promis
       secretNames: [...new Set([...(options.available?.secretNames ?? []), ...referencedSecretNames(current)])].sort(),
       dataColumns: [...new Set([...(options.available?.dataColumns ?? []), ...referencedDataKeys(current)])].sort(),
       connections: [...(options.available?.connections ?? [])].sort(),
+      ...(options.available?.ussd ? { ussd: options.available.ussd } : {}),
     };
     let grounding: Grounding = options.grounding?.[id] ?? options.grounding?.['*'] ?? {};
     let groundingNote: string | undefined;
     if (options.explorer && loc.step.channel === 'web') {
       ({ grounding, note: groundingNote } = await explore(options.explorer, current, id, grounding));
+    }
+    if (options.explorer?.ussdMenu && loc.step.channel === 'ussd') {
+      ({ grounding, note: groundingNote } = await exploreUssd(options.explorer, loc.step.session, grounding));
     }
     const userText = buildStepPrompt({ flow: current, phase: loc.phase, index: loc.index, available, grounding });
 
@@ -300,6 +309,20 @@ export async function authorFlow(source: string, options: AuthorOptions): Promis
   }
 
   return { source: changed ? doc.toString() : source, changed, results };
+}
+
+/** Dials the USSD code for a USSD step and gives the Author its first screen. */
+async function exploreUssd(explorer: PageExplorer, session: string | undefined, given: Grounding): Promise<{ grounding: Grounding; note: string }> {
+  const fallback = ' No menu was available, so menu numbers are guesses.';
+  try {
+    const found = await explorer.ussdMenu?.(session);
+    if (found?.menu) {
+      return { grounding: { ...given, ussdMenu: found.menu }, note: `Written against the ${found.menu.serviceCode} menu, read by dialling it.` };
+    }
+    return { grounding: given, note: `${(found?.reason ?? 'No USSD menu could be read.').trim().replace(/([^.])$/, '$1.')}${fallback}` };
+  } catch (e) {
+    return { grounding: given, note: `Dialling the USSD menu failed: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}.${fallback}` };
+  }
 }
 
 /** Asks the explorer for the page before a web step; its page wins, else the given page is kept. */

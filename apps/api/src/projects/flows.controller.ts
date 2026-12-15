@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Res }
 import type { Response } from 'express';
 import { createCompiler, type StepCompiler } from '@chainwright/author';
 import { projectFlows } from '@chainwright/runs';
-import { findFlowFiles, listingOf, loadFlowFile, type FlowListing, type SecretProvider } from '@chainwright/engine';
+import { findFlowFiles, listingOf, loadFlowFile, parseUssdConfig, type FlowListing, type SecretProvider } from '@chainwright/engine';
 import { matchesTags, parseTagFilter } from '@chainwright/flow-schema';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -14,7 +14,7 @@ import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { SECRET_PROVIDER } from '../runs/executor.js';
 import { ZodPipe } from '../validation.js';
-import { authorDraft, type DraftOutcome, type ExploreSetup } from './author-draft.js';
+import { authorDraft, type DraftOutcome, type DraftValues, type ExploreSetup } from './author-draft.js';
 import { readFlowSource, writeFlowSource, type FlowSource } from './flow-file.js';
 import { linked, myVersion, saveAsPullRequest, type PullRequestSave, type PullRequestView } from './flow-pull-requests.js';
 import { findProject } from './lookup.js';
@@ -158,7 +158,7 @@ export class FlowsController {
     if (body.explore && !body.environment) {
       throw new ApiError(400, 'explore_needs_environment', 'Choose the environment to explore with: exploring runs the earlier steps against it.');
     }
-    const values = { envKeys: [] as string[], secretNames: [] as string[], connections: [] as string[] };
+    const values: DraftValues = { envKeys: [], secretNames: [], connections: [] };
     let config: ExploreSetup['environment'] = {};
     if (body.environment) {
       const env = await this.db
@@ -172,6 +172,8 @@ export class FlowsController {
       values.envKeys = Object.keys(config.env ?? {});
       values.secretNames = env.secret_names;
       values.connections = Object.keys((config.databases as Record<string, unknown> | undefined) ?? {});
+      const ussd = parseUssdConfig(config.ussd);
+      if (ussd) values.ussd = { ...(ussd.serviceCode ? { serviceCode: ussd.serviceCode } : {}), ...(ussd.msisdn ? { msisdn: ussd.msisdn } : {}) };
     }
     const compiler = this.compilerFor(project.slug);
     if (body.explore) {

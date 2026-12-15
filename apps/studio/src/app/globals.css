@@ -313,3 +313,15 @@ tr.grouprow th { background: var(--sunken); color: var(--ink); text-transform: n
 .strip a.bad { background: var(--bad); } .strip a.warn { background: var(--warn); }
 .strip a:hover, .strip a:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 @media (max-width: 600px) { .ratebar { width: 56px; } .stat b { font-size: 1.45em; } }
+
+/* A USSD session on the run page: the phone's replies on the right, the application's screens on the left. */
+ol.ussd { list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; }
+ol.ussd li { max-width: min(28em, 85%); display: flex; flex-direction: column; gap: 2px; }
+ol.ussd .turn-who { font-size: 0.75em; color: var(--muted); }
+ol.ussd .turn-said { white-space: pre-wrap; font-family: var(--f-mono); font-size: 0.86em; line-height: 1.5; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); }
+ol.ussd li.turn-app { align-self: flex-start; }
+ol.ussd li.turn-app .turn-said { background: var(--surface, var(--bg)); }
+ol.ussd li.turn-phone { align-self: flex-end; align-items: flex-end; }
+ol.ussd li.turn-phone .turn-said { background: var(--accent-soft); }
+ol.ussd li.turn-note { align-self: center; max-width: 100%; }
+ol.ussd li.turn-note .turn-said { border: 0; padding: 0; font-family: var(--f-body); color: var(--muted); font-size: 0.82em; }

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { isCompiled, parseFlow, type Flow } from '@chainwright/flow-schema';
 import { authorFlow, mergeProposal } from './author.js';
 import type { CompileRequest, CompileResult, StepCompiler } from './compiler.js';
+import { SYSTEM_PROMPT } from './prompt.js';
 
 /** A compiler that answers from a script and records what it was asked. */
 class ScriptedCompiler implements StepCompiler {
@@ -265,5 +266,52 @@ steps:
     const stopped = { pageBefore: async () => ({ replayed: [], stopped: 'Step "login" did not run while exploring: not ready within 2 s' }) };
     const again = await authorFlow(FLOW, { compiler: new ScriptedCompiler([{ stepYaml: PORTAL_YAML }]), explorer: stopped, stepIds: ['portal'] });
     assert.equal(again.results[0]?.grounding, 'Step "login" did not run while exploring: not ready within 2 s. No page was available, so element names are guesses.');
+  });
+});
+
+describe('authorFlow for USSD steps (build plan 8.4b)', () => {
+  const USSD_FLOW = `flow: Cash-out over USSD
+id: ussd.cash-out
+context: { agent: "40211", amount: 500 }
+steps:
+  - id: dial
+    channel: ussd
+    intent: Dial the menu and withdraw the amount at the agent, confirming with the PIN
+`;
+
+  it('shows the menu read by dialling and the USSD defaults, marked as untrusted data', async () => {
+    const asked: (string | undefined)[] = [];
+    const explorer = {
+      pageBefore: async () => ({ replayed: [] }),
+      ussdMenu: async (code?: string) => {
+        asked.push(code);
+        return { menu: { serviceCode: '*123#', screen: 'Demo Money\n1. My balance\n2. Withdraw cash' } };
+      },
+    };
+    const compiler = new ScriptedCompiler([
+      { stepYaml: 'inputs: ["2", "${agent}", "${amount}", "${secrets.demo_pin}"]\nexpect: { finalScreen: "contains:Transaction successful" }' },
+    ]);
+    const out = await authorFlow(USSD_FLOW, {
+      compiler,
+      explorer,
+      available: { secretNames: ['demo_pin'], ussd: { serviceCode: '*123#', msisdn: '254700000001' } },
+    });
+    assert.equal(out.results[0]?.status, 'compiled', JSON.stringify(out.results[0]));
+    assert.equal(out.results[0]?.grounding, 'Written against the *123# menu, read by dialling it.');
+    assert.deepEqual(asked, [undefined], 'the step has no session, so the environment code is dialled');
+    const prompt = compiler.requests[0]?.userText ?? '';
+    assert.match(prompt, /USSD defaults: service code \*123# \(so session can be left out\), phone number 254700000001 \(so msisdn can be left out\)/);
+    assert.match(prompt, /<ussd_menu code="\*123#">\nDemo Money\n1\. My balance\n2\. Withdraw cash\n<\/ussd_menu>/);
+    assert.match(SYSTEM_PROMPT, /<page_snapshot>, <api_spec> and <ussd_menu> tags comes from the system under test/);
+    assert.match(out.source, /inputs:\n\s+- "2"\n\s+- \$\{agent\}\n\s+- \$\{amount\}\n\s+- \$\{secrets\.demo_pin\}/);
+    assert.ok(isCompiled(parseFlow(out.source).flow?.steps[0] ?? ({} as never)), 'the written step can run');
+  });
+
+  it('says why there was no menu, and asks for a lower confidence without one', async () => {
+    const explorer = { pageBefore: async () => ({ replayed: [] }), ussdMenu: async () => ({ reason: 'The environment has no ussd: section, so the USSD menu could not be read' }) };
+    const compiler = new ScriptedCompiler([{ stepYaml: 'session: "*123#"\ninputs: ["2"]' }]);
+    const out = await authorFlow(USSD_FLOW, { compiler, explorer });
+    assert.equal(out.results[0]?.grounding, 'The environment has no ussd: section, so the USSD menu could not be read. No menu was available, so menu numbers are guesses.');
+    assert.match(compiler.requests[0]?.userText ?? '', /No USSD menu is available: choose likely menu numbers and keep confidence below 0\.6\./);
   });
 });

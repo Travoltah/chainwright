@@ -36,6 +36,15 @@ describe('environment form', () => {
     }, 'round trip');
   });
 
+  it('keeps the ussd: section in the YAML box, and puts its problems there', () => {
+    const ussd = { url: 'http://demo-money:8070/ussd', serviceCode: '*123#' };
+    const f = formFromEnvironment({ name: 'stack', ussd, secrets: [] });
+    assert.equal(f.advanced, 'ussd:\n  url: http://demo-money:8070/ussd\n  serviceCode: "*123#"\n');
+    assert.deepEqual(environmentBody(f).body, { env: {}, secrets: [], ussd }, 'round trip');
+    const placed = placeIssues([{ field: 'ussd', message: 'ussd.url: Use the full address of the USSD application' }], f);
+    assert.match(placed.fields['advanced'] ?? '', /ussd\.url/);
+  });
+
   it('skips blank rows and stops on rows the API could not make sense of', () => {
     assert.deepEqual(environmentBody(form({ settings: [{ key: '', value: '', kind: 'text' }], secrets: ['', ' '] })).body, { env: {}, secrets: [] });
     const bad = environmentBody(

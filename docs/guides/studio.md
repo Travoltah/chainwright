@@ -52,8 +52,8 @@ the same place:
 - **Settings**: name and value rows, used in tests as `${env.name}`. A value that was a number, true or false,
   a list or a map stays one.
 - **Secrets**: names only, such as `login_pin`. The values stay in the secret store; tests use `${secrets.name}`.
-- **Test data, databases and web settings**: the `data:`, `databases:` and `web:` sections as YAML, as in an
-  env file.
+- **Test data, databases, web and USSD settings**: the `data:`, `databases:`, `web:` and `ussd:` sections as YAML,
+  as in an env file ([USSD steps](ussd.md#the-environment)).
 
 When something is wrong, the studio keeps what you typed and puts each problem next to the row or field it is
 about: a setting that holds a password (move it to Secrets), a secret name with capitals or spaces, two rows with
@@ -212,7 +212,9 @@ Starting a run opens it. The run page updates live while the run goes on, with n
 - **The chosen step** (the first failure opens by itself): its message, each check with what was expected and what
   came back, the values it saved for later steps, and its evidence: requests and responses (JSON laid out to
   read), queries, transcripts, logs and screenshots. Screenshots and transcripts come from evidence storage
-  through short-lived links; without storage settings the page says so. When the environment records web runs
+  through short-lived links; without storage settings the page says so. A USSD step shows its session as a
+  conversation: what was dialled and each reply on one side, each screen on the other, and how the session ended,
+  with replies from secrets shown as `••••`. When the environment records web runs
   (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
   **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
 - **The summary**: the result, counts, environment, what ran, who started it and how long it took. While the run

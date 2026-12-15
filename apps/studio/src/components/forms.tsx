@@ -419,10 +419,10 @@ export function EnvironmentEditor({ project, mode, start }: { project: string; m
       </section>
 
       <details className="adv" open={Boolean(f['advanced']) || current.advanced.trim() !== ''}>
-        <summary>Test data, databases and web settings</summary>
+        <summary>Test data, databases, web and USSD settings</summary>
         <div className="field wide">
           <label htmlFor="advanced">As YAML, the same as in an env file</label>
-          <textarea id="advanced" value={current.advanced} onChange={(e) => update({ advanced: e.target.value })} spellCheck={false} placeholder={'data:\n  customer: { msisdn: "254700000001" }\ndatabases:\n  core: { engine: postgres, host: db, passwordSecret: core_db_password }'} aria-invalid={Boolean(f['advanced'])} aria-describedby={f['advanced'] ? 'advanced-err' : undefined} />
+          <textarea id="advanced" value={current.advanced} onChange={(e) => update({ advanced: e.target.value })} spellCheck={false} placeholder={'data:\n  customer: { msisdn: "254700000001" }\ndatabases:\n  core: { engine: postgres, host: db, passwordSecret: core_db_password }\nussd:\n  url: http://ussd.test.internal/ussd\n  serviceCode: "*123#"'} aria-invalid={Boolean(f['advanced'])} aria-describedby={f['advanced'] ? 'advanced-err' : undefined} />
           {f['advanced'] ? (
             <span className="err" id="advanced-err">
               {f['advanced']}

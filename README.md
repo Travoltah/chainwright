@@ -28,7 +28,7 @@ Testers write steps in plain English or record them. AI agents turn them into ru
 | Web studio: plain-English editor, visual builder, live run pages, dashboard, sign-in through Keycloak | Working |
 | GitHub (tests from a repository, saves as pull requests, checks) and Jira defects | Working |
 | Docker Compose stack with sample data, and an end-to-end demo system | Working |
-| USSD channel in `cw run` (API, studio and the Demo Money menu next) | Working |
+| USSD channel: CLI, API, orchestrator, studio (sessions shown as conversations) and the AI Author | Working |
 | SMS, Mobile and Performance channels | Planned |
 | Self-healing, triage and other agents; more integrations | Planned |
 

@@ -4,10 +4,11 @@
  * web step in run order; the explorer runs every step it has not run yet up to that step, then reads the browser's
  * page. It stops for good at a step that has no channel details yet or does not pass.
  */
-import { isCompiled, type Flow } from '@chainwright/flow-schema';
+import { randomUUID } from 'node:crypto';
+import { isCompiled, parseDuration, type Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import type { DatabaseConfig } from './adapters/db.js';
-import type { UssdConfig } from './adapters/ussd.js';
+import { callbackProtocol, type UssdConfig } from './adapters/ussd.js';
 import { WebAdapter, type WebConfig } from './adapters/web.js';
 import { EngineError } from './errors.js';
 import { Masker } from './mask.js';
@@ -115,6 +116,24 @@ export class FlowExplorer {
       ...(current ? {} : { start: true }),
       page: { url: this.masker.mask(page.url), title: this.masker.mask(page.title), snapshot: this.masker.mask(page.snapshot) },
     };
+  }
+
+  /**
+   * Dials a USSD code (the environment's service code when none is given) without replying, and returns the first
+   * screen with secret values masked, so the Author can choose menu numbers. The session is left open, like a
+   * person who dials and walks away.
+   */
+  async ussdMenu(serviceCode?: string): Promise<{ menu?: { serviceCode: string; screen: string }; reason?: string }> {
+    const config = this.options.ussd;
+    if (!config) return { reason: 'The environment has no ussd: section, so the USSD menu could not be read' };
+    const code = serviceCode && !serviceCode.includes('${') ? serviceCode : config.serviceCode;
+    if (!code) return { reason: 'No code to dial: the step has no session and the environment no ussd.serviceCode' };
+    if (!config.msisdn) return { reason: 'The environment has no ussd.msisdn to dial from, so the USSD menu could not be read' };
+    const answer = await callbackProtocol().send(
+      { url: config.url, sessionId: `cw-explore-${randomUUID()}`, serviceCode: code, msisdn: config.msisdn, networkCode: config.networkCode, replies: [] },
+      AbortSignal.timeout(parseDuration(config.screenTimeout)),
+    );
+    return { menu: { serviceCode: code, screen: this.masker.mask(answer.screen) } };
   }
 
   /** Closes the browser and every connection the explorer opened. Cleanup steps are not run. */

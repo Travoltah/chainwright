@@ -5,9 +5,10 @@ menu such as `*123#` on a basic phone. Chainwright plays the mobile network's pa
 application in the system under test, so no phone or SIM card is needed ([ADR 0044](../adr/0044-ussd-runner.md)).
 
 USSD steps run with `cw run`, and in runs started through the API, from schedules and from the studio, where
-environments take the same `ussd:` section. In the orchestrator they run on workers that serve the `telco` queue
-(`CW_WORKER_QUEUES`; every queue by default). The studio's environment form and the run page's view of the
-screens arrive in build plan 8.4b; until then, set the section through the API.
+environments take the same `ussd:` section (the studio's environment form has it in its YAML box). In the
+orchestrator they run on workers that serve the `telco` queue (`CW_WORKER_QUEUES`; every queue by default). The
+studio's run page shows each session as a conversation. The [AI Author](ai-author.md) writes USSD steps from plain
+English; with exploring on, it dials the code first to read the real menu.
 To try one, Demo Money has a USSD menu at `*123#`: see [the demo](demo.md#the-same-cash-out-over-ussd).
 
 ## A step
@@ -81,4 +82,6 @@ If every reply is sent and the application is still waiting, the step ends there
 who walks away, and your checks decide whether it passed.
 
 Replies from secrets, such as `${secrets.pin}`, are masked as `••••` in the screens, the transcript and reports.
-Every step keeps a transcript of the session as evidence.
+Every step keeps a transcript of the session as evidence (content type `text/x-ussd-session`). Runs stored by the
+control plane keep it inline rather than as a file in evidence storage, because it is a few short screens and the
+run page draws it as a conversation.

@@ -137,6 +137,16 @@ function EvidenceFigure({ evidence }: { evidence: Evidence }) {
         <img src={v.image} alt={`Screenshot: ${v.label}`} loading="lazy" />
       ) : null}
       {v.video ? <video src={v.video} controls preload="metadata" aria-label={`Video: ${v.label}`} /> : null}
+      {v.conversation ? (
+        <ol className="ussd" aria-label={v.conversation.heading}>
+          {v.conversation.turns.map((t, i) => (
+            <li key={i} className={`turn-${t.from}`}>
+              {t.from === 'note' ? null : <span className="turn-who">{t.from === 'phone' ? (i === 0 ? 'Dialled' : 'Replied') : 'Screen'}</span>}
+              <span className="turn-said">{t.text}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
       {v.text !== undefined ? <pre className="code">{v.text}</pre> : null}
       {v.note ? <p className="hint">{v.note}</p> : null}
       {v.missing ? <p className="hint">{v.missing}</p> : null}

@@ -286,6 +286,57 @@ export interface EvidenceView {
   note?: string;
   /** Why the file is not available. */
   missing?: string;
+  /** A USSD session, shown as a conversation between the phone and the application. */
+  conversation?: UssdConversation;
+}
+
+/** The content type the engine gives USSD session transcripts (ADR 0044); they stay inline in stored results. */
+export const USSD_SESSION_TYPE = 'text/x-ussd-session';
+
+export interface UssdTurn {
+  /** `phone`: what was dialled or replied. `app`: a screen. `note`: how the session ended. */
+  from: 'phone' | 'app' | 'note';
+  text: string;
+}
+
+export interface UssdConversation {
+  /** The first line, for example "Dial *123# from 254700000001 (session cw-…)". */
+  heading: string;
+  turns: UssdTurn[];
+}
+
+const USSD_NOTES: Record<string, string> = {
+  '(session ended)': 'The application ended the session.',
+  '(no screen)': 'No screen came back in time.',
+  '(error)': 'The application did not answer with a screen.',
+};
+
+/** Reads a USSD session transcript (see USSD_SESSION_TYPE) into turns. */
+export function ussdConversation(text: string): UssdConversation {
+  const [heading = '', ...lines] = text.split(/\r?\n/);
+  const turns: UssdTurn[] = [];
+  const dialled = /^Dial (\S+)/.exec(heading)?.[1];
+  if (dialled) turns.push({ from: 'phone', text: dialled });
+  let screen: string[] | undefined;
+  const endScreen = (): void => {
+    if (screen) turns.push({ from: 'app', text: screen.join('\n') });
+    screen = undefined;
+  };
+  for (const line of lines) {
+    if (line.startsWith('> ')) {
+      endScreen();
+      turns.push({ from: 'phone', text: line.slice(2) });
+    } else if (line.startsWith('  ')) {
+      (screen ??= []).push(line.slice(2));
+    } else if (USSD_NOTES[line]) {
+      endScreen();
+      turns.push({ from: 'note', text: USSD_NOTES[line] ?? line });
+    } else {
+      endScreen();
+    }
+  }
+  endScreen();
+  return { heading, turns };
 }
 
 /** How a piece of evidence is shown. Screenshots come from evidence storage through their signed link. */
@@ -312,6 +363,7 @@ export function viewEvidence(e: Evidence): EvidenceView {
     if (e.download?.url) return { ...base, link: e.download.url, ...(e.content ? { text: e.content } : {}) };
     return { ...base, missing: 'The file is kept in evidence storage, but this API cannot make download links.' };
   }
+  if (e.contentType === USSD_SESSION_TYPE && e.content) return { ...base, conversation: ussdConversation(e.content) };
   return { ...base, text: pretty(e.content, e.contentType) };
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -192,5 +192,38 @@ describe('who started a run', () => {
     assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:amina', pullRequest }), 'Pull request #7 by amina');
     assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:unknown', pullRequest: { ...pullRequest, author: null } }), 'Pull request #7');
     assert.equal(startedBy({ trigger: 'api', createdBy: 'user:Amina Otieno', pullRequest: null }), 'Amina Otieno');
+  });
+});
+
+describe('USSD sessions on the run page (build plan 8.4b)', () => {
+  it('shows a USSD transcript as a conversation: what was dialled and replied, each screen, and how it ended', () => {
+    const content = [
+      'Dial *123# from 254700000001 (session cw-1)',
+      '  Demo Money',
+      '  1. My balance',
+      '  2. Withdraw cash',
+      '',
+      '> 2',
+      '  Enter agent number',
+      '',
+      '> ••••',
+      '  Wrong PIN. Try again later.',
+      '(session ended)',
+    ].join('\n');
+    const v = viewEvidence({ kind: 'transcript', label: 'USSD session *123#', content, contentType: USSD_SESSION_TYPE });
+    assert.equal(v.text, undefined, 'shown as a conversation, not as text');
+    assert.equal(v.conversation?.heading, 'Dial *123# from 254700000001 (session cw-1)');
+    assert.deepEqual(v.conversation?.turns, [
+      { from: 'phone', text: '*123#' },
+      { from: 'app', text: 'Demo Money\n1. My balance\n2. Withdraw cash' },
+      { from: 'phone', text: '2' },
+      { from: 'app', text: 'Enter agent number' },
+      { from: 'phone', text: '••••' },
+      { from: 'app', text: 'Wrong PIN. Try again later.' },
+      { from: 'note', text: 'The application ended the session.' },
+    ]);
+    const slow = viewEvidence({ kind: 'transcript', label: 'USSD session *123#', content: 'Dial *123# from 1 (session s)\n> 9\n(no screen)', contentType: USSD_SESSION_TYPE });
+    assert.deepEqual(slow.conversation?.turns.at(-1), { from: 'note', text: 'No screen came back in time.' });
+    assert.equal(viewEvidence({ kind: 'transcript', label: 'Browser', content: 'goto /' }).text, 'goto /', 'other transcripts stay text');
   });
 });

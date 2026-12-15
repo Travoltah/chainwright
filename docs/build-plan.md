@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 8.4b
-- **Last completed:** 8.4a USSD in the API and the orchestrator
+- **Milestone:** M9 SMS channel (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 9.1
+- **Last completed:** 8.4b USSD in the studio (M8 USSD channel done)
 
 ### Waiting on you
 
@@ -349,7 +349,7 @@ USSD application, sends each reply, and reads each screen.
   ends in `error` with a message naming the queue (from "Found along the way").
   *Done when:* the USSD demo flow, started through the API in Temporal mode, passes, and a step on a queue no
   worker serves ends with that message.
-- [ ] **8.4b USSD in the studio.** The environment form gets the `ussd:` section, the run page shows a USSD
+- [x] **8.4b USSD in the studio.** The environment form gets the `ussd:` section, the run page shows a USSD
   step's screens as a conversation, and the Author can write USSD steps (the prompt and its grounding).
   *Done when:* a USSD flow started from the studio runs through Temporal and its screens show on the run page.
 

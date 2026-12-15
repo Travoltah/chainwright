@@ -104,7 +104,7 @@ export default async function EnvironmentPage({ params, searchParams }: { params
           </section>
           {form.advanced ? (
             <section className="card" aria-labelledby="adv-h">
-              <h2 id="adv-h">Test data, databases and web settings</h2>
+              <h2 id="adv-h">Test data, databases, web and USSD settings</h2>
               <pre className="code">{form.advanced}</pre>
             </section>
           ) : null}

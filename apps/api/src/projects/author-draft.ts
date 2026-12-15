@@ -36,6 +36,8 @@ export interface DraftValues {
   secretNames: string[];
   /** Database connection names in the chosen environment. */
   connections?: string[];
+  /** The chosen environment's USSD defaults (service code and phone number). */
+  ussd?: { serviceCode?: string; msisdn?: string };
 }
 
 export interface DraftOutcome {
@@ -106,7 +108,7 @@ export async function authorDraft(
     const outcome = await authorFlow(request.content, {
       compiler,
       ...(request.stepIds && request.stepIds.length > 0 ? { stepIds: request.stepIds } : {}),
-      available: { envKeys: values.envKeys, secretNames: values.secretNames, dataColumns, connections: values.connections ?? [] },
+      available: { envKeys: values.envKeys, secretNames: values.secretNames, dataColumns, connections: values.connections ?? [], ...(values.ussd ? { ussd: values.ussd } : {}) },
       ...(explorer ? { explorer } : {}),
     });
     return { source: outcome.source, changed: outcome.changed, model: compiler.model, results: outcome.results };

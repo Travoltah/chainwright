@@ -377,7 +377,8 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   and secrets tests run against both.
 - Results are masked by the engine before they are stored, and the summary and report are masked again.
 - **Evidence files** (built in slice 2.7, [ADR 0018](../adr/0018-evidence-storage.md)): screenshots and
-  transcripts are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps
+  transcripts (except USSD sessions, `text/x-ussd-session`, which stay inline for the run page's conversation
+  view; slice 8.4b) are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps
   `artifact: { key, bytes }` instead of the content. `GET /v1/runs/:runId` adds `download: { url, expiresAt }`
   to each file: a signed link that opens that one file without a token until it expires
   (`CW_ARTIFACTS_LINK_SECONDS`, default 15 minutes). Links are made when the run is read and never stored.

@@ -65,9 +65,11 @@ below 0.6. Give it the real thing whenever you can:
 | `--page /login` (or a full URL) | Web and mobile steps | Opens the page (with the `web:` settings from `--env-file`) and gives the Author its accessibility tree: the roles and names a person sees, such as `button "Log in"` and `textbox "Username"` |
 | `--explore` | Web steps after the first page | Runs the flow's earlier steps for real, in one browser, and gives each web step the page it starts on (see below) |
 | `--spec openapi.yaml` | API steps | Gives the Author your API definition (up to 400,000 characters; pass a smaller file with just the endpoints the flow uses if yours is bigger) |
+| `--explore` with a `ussd:` section | USSD steps | Dials the USSD code once (the step's `session`, or `ussd.serviceCode`) and gives the Author the first screen, so it chooses the right menu numbers. Nothing is replied; the session is left open, as when a person dials and hangs up |
 | `--env-file env/qa.yaml` | All steps | Tells the Author which `env.` names exist, and the `data.` columns your environment provides |
 
-The Author also knows your flow's context values, the dataset's columns, and what each earlier step saves.
+The Author also knows your flow's context values, the dataset's columns, what each earlier step saves, and the
+environment's USSD service code and phone number, so USSD steps leave them out when the environment has them.
 
 ### Exploring a flow that visits several pages
 
