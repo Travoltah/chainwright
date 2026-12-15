@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M9 SMS channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 9.1
-- **Last completed:** 8.4b USSD in the studio (M8 USSD channel done)
+- **Next slice:** 9.2
+- **Last completed:** 9.1 SMS design (ADR 0045)
 
 ### Waiting on you
 
@@ -357,7 +357,7 @@ USSD application, sends each reply, and reads each screen.
 
 Goal: "wait for an SMS containing …" works against a system that sends SMS through SMPP or an HTTP SMS provider.
 
-- [ ] **9.1 Design and ADR.** **Telco Sim** (`services/telco-sim`) is an SMS centre stand-in. The system under test
+- [x] **9.1 Design and ADR.** **Telco Sim** (`services/telco-sim`) is an SMS centre stand-in. The system under test
   sends SMS to it over SMPP or an HTTP send API, and Chainwright reads its inbox over HTTP. The ADR also covers
   the `sms:` environment section, the step outputs (`text`, `from`, `receivedAt`), what "after the step started"
   means for matching, and how long waits stay durable in Temporal.
