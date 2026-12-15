@@ -153,7 +153,8 @@ describe('USSD steps and queues no worker serves (integration)', { skip: tempora
     });
     const id = runFlowIds[0] ?? '';
     const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id, queueWaitMs: 2_000 })).result();
-    assert.equal(result.status, 'error');
+    // A flow run with a step in error has failed; the step itself says why.
+    assert.equal(result.status, 'failed');
     const steps = await stepsOf(t, id);
     assert.deepEqual(
       steps.map((s) => `${s.step_id}:${s.status}`),
