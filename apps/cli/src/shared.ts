@@ -8,11 +8,13 @@ import {
   findFlowFiles as findInFolders,
   FlowSourceError,
   parseDatabases,
+  parseUssdConfig,
   parseWebConfig,
   type DatabaseConfig,
   type RunStatus,
   type StepResult,
   type StepStatus,
+  type UssdConfig,
   type WebConfig,
 } from '@chainwright/engine';
 
@@ -86,14 +88,16 @@ export interface EnvFile {
   data: Record<string, unknown>;
   databases: Record<string, DatabaseConfig>;
   web: WebConfig;
+  /** The ussd: section, when the file has one. */
+  ussd?: UssdConfig;
 }
 
 export function emptyEnvFile(): EnvFile {
   return { env: {}, data: {}, databases: {}, web: parseWebConfig({}) };
 }
 
-const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web']);
-const SECTIONS = 'env:, data:, databases: or web:';
+const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web', 'ussd']);
+const SECTIONS = 'env:, data:, databases:, web: or ussd:';
 
 /** Reads an environment file: env:, data: and databases: sections. */
 export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
@@ -113,13 +117,14 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
   if (unknown.length) {
     throw new UsageError(`${file}: unknown section ${unknown.map((k) => `"${k}"`).join(', ')}. Use ${SECTIONS}`);
   }
-  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown };
+  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown };
   try {
     return {
       env: sections.env ?? {},
       data: sections.data ?? {},
       databases: parseDatabases(sections.databases),
       web: parseWebConfig(sections.web),
+      ussd: parseUssdConfig(sections.ussd),
     };
   } catch (e) {
     throw new UsageError(`${file}: ${(e as Error).message}`);

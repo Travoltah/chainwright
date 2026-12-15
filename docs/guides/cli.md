@@ -52,7 +52,7 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--headed` | Show the browser while web steps run (overrides `web.headless`) |
 | `--video <mode>` | Record a video of each run's browser: `off`, `on-failure` or `on` (overrides `web.video`; see [Web](web.md#videos-and-traces)) |
 | `--trace <mode>` | Record a Playwright trace of each run's browser: `off`, `on-failure` or `on` (overrides `web.trace`) |
-| `--env-file <file>` | YAML or JSON with `env:`, `data:`, `databases:` and `web:` sections for this environment |
+| `--env-file <file>` | YAML or JSON with `env:`, `data:`, `databases:`, `web:` and `ussd:` sections for this environment |
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |
 | `--data <file>` | One flow only: use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
@@ -117,7 +117,7 @@ databases:
 | `data` | Values read as `${data.name}` |
 | `databases` | Named connections for database steps; see [Database steps](databases.md) |
 | `web` | Browser settings for web steps (base URL, browser, headless, timeouts, screenshots); see [Web steps](web.md) |
-| `ussd` | Planned (build plan 8.2): the USSD application's callback `url`, `protocol`, default `serviceCode` and `msisdn`, `networkCode`, `screenTimeout` ([ADR 0044](../adr/0044-ussd-runner.md)). Rejected until USSD steps can run |
+| `ussd` | The USSD application for USSD steps: its callback `url`, default `serviceCode` and `msisdn`, `networkCode`, `screenTimeout`; see [USSD steps](ussd.md) |
 
 Any other top-level section is rejected, so typos such as `envs:` are caught. Never put secrets here;
 a database `password:` key is rejected.

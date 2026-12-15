@@ -57,7 +57,7 @@ Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
 |---|---|---|
 | `api` | `request: { method, url, headers, query, body }`. `method` defaults to `GET`. An object `body` is sent as JSON. | Available |
 | `db` | `query` (one SQL statement with `:name` placeholders), `params` (a value for each placeholder), `connection` (named connection from the environment file; default `default`). See [Database steps](../guides/databases.md). | Available (Postgres, MySQL, SQL Server, Oracle) |
-| `ussd` | `session` (the code to dial, such as `"*123#"`; default `ussd.serviceCode` from the environment), `msisdn` (the phone number, usually `"${data.msisdn}"`; default `ussd.msisdn`), `inputs` (the replies, in order), `expect: { finalScreen }`. Designed in [ADR 0044](../adr/0044-ussd-runner.md). | Planned (build plan 8.2) |
+| `ussd` | `session` (the code to dial, such as `"*123#"`; default `ussd.serviceCode` from the environment), `msisdn` (the phone number, usually `"${data.msisdn}"`; default `ussd.msisdn`), `inputs` (the replies, in order), `expect: { finalScreen }`. See [USSD steps](../guides/ussd.md). | Available in `cw run` (API and studio: build plan 8.4) |
 | `sms` | `waitFor: { to, from, contains, timeout }` | Planned |
 | `web` | `actions`: list of single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`) with element targets. See [Web steps](../guides/web.md). | Available (Playwright) |
 | `mobile` | `actions` (list of compiled UI actions) | Planned |
@@ -71,7 +71,7 @@ What each channel returns as output (and so what `extract` and `assert` can read
 | `web` | `url`, `title`, `values` (everything saved with `read` actions). Regex extraction reads the page's visible text. |
 | `db` | `rows` (list of column → value maps), `rowCount`, `columns`, `durationMs`. Postgres `numeric`/`bigint` arrive as numeric text; timestamps as ISO 8601 UTC text. Regex extraction reads the rows as JSON. |
 
-| `ussd` (designed, [ADR 0044](../adr/0044-ussd-runner.md)) | `screens` (each `{ reply, screen }` in order), `finalScreen` (the last screen, without `CON`/`END`), `ended` (true when the application closed the session), `sessionId`, `durationMs`. Regex extraction reads `finalScreen`. A session that ends before every reply is sent fails the step. |
+| `ussd` | `screens` (each `{ reply, screen }` in order), `finalScreen` (the last screen, without `CON`/`END`), `ended` (true when the application closed the session), `sessionId`, `durationMs`. Regex extraction reads `finalScreen`. A session that ends before every reply is sent fails the step. |
 
 Output for the other planned channels is documented here as each runner ships.
 

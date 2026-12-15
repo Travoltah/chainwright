@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 8.2
-- **Last completed:** 8.1 USSD runner design (ADR 0044)
+- **Next slice:** 8.3
+- **Last completed:** 8.2 USSD runner in the engine and CLI
 
 ### Waiting on you
 
@@ -334,7 +334,7 @@ USSD application, sends each reply, and reads each screen.
   serviceCode, msisdn, screenTimeout }`), the step outputs (`screens`, `finalScreen`, `sessionId`), and timeouts
   and ended sessions.
   *Done when:* the ADR is accepted and the flow-format reference and engine docs describe USSD steps as designed.
-- [ ] **8.2 USSD runner in the engine and CLI.** The USSD adapter, the `ussd:` environment section, an optional
+- [x] **8.2 USSD runner in the engine and CLI.** The USSD adapter, the `ussd:` environment section, an optional
   `msisdn` on the step, validation (replies after the session ends, missing `ussd:` section), and masking of
   replies that come from secrets. It is tested against a small USSD application in the tests.
   *Done when:* `cw run` passes a USSD flow against that test application, and fails with a plain message when a

@@ -107,7 +107,10 @@ export function isDataQuery(data: Flow['data']): data is DataQuery {
 export const UssdStepSchema = z.strictObject({
   ...common,
   channel: z.literal('ussd'),
+  /** The code to dial, such as "*123#". Defaults to the environment's ussd.serviceCode (ADR 0044). */
   session: z.string().min(1).optional(),
+  /** The phone number dialling. Defaults to the environment's ussd.msisdn. */
+  msisdn: z.union([z.string().min(1), z.number()]).transform(String).optional(),
   inputs: z.array(z.union([z.string(), z.number()]).transform(String)).optional(),
   expect: z.strictObject({ finalScreen: z.string().optional() }).optional(),
 });
@@ -214,7 +217,7 @@ export type Phase = 'setup' | 'steps' | 'teardown';
 export const COMPILED_FIELDS: Record<Channel, string> = {
   api: 'a request',
   db: 'a query',
-  ussd: 'a session',
+  ussd: 'a session or inputs',
   sms: 'a waitFor block',
   web: 'actions',
   mobile: 'actions',
@@ -229,7 +232,7 @@ export function isCompiled(step: Step): boolean {
     case 'db':
       return step.query !== undefined;
     case 'ussd':
-      return step.session !== undefined;
+      return step.session !== undefined || step.inputs !== undefined;
     case 'sms':
       return step.waitFor !== undefined;
     case 'web':

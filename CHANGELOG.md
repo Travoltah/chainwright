@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- USSD steps run (build plan 8.2, ADR 0044): `cw run` dials the USSD application named in the environment file's new `ussd:` section (`url`, `serviceCode`, `msisdn`, `networkCode`, `screenTimeout`, `protocol: callback`), sends each reply over the CON/END HTTP callback, and returns `screens`, `finalScreen`, `ended`, `sessionId` and `durationMs`, with a transcript as evidence. USSD steps take an optional `msisdn` and need only `session` or `inputs` to run. A session that ends before every reply is sent fails the step with the last screen; slow screens, error statuses and answers that are not USSD stop it with a plain message. A reply containing `*` gets a validation warning. In the engine: `UssdAdapter`, `parseUssdConfig` and `createDefaultAdapters({ ussd })`. New guide: [USSD steps](docs/guides/ussd.md).
+
 - USSD runner design (build plan 8.1, ADR 0044): Chainwright will play the mobile network's part for `ussd` steps, talking to the USSD application over the CON/END HTTP callback most aggregators use, with a new `ussd:` environment section, an optional `msisdn` on the step, and the outputs `screens`, `finalScreen`, `ended`, `sessionId` and `durationMs`. The [flow format](docs/reference/flow-format.md), [engine](docs/architecture/engine.md) and [CLI](docs/guides/cli.md) pages describe the design; the runner itself arrives in 8.2.
 
 ### Security

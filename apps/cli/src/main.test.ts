@@ -104,6 +104,39 @@ describe('cw', () => {
     assert.match(io.errors.at(-1) ?? '', /do not put the password in the file/);
   });
 
+  it("runs a USSD step against the application named in the environment file's ussd: section", async () => {
+    const ussd = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c: Buffer) => (body += c.toString()));
+      req.on('end', () => {
+        const form = new URLSearchParams(body);
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end(form.get('text') === '' ? 'CON 1. Balance' : `END Balance for ${form.get('phoneNumber')}: 4500`);
+      });
+    });
+    await new Promise<void>((r) => ussd.listen(0, '127.0.0.1', r));
+    try {
+      const port = (ussd.address() as AddressInfo).port;
+      await writeFile(join(dir, 'ussd.yaml'), ['ussd:', `  url: http://127.0.0.1:${port}/ussd`, '  serviceCode: "*123#"', '  msisdn: "254700000001"'].join('\n'));
+      await writeFile(
+        join(dir, 'ussd.flow.yaml'),
+        ['flow: U', 'id: u', 'steps:', '  - id: dial', '    channel: ussd', '    inputs: ["1"]', '    expect: { finalScreen: "contains:4500" }'].join('\n'),
+      );
+      const io = fakeIo(dir);
+      assert.equal(await main(['run', 'ussd.flow.yaml', '--env-file', 'ussd.yaml'], io), EXIT.ok, io.lines.join('\n'));
+      const noSection = fakeIo(dir);
+      assert.equal(await main(['run', 'ussd.flow.yaml'], noSection), EXIT.failed);
+      assert.match(noSection.lines.join('\n'), /USSD steps need a ussd: section/);
+      await writeFile(join(dir, 'ussd-bad.yaml'), ['ussd:', '  serviceCode: "*123#"'].join('\n'));
+      const bad = fakeIo(dir);
+      assert.equal(await main(['run', 'ussd.flow.yaml', '--env-file', 'ussd-bad.yaml'], bad), EXIT.usage);
+      assert.match(bad.errors.at(-1) ?? '', /ussd-bad\.yaml: ussd\.url: /);
+    } finally {
+      ussd.closeAllConnections();
+      ussd.close();
+    }
+  });
+
   it('reports a database step without a configured connection', async () => {
     await writeFile(join(dir, 'db.flow.yaml'), 'flow: D\nid: d\nsteps:\n  - { id: q, channel: db, query: SELECT 1 }\n');
     const io = fakeIo(dir);

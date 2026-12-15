@@ -6,6 +6,7 @@ import { createOracleDriver } from './oracle.js';
 import { createPostgresDriver } from './postgres.js';
 import { createSqlServerDriver } from './sqlserver.js';
 import type { ChannelAdapter, Evidence, RunEnding } from './types.js';
+import { UssdAdapter, type UssdConfig } from './ussd.js';
 import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
 /** Maps each channel to the adapter that drives it. */
@@ -57,15 +58,18 @@ export interface DefaultAdapterOptions {
   sqlDriverFactory?: SqlDriverFactory;
   /** Browser settings from the environment file's web: section. */
   web?: WebConfig;
+  /** The USSD application from the environment file's ussd: section (ADR 0044). Without it, USSD steps say to add one. */
+  ussd?: UssdConfig;
 }
 
 /**
- * Adapters available in this build: API, Database and Web. Others arrive per the roadmap (docs/roadmap.md).
+ * Adapters available in this build: API, Database, Web and USSD. Others arrive per the roadmap (docs/roadmap.md).
  * Nothing is opened until a step needs it: no database connection or browser starts for flows that do not use them.
  */
 export function createDefaultAdapters(options: DefaultAdapterOptions = {}): AdapterRegistry {
   return new AdapterRegistry()
     .register(new HttpAdapter())
     .register(new DbAdapter(options.databases ?? {}, options.secrets ?? {}, options.sqlDriverFactory ?? createSqlDriver))
-    .register(new WebAdapter(options.web ?? parseWebConfig({})));
+    .register(new WebAdapter(options.web ?? parseWebConfig({})))
+    .register(new UssdAdapter(options.ussd));
 }

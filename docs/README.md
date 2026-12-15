@@ -9,6 +9,7 @@
 - [Flow format reference](reference/flow-format.md): every field, expression, extraction and assertion
 - [Database steps](guides/databases.md): connections, parameters, read-only safety
 - [Web steps](guides/web.md): browser actions, element targets, sessions, screenshots
+- [USSD steps](guides/ussd.md): dialling a USSD menu, replies and screens, the `ussd:` environment section
 - [Test data](guides/test-data.md): run a flow once per row of a CSV, YAML or JSON dataset
 - [CLI guide](guides/cli.md): `cw validate`, `cw list` and `cw run`
 - [Suites and tags](guides/suites-and-tags.md): run many flows with one summary, report and exit code

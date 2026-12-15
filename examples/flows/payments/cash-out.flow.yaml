@@ -1,7 +1,8 @@
 # Agent cash-out, end to end: the reference cross-channel flow.
 #
-# It validates today. The API steps can run today; the USSD, DB, SMS and web
-# steps need their channel runners, which arrive per docs/roadmap.md.
+# It validates today. The USSD, API and database steps can run against systems an
+# environment file names (USSD needs its ussd: section); the SMS step's runner
+# arrives in build plan M9, and the portal step is plain English for the AI Author.
 flow: Agent cash-out, end to end
 id: payments.cash-out
 description: A customer withdraws cash at an agent over USSD. Checks the core API, wallet balance, SMS receipt and agent portal.

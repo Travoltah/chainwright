@@ -175,6 +175,28 @@ describe('parseFlow', () => {
     assert.match(issues[0]?.message ?? '', /does not extract "reference"/);
   });
 
+  it('reads USSD steps: replies only, a phone number, and a warning for "*" in a reply', () => {
+    const src = [
+      'flow: X',
+      'id: x',
+      'steps:',
+      '  - id: dial',
+      '    channel: ussd',
+      '    msisdn: 254700000001',
+      '    inputs: ["2", "40*211", "${secrets.pin}", 5]',
+    ].join('\n');
+    const { flow, issues } = parseFlow(src);
+    assert.ok(flow, "a USSD step with replies and no session can run with the environment's serviceCode");
+    const step = flow.steps[0];
+    assert.equal(step?.channel === 'ussd' ? step.msisdn : undefined, '254700000001');
+    assert.deepEqual(step?.channel === 'ussd' ? step.inputs : undefined, ['2', '40*211', '${secrets.pin}', '5']);
+    assert.deepEqual(
+      issues.map((i) => [i.level, i.path]),
+      [['warning', 'steps[0].inputs[1]']],
+    );
+    assert.match(issues[0]?.message ?? '', /Reply 2 contains "\*"/);
+  });
+
   it('warns about secrets written in plain text', () => {
     const src = [
       'flow: X',

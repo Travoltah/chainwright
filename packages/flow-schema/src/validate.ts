@@ -112,6 +112,16 @@ export function validateFlow(flow: Flow): Issue[] {
           }
         });
       }
+      if (step.channel === 'ussd') {
+        (step.inputs ?? []).forEach((reply, j) => {
+          // The callback protocol joins replies with "*", so a literal "*" reads as two replies (ADR 0044).
+          if (reply.replace(/\$\{[^}]*\}/g, '').includes('*')) {
+            issues.push(
+              issue('warning', [...at, 'inputs', j], `Reply ${j + 1} contains "*". USSD gateways join replies with "*", so the application will read it as more than one reply.`),
+            );
+          }
+        });
+      }
       if (step.channel === 'db' && step.query) {
         const params = step.params ?? {};
         for (const name of findNamedParams(step.query)) {

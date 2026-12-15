@@ -16,6 +16,7 @@ export * from './adapters/mysql.js';
 export * from './adapters/sqlserver.js';
 export * from './adapters/oracle.js';
 export * from './adapters/web.js';
+export * from './adapters/ussd.js';
 export * from './report/junit.js';
 export * from './flow-source.js';
 export * from './secrets.js';
