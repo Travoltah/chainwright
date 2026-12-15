@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- USSD runner design (build plan 8.1, ADR 0044): Chainwright will play the mobile network's part for `ussd` steps, talking to the USSD application over the CON/END HTTP callback most aggregators use, with a new `ussd:` environment section, an optional `msisdn` on the step, and the outputs `screens`, `finalScreen`, `ended`, `sessionId` and `durationMs`. The [flow format](docs/reference/flow-format.md), [engine](docs/architecture/engine.md) and [CLI](docs/guides/cli.md) pages describe the design; the runner itself arrives in 8.2.
+
 ### Security
 
 - The SQL Server driver `tedious` moves from 20.3.9 to 20.4.4, which fixes a high-severity advisory (GHSA-2mw9-3rwf-qwcg: a server could send a packet-size change that put the driver into an endless loop). The CI security job caught it the day after release 0.1.0.

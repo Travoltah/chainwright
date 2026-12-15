@@ -398,6 +398,15 @@ base URL, no page. It never records videos or traces;
 `close()` ends the run and closes its adapters without running cleanup steps. `cw author --explore` passes it to
 `authorFlow` as its `PageExplorer`.
 
+**USSD (designed, build plan 8.2).** The USSD adapter plays the mobile network and gateway for a `ussd` step
+([ADR 0044](../adr/0044-ussd-runner.md)). It opens a session with the USSD application at the environment's
+`ussd.url`, using the `callback` protocol: one form `POST` per screen with `sessionId`, `serviceCode`,
+`phoneNumber`, `networkCode` and `text` (every reply so far, joined by `*`), answered by `CON <screen>` or
+`END <screen>`. It sends each reply in turn within `ussd.screenTimeout`, and returns `screens`, `finalScreen`,
+`ended`, `sessionId` and `durationMs`, with a transcript as evidence. A session that ends before every reply is
+sent is a failed step. Each attempt is a new session. In Temporal mode it runs on `chainwright-telco`. Other
+protocols plug in behind a protocol interface chosen by `ussd.protocol`.
+
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.
 When you pass `adapters`, you own them: call `registry.close()` when you are done, so database pools do

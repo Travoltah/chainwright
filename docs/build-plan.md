@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 8.1
-- **Last completed:** 7.4 Release 0.1.0 (Phase 1 done); Phase 2 broken into slices
+- **Next slice:** 8.2
+- **Last completed:** 8.1 USSD runner design (ADR 0044)
 
 ### Waiting on you
 
@@ -328,7 +328,7 @@ the orchestrator and the studio, as in Phase 1.
 Goal: `ussd` steps run. Chainwright plays the mobile network's part: it opens a session with the system under test's
 USSD application, sends each reply, and reads each screen.
 
-- [ ] **8.1 Design and ADR.** How the USSD runner talks to a USSD application (first protocol: the HTTP callback
+- [x] **8.1 Design and ADR.** How the USSD runner talks to a USSD application (first protocol: the HTTP callback
   most aggregators use, with a session id, phone number, service code, the replies so far, and `CON`/`END`
   answers; others behind a protocol interface). Also covers the environment section (`ussd: { url, protocol,
   serviceCode, msisdn, screenTimeout }`), the step outputs (`screens`, `finalScreen`, `sessionId`), and timeouts

@@ -117,6 +117,7 @@ databases:
 | `data` | Values read as `${data.name}` |
 | `databases` | Named connections for database steps; see [Database steps](databases.md) |
 | `web` | Browser settings for web steps (base URL, browser, headless, timeouts, screenshots); see [Web steps](web.md) |
+| `ussd` | Planned (build plan 8.2): the USSD application's callback `url`, `protocol`, default `serviceCode` and `msisdn`, `networkCode`, `screenTimeout` ([ADR 0044](../adr/0044-ussd-runner.md)). Rejected until USSD steps can run |
 
 Any other top-level section is rejected, so typos such as `envs:` are caught. Never put secrets here;
 a database `password:` key is rejected.
