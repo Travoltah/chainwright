@@ -1,0 +1,10 @@
+# Environment for examples/flows/sms-otp.flow.yaml: Telco Sim from the local Docker Compose stack
+# (profile "telco" or "demo"). The inbox token is a secret: set CW_SECRET_TELCO_SIM_TOKEN to the contents of
+# deploy/compose/secrets/telco_sim_token. Never write it here.
+env:
+  telcoSim: http://127.0.0.1:8072
+
+sms:
+  inbox: http://127.0.0.1:8072
+  tokenSecret: telco_sim_token
+  pollInterval: 500ms

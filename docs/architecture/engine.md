@@ -19,8 +19,8 @@ flowchart LR
   R --> API["API adapter"]
   R --> DB["DB adapter (Postgres)"]
   R --> WEB["Web adapter (Playwright)"]
-  R -.-> USSD["USSD adapter (planned)"]
-  R -.-> SMS["SMS adapter (planned)"]
+  R --> USSD["USSD adapter"]
+  R --> SMS["SMS adapter (Telco Sim inbox)"]
   E --> REP["JUnit / JSON result"]
 ```
 
@@ -202,8 +202,8 @@ flowchart TD
   with a message such as `"env.coreApi" has no value`, and the channel is not called. A missing secret says
   how to provide it: `Secret "pin" is not set.` followed by `RunOptions.missingSecretHint(name)` (default:
   `Set the CW_SECRET_PIN environment variable.`).
-- **Timeouts.** Each attempt gets the step's `timeout`, else 30 seconds. SMS steps with
-  `waitFor.timeout` get that timeout plus 5 seconds. On timeout the adapter's abort signal fires and
+- **Timeouts.** Each attempt gets the step's `timeout`, else 30 seconds. SMS steps without a `timeout` get
+  their wait (`waitFor.timeout`, default 30 seconds) plus 5 seconds. On timeout the adapter's abort signal fires and
   the step is an `error` with `Timed out after N ms`.
 - **Saving values.** After the adapter returns, the step's output data plus its extracted values are
   saved under the step id. They are saved even if a check then fails, so cleanup can still use them.
@@ -355,6 +355,7 @@ interface AdapterContext {
   signal: AbortSignal;             // fires when the attempt times out
   timeoutMs: number;               // the attempt's time budget, for remote enforcement (e.g. statement_timeout)
   runId: string;                   // unique per runFlow call (so per data row); key per-run state by it
+  runStartedAt?: number;           // when the run (this data row's run) began (ms); the same for every step and retry
   env: Record<string, unknown>;
   log(message: string): void;
 }
@@ -411,13 +412,22 @@ sent is a failed step. Each attempt is a new session. In Temporal mode it runs o
 protocols plug in behind the `UssdProtocol` interface, chosen by `ussd.protocol`; `parseUssdConfig` checks the
 `ussd:` section. Without one, a USSD step stops with a message saying what to add.
 
-**SMS (designed, build plan 9.3).** The SMS adapter waits for a message in the inbox of [Telco Sim](../guides/telco-sim.md), a stand-in SMS
+**SMS** (`adapters/sms.ts`). The SMS adapter waits for a message in the inbox of [Telco Sim](../guides/telco-sim.md), a stand-in SMS
 centre that the system under test sends to over SMPP 3.4 or HTTP ([ADR 0045](../adr/0045-sms-via-telco-sim.md)). It
-polls `GET /api/messages?to=&since=&now=` every `sms.pollInterval` until a message to `waitFor.to` matches `from` and
-`contains`, or `waitFor.timeout` passes. Only messages that arrived after the step's first attempt began count;
-Telco Sim corrects for clock differences using the `now` the adapter sends. It returns `text`, `from`, `to`,
-`receivedAt` and `waitedMs`. In Temporal mode it runs on `chainwright-telco`, and waits longer than 30 seconds
-become short checks with durable timers between them (build plan 9.4).
+polls `GET /api/messages?to=&since=&now=` (bearer token from the secret named by `sms.tokenSecret`) every
+`sms.pollInterval` until a message to `waitFor.to` matches `from` and `contains`, or the wait (`waitFor.timeout`,
+default 30 seconds, counted from the attempt's start) passes. Numbers and sender ids are compared without spaces,
+dashes or a leading `+`; `contains` is case-sensitive. Only messages that arrived from `runStartedAt` on count, so a
+message the system under test sent during an earlier step matches; Telco Sim corrects for clock differences using
+the `now` the adapter sends. Messages an earlier SMS step of the same run matched are skipped (the adapter keeps
+their ids per run and forgets them in `endRun`). Of several matches, the earliest wins. It returns `id`, `text`,
+`from`, `to`, `receivedAt` and `waitedMs` (how long the attempt waited), with the message as evidence; regex
+extraction reads `text`.
+No match in time is a `failed` step, `No SMS to <to> [from <from>] [containing "<text>"] arrived within <wait>.`,
+with the latest five messages to that number as evidence. An inbox that cannot be reached, refuses the token or
+does not answer like Telco Sim stops the step with `error`. `parseSmsConfig` checks the `sms:` section; without
+one, an SMS step stops with a message saying what to add. In Temporal mode it runs on `chainwright-telco`, and
+waits longer than 30 seconds will become short checks with durable timers between them (build plan 9.4).
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

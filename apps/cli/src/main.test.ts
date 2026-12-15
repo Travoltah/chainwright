@@ -137,6 +137,40 @@ describe('cw', () => {
     }
   });
 
+  it("waits for an SMS in the inbox named in the environment file's sms: section", async () => {
+    const sent: { from: string; to: string; text: string; receivedAt: string }[] = [];
+    const inbox = createServer((req, res) => {
+      if (req.headers.authorization !== 'Bearer inbox-token') return void res.writeHead(401).end('{}');
+      const url = new URL(req.url ?? '/', 'http://inbox');
+      const since = Date.parse(url.searchParams.get('since') ?? '1970-01-01T00:00:00Z');
+      const messages = sent.filter((m) => m.to === url.searchParams.get('to') && Date.parse(m.receivedAt) >= since).reverse();
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ now: new Date().toISOString(), messages }));
+    });
+    await new Promise<void>((r) => inbox.listen(0, '127.0.0.1', r));
+    try {
+      const port = (inbox.address() as AddressInfo).port;
+      await writeFile(join(dir, 'sms.yaml'), ['sms:', `  inbox: http://127.0.0.1:${port}`, '  tokenSecret: telco_sim_token', '  pollInterval: 50ms'].join('\n'));
+      await writeFile(
+        join(dir, 'sms.flow.yaml'),
+        ['flow: S', 'id: s', 'steps:', '  - id: otp', '    channel: sms', '    waitFor: { to: "254700000001", contains: code, timeout: 3s }', '    extract: { code: "regex:code (\\\\d+)" }'].join('\n'),
+      );
+      setTimeout(() => sent.push({ from: 'DemoMoney', to: '254700000001', text: 'Your code 4821', receivedAt: new Date().toISOString() }), 200).unref();
+      const io = fakeIo(dir, { CW_SECRET_TELCO_SIM_TOKEN: 'inbox-token' });
+      assert.equal(await main(['run', 'sms.flow.yaml', '--env-file', 'sms.yaml'], io), EXIT.ok, io.lines.join('\n'));
+      const late = fakeIo(dir, { CW_SECRET_TELCO_SIM_TOKEN: 'inbox-token' });
+      await writeFile(join(dir, 'sms-short.flow.yaml'), (await readFile(join(dir, 'sms.flow.yaml'), 'utf8')).replace('timeout: 3s', 'timeout: 200ms'));
+      assert.equal(await main(['run', 'sms-short.flow.yaml', '--env-file', 'sms.yaml'], late), EXIT.failed);
+      assert.match(late.lines.join('\n'), /No SMS to 254700000001 containing "code" arrived within 200ms/);
+      await writeFile(join(dir, 'sms-bad.yaml'), ['sms:', '  inbox: telco-sim'].join('\n'));
+      const bad = fakeIo(dir);
+      assert.equal(await main(['run', 'sms.flow.yaml', '--env-file', 'sms-bad.yaml'], bad), EXIT.usage);
+      assert.match(bad.errors.at(-1) ?? '', /sms-bad\.yaml: sms\.inbox: /);
+    } finally {
+      inbox.closeAllConnections();
+      inbox.close();
+    }
+  });
+
   it('reports a database step without a configured connection', async () => {
     await writeFile(join(dir, 'db.flow.yaml'), 'flow: D\nid: d\nsteps:\n  - { id: q, channel: db, query: SELECT 1 }\n');
     const io = fakeIo(dir);

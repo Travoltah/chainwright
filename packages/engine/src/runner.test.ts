@@ -177,17 +177,17 @@ steps:
 
   it('reports channels that have no runner yet as errors', async () => {
     const flow = flowFrom(`
-flow: SMS
-id: test.sms
+flow: Mobile
+id: test.mobile
 steps:
-  - id: receipt
-    channel: sms
-    waitFor: { to: "2547004410", contains: TX9F2K, timeout: 10s }
+  - id: tap
+    channel: mobile
+    actions: [{ tap: Login }]
 `);
     const result = await runFlow(flow);
     assert.equal(result.status, 'failed');
     assert.equal(result.steps[0]?.status, 'error');
-    assert.match(result.steps[0]?.message ?? '', /No runner is available for the SMS channel/);
+    assert.match(result.steps[0]?.message ?? '', /No runner is available for the Mobile channel/);
   });
 
   it('retries until the step passes', async () => {

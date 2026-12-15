@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M9 SMS channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 9.3
-- **Last completed:** 9.2 Telco Sim
+- **Next slice:** 9.4
+- **Last completed:** 9.3 SMS waits in the engine and CLI
 
 ### Waiting on you
 
@@ -366,13 +366,14 @@ Goal: "wait for an SMS containing …" works against a system that sends SMS thr
   (`GET /messages?to=&since=`) and an inbox page, with messages kept in memory. It runs in Compose under the
   `demo` profile and with the `telco` profile.
   *Done when:* a test client sends over SMPP and over HTTP, and both messages appear in the inbox API.
-- [ ] **9.3 SMS waits in the engine and CLI.** The SMS adapter polls the inbox until a message to `to` matches
-  `from` and `contains` (messages from before the step started don't count), or the timeout passes. Regex extraction
+- [x] **9.3 SMS waits in the engine and CLI.** The SMS adapter polls the inbox until a message to `to` matches
+  `from` and `contains` (messages from before the run started don't count; ADR 0045 was amended from "the step"), or the timeout passes. Regex extraction
   works on the text.
   *Done when:* `cw run` passes an SMS step against Telco Sim, and a timeout fails it with the last messages to that
   number in the evidence.
 - [ ] **9.4 SMS in the orchestrator.** Long waits become short checks with workflow timers between them (from
-  "Found along the way"), so a 30-minute wait holds no worker. The run page shows the received message.
+  "Found along the way"), so a 30-minute wait holds no worker. The messages earlier SMS steps matched (kept per run in
+  the adapter today) must carry over between activities, and API environments take the `sms:` section. The run page shows the received message.
   *Done when:* an SMS step started through the API survives a worker restart during its wait and passes.
 - [ ] **9.5 The whole cash-out demo.** Demo Money sends its receipt SMS through Telco Sim. The demo's cash-out flow
   becomes the reference flow: USSD, API, database, SMS and web, all running. The demo guide and the Compose seed

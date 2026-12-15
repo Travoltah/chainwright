@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- SMS steps run (build plan 9.3, ADR 0045): `cw run` waits for an SMS in the inbox named in the environment file's new `sms:` section (`inbox`, `tokenSecret`, `pollInterval`), today Telco Sim's. A step passes when a message to `waitFor.to` arrives that matches `from` and `contains`, and returns `id`, `text`, `from`, `to`, `receivedAt` and `waitedMs`; regex extraction reads the text. No match within the wait (default 30s) fails the step, with the latest messages to that number as evidence. An SMS step's time limit is its wait plus 5 seconds. Adapters get the run's start as `runStartedAt`. New guide: [SMS steps](docs/guides/sms.md), and an example, `examples/flows/sms-otp.flow.yaml`.
+
 - Telco Sim (build plan 9.2, ADR 0045): a stand-in SMS centre, `services/telco-sim`. Systems under test send SMS to it over SMPP 3.4 (port 2775: transmitter, transceiver and receiver binds, `submit_sm` with GSM 7-bit, Latin-1 and UCS-2 text, long messages joined from their parts, delivery receipts) or over HTTP (`POST /api/messages` on port 8072). The inbox API `GET /api/messages?to=&since=&now=&limit=` lists them newest first and corrects `since` for clock differences, and an inbox page at `/` shows them. Messages stay in memory. It runs in Docker Compose under the `telco` and `demo` profiles; `npm run demo:seed` writes its secrets (`telco_sim_token`, `telco_sim_smpp_password`) and starts it. The package also exports an SMPP client. New guide: [Telco Sim](docs/guides/telco-sim.md).
 
 - SMS design (build plan 9.1, ADR 0045): SMS steps will wait for messages in the inbox of **Telco Sim**, a stand-in SMS centre that the system under test sends to over SMPP 3.4 or HTTP, read with a new `sms:` environment section (`inbox`, `tokenSecret`, `pollInterval`). Only messages that arrived after the step started count, with Telco Sim correcting for clock differences. Outputs will be `text`, `from`, `to`, `receivedAt` and `waitedMs`, and long waits will hold no worker in Temporal. The [flow format](docs/reference/flow-format.md), [engine](docs/architecture/engine.md) and [CLI](docs/guides/cli.md) pages describe the design; Telco Sim arrives in 9.2 and the runner in 9.3.
@@ -22,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - USSD runner design (build plan 8.1, ADR 0044): Chainwright will play the mobile network's part for `ussd` steps, talking to the USSD application over the CON/END HTTP callback most aggregators use, with a new `ussd:` environment section, an optional `msisdn` on the step, and the outputs `screens`, `finalScreen`, `ended`, `sessionId` and `durationMs`. The [flow format](docs/reference/flow-format.md), [engine](docs/architecture/engine.md) and [CLI](docs/guides/cli.md) pages describe the design; the runner itself arrives in 8.2.
 
 ### Changed
+
+- SMS steps count messages that arrived after the **run** started, not after the SMS step started, and skip messages an earlier SMS step of the run already matched (ADR 0045, amended). The SMS is usually sent during an earlier step, such as the cash-out, so the first design ignored the very message the flow waits for.
 
 - A step whose queue no worker serves (for example USSD steps when no worker serves `telco`) no longer waits forever: after 10 minutes it ends in `error` with a message naming the queue and the `CW_WORKER_QUEUES` value that serves it, and the run goes on to its cleanup.
 

@@ -34,6 +34,12 @@ export interface AdapterContext {
   timeoutMs: number;
   /** Identifies the flow run (one per runFlow call, so one per data row). Adapters keep per-run state, such as a browser session, under it. */
   runId: string;
+  /**
+   * When the run began (milliseconds since 1970; for a dataset, when this row's run began). It stays the same across
+   * steps, retries and orchestrator activities, so adapters can ignore what happened before the run, such as SMS
+   * sent by an earlier run.
+   */
+  runStartedAt?: number;
   env: Record<string, unknown>;
   log(message: string): void;
 }

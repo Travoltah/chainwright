@@ -6,6 +6,7 @@ import { createOracleDriver } from './oracle.js';
 import { createPostgresDriver } from './postgres.js';
 import { createSqlServerDriver } from './sqlserver.js';
 import type { ChannelAdapter, Evidence, RunEnding } from './types.js';
+import { SmsAdapter, type SmsConfig } from './sms.js';
 import { UssdAdapter, type UssdConfig } from './ussd.js';
 import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
@@ -60,10 +61,12 @@ export interface DefaultAdapterOptions {
   web?: WebConfig;
   /** The USSD application from the environment file's ussd: section (ADR 0044). Without it, USSD steps say to add one. */
   ussd?: UssdConfig;
+  /** The SMS inbox from the environment file's sms: section (ADR 0045). Without it, SMS steps say to add one. */
+  sms?: SmsConfig;
 }
 
 /**
- * Adapters available in this build: API, Database, Web and USSD. Others arrive per the roadmap (docs/roadmap.md).
+ * Adapters available in this build: API, Database, Web, USSD and SMS. Others arrive per the roadmap (docs/roadmap.md).
  * Nothing is opened until a step needs it: no database connection or browser starts for flows that do not use them.
  */
 export function createDefaultAdapters(options: DefaultAdapterOptions = {}): AdapterRegistry {
@@ -71,5 +74,6 @@ export function createDefaultAdapters(options: DefaultAdapterOptions = {}): Adap
     .register(new HttpAdapter())
     .register(new DbAdapter(options.databases ?? {}, options.secrets ?? {}, options.sqlDriverFactory ?? createSqlDriver))
     .register(new WebAdapter(options.web ?? parseWebConfig({})))
-    .register(new UssdAdapter(options.ussd));
+    .register(new UssdAdapter(options.ussd))
+    .register(new SmsAdapter(options.sms, options.secrets ?? {}));
 }

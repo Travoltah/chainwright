@@ -1,0 +1,31 @@
+# Sends an SMS through Telco Sim, then waits for it, as a check that SMS steps work (docs/guides/sms.md).
+# Start Telco Sim first (docker compose --profile telco up -d telco-sim in deploy/compose), then:
+#   export CW_SECRET_TELCO_SIM_TOKEN=$(cat deploy/compose/secrets/telco_sim_token)
+#   node apps/cli/dist/bin.js run examples/flows/sms-otp.flow.yaml --env-file examples/env/telco-sim.yaml
+# The first step stands in for the system under test, which would normally send the SMS itself.
+flow: One-time PIN by SMS
+id: examples.sms-otp
+description: Sends a one-time PIN to a phone number through Telco Sim, waits for the SMS and reads the PIN.
+tags: [example, sms]
+context:
+  msisdn: "254700000001"
+
+steps:
+  - id: send_otp
+    name: Send the one-time PIN (standing in for the system under test)
+    channel: api
+    request:
+      method: POST
+      url: "${env.telcoSim}/api/messages"
+      headers: { authorization: "Bearer ${secrets.telco_sim_token}" }
+      body: { from: Chainwright, to: "${msisdn}", text: "Your Chainwright code is 482913. It expires in 5 minutes." }
+    assert:
+      status: 201
+
+  - id: otp_sms
+    name: Wait for the SMS and read the PIN
+    channel: sms
+    waitFor: { to: "${msisdn}", from: Chainwright, contains: "code is", timeout: 20s }
+    extract: { otp: "regex:code is (\\d{6})" }
+    assert:
+      text: "contains:482913"

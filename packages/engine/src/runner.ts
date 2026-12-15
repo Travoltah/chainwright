@@ -17,6 +17,7 @@ import {
 } from '@chainwright/flow-schema';
 import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
+import { DEFAULT_SMS_WAIT } from './adapters/sms.js';
 import { BINARY_EVIDENCE, type Evidence, type RunEnding, type StepOutput } from './adapters/types.js';
 import { RunContext } from './context.js';
 import { EngineError, errorMessage, StepError, StepTimeoutError } from './errors.js';
@@ -249,6 +250,7 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
   const outcome = await runStep(step, phase, ctx, options.adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS, signal, {
     previous: waiting?.number ?? 0,
     startedAt: firstStarted,
+    runStartedAt: Date.parse(state.startedAt),
     durable: options.durableRetries === true,
   });
   const result = maskResult(masker, outcome.result);
@@ -320,7 +322,7 @@ async function runStep(
   adapters: AdapterRegistry,
   defaultTimeoutMs: number,
   signal: AbortSignal | undefined,
-  progress: { previous: number; startedAt: number; durable: boolean },
+  progress: { previous: number; startedAt: number; runStartedAt: number; durable: boolean },
 ): Promise<{ result: StepResult; retryInMs?: number }> {
   const finish = (r: StepResult): { result: StepResult } => ({ result: { ...r, durationMs: Date.now() - progress.startedAt } });
 
@@ -344,7 +346,7 @@ async function runStep(
   const delayMs = step.retry?.delay ? parseDuration(step.retry.delay) : 0;
   let last: StepResult = baseResult(step, phase);
   for (let attempt = progress.previous + 1; attempt <= attempts; attempt++) {
-    last = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs, signal);
+    last = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs, signal, progress.runStartedAt);
     last.attempts = attempt;
     if (last.status === 'passed' || signal?.aborted) break;
     if (attempt < attempts && delayMs > 0) {
@@ -364,7 +366,8 @@ async function attemptStep(
   ctx: RunContext,
   adapter: NonNullable<ReturnType<AdapterRegistry['get']>>,
   defaultTimeoutMs: number,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  runStartedAt: number,
 ): Promise<StepResult> {
   const result = baseResult(step, phase);
 
@@ -390,6 +393,7 @@ async function attemptStep(
         signal: controller.signal,
         timeoutMs,
         runId: ctx.runId,
+        runStartedAt,
         env: ctx.env,
         log: (m) => logs.push(m),
       }),
@@ -483,7 +487,8 @@ export function stepTimeBudget(step: Step, defaultTimeoutMs = DEFAULT_TIMEOUT_MS
 
 function stepTimeout(step: Step, fallback: number): number {
   if (step.timeout) return parseDuration(step.timeout);
-  if (step.channel === 'sms' && step.waitFor?.timeout) return parseDuration(step.waitFor.timeout) + 5_000;
+  // An SMS step waits for its message, then has 5 seconds more to report what it found.
+  if (step.channel === 'sms') return parseDuration(step.waitFor?.timeout ?? DEFAULT_SMS_WAIT) + 5_000;
   return fallback;
 }
 

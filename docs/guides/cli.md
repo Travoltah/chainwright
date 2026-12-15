@@ -117,7 +117,7 @@ databases:
 | `data` | Values read as `${data.name}` |
 | `databases` | Named connections for database steps; see [Database steps](databases.md) |
 | `web` | Browser settings for web steps (base URL, browser, headless, timeouts, screenshots); see [Web steps](web.md) |
-| `sms` | Planned (build plan 9.3): the SMS inbox for SMS steps: `inbox` (Telco Sim's address), `tokenSecret`, `pollInterval` ([ADR 0045](../adr/0045-sms-via-telco-sim.md)). Rejected until SMS steps can run |
+| `sms` | The SMS inbox for SMS steps: `inbox` (Telco Sim's address), `tokenSecret` (the secret holding its token), `pollInterval` (default `1s`); see [SMS steps](sms.md) |
 | `ussd` | The USSD application for USSD steps: its callback `url`, default `serviceCode` and `msisdn`, `networkCode`, `screenTimeout`; see [USSD steps](ussd.md) |
 
 Any other top-level section is rejected, so typos such as `envs:` are caught. Never put secrets here;

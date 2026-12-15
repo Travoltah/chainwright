@@ -2,8 +2,8 @@
 
 Telco Sim (`services/telco-sim`) plays the SMS centre for the system you test. Point the system's SMS settings at
 Telco Sim instead of a real SMSC or SMS provider. It accepts each message over SMPP 3.4 or a small HTTP API and keeps
-it in an inbox. SMS steps read that inbox to check that a message arrived (the design is in
-[ADR 0045](../adr/0045-sms-via-telco-sim.md); the steps themselves arrive in build plan 9.3).
+it in an inbox. [SMS steps](sms.md) read that inbox to check that a message arrived
+([ADR 0045](../adr/0045-sms-via-telco-sim.md)).
 
 Messages are kept in memory, the latest 10,000, and are gone when Telco Sim restarts. Nothing is sent to a phone.
 

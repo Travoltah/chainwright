@@ -44,12 +44,13 @@ Test environments already point their systems at a test SMSC or a provider sandb
 
 5. **The step.** `waitFor.to` is the phone number. `from` (the sender id) and `contains` (text the message must
    contain) narrow the match, and `timeout` is how long to wait (default 30s). The step passes when a matching
-   message arrives. Its outputs are `text`, `from`, `to`, `receivedAt` and `waitedMs`, and regex extraction reads
+   message arrives. Its outputs are `id`, `text`, `from`, `to`, `receivedAt` and `waitedMs`, and regex extraction reads
    `text`, so `extract: { otp: "regex:code (\\d{6})" }` works.
-6. **Only messages that arrived after the step started count.** The step's start is when its first attempt began,
-   and it stays the same across retries. The adapter sends that time as `since` and its own current time as `now`;
-   Telco Sim shifts `since` by the difference between its clock and `now`, so clocks that disagree by a few seconds
-   never let an old message match.
+6. **Only messages that arrived after the run started count** (changed in build plan 9.3; see the note below).
+   For a dataset, each row's run has its own start. A message an earlier SMS step of the same run already matched
+   is skipped, so two waits for one-time PINs never take the same message. The adapter sends the run's start as
+   `since` and its own current time as `now`; Telco Sim shifts `since` by the difference between its clock and
+   `now`, so clocks that disagree by a few seconds never let an old message match.
 7. **When no message arrives**, the step fails (status `failed`, not `error`):
    `No SMS to 254700000001 containing "TX9F2K" arrived within 60s.` Its evidence lists the latest messages to that
    number, so a receipt with the wrong text is easy to spot. An inbox that cannot be reached or refuses the token
@@ -60,6 +61,14 @@ Test environments already point their systems at a test SMSC or a provider sandb
    `chainwright-telco` queue.
 9. **Real providers later.** The adapter reads the inbox through an interface chosen by `sms.protocol` (only
    `telco-sim` now). Reading a real provider's delivery log is possible later, and needs a slice of its own.
+
+## Note: changed in build plan 9.3
+
+The first version counted only messages that arrived after the SMS step started. A live run showed the flaw: the
+step that causes an SMS (a cash-out, a request for a one-time PIN) runs before the SMS step, and the system under test
+usually sends the SMS during that earlier step, so the message the flow waits for was ignored. The window now starts
+with the run, which still keeps out every message from earlier runs, and messages already matched in the run are
+skipped. In Temporal mode, carrying the matched messages from one activity to the next is part of build plan 9.4.
 
 ## Consequences
 
