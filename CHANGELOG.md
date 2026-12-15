@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Security
+
+- The SQL Server driver `tedious` moves from 20.3.9 to 20.4.4, which fixes a high-severity advisory (GHSA-2mw9-3rwf-qwcg: a server could send a packet-size change that put the driver into an endless loop). The CI security job caught it the day after release 0.1.0.
+
 ## [0.1.0] - 2026-12-14
 
 The first release: the MVP of build plan Phase 1 (milestones M1 to M7). Release notes: [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
