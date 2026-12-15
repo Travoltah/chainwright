@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 8.4
+- **Next slice:** 8.4a
 - **Last completed:** 8.3 Demo Money USSD menu
 
 ### Waiting on you
@@ -343,10 +343,14 @@ USSD application, sends each reply, and reads each screen.
   and a mini statement. The same `double-fee` fault applies.
   *Done when:* the cash-out flow's USSD step passes against Demo Money with `cw run`, and the fault shows in the
   balance check.
-- [ ] **8.4 USSD in the API, the orchestrator and the studio.** USSD steps run on the `chainwright-telco` queue.
-  The run page shows the screens as a conversation. The studio's environment form gets the `ussd:` section, and the
-  Author can write USSD steps. A step whose queue no worker serves now ends with a message naming the queue
-  (from "Found along the way").
+- [ ] **8.4a USSD in the API and the orchestrator.** Environments stored in the control plane take the `ussd:`
+  section. Runs in both executor modes pass it to the USSD runner, on the `chainwright-telco` queue in Temporal
+  mode. The stack's demo environment names Demo Money's USSD callback. A step whose queue no worker serves now
+  ends in `error` with a message naming the queue (from "Found along the way").
+  *Done when:* the USSD demo flow, started through the API in Temporal mode, passes, and a step on a queue no
+  worker serves ends with that message.
+- [ ] **8.4b USSD in the studio.** The environment form gets the `ussd:` section, the run page shows a USSD
+  step's screens as a conversation, and the Author can write USSD steps (the prompt and its grounding).
   *Done when:* a USSD flow started from the studio runs through Temporal and its screens show on the run page.
 
 ### M9 SMS channel
