@@ -23,7 +23,7 @@ Test environments already point their systems at a test SMSC or a provider sandb
    - **SMPP 3.4** on port 2775: `bind_transmitter` and `bind_transceiver` with a system id and password,
      `submit_sm` (answered with a message id), `enquire_link`, `unbind`, and `generic_nack` for anything else. When a
      `submit_sm` asks for a delivery receipt, Telco Sim sends a `deliver_sm` receipt (`stat:DELIVRD`) on transceiver
-     binds. Messages in GSM 7-bit, Latin-1 and UCS-2 (data coding 0, 3 and 8) are decoded to text; long messages sent
+     binds, or to a receiver bound with the same system id. Messages in GSM 7-bit, Latin-1 and UCS-2 (data coding 0, 3 and 8) are decoded to text; long messages sent
      with a user data header are joined.
    - **HTTP** on port 8072: `POST /api/messages` with `{ from, to, text }` and a bearer token. Provider-shaped send
      APIs (for example Africa's Talking's form) can be added beside it later.

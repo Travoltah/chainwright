@@ -45,6 +45,9 @@
     },
     {
       "path": "services/demo-money"
+    },
+    {
+      "path": "services/telco-sim"
     }
   ]
 }

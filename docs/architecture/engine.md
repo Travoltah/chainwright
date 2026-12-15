@@ -411,7 +411,7 @@ sent is a failed step. Each attempt is a new session. In Temporal mode it runs o
 protocols plug in behind the `UssdProtocol` interface, chosen by `ussd.protocol`; `parseUssdConfig` checks the
 `ussd:` section. Without one, a USSD step stops with a message saying what to add.
 
-**SMS (designed, build plan 9.3).** The SMS adapter waits for a message in the inbox of Telco Sim, a stand-in SMS
+**SMS (designed, build plan 9.3).** The SMS adapter waits for a message in the inbox of [Telco Sim](../guides/telco-sim.md), a stand-in SMS
 centre that the system under test sends to over SMPP 3.4 or HTTP ([ADR 0045](../adr/0045-sms-via-telco-sim.md)). It
 polls `GET /api/messages?to=&since=&now=` every `sms.pollInterval` until a message to `waitFor.to` matches `from` and
 `contains`, or `waitFor.timeout` passes. Only messages that arrived after the step's first attempt began count;

@@ -304,6 +304,28 @@ services:
       - "127.0.0.1:8071:8071"
 
   # ---------- Optional: local test doubles (profile "telco") ----------
+  telco-sim:
+    # Telco Sim: a stand-in SMS centre (ADR 0045, docs/guides/telco-sim.md). Systems under test send SMS to it over
+    # SMPP (port 2775) or HTTP (8072); SMS steps read its inbox. Messages are kept in memory. Open
+    # http://127.0.0.1:8072 to see them. Part of the demo too, where Demo Money sends its receipts here.
+    profiles: [demo, telco]
+    build:
+      context: ../..
+      dockerfile: services/telco-sim/Dockerfile
+    image: chainwright/telco-sim:dev
+    restart: unless-stopped
+    environment:
+      TELCO_SIM_HTTP_PORT: 8072
+      TELCO_SIM_SMPP_PORT: 2775
+      TELCO_SIM_SMPP_SYSTEM_ID: ${TELCO_SIM_SMPP_SYSTEM_ID:-esme}
+      TELCO_SIM_TOKEN_FILE: /run/chainwright/secrets/telco_sim_token
+      TELCO_SIM_SMPP_PASSWORD_FILE: /run/chainwright/secrets/telco_sim_smpp_password
+    volumes:
+      - ./secrets:/run/chainwright/secrets:ro
+    ports:
+      - "127.0.0.1:8072:8072"
+      - "127.0.0.1:2775:2775"
+
   mailpit:
     profiles: [telco]
     image: axllent/mailpit:v1.20

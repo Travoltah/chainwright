@@ -22,7 +22,7 @@ describe('writeMissingSecrets', () => {
   it('writes every missing secret, keeps existing ones, and uses the made-up customer PIN', async () => {
     await writeFile(join(dir, 'demo_money_token'), 'kept-token');
     const written = await writeMissingSecrets(dir);
-    assert.deepEqual(written.sort(), ['demo_agent_password', 'demo_jira_token', 'demo_money_reader_password', 'demo_pin']);
+    assert.deepEqual(written.sort(), ['demo_agent_password', 'demo_jira_token', 'demo_money_reader_password', 'demo_pin', 'telco_sim_smpp_password', 'telco_sim_token']);
     assert.equal(await readFile(join(dir, 'demo_money_token'), 'utf8'), 'kept-token');
     assert.equal(await readFile(join(dir, 'demo_pin'), 'utf8'), '1357');
     const password = await readFile(join(dir, 'demo_agent_password'), 'utf8');
@@ -30,7 +30,16 @@ describe('writeMissingSecrets', () => {
     assert.ok((await stat(join(dir, 'demo_agent_password'))).isFile());
     assert.deepEqual(await writeMissingSecrets(dir), [], 'a second run writes nothing');
     assert.equal(await readFile(join(dir, 'demo_agent_password'), 'utf8'), password);
-    assert.deepEqual(Object.keys(DEMO_SECRETS).sort(), ['demo_agent_password', 'demo_jira_token', 'demo_money_reader_password', 'demo_money_token', 'demo_pin']);
+    assert.match(await readFile(join(dir, 'telco_sim_smpp_password'), 'utf8'), /^[A-Za-z0-9_-]{8}$/, 'SMPP passwords are at most 8 characters');
+    assert.deepEqual(Object.keys(DEMO_SECRETS).sort(), [
+      'demo_agent_password',
+      'demo_jira_token',
+      'demo_money_reader_password',
+      'demo_money_token',
+      'demo_pin',
+      'telco_sim_smpp_password',
+      'telco_sim_token',
+    ]);
   });
 });
 

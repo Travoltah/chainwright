@@ -21,6 +21,7 @@ COPY apps/studio/package.json apps/studio/
 COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
 COPY services/demo-money/package.json services/demo-money/
+COPY services/telco-sim/package.json services/telco-sim/
 RUN npm ci --ignore-scripts
 COPY packages packages
 # The gateway's tests drive the CLI, so the build compiles it; the runtime image does not include it.
@@ -48,6 +49,7 @@ COPY --from=build /repo/apps/studio/package.json apps/studio/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
 COPY --from=build /repo/services/demo-money/package.json services/demo-money/
+COPY --from=build /repo/services/telco-sim/package.json services/telco-sim/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/llm-gateway && npm cache clean --force
 COPY --from=build /repo/packages/llm/dist packages/llm/dist
 COPY --from=build /repo/services/llm-gateway/dist services/llm-gateway/dist

@@ -15,7 +15,8 @@ export const DEMO_ENVIRONMENT = 'stack';
 
 /**
  * The secrets the demo needs, in deploy/compose/secrets/. The PIN must be 1357, customer 254700000001's PIN in
- * Demo Money's made-up data; the others are random.
+ * Demo Money's made-up data; the others are random. The telco_sim_* secrets are Telco Sim's inbox token and SMPP
+ * password (ADR 0045).
  */
 export const DEMO_SECRETS: Readonly<Record<string, () => string>> = {
   demo_money_token: () => randomBytes(24).toString('base64url'),
@@ -23,6 +24,9 @@ export const DEMO_SECRETS: Readonly<Record<string, () => string>> = {
   demo_money_reader_password: () => randomBytes(18).toString('base64url'),
   demo_pin: () => '1357',
   demo_jira_token: () => randomBytes(24).toString('base64url'),
+  telco_sim_token: () => randomBytes(24).toString('base64url'),
+  // SMPP 3.4 passwords are at most 8 characters.
+  telco_sim_smpp_password: () => randomBytes(6).toString('base64url'),
 };
 
 /** Where the API reaches Demo Jira inside Docker Compose (CW_JIRA_HTTP_HOSTS lets it use plain HTTP). */

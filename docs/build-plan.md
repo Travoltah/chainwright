@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M9 SMS channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 9.2
-- **Last completed:** 9.1 SMS design (ADR 0045)
+- **Next slice:** 9.3
+- **Last completed:** 9.2 Telco Sim
 
 ### Waiting on you
 
@@ -362,7 +362,7 @@ Goal: "wait for an SMS containing …" works against a system that sends SMS thr
   the `sms:` environment section, the step outputs (`text`, `from`, `receivedAt`), what "after the step started"
   means for matching, and how long waits stay durable in Temporal.
   *Done when:* the ADR is accepted and the docs describe SMS steps as designed.
-- [ ] **9.2 Telco Sim.** An SMPP server (bind, `submit_sm`, delivery receipts), an HTTP send endpoint, an inbox API
+- [x] **9.2 Telco Sim.** An SMPP server (bind, `submit_sm`, delivery receipts), an HTTP send endpoint, an inbox API
   (`GET /messages?to=&since=`) and an inbox page, with messages kept in memory. It runs in Compose under the
   `demo` profile and with the `telco` profile.
   *Done when:* a test client sends over SMPP and over HTTP, and both messages appear in the inbox API.
@@ -532,6 +532,11 @@ Work noticed during a slice that belongs somewhere else. Move each item into a m
   Postgres on Windows, a few tests in `checks.integration` and `repository.integration` fail with `ECONNRESET`
   from their stand-in GitHub server; they pass when run alone and in CI. Likely keep-alive sockets reused after the
   stand-in closes them; give the stand-in `keepAliveTimeout` or send `connection: close`.
+- **Author compiler test fails on this Windows machine** (found in 9.2): `explains refusals, truncation, malformed
+  answers and API errors` fails locally (passes in CI). The workspace links in `node_modules/@chainwright` point at
+  `/c/Users/...`, so `@chainwright/llm` loads from a lower-case `c:` path and gets its own copy of the Anthropic SDK,
+  and `instanceof Anthropic.APIConnectionError` is false. Recreating the links (`npm install` from a `C:` path) or
+  checking errors by `name` instead of `instanceof` would fix it.
 - **Catch Author mistakes that pass validation** (found in 4.5): live runs with the free NVIDIA model wrote steps
   that were valid but failed when run: a matcher with a space after its colon (`"eq: KES"` compares against
   `" KES"`), and an assert path written as a reference (`${body.balance}`). Either reject these in validation (so

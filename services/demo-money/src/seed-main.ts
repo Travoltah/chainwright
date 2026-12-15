@@ -47,14 +47,14 @@ const written = await writeMissingSecrets(`${COMPOSE_DIR}/secrets`).catch((e: un
 console.log(written.length > 0 ? `Wrote secrets: ${written.join(', ')} (in deploy/compose/secrets/)` : 'Secrets: all present, kept as they are');
 
 if (!args.includes('--no-start')) {
-  console.log('Starting Demo Money and Demo Jira (docker compose --profile demo up -d --build --wait demo-money demo-jira)...');
+  console.log('Starting Demo Money, Demo Jira and Telco Sim (docker compose --profile demo up -d --build --wait demo-money demo-jira telco-sim)...');
   const compose = spawnSync(
     'docker',
-    ['compose', '-f', 'docker-compose.yml', ...(existsSync(ENV_FILE) ? ['--env-file', '.env'] : []), '--profile', 'demo', 'up', '-d', '--build', '--wait', 'demo-money', 'demo-jira'],
+    ['compose', '-f', 'docker-compose.yml', ...(existsSync(ENV_FILE) ? ['--env-file', '.env'] : []), '--profile', 'demo', 'up', '-d', '--build', '--wait', 'demo-money', 'demo-jira', 'telco-sim'],
     { cwd: COMPOSE_DIR, stdio: 'inherit' },
   );
   if (compose.error || compose.status !== 0) {
-    fail('Demo Money or Demo Jira did not start. Check `docker compose --profile demo logs demo-money demo-jira` in deploy/compose, or start them yourself and run again with --no-start.');
+    fail('Demo Money, Demo Jira or Telco Sim did not start. Check `docker compose --profile demo logs demo-money demo-jira telco-sim` in deploy/compose, or start them yourself and run again with --no-start.');
   }
 }
 

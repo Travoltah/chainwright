@@ -141,8 +141,8 @@ npm run demo:seed
 ```
 
 ```text
-Wrote secrets: demo_money_token, demo_agent_password, demo_money_reader_password, demo_pin, demo_jira_token (in deploy/compose/secrets/)
-Starting Demo Money and Demo Jira (docker compose --profile demo up -d --build --wait demo-money demo-jira)...
+Wrote secrets: demo_money_token, demo_agent_password, demo_money_reader_password, demo_pin, demo_jira_token, telco_sim_token, telco_sim_smpp_password (in deploy/compose/secrets/)
+Starting Demo Money, Demo Jira and Telco Sim (docker compose --profile demo up -d --build --wait demo-money demo-jira telco-sim)...
 Project "demo" created (tests folder demo/flows)
 Environment "stack" created
 Jira: failed runs are filed in Demo Jira (http://demo-jira:8071); see them at http://127.0.0.1:8071
@@ -152,8 +152,8 @@ It does four things, and running it again changes nothing that is already right:
 
 1. Writes the demo's secret files in `deploy/compose/secrets/` when they are missing: random values, and the PIN
    1357 (the made-up customer's). Files you already wrote are kept.
-2. Builds and starts Demo Money and **Demo Jira** (below) with the `demo` profile and waits until they are healthy
-   (`--no-start` skips this).
+2. Builds and starts Demo Money, **Demo Jira** (below) and [Telco Sim](telco-sim.md), the stand-in SMS centre, with
+   the `demo` profile and waits until they are healthy (`--no-start` skips this).
 3. Creates the **Demo Money** project (slug `demo`, tests folder `demo/flows`, so it holds this demo's flows) and its
    **stack** environment, [`examples/demo/env/stack.yaml`](../../examples/demo/env/stack.yaml): Demo Money and its
    database by their Compose names (`demo-money`, `postgres`), as the API and the orchestrator reach them.

@@ -20,6 +20,7 @@ COPY apps/studio/package.json apps/studio/
 COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
 COPY services/demo-money/package.json services/demo-money/
+COPY services/telco-sim/package.json services/telco-sim/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY connectors connectors
@@ -46,6 +47,7 @@ COPY --from=build /repo/apps/studio/package.json apps/studio/
 COPY --from=build /repo/services/orchestrator/package.json services/orchestrator/
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
 COPY --from=build /repo/services/demo-money/package.json services/demo-money/
+COPY --from=build /repo/services/telco-sim/package.json services/telco-sim/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/demo-money && npm cache clean --force
 COPY --from=build /repo/services/demo-money/dist services/demo-money/dist
 ENV DEMO_MONEY_HOST=0.0.0.0

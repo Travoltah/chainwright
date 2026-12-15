@@ -39,8 +39,8 @@ Optional profiles:
 
 | Profile | Adds | Start with |
 |---|---|---|
-| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API, USSD menu and agent portal on 8070, its own `demo_money` database), and Demo Jira, where its failures are filed (8071) | `--profile demo`, or `npm run demo:seed` |
-| `telco` | Mailpit email test server (UI on 8025, SMTP on 1025); USSD and SMS simulators will join here | `--profile telco` |
+| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API, USSD menu and agent portal on 8070, its own `demo_money` database), Demo Jira, where its failures are filed (8071), and Telco Sim (below) | `--profile demo`, or `npm run demo:seed` |
+| `telco` | [Telco Sim](../guides/telco-sim.md), the stand-in SMS centre (SMPP on 2775, HTTP API and inbox page on 8072; secrets `telco_sim_token` and `telco_sim_smpp_password`), and Mailpit email test server (UI on 8025, SMTP on 1025) | `--profile telco` |
 | `analytics` | ClickHouse for results analytics | `--profile analytics` |
 | `observability` | Grafana on 3002 | `--profile observability` |
 
