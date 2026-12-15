@@ -153,7 +153,7 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authori
 
 - `PUT` creates the environment (`201`) or replaces all of it (`200`); sections left out are removed.
   Names use letters, digits, `.`, `_` and `-`, up to 63 characters.
-- The `databases` and `web` sections are checked exactly as `cw run --env-file` checks them
+- The `databases`, `web` and `ussd` sections are checked exactly as `cw run --env-file` checks them
   (`400 invalid_environment`). They are stored as written; defaults are applied when a run reads them.
 - Responses list `secrets`: the names in `secrets` plus every `passwordSecret`. Values are never stored.
 - **Secret values are refused** with `400 secret_value`. `details.issues` names each field, and the message
@@ -353,7 +353,7 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
 |---|---|
 | `paths` | Files or folders inside the project's flows folder (default: all of it); no absolute paths or `..` |
 | `tags`, `excludeTags` | Lists like `--tags` and `--exclude-tags`: each `tags` entry is one group (`"smoke,payments"`); a flow must match every group |
-| `environment` | Environment name; its `env`, `data`, `databases` and `web` sections are used as with `--env-file` |
+| `environment` | Environment name; its `env`, `data`, `databases`, `web` and `ussd` sections are used as with `--env-file` |
 | `row` | Run only this dataset row (1-based), like `--row`. Needs a selection of exactly one flow with a dataset |
 | `failFast` | Stop after the first failed flow; the rest are listed as not run |
 | `parallelFlows` | Run up to this many flows at the same time (1 to 16), like `--parallel-flows`; default 1, one after another ([ADR 0036](../adr/0036-parallel-flows.md)). Stored in the run's `selection` |
@@ -534,7 +534,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | Table | Key columns | Notes |
 |---|---|---|
 | `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
-| `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases` and `web` sections of an environment file; no secret values |
+| `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases`, `web` and `ussd` sections of an environment file; no secret values |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |

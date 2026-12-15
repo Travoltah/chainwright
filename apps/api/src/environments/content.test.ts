@@ -92,4 +92,22 @@ describe('checkEnvironment', () => {
     assert.match(result.issues[0]?.message ?? '', /databases\.core\.database/);
     assert.match(result.issues[1]?.message ?? '', /web\.browser/);
   });
+
+  it('keeps a ussd: section, checks it like --env-file, and refuses secret values in it', () => {
+    const ussd = { url: 'http://demo-money:8070/ussd', serviceCode: '*123#', msisdn: '254700000001' };
+    const kept = checkEnvironment({ ussd });
+    assert.ok(kept.ok);
+    assert.deepEqual(kept.value.config, { ussd });
+
+    const invalid = checkEnvironment({ ussd: { serviceCode: '*123#' } });
+    assert.ok(!invalid.ok);
+    assert.equal(invalid.code, 'invalid_environment');
+    assert.equal(invalid.issues[0]?.field, 'ussd');
+    assert.match(invalid.issues[0]?.message ?? '', /^ussd\.url: /);
+
+    const secret = checkEnvironment({ ussd: { ...ussd, gatewayToken: 'abc123' } });
+    assert.ok(!secret.ok);
+    assert.equal(secret.code, 'secret_value');
+    assert.equal(secret.issues[0]?.field, 'ussd.gatewayToken');
+  });
 });

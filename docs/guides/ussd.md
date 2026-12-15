@@ -4,7 +4,10 @@ A `ussd` step dials a USSD code, sends replies, and checks the screens that come
 menu such as `*123#` on a basic phone. Chainwright plays the mobile network's part: it talks straight to the USSD
 application in the system under test, so no phone or SIM card is needed ([ADR 0044](../adr/0044-ussd-runner.md)).
 
-USSD steps run with `cw run` today. Runs from the API, the orchestrator and the studio arrive in build plan slice 8.4.
+USSD steps run with `cw run`, and in runs started through the API, from schedules and from the studio, where
+environments take the same `ussd:` section. In the orchestrator they run on workers that serve the `telco` queue
+(`CW_WORKER_QUEUES`; every queue by default). The studio's environment form and the run page's view of the
+screens arrive in build plan 8.4b; until then, set the section through the API.
 To try one, Demo Money has a USSD menu at `*123#`: see [the demo](demo.md#the-same-cash-out-over-ussd).
 
 ## A step

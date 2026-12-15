@@ -143,6 +143,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
     ? new FlowExplorer({
         web: envFile.web,
         databases: envFile.databases,
+        ussd: envFile.ussd,
         env: envFile.env,
         data: { ...envFile.data, ...(loaded.rows?.[0] ?? {}) },
         secrets: secretsFromEnv(io.env),

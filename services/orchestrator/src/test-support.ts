@@ -73,6 +73,13 @@ export async function startFakeApi(): Promise<FakeApi> {
     if (url.pathname === '/users/1') return json(200, { id: 1, email: 'emily.johnson@x.dummyjson.com' });
     if (url.pathname === '/posts/user/1') return json(200, { posts: [{ userId: 1, id: 15 }], total: 1 });
     if (url.pathname === '/fast') return json(200, { ok: true });
+    // A one-level USSD menu over the CON/END callback (ADR 0044).
+    if (req.method === 'POST' && url.pathname === '/ussd') {
+      const text = new URLSearchParams(body).get('text') ?? '';
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end(text === '' ? 'CON Menu\n1. Balance' : 'END Your balance is 4500');
+      return;
+    }
     if (url.pathname === '/whoami') return json(200, { token: req.headers['x-token'] });
     if (url.pathname === '/hang' || (url.pathname === '/slow-once' && n === 1)) {
       held.push(res);
@@ -143,7 +150,7 @@ export async function createTestDb(): Promise<TestDb> {
 export async function createTestRun(
   db: Db,
   flows: { file: string; flow: Flow }[],
-  environment: { env?: Record<string, unknown>; web?: Record<string, unknown> } = {},
+  environment: { env?: Record<string, unknown>; web?: Record<string, unknown>; ussd?: Record<string, unknown> } = {},
   secretNames: string[] = [],
 ): Promise<{ runId: string; runFlowIds: string[] }> {
   const slug = `p-${randomBytes(3).toString('hex')}`;

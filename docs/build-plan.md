@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M8 USSD channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 8.4a
-- **Last completed:** 8.3 Demo Money USSD menu
+- **Next slice:** 8.4b
+- **Last completed:** 8.4a USSD in the API and the orchestrator
 
 ### Waiting on you
 
@@ -343,7 +343,7 @@ USSD application, sends each reply, and reads each screen.
   and a mini statement. The same `double-fee` fault applies.
   *Done when:* the cash-out flow's USSD step passes against Demo Money with `cw run`, and the fault shows in the
   balance check.
-- [ ] **8.4a USSD in the API and the orchestrator.** Environments stored in the control plane take the `ussd:`
+- [x] **8.4a USSD in the API and the orchestrator.** Environments stored in the control plane take the `ussd:`
   section. Runs in both executor modes pass it to the USSD runner, on the `chainwright-telco` queue in Temporal
   mode. The stack's demo environment names Demo Money's USSD callback. A step whose queue no worker serves now
   ends in `error` with a message naming the queue (from "Found along the way").
@@ -528,6 +528,10 @@ an agent says what probably went wrong.
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
+- **GitHub integration tests reset connections in full local runs** (found in 8.3 and 8.4a): in `npm test` with
+  Postgres on Windows, a few tests in `checks.integration` and `repository.integration` fail with `ECONNRESET`
+  from their stand-in GitHub server; they pass when run alone and in CI. Likely keep-alive sockets reused after the
+  stand-in closes them; give the stand-in `keepAliveTimeout` or send `connection: close`.
 - **Catch Author mistakes that pass validation** (found in 4.5): live runs with the free NVIDIA model wrote steps
   that were valid but failed when run: a matcher with a space after its colon (`"eq: KES"` compares against
   `" KES"`), and an assert path written as a reference (`${body.balance}`). Either reject these in validation (so

@@ -1,6 +1,6 @@
 # Agent cash-out over USSD against Demo Money (build plan 8.3): the customer dials *123# instead of the app calling
-# the cash-out API. Run it with examples/demo/env/local.yaml, which names Demo Money's USSD callback (see
-# docs/guides/demo.md). Runs from the studio need USSD in the stack's environment, which arrives in build plan 8.4.
+# the cash-out API. Run it with examples/demo/env/local.yaml, or from the studio with the "stack" environment;
+# both name Demo Money's USSD callback in their ussd: section (see docs/guides/demo.md).
 flow: Agent cash-out over USSD
 id: demo.cash-out-ussd
 description: A customer dials *123# and withdraws 500 at agent 40211. Checks the screens, the transactions API and the wallet balance, then reverses the withdrawal.

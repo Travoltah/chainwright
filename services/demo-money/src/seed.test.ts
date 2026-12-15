@@ -108,9 +108,10 @@ describe('seedApi against a stand-in for the API', () => {
     });
     assert.ok(seen.every((s) => s.auth === 'Bearer cwt_test'));
     assert.deepEqual(seen[1]?.body, { slug: 'demo', name: 'Demo Money', flowsPath: 'demo/flows' });
-    const environment = seen[2]?.body as { env: unknown; web: unknown; databases: Record<string, Record<string, unknown>>; secrets: string[] };
+    const environment = seen[2]?.body as { env: unknown; web: unknown; ussd: unknown; databases: Record<string, Record<string, unknown>>; secrets: string[] };
     assert.deepEqual(environment.env, { demoMoney: 'http://demo-money:8070' });
     assert.deepEqual(environment.web, { baseUrl: 'http://demo-money:8070' });
+    assert.deepEqual(environment.ussd, { url: 'http://demo-money:8070/ussd', serviceCode: '*123#' });
     assert.equal(environment.databases.demo_money?.host, 'postgres');
     assert.equal(environment.databases.demo_money?.passwordSecret, 'demo_money_reader_password');
     assert.equal(environment.databases.demo_money?.password, undefined, 'no secret values');

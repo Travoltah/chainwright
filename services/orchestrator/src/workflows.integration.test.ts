@@ -110,6 +110,84 @@ describe('orchestrated runs with in-process workers (integration)', { skip: temp
   });
 });
 
+describe('USSD steps and queues no worker serves (integration)', { skip: temporalSkip }, () => {
+  let env: TestWorkflowEnvironment;
+  let t: TestDb;
+  let fake: FakeApi;
+  let workers: RunningWorkers;
+  let running: Promise<void>;
+
+  before(async () => {
+    t = await createTestDb();
+    fake = await startFakeApi();
+    env = await TestWorkflowEnvironment.createLocal();
+    // No telco worker: USSD steps have no one to run them.
+    workers = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId: 'no-telco', queues: ['flows', 'api'] });
+    running = workers.run();
+  });
+
+  after(async () => {
+    workers?.shutdown();
+    await running;
+    await env?.teardown();
+    await fake?.close();
+    await t?.close();
+  });
+
+  const ussdFlow = (id: string): ReturnType<typeof flowFrom> =>
+    flow(id, [
+      'steps:',
+      '  - id: dial',
+      '    channel: ussd',
+      '    inputs: ["1"]',
+      '    expect: { finalScreen: "contains:4500" }',
+      ...api('after', '/fast'),
+      'teardown:',
+      ...api('cleanup', '/fast'),
+    ]);
+
+  it('ends a step whose queue no worker serves in error naming the queue, and still cleans up', async () => {
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'ussd.flow.yaml', flow: ussdFlow('t.unserved') }], {
+      env: { baseUrl: fake.baseUrl },
+      ussd: { url: `${fake.baseUrl}/ussd`, serviceCode: '*123#', msisdn: '254700000001' },
+    });
+    const id = runFlowIds[0] ?? '';
+    const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id, queueWaitMs: 2_000 })).result();
+    assert.equal(result.status, 'error');
+    const steps = await stepsOf(t, id);
+    assert.deepEqual(
+      steps.map((s) => `${s.step_id}:${s.status}`),
+      ['dial:error', 'after:skipped', 'cleanup:passed'],
+    );
+    assert.equal(
+      steps[0]?.message,
+      'No worker took this step from the "chainwright-telco" queue, so it did not run. Start a worker that serves it (CW_WORKER_QUEUES including telco, or not set, which serves every queue).',
+    );
+    assert.equal(fake.hits.get('/ussd'), undefined, 'the USSD application was never called');
+  });
+
+  it("runs a USSD step on a telco worker with the environment's ussd: section", async () => {
+    const telco = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId: 'telco', queues: ['telco'] });
+    const telcoRunning = telco.run();
+    try {
+      const { runFlowIds } = await createTestRun(t.db, [{ file: 'ussd.flow.yaml', flow: ussdFlow('t.ussd') }], {
+        env: { baseUrl: fake.baseUrl },
+        ussd: { url: `${fake.baseUrl}/ussd`, serviceCode: '*123#', msisdn: '254700000001' },
+      });
+      const id = runFlowIds[0] ?? '';
+      const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id })).result();
+      assert.equal(result.status, 'passed');
+      const steps = await stepsOf(t, id);
+      assert.deepEqual(steps.map((s) => `${s.step_id}:${s.status}`), ['dial:passed', 'after:passed', 'cleanup:passed']);
+      assert.match(JSON.stringify(steps[0]?.evidence), /Your balance is 4500/);
+      assert.equal(fake.hits.get('/ussd'), 2, 'dialled once and replied once');
+    } finally {
+      telco.shutdown();
+      await telcoRunning;
+    }
+  });
+});
+
 describe('a worker killed mid-run (integration)', { skip: temporalSkip }, () => {
   let env: TestWorkflowEnvironment;
   let t: TestDb;

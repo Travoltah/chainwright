@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { ApplicationFailure } from '@temporalio/activity';
 import { MockActivityEnvironment } from '@temporalio/testing';
 import { runFlow, type RunState } from '@chainwright/engine';
-import { createActivities } from './activities.js';
+import { createActivities, unservedMessage } from './activities.js';
 import { createTestDb, createTestRun, EXAMPLE_FILE, exampleFlowSource, flowFrom, pgSkip, startFakeApi, type FakeApi, type TestDb } from './test-support.js';
 import type { Activities } from './types.js';
 
@@ -181,5 +181,15 @@ describe('orchestrator activities (integration)', { skip: pgSkip }, () => {
     assert.ok(text.includes('••••'));
     const state = JSON.stringify(await t.db.selectFrom('run_flows').select('state').where('run_id', '=', runId).execute());
     assert.ok(!state.includes(SECRET), 'no secret value in the stored run state');
+  });
+});
+
+describe('unservedMessage', () => {
+  it('names the queue and the CW_WORKER_QUEUES value that serves it', () => {
+    assert.equal(
+      unservedMessage('chainwright-telco'),
+      'No worker took this step from the "chainwright-telco" queue, so it did not run. Start a worker that serves it (CW_WORKER_QUEUES including telco, or not set, which serves every queue).',
+    );
+    assert.equal(unservedMessage('custom'), 'No worker took this step from the "custom" queue, so it did not run. Start a worker that serves it.');
   });
 });

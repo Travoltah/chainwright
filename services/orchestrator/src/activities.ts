@@ -8,6 +8,7 @@ import {
   createDefaultAdapters,
   Masker,
   parseDatabases,
+  parseUssdConfig,
   parseWebConfig,
   runNextStep,
   secretNamesIn,
@@ -24,7 +25,7 @@ import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
 import { AdapterPool } from './pool.js';
 import { failRun, startScheduledRun } from './scheduled.js';
-import type { Activities, FlowPlan, FlowRunOutput, StepInput, StepReport } from './types.js';
+import { QUEUES, type Activities, type FlowPlan, type FlowRunOutput, type StepInput, type StepReport } from './types.js';
 
 export interface ActivityDeps {
   db: Db;
@@ -50,6 +51,15 @@ export const workerWithoutSecrets: SecretProvider = {
 
 const BROWSER_LOST = 'The browser for this run was lost when its worker stopped, so this web step did not run.';
 
+/** The message for a step no worker took from its queue in time. */
+export function unservedMessage(queue: string): string {
+  const name = Object.entries(QUEUES).find(([, q]) => q === queue)?.[0];
+  return (
+    `No worker took this step from the "${queue}" queue, so it did not run. Start a worker that serves it` +
+    (name ? ` (CW_WORKER_QUEUES including ${name}, or not set, which serves every queue).` : '.')
+  );
+}
+
 function invalidState(message: string): ApplicationFailure {
   return ApplicationFailure.create({ type: 'InvalidRunState', message, nonRetryable: true });
 }
@@ -58,7 +68,7 @@ interface LoadedFlowRun {
   runId: string;
   flow: Flow;
   state: RunState;
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown };
   secretNames: string[];
   rowNumber: number | null;
   rowLabel: string | null;
@@ -177,7 +187,8 @@ export function createActivities(deps: ActivityDeps): Activities {
       let retryInMs: number | undefined;
       const startedAt = state.attempt ? new Date(state.attempt.startedAt) : new Date();
 
-      if (input.browserLost && web && !(input.cancelled && planned.phase !== 'teardown')) {
+      const notRun = input.browserLost && web ? BROWSER_LOST : input.unservedQueue ? unservedMessage(input.unservedQueue) : undefined;
+      if (notRun && !(input.cancelled && planned.phase !== 'teardown')) {
         result = {
           id: planned.step.id,
           phase: planned.phase,
@@ -185,7 +196,7 @@ export function createActivities(deps: ActivityDeps): Activities {
           status: 'error',
           attempts: 0,
           durationMs: 0,
-          message: BROWSER_LOST,
+          message: notRun,
           assertions: [],
           extracted: {},
           evidence: [],
@@ -197,7 +208,12 @@ export function createActivities(deps: ActivityDeps): Activities {
         const names = [...new Set([...loaded.secretNames, ...secretNamesIn(flow)])].sort();
         const secrets = await secretProvider.resolve(names);
         const create = (): AdapterRegistry =>
-          createDefaultAdapters({ databases: parseDatabases(loaded.environment.databases), web: parseWebConfig(loaded.environment.web), secrets });
+          createDefaultAdapters({
+            databases: parseDatabases(loaded.environment.databases),
+            web: parseWebConfig(loaded.environment.web),
+            ussd: parseUssdConfig(loaded.environment.ussd),
+            secrets,
+          });
         const adapters = web ? pool.get(input.runFlowId, create) : create();
         // Often enough that a cancellation (delivered with a heartbeat) stops the step within a few seconds.
         const heartbeatMs = Math.min(1_000, Math.max(500, Math.floor((context.info.heartbeatTimeoutMs ?? 30_000) / 3)));

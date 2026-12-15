@@ -44,6 +44,8 @@ export interface FlowRunInput {
   runFlowId: string;
   /** How long a step may go without a heartbeat before Temporal gives it to another worker. Default 30 s. */
   heartbeatTimeoutMs?: number;
+  /** How long a step waits for a worker on its queue before it ends in error naming the queue. Default 10 minutes. */
+  queueWaitMs?: number;
 }
 
 export interface PlannedStep {
@@ -67,6 +69,8 @@ export interface StepInput {
   cancelled?: boolean;
   /** The worker that held this run's browser is gone: web steps end in error without running. */
   browserLost?: boolean;
+  /** No worker took this step from this queue in time: the step ends in error naming the queue, without running. */
+  unservedQueue?: string;
   /** Attempts of this step already made (from the last report's `attempts`); 0 or absent for the first call. */
   attempt?: number;
 }

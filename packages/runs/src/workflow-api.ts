@@ -59,6 +59,8 @@ export interface SuiteRunInput {
   parallelFlows?: number;
   /** How long a step may go without a heartbeat before Temporal gives it to another worker. Default 30 s. */
   heartbeatTimeoutMs?: number;
+  /** How long a step waits for a worker on its queue before it ends in error naming the queue. Default 10 minutes. */
+  queueWaitMs?: number;
 }
 
 export interface SuiteRunOutput {

@@ -118,8 +118,9 @@ node apps/cli/dist/bin.js run examples/demo/flows/payments/cash-out-ussd.flow.ya
 ```
 
 With the fault on, the USSD step still passes (the customer is shown the normal fee) and the balance check fails
-the same way: `expected to be 4490, got 4480`. From the studio, this flow needs USSD in the stack's environment,
-which arrives in build plan 8.4; until then it stops and asks for a `ussd:` section.
+the same way: `expected to be 4490, got 4480`. `npm run demo:seed` gives the stack's environment the same
+`ussd:` section (pointed at `http://demo-money:8070/ussd`), so **Agent cash-out over USSD** also runs from the
+studio and the API, through Temporal.
 
 Switch the fault off with `{"fault":"none"}`, or
 start Demo Money with `DEMO_MONEY_FAULT=double-fee` in `deploy/compose/.env`. `POST /api/admin/reset` puts the

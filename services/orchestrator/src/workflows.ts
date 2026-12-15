@@ -33,6 +33,8 @@ import {
 const MARGIN_MS = 60_000;
 /** How long a web step waits for the worker that holds the run's browser before treating the browser as lost. */
 const BROWSER_OWNER_WAIT_MS = 60_000;
+/** How long a step waits for any worker on its queue before it ends in error naming the queue. */
+const QUEUE_WAIT_MS = 10 * 60_000;
 
 const flows = proxyActivities<FlowActivities>({
   taskQueue: QUEUES.flows,
@@ -48,14 +50,16 @@ function isScheduleToStartTimeout(e: unknown): boolean {
 export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
   const { runFlowId } = input;
   const heartbeatTimeout = input.heartbeatTimeoutMs ?? 30_000;
+  const queueWait = input.queueWaitMs ?? QUEUE_WAIT_MS;
   const plan = await flows.planFlow(runFlowId);
 
-  const steps = (taskQueue: string, budgetMs: number, waitForOwner: boolean): StepActivities =>
+  /** `waitMs`: how long the step may wait for a worker on the queue (unlimited when left out). */
+  const steps = (taskQueue: string, budgetMs: number, waitMs?: number): StepActivities =>
     proxyActivities<StepActivities>({
       taskQueue,
       startToCloseTimeout: budgetMs + MARGIN_MS,
       heartbeatTimeout,
-      ...(waitForOwner ? { scheduleToStartTimeout: BROWSER_OWNER_WAIT_MS } : {}),
+      ...(waitMs !== undefined ? { scheduleToStartTimeout: waitMs } : {}),
       // Temporal retries only infrastructure failures; a failed check is a result, not an error.
       retry: { maximumAttempts: 5, initialInterval: '1 second', nonRetryableErrorTypes: ['InvalidRunState'] },
       // Let a cancelled step record its result before the workflow moves on to cleanup.
@@ -73,19 +77,23 @@ export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
   const callStep = async (position: number, budgetMs: number, channel: string): Promise<StepReport> => {
     const web = channel === 'web';
     const input = { runFlowId, position, cancelled, ...(attempt > 0 ? { attempt } : {}) };
-    if (web && browserLost) return await steps(QUEUES.flows, budgetMs, false).runStep({ ...input, browserLost: true });
+    if (web && browserLost) return await steps(QUEUES.flows, budgetMs).runStep({ ...input, browserLost: true });
     const owned = web && browserQueue !== undefined;
     const queue = owned && browserQueue !== undefined ? browserQueue : queueForChannel(channel);
     try {
-      const report = await steps(queue, budgetMs, owned).runStep(input);
+      const report = await steps(queue, budgetMs, owned ? BROWSER_OWNER_WAIT_MS : queueWait).runStep(input);
       if (report.workerQueue !== undefined) browserQueue = report.workerQueue;
       return report;
     } catch (e) {
-      if (!(owned && isScheduleToStartTimeout(e))) throw e;
-      // The worker that held the browser is gone: this and later web steps end in error; cleanup still runs.
-      browserLost = true;
-      browserQueue = undefined;
-      return await steps(QUEUES.flows, budgetMs, false).runStep({ ...input, browserLost: true });
+      if (!isScheduleToStartTimeout(e)) throw e;
+      if (owned) {
+        // The worker that held the browser is gone: this and later web steps end in error; cleanup still runs.
+        browserLost = true;
+        browserQueue = undefined;
+        return await steps(QUEUES.flows, budgetMs).runStep({ ...input, browserLost: true });
+      }
+      // No worker serves the step's queue (for example CW_WORKER_QUEUES without telco): the step ends in error.
+      return await steps(QUEUES.flows, budgetMs).runStep({ ...input, unservedQueue: queue });
     }
   };
 
@@ -118,7 +126,7 @@ export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
     for (; position < plan.steps.length; position++) await runOne(position);
     if (browserQueue !== undefined) {
       try {
-        await steps(browserQueue, 0, true).endRun(runFlowId);
+        await steps(browserQueue, 0, BROWSER_OWNER_WAIT_MS).endRun(runFlowId);
       } catch {
         // The worker is gone; it closes idle browsers itself.
       }
@@ -171,7 +179,13 @@ export async function suiteRun(input: SuiteRunInput): Promise<SuiteRunOutput> {
     await pool(group.length, input.parallelRows?.[g] ?? 1, async (r) => {
       const out = await executeChild(flowRun, {
         workflowId: `${parentId}/flow-${g + 1}${group.length > 1 ? `-row-${r + 1}` : ''}`,
-        args: [{ runFlowId: group[r] ?? '', ...(input.heartbeatTimeoutMs !== undefined ? { heartbeatTimeoutMs: input.heartbeatTimeoutMs } : {}) }],
+        args: [
+          {
+            runFlowId: group[r] ?? '',
+            ...(input.heartbeatTimeoutMs !== undefined ? { heartbeatTimeoutMs: input.heartbeatTimeoutMs } : {}),
+            ...(input.queueWaitMs !== undefined ? { queueWaitMs: input.queueWaitMs } : {}),
+          },
+        ],
         cancellationType: ChildWorkflowCancellationType.WAIT_CANCELLATION_COMPLETED,
       });
       statuses.push(out.status);

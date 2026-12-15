@@ -7,6 +7,7 @@ import {
   createDefaultAdapters,
   Masker,
   parseDatabases,
+  parseUssdConfig,
   parseWebConfig,
   runSuite,
   secretNamesIn,
@@ -34,7 +35,7 @@ export interface RunJob {
   /** How many flows may run at the same time (ADR 0036). */
   parallelFlows: number;
   /** The environment's stored sections; empty when the run has no environment. */
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown };
   secretNames: string[];
 }
 
@@ -189,6 +190,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     const adapters = createDefaultAdapters({
       databases: parseDatabases(job.environment.databases),
       web: parseWebConfig(job.environment.web),
+      ussd: parseUssdConfig(job.environment.ussd),
       secrets,
     });
     let suite: SuiteRunResult;

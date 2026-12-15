@@ -1,8 +1,8 @@
 /**
- * What an environment holds: the env:, data:, databases: and web: sections of an `--env-file`, plus the
+ * What an environment holds: the env:, data:, databases:, web: and ussd: sections of an `--env-file`, plus the
  * names of the secrets it needs. Secret values are refused (build plan slice 1.5, ADR 0016).
  */
-import { parseDatabases, parseWebConfig } from '@chainwright/engine';
+import { parseDatabases, parseUssdConfig, parseWebConfig } from '@chainwright/engine';
 import { z } from 'zod';
 import type { FieldIssue } from '../validation.js';
 
@@ -17,18 +17,20 @@ export const EnvironmentBody = z.strictObject(
     data: Section.optional(),
     databases: Section.optional(),
     web: Section.optional(),
+    /** The USSD application for USSD steps (ADR 0044). */
+    ussd: Section.optional(),
     /** Names of the secrets this environment needs, for example `login_pin`. Never the values. */
     secrets: z
       .array(z.string().regex(SECRET_NAME, 'secret names use lowercase letters, digits and underscores, for example login_pin'))
       .max(200)
       .optional(),
   },
-  { message: 'An environment has env, data, databases, web and secrets sections only' },
+  { message: 'An environment has env, data, databases, web, ussd and secrets sections only' },
 );
 export type EnvironmentBody = z.infer<typeof EnvironmentBody>;
 
 /** The sections stored in `environments.config`. */
-export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web'>;
+export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd'>;
 
 export const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 
@@ -128,7 +130,7 @@ function scan(value: unknown, path: string[], key: string, out: FieldIssue[]): v
 /** Every place where the environment holds a secret value instead of a secret name. */
 export function findSecretValues(body: EnvironmentConfig): FieldIssue[] {
   const out: FieldIssue[] = [];
-  for (const section of ['env', 'data', 'web'] as const) {
+  for (const section of ['env', 'data', 'web', 'ussd'] as const) {
     const content = body[section];
     if (content) scan(content, [section], section, out);
   }
@@ -167,7 +169,7 @@ export type EnvironmentCheck =
  */
 export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
   const config: EnvironmentConfig = {};
-  for (const section of ['env', 'data', 'databases', 'web'] as const) {
+  for (const section of ['env', 'data', 'databases', 'web', 'ussd'] as const) {
     const content = body[section];
     if (content !== undefined) config[section] = content;
   }
@@ -186,6 +188,11 @@ export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
     parseWebConfig(config.web);
   } catch (e) {
     issues.push({ field: 'web', message: (e as Error).message });
+  }
+  try {
+    parseUssdConfig(config.ussd);
+  } catch (e) {
+    issues.push({ field: 'ussd', message: (e as Error).message });
   }
   if (issues.length > 0) return { ok: false, code: 'invalid_environment', issues };
 

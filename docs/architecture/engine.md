@@ -104,7 +104,10 @@ built in milestone M2. The engine's part is the step API above; everything else 
 - **Nothing sensitive in Temporal history.** Activity inputs and outputs are ids, positions and statuses.
   Flows, `RunState` and results stay in Postgres; secrets stay in the worker's secrets folder.
 - **Queues per channel:** `chainwright-api` (API and database), `chainwright-web`, `chainwright-telco`,
-  `chainwright-mobile`, `chainwright-perf`. A step goes to the queue of its channel.
+  `chainwright-mobile`, `chainwright-perf`. A step goes to the queue of its channel (USSD steps to
+  `chainwright-telco`). A step that no worker takes from its queue within 10 minutes (`queueWaitMs` on the
+  workflow input) ends in `error` with a message naming the queue and the `CW_WORKER_QUEUES` value that serves
+  it; the run goes on to its cleanup. The error is recorded by a worker on `chainwright-flows`.
 - **One worker owns a run's browser.** After the first web step, every later web step and `endRun` of that flow
   run go to that worker's own queue. If the worker is lost, the remaining web steps end in `error`; cleanup
   still runs.
@@ -170,7 +173,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
 | `CW_TEMPORAL_ADDRESS` | Temporal frontend, `host:port` (default `localhost:7233`; `temporal:7233` in Compose). The worker retries for about a minute while Temporal starts, then exits with a plain message |
 | `CW_TEMPORAL_NAMESPACE` | Temporal namespace (default `default`) |
 | `CW_ARTIFACTS_*` | Evidence storage, as for the API ([control plane](control-plane.md)): workers upload screenshots and transcripts before storing each step ([ADR 0018](../adr/0018-evidence-storage.md)) |
-| `CW_WORKER_QUEUES` | Queues to serve, comma-separated: `flows`, `api`, `web`, `telco`, `mobile`, `perf` (default all). A queue that no worker serves leaves its steps waiting |
+| `CW_WORKER_QUEUES` | Queues to serve, comma-separated: `flows`, `api`, `web`, `telco`, `mobile`, `perf` (default all). A step whose queue no worker serves ends in `error` after 10 minutes, naming the queue |
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME`, `CW_DB_USER`, `CW_DB_PASSWORD` | The control-plane Postgres, as for the API. The worker applies pending migrations at start, like the API |
 | `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |
 | `CW_FLOWS_ROOT` | The flows folder the API reads (`/flows` in Compose). Workers serving `flows` read it when a schedule fires; without it, scheduled runs end in `error` with a message saying to set it |

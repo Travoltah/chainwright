@@ -9,6 +9,10 @@ env:
 web:
   baseUrl: http://demo-money:8070
 
+ussd:
+  url: http://demo-money:8070/ussd    # Demo Money's USSD callback (*123#)
+  serviceCode: "*123#"
+
 databases:
   demo_money:
     host: postgres

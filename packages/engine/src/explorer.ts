@@ -7,6 +7,7 @@
 import { isCompiled, type Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import type { DatabaseConfig } from './adapters/db.js';
+import type { UssdConfig } from './adapters/ussd.js';
 import { WebAdapter, type WebConfig } from './adapters/web.js';
 import { EngineError } from './errors.js';
 import { Masker } from './mask.js';
@@ -15,6 +16,8 @@ import { runNextStep, startRun, stepsInOrder, type RunState } from './runner.js'
 export interface ExplorerOptions {
   web: WebConfig;
   databases?: Record<string, DatabaseConfig>;
+  /** The USSD application, for earlier USSD steps. */
+  ussd?: UssdConfig;
   env?: Record<string, unknown>;
   /** Test data: the environment's data, plus the first dataset row for flows with rows. */
   data?: Record<string, unknown>;
@@ -59,7 +62,7 @@ export class FlowExplorer {
     } else {
       // Exploring never records videos or traces.
       this.web = new WebAdapter({ ...options.web, video: 'off', trace: 'off' });
-      this.registry = createDefaultAdapters({ databases: options.databases ?? {}, secrets: options.secrets ?? {} }).register(this.web);
+      this.registry = createDefaultAdapters({ databases: options.databases ?? {}, secrets: options.secrets ?? {}, ussd: options.ussd }).register(this.web);
     }
     // Secrets typed into a form can come back in the address, URL-encoded.
     const values = Object.values(options.secrets ?? {});
