@@ -114,6 +114,9 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', '/v1/projects/demo/flows/source?file=bad.flow.yaml');
     assert.equal((await call('GET', '/v1/projects/demo/flows/source?file=../flows/missing.flow.yaml')).status, 404);
     const draft = 'flow: Draft\nid: t.draft\nsteps:\n  - id: ping\n    channel: api\n    intent: Check the service answers\n';
+    assert.equal(((await call('POST', '/v1/projects/demo/flows/validate', { file: 'drafts/draft.flow.yaml', content: draft })).body as { valid: boolean }).valid, true);
+    assert.equal(((await call('POST', '/v1/projects/demo/flows/validate', { file: 'drafts/bad.flow.yaml', content: 'flow: Bad\nsteps: 3\n' })).body as { valid: boolean }).valid, false);
+    assert.equal((await call('POST', '/v1/projects/demo/flows/validate', { file: 'notes.txt', content: draft })).status, 400);
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/draft.flow.yaml', content: draft, hash: null })).status, 201);
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/draft.flow.yaml', content: draft, hash: null })).status, 409);
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/bad.flow.yaml', content: 'flow: Bad\nsteps: 3\n', hash: null })).status, 400);

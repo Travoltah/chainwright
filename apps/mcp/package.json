@@ -1,0 +1,26 @@
+{
+  "name": "@chainwright/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server: AI assistants list, read, validate and run Chainwright tests through the API (ADR 0046).",
+  "type": "module",
+  "bin": {
+    "cw-mcp": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@chainwright/api": "0.1.0",
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

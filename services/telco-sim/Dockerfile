@@ -22,6 +22,7 @@ COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
 COPY services/demo-money/package.json services/demo-money/
 COPY services/telco-sim/package.json services/telco-sim/
+COPY apps/mcp/package.json apps/mcp/
 RUN npm ci --ignore-scripts
 COPY services/telco-sim services/telco-sim
 RUN npx tsc -b services/telco-sim
@@ -32,6 +33,7 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /repo/services/telco-sim/package.json services/telco-sim/
+COPY --from=build /repo/apps/mcp/package.json apps/mcp/
 COPY --from=build /repo/services/telco-sim/dist services/telco-sim/dist
 ENV TELCO_SIM_HOST=0.0.0.0
 USER node

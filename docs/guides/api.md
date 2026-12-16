@@ -104,6 +104,15 @@ steps with the line each starts on. Use a `file` value from the list:
 curl -s "$API/v1/projects/walkthrough/flows/source?file=public-api-smoke.flow.yaml" -H "$AUTH" | jq '{file, name: .listing.name, steps: [.outline[] | {id, channel, line}]}'
 ```
 
+Check flow text without saving it, as if it were the file at `file` (datasets next to it are found). Problems are
+the answer, with lines, not an error; nothing is stored. Any role can check:
+
+```bash
+jq -n --rawfile c examples/flows/public-api-smoke.flow.yaml '{file: "public-api-smoke.flow.yaml", content: ($c | sub("channel: api"; "channel: fax"))}' \
+  | curl -s -X POST "$API/v1/projects/walkthrough/flows/validate" -H "$AUTH" -H 'content-type: application/json' -d @- \
+  | jq '{valid, errors, issues: [.listing.issues[] | {level, path, line}]}'
+```
+
 ## 6. Run a flow and wait for the result
 
 `wait: true` answers when the run has finished. Selection works like `cw run`: `paths`, `tags`, `excludeTags`,

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
 import { EnvironmentBody } from '../environments/content.js';
-import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody } from '../projects/flows.controller.js';
+import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody, ValidateFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
@@ -295,6 +295,21 @@ export const ROUTES: RouteDoc[] = [
       200: ok('The flow file', S.FlowSource),
       404: ok('No such flow file in the project folder', S.ErrorResponse),
       413: ok('The file is larger than 1 MB', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/flows/validate',
+    tag: 'Flows',
+    summary: 'Check flow text without saving it',
+    description:
+      "Runs the checks of saving and listing on `content` as if it were saved at `file`, so datasets next to that file are found. Nothing is stored. Problems are the answer (`valid`, `errors`, `warnings`, the listing's issues with lines), not an error. The MCP server's validate_flow tool uses it (ADR 0046).",
+    role: 'viewer',
+    body: ValidateFlowBody,
+    responses: {
+      200: ok('The checks: valid, issue counts, the listing and an outline of the steps', S.FlowValidation),
+      400: ok('The file is not a flow file path', S.ErrorResponse),
+      413: ok('The text is larger than 1 MB', S.ErrorResponse),
     },
   },
   {

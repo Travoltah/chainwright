@@ -114,6 +114,37 @@ export function checkFlowContent(content: string): void {
   }
 }
 
+/** The answer of POST /v1/projects/:projectId/flows/validate: the checks of saving and listing, nothing stored. */
+export interface FlowValidation {
+  file: string;
+  /** True when the flow has no errors (warnings are allowed, as when saving). */
+  valid: boolean;
+  errors: number;
+  warnings: number;
+  listing: FlowListing;
+  outline: FlowOutlineStep[];
+}
+
+/**
+ * Checks a flow's text as if it were saved at `file` (so datasets next to it are found), without writing anything
+ * (build plan 10.2, ADR 0046). Validation problems are the answer, not an error.
+ */
+export async function validateFlowSource(folder: string, root: string, file: string, content: string): Promise<FlowValidation> {
+  if (Buffer.byteLength(content, 'utf8') > MAX_FLOW_BYTES) {
+    throw new ApiError(413, 'flow_too_large', 'The flow is larger than 1 MB. Split it into smaller flows.');
+  }
+  const source = await readFlowSource(folder, root, file, content);
+  const errors = source.listing.issues.filter((i) => i.level === 'error').length;
+  return {
+    file: source.file,
+    valid: errors === 0,
+    errors,
+    warnings: source.listing.issues.length - errors,
+    listing: source.listing,
+    outline: source.outline,
+  };
+}
+
 /**
  * Saves a flow file (ADR 0027). `expectedHash` is the hash the editor loaded; null creates a new file. The text must
  * be a valid flow (steps that only have a plain-English intent are fine). Written to a temporary file in the same

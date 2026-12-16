@@ -52,6 +52,32 @@ describe('project flows (integration)', { skip: pgSkip }, () => {
     assert.deepEqual((groups.body as { flows: FlowListing[] }).flows, await cwList(['--tags', 'smoke', '--tags', 'payments']));
   });
 
+  it('checks a draft as if it were saved, with its dataset, and stores nothing (POST .../flows/validate)', async () => {
+    const viewer = await api.call('POST', '/v1/tokens', { token: OWNER, body: { name: 'reader', role: 'viewer' } });
+    const token = (viewer.body as { token: string }).token;
+    const { readFile, stat } = await import('node:fs/promises');
+    const content = await readFile(resolve(repo, 'examples/flows/public-api-users.flow.yaml'), 'utf8');
+    const ok = await api.call('POST', '/v1/projects/examples/flows/validate', { token, body: { file: 'users-copy.flow.yaml', content } });
+    assert.equal(ok.status, 200);
+    const body = ok.body as { valid: boolean; errors: number; file: string; listing: { rows: number | null }; outline: unknown[] };
+    assert.equal(body.valid, true);
+    assert.equal(body.errors, 0);
+    assert.equal(body.file, 'users-copy.flow.yaml');
+    assert.ok(body.outline.length > 0);
+    assert.ok((body.listing.rows ?? 0) > 0, 'the dataset next to the file is found');
+    await assert.rejects(stat(resolve(repo, 'examples/flows/users-copy.flow.yaml')));
+
+    const bad = await api.call('POST', '/v1/projects/examples/flows/validate', { token, body: { file: 'bad.flow.yaml', content: 'flow: Bad\nid: t.bad\nsteps:\n  - id: one\n    channel: fax\n' } });
+    assert.equal(bad.status, 200);
+    const issues = bad.body as { valid: boolean; errors: number; listing: { issues: { level: string; line: number | null }[] } };
+    assert.equal(issues.valid, false);
+    assert.ok(issues.errors > 0);
+    assert.ok(issues.listing.issues.some((i) => i.level === 'error' && i.line !== null));
+
+    const notFlow = await api.call('POST', '/v1/projects/examples/flows/validate', { token, body: { file: '../secrets.txt', content } });
+    assert.equal(notFlow.status, 400);
+  });
+
   it('refuses unknown query parameters', async () => {
     const res = await api.call('GET', '/v1/projects/examples/flows?tag=smoke', { token: OWNER });
     assert.equal(res.status, 400);

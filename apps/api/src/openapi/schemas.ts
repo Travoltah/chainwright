@@ -181,6 +181,16 @@ export const FlowSource = z.strictObject({
   pullRequest: PullRequestRef.nullable().optional().describe('With version=mine: your open pull request the content comes from, or null when you have none (ADR 0031)'),
 });
 
+/** POST .../flows/validate: a draft checked as if saved, nothing stored (ADR 0046). */
+export const FlowValidation = z.strictObject({
+  file: z.string().describe('Path inside the project folder, with forward slashes'),
+  valid: z.boolean().describe('True when there are no errors; warnings are allowed'),
+  errors: z.number().int(),
+  warnings: z.number().int(),
+  listing: FlowListing,
+  outline: FlowSource.shape.outline,
+});
+
 /** A save of a project linked to GitHub: a commit on your branch and its pull request (ADR 0031). */
 export const PullRequestSave = z.strictObject({
   file: z.string(),

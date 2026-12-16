@@ -15,7 +15,7 @@ import { API_CONFIG, DATABASE } from '../injection.js';
 import { SECRET_PROVIDER } from '../runs/executor.js';
 import { ZodPipe } from '../validation.js';
 import { authorDraft, type DraftOutcome, type DraftValues, type ExploreSetup } from './author-draft.js';
-import { readFlowSource, writeFlowSource, type FlowSource } from './flow-file.js';
+import { readFlowSource, validateFlowSource, writeFlowSource, type FlowSource, type FlowValidation } from './flow-file.js';
 import { linked, myVersion, saveAsPullRequest, type PullRequestSave, type PullRequestView } from './flow-pull-requests.js';
 import { findProject } from './lookup.js';
 import { RepositorySync } from './repository.js';
@@ -44,6 +44,9 @@ export const SaveFlowBody = z.strictObject({
     .optional(),
 });
 type SaveFlowBody = z.infer<typeof SaveFlowBody>;
+/** Body of POST /v1/projects/:projectId/flows/validate (build plan 10.2, ADR 0046). */
+export const ValidateFlowBody = z.strictObject({ file: FlowFile, content: z.string() });
+type ValidateFlowBody = z.infer<typeof ValidateFlowBody>;
 /** Body of POST /v1/projects/:projectId/flows/author. */
 export const AuthorDraftBody = z.strictObject({
   file: FlowFile,
@@ -98,6 +101,18 @@ export class FlowsController {
     const mine = project.repo_provider ? await myVersion(this.db, this.repos.github(), linked(project), principal.actor, query.file) : undefined;
     if (!mine) return { ...(await readFlowSource(folder, root, query.file)), pullRequest: null };
     return { ...(await readFlowSource(folder, root, query.file, mine.content)), pullRequest: mine.pullRequest };
+  }
+
+  /**
+   * POST /v1/projects/:projectId/flows/validate (build plan 10.2, ADR 0046): checks a draft as if it were saved at
+   * `file`, and stores nothing. Any role may check; the MCP server's validate_flow tool and the studio use it.
+   */
+  @Post('validate')
+  @HttpCode(200)
+  async validate(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(ValidateFlowBody)) body: ValidateFlowBody): Promise<FlowValidation> {
+    const project = await findProject(this.db, ref, principal);
+    const { folder, root } = await projectFlows(this.config, project);
+    return validateFlowSource(folder, root, body.file, body.content);
   }
 
   /** PUT /v1/projects/:projectId/flows/source (build plan slice 4.5): saves a flow file from the studio's editor. */

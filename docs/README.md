@@ -19,6 +19,7 @@
 - [Tests from GitHub](guides/github.md): create the Chainwright GitHub App and link projects to repositories
 - [Defects in Jira](guides/jira.md): file failing tests as Jira issues, with a link back to the run
 - [API guide](guides/api.md): tokens, projects, environments, runs, live events and JUnit over HTTP
+- [MCP server](guides/mcp.md): let Claude Code, Claude Desktop or another AI assistant list, read and check your tests
 
 ## How it works
 

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M10 MCP server (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 10.2
-- **Last completed:** 10.1 MCP server design (ADR 0046)
+- **Next slice:** 10.3
+- **Last completed:** 10.2 MCP server, read tools
 
 ### Waiting on you
 
@@ -390,7 +390,7 @@ Goal: AI assistants (Claude Code, Claude Desktop and others) list, read, validat
   (stdio for local use, Streamable HTTP in Compose), and what is never exposed (secret values, evidence links
   beyond the token's reach).
   *Done when:* the ADR is accepted and the architecture overview names the tools.
-- [ ] **10.2 MCP server, read tools.** `apps/mcp` on the official MCP SDK, over stdio: projects, environments,
+- [x] **10.2 MCP server, read tools.** `apps/mcp` on the official MCP SDK, over stdio: projects, environments,
   flows, flow source and validation, with the API's new `POST .../flows/validate` route (ADR 0046).
   *Done when:* an MCP client in the tests lists the Examples project's flows through a real API.
 - [ ] **10.3 Run tools.** Start a run (waiting or not), list runs, read a run, its failed steps with messages, and

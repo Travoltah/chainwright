@@ -35,8 +35,8 @@ revisions. It defines tool inputs and outputs with Zod 4, which the repository a
 
    | Tool | What it does | API | Lowest role | Annotations |
    |---|---|---|---|---|
-   | `list_projects` | Projects the token can see: slug, name, description | `GET /v1/projects` | Viewer | read-only |
-   | `list_environments` | A project's environments: name and description, no settings | `GET .../environments` | Viewer | read-only |
+   | `list_projects` | Projects the token can see: slug, name, id, and where their flows come from | `GET /v1/projects` | Viewer | read-only |
+   | `list_environments` | A project's environments: name, which sections it sets, its database connection names and the names of the secrets it needs; no setting or secret values | `GET .../environments` | Viewer | read-only |
    | `list_flows` | A project's flows: file, id, name, tags, channels, step and row counts, issues; optional `tags` and `excludeTags` | `GET .../flows` | Viewer | read-only |
    | `read_flow` | One flow file: its YAML text, outline (steps with id, name, channel, line) and issues | `GET .../flows/source` | Viewer | read-only |
    | `validate_flow` | Checks flow YAML without saving it, in the project's context (datasets next to `file` are found), and answers the issues with line numbers | `POST .../flows/validate` (new, 10.2) | Viewer | read-only |
@@ -91,7 +91,7 @@ revisions. It defines tool inputs and outputs with Zod 4, which the repository a
 
 6. **What is never exposed.**
    - **Secret values.** The API never returns them, and the server adds no other way to read files or settings.
-     Environments are listed by name and description only.
+     Environments are listed without their setting values: names, sections and secret names only.
    - **Tokens.** No tool creates, lists or revokes tokens. The caller's token never appears in tool output or
      logs.
    - **Evidence beyond the token's reach.** Screenshots and transcripts appear only as the signed links that

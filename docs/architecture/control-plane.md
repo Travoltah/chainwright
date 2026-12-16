@@ -39,6 +39,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
+| `POST /projects/:projectId/flows/validate` | Check flow text as if saved at `file`, storing nothing (built in 10.2, [ADR 0046](../adr/0046-mcp-server.md)) | Viewer | 10.2 |
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, row, fail-fast (built) | Runner | 1.7 |
 | `GET /projects/:projectId/runs` | List runs, newest first, with paging (built) | Viewer | 1.7 |
 | `GET /projects/:projectId/dashboard` | Recent runs, pass rate by flow (business process) and failing flows with their first failed step, from the runs of the last 1 to 90 days (built) | Viewer | 4.7 |
@@ -202,6 +203,13 @@ teardown step with its `id`, `name`, `channel`, `intent` and the `line` where it
   answers `404 flow_not_found`, so the API never says what exists elsewhere on its machine.
 - Files over 1 MB answer `413 flow_too_large`.
 - The answer includes `hash`, the SHA-256 of `content`; send it back when saving.
+
+`POST /v1/projects/:projectId/flows/validate` (built in slice 10.2, [ADR 0046](../adr/0046-mcp-server.md)) checks a
+draft without saving it. Body: `file` (where it would be saved, so datasets next to it are found) and `content`. It
+answers `200` with `file`, `valid` (no errors; warnings are allowed, as when saving), `errors`, `warnings`, `listing`
+(the list entry, with every issue and its line) and `outline`, as `GET .../flows/source` gives them. Problems in the
+flow are the answer, not an error. Any role can check. A `file` that is not a flow file path answers
+`400 invalid_request`, and text over 1 MB `413 flow_too_large`. The MCP server's `validate_flow` tool uses it.
 
 ### Flows from GitHub (built in slice 5.2)
 

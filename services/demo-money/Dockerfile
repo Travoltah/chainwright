@@ -21,6 +21,7 @@ COPY services/orchestrator/package.json services/orchestrator/
 COPY services/llm-gateway/package.json services/llm-gateway/
 COPY services/demo-money/package.json services/demo-money/
 COPY services/telco-sim/package.json services/telco-sim/
+COPY apps/mcp/package.json apps/mcp/
 RUN npm ci --ignore-scripts
 COPY packages packages
 COPY connectors connectors
@@ -48,6 +49,7 @@ COPY --from=build /repo/services/orchestrator/package.json services/orchestrator
 COPY --from=build /repo/services/llm-gateway/package.json services/llm-gateway/
 COPY --from=build /repo/services/demo-money/package.json services/demo-money/
 COPY --from=build /repo/services/telco-sim/package.json services/telco-sim/
+COPY --from=build /repo/apps/mcp/package.json apps/mcp/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/demo-money && npm cache clean --force
 COPY --from=build /repo/services/demo-money/dist services/demo-money/dist
 # Telco Sim's SMPP client, which Demo Money sends its receipt SMS with.
