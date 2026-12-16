@@ -50,6 +50,8 @@ COPY --from=build /repo/services/demo-money/package.json services/demo-money/
 COPY --from=build /repo/services/telco-sim/package.json services/telco-sim/
 RUN npm ci --omit=dev --ignore-scripts --workspace @chainwright/demo-money && npm cache clean --force
 COPY --from=build /repo/services/demo-money/dist services/demo-money/dist
+# Telco Sim's SMPP client, which Demo Money sends its receipt SMS with.
+COPY --from=build /repo/services/telco-sim/dist services/telco-sim/dist
 ENV DEMO_MONEY_HOST=0.0.0.0
 USER node
 EXPOSE 8070

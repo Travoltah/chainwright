@@ -1,9 +1,10 @@
-# Agent cash-out against Demo Money, the end-to-end demo's system under test (build plan 7.1a).
-# The full cross-channel version (USSD, SMS) is examples/flows/payments/cash-out.flow.yaml; those channels
-# come later, so here the cash-out is made through Demo Money's API. Run it: see docs/guides/demo.md.
+# Agent cash-out against Demo Money, the end-to-end demo's system under test: the reference flow, across every
+# channel built so far (build plan 9.5). The customer withdraws over USSD; the flow checks the transactions API, the
+# wallet balance in the database, the receipt SMS (which Demo Money sends through Telco Sim) and the agent portal,
+# then reverses the withdrawal. It mirrors examples/flows/payments/cash-out.flow.yaml. Run it: see docs/guides/demo.md.
 flow: Agent cash-out
 id: demo.cash-out
-description: A customer withdraws 500 at agent 40211. Checks the cash-out API, the wallet balance and the agent portal, then reverses the withdrawal.
+description: A customer dials *123# and withdraws 500 at agent 40211. Checks the USSD screens, the transactions API, the wallet balance, the receipt SMS and the agent portal, then reverses the withdrawal.
 tags: [demo, payments, smoke]
 context:
   msisdn: "254700000001"
@@ -21,25 +22,22 @@ setup:
     extract: { balance: "rows[0].balance" }
 
 steps:
-  - id: cash_out
-    name: Withdraw 500 at agent 40211
-    channel: api
-    request:
-      method: POST
-      url: "${env.demoMoney}/api/cash-outs"
-      headers: { Authorization: "Bearer ${secrets.demo_money_token}" }
-      body: { msisdn: "${msisdn}", agent: "${agent}", amount: "${amount}", pin: "${secrets.demo_pin}" }
+  - id: dial
+    name: Dial *123# and withdraw 500 at agent 40211
+    channel: ussd
+    session: "*123#"
+    msisdn: "${msisdn}"
+    inputs: ["2", "${agent}", "${amount}", "${secrets.demo_pin}"]
+    expect: { finalScreen: "contains:Transaction successful" }
     assert:
-      status: 201
-      body.state: COMPLETED
-      body.fee: "${fee}"
-    extract: { txnRef: body.ref }
+      "screens[3].screen": "contains:Fee KES ${fee}"
+    extract: { txnRef: "regex:Ref: (TX\\w+)" }
 
   - id: verify_api
     name: Check the transactions API shows the withdrawal as completed
     channel: api
     request:
-      url: "${env.demoMoney}/api/transactions/${cash_out.txnRef}"
+      url: "${env.demoMoney}/api/transactions/${dial.txnRef}"
       headers: { Authorization: "Bearer ${secrets.demo_money_token}" }
     assert:
       status: 200
@@ -55,6 +53,13 @@ steps:
     assert:
       rows[0].balance: "${before.balance - amount - fee}"
 
+  - id: receipt
+    name: Check the customer gets the receipt by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", from: DemoMoney, contains: "${dial.txnRef}", timeout: 30s }
+    assert:
+      text: "contains:KES ${amount} withdrawn at agent ${agent}"
+
   - id: portal
     name: Check the agent portal lists the withdrawal as completed
     channel: web
@@ -64,7 +69,7 @@ steps:
       - fill: { target: { label: Password }, value: "${secrets.demo_agent_password}" }
       - click: { role: button, name: Log in }
       - click: { role: link, name: Transaction history }
-      - expect: { target: { role: cell, name: Completed, within: { role: row, name: "${cash_out.txnRef}" } }, visible: true }
+      - expect: { target: { role: cell, name: Completed, within: { role: row, name: "${dial.txnRef}" } }, visible: true }
 
 teardown:
   - id: reverse
@@ -74,6 +79,6 @@ teardown:
       method: POST
       url: "${env.demoMoney}/api/admin/reversals"
       headers: { Authorization: "Bearer ${secrets.demo_money_token}" }
-      body: { ref: "${cash_out.txnRef}" }
+      body: { ref: "${dial.txnRef}" }
     assert:
       status: 200

@@ -1,7 +1,8 @@
 # Demo Money as the Chainwright stack sees it, from inside Docker Compose (see docs/guides/demo.md).
 # `npm run demo:seed` stores this as the "stack" environment of the "demo" project; the API and the orchestrator
 # then reach Demo Money and its database by their Compose service names. Secret values come from
-# deploy/compose/secrets/ (demo_money_token, demo_agent_password, demo_pin, demo_money_reader_password).
+# deploy/compose/secrets/ (demo_money_token, demo_agent_password, demo_pin, demo_money_reader_password,
+# telco_sim_token).
 # Never write their values here.
 env:
   demoMoney: http://demo-money:8070
@@ -12,6 +13,10 @@ web:
 ussd:
   url: http://demo-money:8070/ussd    # Demo Money's USSD callback (*123#)
   serviceCode: "*123#"
+
+sms:
+  inbox: http://telco-sim:8072        # Telco Sim, where Demo Money sends its receipt SMS
+  tokenSecret: telco_sim_token
 
 databases:
   demo_money:

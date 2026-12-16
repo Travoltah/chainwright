@@ -9,7 +9,7 @@ environments take the same `ussd:` section (the studio's environment form has it
 orchestrator they run on workers that serve the `telco` queue (`CW_WORKER_QUEUES`; every queue by default). The
 studio's run page shows each session as a conversation. The [AI Author](ai-author.md) writes USSD steps from plain
 English; with exploring on, it dials the code first to read the real menu.
-To try one, Demo Money has a USSD menu at `*123#`: see [the demo](demo.md#the-same-cash-out-over-ussd).
+To try one, Demo Money has a USSD menu at `*123#`: see [the demo](demo.md#2-run-the-cash-out-flow), whose cash-out flow starts with a USSD step.
 
 ## A step
 

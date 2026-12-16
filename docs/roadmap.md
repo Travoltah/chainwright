@@ -33,7 +33,7 @@ The order of work and the definition of done for each piece are in the [build pl
 ## Phase 2: Process power
 
 - [x] USSD channel: runner, Demo Money menu, API, orchestrator, studio and Author ([USSD steps](guides/ussd.md))
-- [ ] SMS channel with an SMPP simulator
+- [x] SMS channel with an SMPP simulator: Telco Sim, runner, API, orchestrator and the whole cash-out demo ([SMS steps](guides/sms.md))
 - [ ] MCP server for AI assistants
 - [ ] Test data manager
 - [ ] Self-healing with a review queue; Triage agent

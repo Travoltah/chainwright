@@ -271,11 +271,18 @@ services:
       DEMO_MONEY_READER_PASSWORD_FILE: /run/chainwright/secrets/demo_money_reader_password
       # none, or double-fee to make the demo flow fail (also switchable at PUT /api/admin/fault).
       DEMO_MONEY_FAULT: ${DEMO_MONEY_FAULT:-none}
+      # Receipts go by SMS over SMPP to Telco Sim (build plan 9.5).
+      DEMO_MONEY_SMPP_HOST: telco-sim
+      DEMO_MONEY_SMPP_PORT: 2775
+      DEMO_MONEY_SMPP_SYSTEM_ID: ${TELCO_SIM_SMPP_SYSTEM_ID:-esme}
+      DEMO_MONEY_SMPP_PASSWORD_FILE: /run/chainwright/secrets/telco_sim_smpp_password
     volumes:
       - ./secrets:/run/chainwright/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy
+      telco-sim:
+        condition: service_started
     ports:
       - "127.0.0.1:8070:8070"
 

@@ -7,10 +7,13 @@
  * - `/ussd` is the USSD menu (`*123#`), answered over the CON/END HTTP callback (build plan slice 8.3).
  * - The `double-fee` fault makes cash-outs take the fee twice while still reporting the normal fee, so the demo
  *   flow's balance check fails.
+ * - After each cash-out the customer gets a receipt by SMS, when `sms` is set (build plan 9.5); it shows the real new
+ *   balance, so the fault shows there too.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DemoStore, Transaction } from './store.js';
+import { cashOutReceipt, type SmsSender } from './sms.js';
 import { ussdAnswer, type CashOutResult } from './ussd.js';
 
 export const FAULTS = ['none', 'double-fee'] as const;
@@ -21,6 +24,10 @@ export interface DemoOptions {
   apiToken: string;
   agentPassword: string;
   fault?: Fault;
+  /** Sends the customer's receipt SMS after each cash-out; without it, no SMS is sent. */
+  sms?: SmsSender;
+  /** Where problems sending SMS are reported (default: console.error). */
+  log?: (message: string) => void;
 }
 
 /** The fee table: 10 up to 1,000, then 25. */
@@ -246,7 +253,30 @@ export class DemoMoney {
     if ((await store.cashOut({ ref, msisdn, agent: agentCode, amount, fee, debit })) === 'insufficient') {
       return { ok: false, code: 'insufficient_funds', needed: amount + fee };
     }
+    this.sendReceipt(msisdn, { ref, amount, fee, agent: agentCode });
     return { ok: true, ref, amount, fee };
+  }
+
+  /** Pending receipt SMS, so tests can wait for them. */
+  private readonly sending = new Set<Promise<void>>();
+
+  /** Sends the receipt in the background, as a real system would; a failure is logged, never shown to the customer. */
+  private sendReceipt(msisdn: string, r: { ref: string; amount: number; fee: number; agent: string }): void {
+    const { sms, store } = this.options;
+    if (!sms) return;
+    const log = this.options.log ?? ((m: string) => console.error(m));
+    const job = (async () => {
+      const [wallet, agent] = await Promise.all([store.wallet(msisdn), store.agent(r.agent)]);
+      await sms({ to: msisdn, text: cashOutReceipt({ ...r, agentName: agent?.name ?? '', balance: wallet?.balance ?? 0 }) });
+    })()
+      .catch((e: unknown) => log(`Could not send the receipt SMS for ${r.ref}: ${(e as Error).message}`))
+      .finally(() => this.sending.delete(job));
+    this.sending.add(job);
+  }
+
+  /** Resolves when every receipt SMS started so far has been sent (or failed). */
+  async smsSent(): Promise<void> {
+    await Promise.all([...this.sending]);
   }
 
   private async portal(req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<void> {

@@ -27,6 +27,10 @@ purpose. The reference cash-out flow also uses USSD and SMS, which are not built
 6. **The demo flow uses API, database and web steps** (`examples/demo/flows/payments/cash-out.flow.yaml`). The
    reference flow with USSD and SMS stays as the target for when those channels exist.
 
+   *Update (build plan 9.5):* those channels now exist. Demo Money has a USSD menu and sends receipt SMS over SMPP to
+   Telco Sim ([ADR 0045](0045-sms-via-telco-sim.md)), and the demo flow is the reference flow: USSD, API,
+   database, SMS and web.
+
 ## Consequences
 
 - The demo runs offline on one machine, and the same flow runs in CI against Postgres as an integration test.

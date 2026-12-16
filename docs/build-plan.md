@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M9 SMS channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 9.5
-- **Last completed:** 9.4 SMS in the orchestrator
+- **Milestone:** M10 MCP server (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 10.1
+- **Last completed:** 9.5 The whole cash-out demo (M9 SMS channel is complete)
 
 ### Waiting on you
 
@@ -375,7 +375,7 @@ Goal: "wait for an SMS containing …" works against a system that sends SMS thr
   "Found along the way"), so a 30-minute wait holds no worker. The messages earlier SMS steps matched (kept per run in
   the adapter today) must carry over between activities, and API environments take the `sms:` section. The run page shows the received message.
   *Done when:* an SMS step started through the API survives a worker restart during its wait and passes.
-- [ ] **9.5 The whole cash-out demo.** Demo Money sends its receipt SMS through Telco Sim. The demo's cash-out flow
+- [x] **9.5 The whole cash-out demo.** Demo Money sends its receipt SMS through Telco Sim. The demo's cash-out flow
   becomes the reference flow: USSD, API, database, SMS and web, all running. The demo guide and the Compose seed
   are updated.
   *Done when:* the demo cash-out passes all its steps from the studio, and fails at the balance check with the

@@ -1,8 +1,9 @@
 # The end-to-end demo
 
 Chainwright tests business processes that cross channels. The demo shows that on a system you can run on your
-laptop: **Demo Money**, a small mobile-money service with a cash-out API, a wallets database and an agent portal.
-An agent cash-out flow checks all three, passes, then fails when you switch on a bug. Sections 1 to 3 run it with
+laptop: **Demo Money**, a small mobile-money service with a USSD menu, a cash-out API, a wallets database, receipt
+SMS and an agent portal. An agent cash-out flow checks every one of those channels, passes, then fails when you
+switch on a bug. Sections 1 to 3 run it with
 the command line; [section 4](#4-the-demo-in-the-full-stack) runs it in the full stack, from the studio, and
 [section 5](#5-the-failure-filed-in-jira) files the failure in Jira. [The whole loop](#the-whole-loop) sums it up.
 
@@ -19,6 +20,7 @@ Its data is made up.
 | Fault switch | `GET` / `PUT /api/admin/fault` | `none`, or `double-fee`: cash-outs take the fee twice but still report the normal fee |
 | Reset | `POST /api/admin/reset` | Puts the wallets back to their starting balances and removes all transactions |
 | USSD menu | `POST /ussd` (`*123#`) | The customer's menu over the CON/END callback ([USSD steps](ussd.md)): **1** balance (PIN), **2** withdraw cash (agent number, amount, a confirmation with the fee, PIN), **3** mini statement (PIN, last three transactions). Cash-outs here take the same fault |
+| Receipt SMS | SMPP to [Telco Sim](telco-sim.md) | After each cash-out, Demo Money sends the customer a receipt from `DemoMoney`: *Confirmed. TX...: KES 500 withdrawn at agent 40211 (...). Fee KES 10. New balance KES 4,490.* Set by `DEMO_MONEY_SMPP_HOST` and its neighbours ([Docker Compose](../operations/docker-compose.md)); without a host, no SMS is sent |
 | Agent portal | `/portal/login` | An agent logs in with their agent number and the portal password, then opens **Transaction history** |
 | Wallets database | `demo_money` on the stack's Postgres | Tables `wallets`, `agents` and `transactions`; flows read them through the read-only login `demo_money_reader` |
 
@@ -38,7 +40,9 @@ printf '%s' 'choose-a-long-random-token'     > secrets/demo_money_token
 printf '%s' 'choose-a-portal-password'       > secrets/demo_agent_password
 printf '%s' 'choose-a-reader-password'       > secrets/demo_money_reader_password
 printf '%s' '1357'                            > secrets/demo_pin
-docker compose --env-file .env --profile demo up -d demo-money
+printf '%s' 'choose-an-inbox-token'          > secrets/telco_sim_token
+printf '%s' 'pick8chr'                        > secrets/telco_sim_smpp_password   # at most 8 characters
+docker compose --env-file .env --profile demo up -d demo-money telco-sim
 curl http://127.0.0.1:8070/health
 ```
 
@@ -50,21 +54,27 @@ agent, and the read-only login `demo_money_reader`. Open <http://127.0.0.1:8070/
 The flow is [`examples/demo/flows/payments/cash-out.flow.yaml`](../../examples/demo/flows/payments/cash-out.flow.yaml):
 
 1. **Before the test**: note the customer's wallet balance (database).
-2. Withdraw 500 at agent 40211 and save the reference (API).
+2. Dial `*123#`, choose **2**, and withdraw 500 at agent 40211 with the PIN; check the confirmation screen shows the
+   KES 10 fee and save the reference from the last screen (USSD).
 3. Check the transactions API shows it as completed (API).
 4. Check the balance went down by the amount plus the fee: 500 + 10 (database).
-5. Log in to the agent portal and check the transaction shows **Completed** (web).
-6. **Afterwards**: reverse the withdrawal, so every run starts from the same balance (API).
+5. Wait for the receipt SMS that names the reference, and check it says *KES 500 withdrawn at agent 40211* (SMS,
+   from [Telco Sim](telco-sim.md)'s inbox).
+6. Log in to the agent portal and check the transaction shows **Completed** (web).
+7. **Afterwards**: reverse the withdrawal, so every run starts from the same balance (API).
 
-It is the cross-channel cash-out of [`examples/flows/payments/cash-out.flow.yaml`](../../examples/flows/payments/cash-out.flow.yaml)
-without the USSD and SMS steps, which need channels that come later ([roadmap](../roadmap.md)). Run it from the
-repository root, with the secrets as `CW_SECRET_*` variables:
+It is the reference flow: the cross-channel cash-out of
+[`examples/flows/payments/cash-out.flow.yaml`](../../examples/flows/payments/cash-out.flow.yaml), run against a
+real system. `examples/demo/env/local.yaml` names Demo Money's USSD callback (`ussd:`) and Telco Sim's inbox
+(`sms:`). Run it from the repository root, with Demo Money and Telco Sim started (section 1) and the secrets as
+`CW_SECRET_*` variables:
 
 ```bash
 export CW_SECRET_DEMO_MONEY_TOKEN=$(cat deploy/compose/secrets/demo_money_token)
 export CW_SECRET_DEMO_AGENT_PASSWORD=$(cat deploy/compose/secrets/demo_agent_password)
 export CW_SECRET_DEMO_PIN=$(cat deploy/compose/secrets/demo_pin)
 export CW_SECRET_DEMO_MONEY_READER_PASSWORD=$(cat deploy/compose/secrets/demo_money_reader_password)
+export CW_SECRET_TELCO_SIM_TOKEN=$(cat deploy/compose/secrets/telco_sim_token)
 node apps/cli/dist/bin.js run examples/demo/flows/payments/cash-out.flow.yaml --env-file examples/demo/env/local.yaml
 ```
 
@@ -73,20 +83,21 @@ If you moved Chainwright's Postgres with `POSTGRES_PORT` in `deploy/compose/.env
 (`npx playwright-core install chromium chromium-headless-shell`).
 
 ```text
-✓ (setup) before [Database] Note the customer's wallet balance 37 ms
-✓ cash_out [API] Withdraw 500 at agent 40211 86 ms
-✓ verify_api [API] Check the transactions API shows the withdrawal as completed 10 ms
+✓ (setup) before [Database] Note the customer's wallet balance 43 ms
+✓ dial [USSD] Dial *123# and withdraw 500 at agent 40211 86 ms
+✓ verify_api [API] Check the transactions API shows the withdrawal as completed 6 ms
 ✓ verify_db [Database] Check the wallet balance went down by the amount plus the fee 7 ms
-✓ portal [Web] Check the agent portal lists the withdrawal as completed 942 ms
-✓ (teardown) reverse [API] Reverse the withdrawal to clean up 9 ms
+✓ receipt [SMS] Check the customer gets the receipt by SMS 10 ms
+✓ portal [Web] Check the agent portal lists the withdrawal as completed 2492 ms
+✓ (teardown) reverse [API] Reverse the withdrawal to clean up 8 ms
 
-Run passed: 6 passed, 0 failed, 0 not compiled, 0 skipped in 1.1 s
+Run passed: 7 passed, 0 failed, 0 not compiled, 0 skipped in 2.7 s
 ```
 
 ## 3. Switch on the bug
 
-The `double-fee` fault takes the fee twice from the wallet while the API still reports a fee of 10. The API checks
-pass, and only the database check sees the difference:
+The `double-fee` fault takes the fee twice from the wallet while the USSD screens and the API still report a fee of
+10. The USSD and API checks pass, and only the database check sees the difference:
 
 ```bash
 curl -X PUT http://127.0.0.1:8070/api/admin/fault \
@@ -95,32 +106,21 @@ node apps/cli/dist/bin.js run examples/demo/flows/payments/cash-out.flow.yaml --
 ```
 
 ```text
-✗ verify_db [Database] Check the wallet balance went down by the amount plus the fee 9 ms
+✗ verify_db [Database] Check the wallet balance went down by the amount plus the fee 5 ms
     rows[0].balance: expected to be 4490, got 4480
+- receipt [SMS] Check the customer gets the receipt by SMS
+    Skipped because an earlier step did not pass
 - portal [Web] Check the agent portal lists the withdrawal as completed
     Skipped because an earlier step did not pass
-✓ (teardown) reverse [API] Reverse the withdrawal to clean up 17 ms
+✓ (teardown) reverse [API] Reverse the withdrawal to clean up 6 ms
 
-Run failed: 4 passed, 1 failed, 0 not compiled, 1 skipped in 0.3 s
+Run failed: 4 passed, 1 failed, 0 not compiled, 2 skipped in 0.1 s
 ```
 
 The cleanup still runs and gives back everything that was taken.
 
-### The same cash-out over USSD
-
-`cash-out-ussd.flow.yaml` makes the withdrawal the way the customer does: it dials `*123#`, chooses **2**, enters the
-agent, the amount and the PIN, and checks the confirmation screen shows the KES 10 fee. Then it checks the
-transactions API and the balance. `examples/demo/env/local.yaml` names Demo Money's USSD callback in its `ussd:`
-section:
-
-```bash
-node apps/cli/dist/bin.js run examples/demo/flows/payments/cash-out-ussd.flow.yaml --env-file examples/demo/env/local.yaml
-```
-
-With the fault on, the USSD step still passes (the customer is shown the normal fee) and the balance check fails
-the same way: `expected to be 4490, got 4480`. `npm run demo:seed` gives the stack's environment the same
-`ussd:` section (pointed at `http://demo-money:8070/ussd`), so **Agent cash-out over USSD** also runs from the
-studio and the API, through Temporal.
+The receipt SMS gives the bug away too: Demo Money's receipt reports the balance it really left (*New balance KES
+4,480*), so a check on that line would also fail. The flow leaves it to the database step.
 
 Switch the fault off with `{"fault":"none"}`, or
 start Demo Money with `DEMO_MONEY_FAULT=double-fee` in `deploy/compose/.env`. `POST /api/admin/reset` puts the
@@ -155,8 +155,9 @@ It does four things, and running it again changes nothing that is already right:
 2. Builds and starts Demo Money, **Demo Jira** (below) and [Telco Sim](telco-sim.md), the stand-in SMS centre, with
    the `demo` profile and waits until they are healthy (`--no-start` skips this).
 3. Creates the **Demo Money** project (slug `demo`, tests folder `demo/flows`, so it holds this demo's flows) and its
-   **stack** environment, [`examples/demo/env/stack.yaml`](../../examples/demo/env/stack.yaml): Demo Money and its
-   database by their Compose names (`demo-money`, `postgres`), as the API and the orchestrator reach them.
+   **stack** environment, [`examples/demo/env/stack.yaml`](../../examples/demo/env/stack.yaml): Demo Money, its
+   database, its USSD callback and Telco Sim's inbox by their Compose names (`demo-money`, `postgres`, `telco-sim`),
+   as the API and the orchestrator reach them.
 4. Links the project to Demo Jira, so failed runs file issues there. When you have linked the project to your own
    Jira site instead ([Defects in Jira](jira.md)), that link is kept.
 
@@ -172,7 +173,8 @@ Open the studio (<http://localhost:3001>), sign in as a Runner or above, and pic
 
 The API starts the run as a Temporal workflow, and an orchestrator worker runs one activity per step (watch it in
 the Temporal UI, <http://localhost:8233>). The run page fills in as each step finishes: the query and the row it
-returned, each request and response (the token and PIN shown as `••••`), and for the portal step the browser's
+returned, each request and response (the token and PIN shown as `••••`), the USSD screens, the receipt SMS and
+how long the run waited for it, and for the portal step the browser's
 actions and a screenshot of the transaction history. The screenshot and transcript are kept in evidence storage
 and opened through short-lived links.
 
@@ -190,8 +192,8 @@ curl -X PUT http://127.0.0.1:8070/api/admin/fault -H "Authorization: Bearer $TOK
 ```
 
 The run fails and its page opens on the failed step: **Check the wallet balance went down by the amount plus the
-fee**, with `rows[0].balance: expected to be 4490, got 4480` and the balance it read. The API steps before it
-passed, since the API still reports a fee of 10. The portal step is skipped, and **Reverse the withdrawal to clean
+fee**, with `rows[0].balance: expected to be 4490, got 4480` and the balance it read. The USSD and API steps
+before it passed, since both still report a fee of 10. The SMS and portal steps are skipped, and **Reverse the withdrawal to clean
 up** passed, so the wallet is back at 5,000.
 
 ### Write it in plain English

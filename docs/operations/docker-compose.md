@@ -39,7 +39,7 @@ Optional profiles:
 
 | Profile | Adds | Start with |
 |---|---|---|
-| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API, USSD menu and agent portal on 8070, its own `demo_money` database), Demo Jira, where its failures are filed (8071), and Telco Sim (below) | `--profile demo`, or `npm run demo:seed` |
+| `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API, USSD menu and agent portal on 8070, its own `demo_money` database; it sends receipt SMS to Telco Sim), Demo Jira, where its failures are filed (8071), and Telco Sim (below) | `--profile demo`, or `npm run demo:seed` |
 | `telco` | [Telco Sim](../guides/telco-sim.md), the stand-in SMS centre (SMPP on 2775, HTTP API and inbox page on 8072; secrets `telco_sim_token` and `telco_sim_smpp_password`), and Mailpit email test server (UI on 8025, SMTP on 1025) | `--profile telco` |
 | `analytics` | ClickHouse for results analytics | `--profile analytics` |
 | `observability` | Grafana on 3002 | `--profile observability` |
@@ -58,6 +58,7 @@ Optional profiles:
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY` | llm-gateway | Optional. Provider keys for the gateway's models ([list](llm-gateway.md#models-and-routes)); no other service receives them. The example `llm-gateway.yaml` routes everything to NVIDIA's free Nemotron 3.5 Super (`nvidia-nemotron-3.5-super`), which needs `NVIDIA_API_KEY` |
 | `CW_FLOWS_DIR` | api, orchestrator | Optional. Folder of flows mounted at `/flows` (default `../../examples`, relative to `deploy/compose`): writable for the API, so the studio's editor can save tests there (ADR 0027), read-only for the orchestrator. Point it at your own tests folder; with the default, studio edits change the repository's examples ([flow sources](../architecture/control-plane.md#flow-sources-built-in-slice-16)) |
 | `DEMO_MONEY_FAULT` | demo-money | Optional. `none` (default) or `double-fee`, the bug the [demo](../guides/demo.md) switches on |
+| `DEMO_MONEY_SMPP_HOST`, `DEMO_MONEY_SMPP_PORT`, `DEMO_MONEY_SMPP_SYSTEM_ID`, `DEMO_MONEY_SMPP_PASSWORD_FILE` | demo-money | Set by the Compose file: where Demo Money sends cash-out receipts over SMPP (`telco-sim`, 2775, `TELCO_SIM_SMPP_SYSTEM_ID` or `esme`, the `telco_sim_smpp_password` secret). `DEMO_MONEY_SMS_SENDER` changes the sender (default `DemoMoney`). Without a host, Demo Money sends no SMS |
 | `CW_SAMPLE_DATA` | api | Optional. `on` (default in Compose): on a start with no projects in the database, the API adds the **Examples** project (tests folder `flows`, the repository's example flows) and its **public** environment. `off` adds nothing. Nothing is added when `CW_FLOWS_DIR` points at another folder |
 | `CW_RUN_EXECUTOR` | api | Optional. `temporal` (default): runs execute in the orchestrator. `in-process`: the API runs them itself, without Temporal |
 | `CW_GITHUB_APP_ID` | api | Optional. The Chainwright GitHub App's id, for projects that take their tests from GitHub ([guide](../guides/github.md)). Save the app's private key as `deploy/compose/github/app.pem` (Git ignores it); Compose points `CW_GITHUB_APP_PRIVATE_KEY_FILE` at it only when the id is set. Checkouts go in the `repos` volume, which the orchestrator reads too |
