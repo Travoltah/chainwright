@@ -292,7 +292,7 @@ describe('a long SMS wait across a worker restart (integration)', { skip: tempor
       '  - id: receipt',
       '    channel: sms',
       '    waitFor: { to: "254700000001", contains: TX9F2K, timeout: 2m }',
-      '    extract: { ref: "regex:(TX\\w+)" }',
+      "    extract: { ref: 'regex:(TX\\w+)' }",
       ...api('after', '/fast'),
     ]);
     const { runFlowIds } = await createTestRun(t.db, [{ file: 'sms.flow.yaml', flow: f }], {
