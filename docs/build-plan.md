@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M10 MCP server (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 10.1
-- **Last completed:** 9.5 The whole cash-out demo (M9 SMS channel is complete)
+- **Next slice:** 10.2
+- **Last completed:** 10.1 MCP server design (ADR 0046)
 
 ### Waiting on you
 
@@ -385,16 +385,17 @@ Goal: "wait for an SMS containing …" works against a system that sends SMS thr
 
 Goal: AI assistants (Claude Code, Claude Desktop and others) list, read, validate and run tests through the API.
 
-- [ ] **10.1 Design and ADR.** The tools (list projects, list and read flows, validate a flow, start a run, read a
+- [x] **10.1 Design and ADR.** The tools (list projects, list and read flows, validate a flow, start a run, read a
   run and its failed steps), the prompts, authentication with an API token (role limits apply), the transports
   (stdio for local use, Streamable HTTP in Compose), and what is never exposed (secret values, evidence links
   beyond the token's reach).
   *Done when:* the ADR is accepted and the architecture overview names the tools.
-- [ ] **10.2 MCP server, read tools.** `apps/mcp` on the official MCP SDK, over stdio: projects, flows, flow source
-  and validation.
+- [ ] **10.2 MCP server, read tools.** `apps/mcp` on the official MCP SDK, over stdio: projects, environments,
+  flows, flow source and validation, with the API's new `POST .../flows/validate` route (ADR 0046).
   *Done when:* an MCP client in the tests lists the Examples project's flows through a real API.
-- [ ] **10.3 Run tools.** Start a run (waiting or not), read a run, its failed steps with messages, and its evidence
-  as short-lived links.
+- [ ] **10.3 Run tools.** Start a run (waiting or not), list runs, read a run, its failed steps with messages, and
+  its evidence as short-lived links; runs started through MCP record `trigger: "mcp"`. The prompts and the
+  flow-format resource.
   *Done when:* an MCP client starts `public-api-smoke` and reads its passed result.
 - [ ] **10.4 HTTP transport and guide.** Streamable HTTP in Compose (token per caller), and a guide for adding it to
   Claude Code and Claude Desktop.

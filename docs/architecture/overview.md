@@ -12,7 +12,7 @@ flowchart TB
   subgraph EXP["Experience"]
     Studio["Web studio: builder, plain-English editor, recorder, dashboards"]
     CLI["cw CLI (built)"]
-    MCPS["MCP server"]
+    MCPS["MCP server (designed, ADR 0046)"]
   end
   subgraph CP["Control plane"]
     API["API service: REST, SSE, webhooks"]
@@ -72,12 +72,33 @@ flowchart TB
 
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
-| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder) |
+| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI, MCP TypeScript SDK | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder); MCP server designed ([below](#mcp-server-for-ai-assistants)) |
 | Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API, schedules and Keycloak sign-in built ([control plane](control-plane.md)); connector SDK built ([integrations](integrations.md)); flows from GitHub built in the API (studio next) |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |
 | Execution grid | Stateless runners that drive one channel and return evidence | Playwright, Appium/Maestro, k6, SMPP, DB drivers | API, Database (Postgres) and Web (Playwright) adapters built; each worker runs the engine |
 | Evidence & analytics | Screenshots and transcripts in S3-compatible storage with signed links (built, [ADR 0018](../adr/0018-evidence-storage.md)); traces, trends and flakiness | S3 (SeaweedFS in Compose), ClickHouse | Partly built |
+
+## MCP server for AI assistants
+
+Designed in [ADR 0046](../adr/0046-mcp-server.md); built in M10 as `apps/mcp`. AI assistants (Claude Code,
+Claude Desktop and other MCP clients) list, read, validate and run tests through it. It is a thin client of the
+control-plane API and acts with the caller's own API token, so the token's role and project limit apply, and it
+never sees secret values. It runs over stdio on a person's machine, and over Streamable HTTP as the `mcp` Compose
+service.
+
+| Tool | What it does | Lowest role |
+|---|---|---|
+| `list_projects` | Projects the token can see | Viewer |
+| `list_environments` | A project's environments, by name and description | Viewer |
+| `list_flows` | A project's flows with tags, channels and issues | Viewer |
+| `read_flow` | One flow's YAML, outline and issues | Viewer |
+| `validate_flow` | Checks flow YAML without saving it | Viewer |
+| `start_run` | Starts a run and waits up to a few minutes for it | Runner |
+| `list_runs` | A project's latest runs | Viewer |
+| `get_run` | A run's result, with each failed step's message and evidence links | Viewer |
+
+Prompts: `run_tests`, `explain_failure` and `draft_flow`. Resource: the flow-format reference.
 
 ## Packages in this repository
 
@@ -170,3 +191,4 @@ See the [ADR index](../adr/README.md). The most important:
 - [0010](../adr/0010-engine-as-library.md): The run engine is a library shared by the CLI and the orchestrator.
 - [0016](../adr/0016-control-plane-api.md): The control-plane API stores secret names, never secret values.
 - [0017](../adr/0017-orchestrated-runs.md): Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues.
+- [0046](../adr/0046-mcp-server.md): The MCP server is a thin client of the API that acts with the caller's own token.
