@@ -7,6 +7,7 @@ import {
   createDefaultAdapters,
   Masker,
   parseDatabases,
+  parseSmsConfig,
   parseUssdConfig,
   parseWebConfig,
   runSuite,
@@ -35,7 +36,7 @@ export interface RunJob {
   /** How many flows may run at the same time (ADR 0036). */
   parallelFlows: number;
   /** The environment's stored sections; empty when the run has no environment. */
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
   secretNames: string[];
 }
 
@@ -191,6 +192,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
       databases: parseDatabases(job.environment.databases),
       web: parseWebConfig(job.environment.web),
       ussd: parseUssdConfig(job.environment.ussd),
+      sms: parseSmsConfig(job.environment.sms),
       secrets,
     });
     let suite: SuiteRunResult;

@@ -260,6 +260,66 @@ describe('a worker killed mid-run (integration)', { skip: temporalSkip }, () => 
   });
 });
 
+describe('a long SMS wait across a worker restart (integration)', { skip: temporalSkip }, () => {
+  let env: TestWorkflowEnvironment;
+  let t: TestDb;
+  let fake: FakeApi;
+  let workers: RunningWorkers | undefined;
+  let running: Promise<void> | undefined;
+
+  before(async () => {
+    t = await createTestDb();
+    fake = await startFakeApi();
+    env = await TestWorkflowEnvironment.createLocal();
+  });
+
+  after(async () => {
+    workers?.shutdown();
+    await running;
+    await env?.teardown();
+    await fake?.close();
+    await t?.close();
+  });
+
+  const start = async (workerId: string): Promise<void> => {
+    workers = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId });
+    running = workers.run();
+  };
+
+  it('checks briefly, waits in durable timers, and finds the SMS on a new worker after a restart', async () => {
+    const f = flow('t.sms', [
+      'steps:',
+      '  - id: receipt',
+      '    channel: sms',
+      '    waitFor: { to: "254700000001", contains: TX9F2K, timeout: 2m }',
+      '    extract: { ref: "regex:(TX\\w+)" }',
+      ...api('after', '/fast'),
+    ]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'sms.flow.yaml', flow: f }], {
+      env: { baseUrl: fake.baseUrl },
+      sms: { inbox: fake.baseUrl, pollInterval: '500ms' },
+    });
+    const id = runFlowIds[0] ?? '';
+    await start('sms-1');
+    const handle = await startFlowRun(env.client, `flow-${id}`, { runFlowId: id, heartbeatTimeoutMs: 3_000 });
+    // The first check ran; then the step waits in a timer, holding no worker.
+    for (let i = 0; i < 200 && (await timersOf(handle)).length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(await timersOf(handle), [10_000]);
+    workers?.shutdown();
+    await running;
+
+    fake.sendSms('254700000001', 'Cash-out TX9F2K: KES 500 paid to agent 40211.');
+    await start('sms-2');
+    const result = await handle.result();
+    assert.equal(result.status, 'passed');
+    const steps = await stepsOf(t, id);
+    assert.deepEqual(steps.map((s) => `${s.step_id}:${s.status}:${s.attempts}`), ['receipt:passed:1', 'after:passed:1'], 'one stored result for the whole wait');
+    assert.match(JSON.stringify(steps[0]?.evidence), /Cash-out TX9F2K/);
+    const rf = await t.db.selectFrom('run_flows').select('state').where('id', '=', id).executeTakeFirstOrThrow();
+    assert.deepEqual((rf.state as { memory?: unknown }).memory, { sms: { taken: ['sms-1'] } });
+  });
+});
+
 describe('durable waits between retries (integration)', { skip: temporalSkip }, () => {
   let env: TestWorkflowEnvironment;
   let t: TestDb;

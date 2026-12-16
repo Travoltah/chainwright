@@ -36,6 +36,13 @@ describe('environment form', () => {
     }, 'round trip');
   });
 
+  it('keeps the sms: section in the YAML box', () => {
+    const sms = { inbox: 'http://telco-sim:8072', tokenSecret: 'telco_sim_token' };
+    const f = formFromEnvironment({ name: 'stack', sms, secrets: [] });
+    assert.equal(f.advanced, 'sms:\n  inbox: http://telco-sim:8072\n  tokenSecret: telco_sim_token\n');
+    assert.deepEqual(environmentBody(f).body, { env: {}, secrets: [], sms }, 'round trip');
+  });
+
   it('keeps the ussd: section in the YAML box, and puts its problems there', () => {
     const ussd = { url: 'http://demo-money:8070/ussd', serviceCode: '*123#' };
     const f = formFromEnvironment({ name: 'stack', ussd, secrets: [] });

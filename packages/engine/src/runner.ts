@@ -17,10 +17,10 @@ import {
 } from '@chainwright/flow-schema';
 import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
-import { DEFAULT_SMS_WAIT } from './adapters/sms.js';
+import { DEFAULT_SMS_WAIT, LONG_SMS_WAIT_MS } from './adapters/sms.js';
 import { BINARY_EVIDENCE, type Evidence, type RunEnding, type StepOutput } from './adapters/types.js';
 import { RunContext } from './context.js';
-import { EngineError, errorMessage, StepError, StepTimeoutError } from './errors.js';
+import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } from './errors.js';
 import { runExtract } from './extract.js';
 import { Masker } from './mask.js';
 
@@ -136,7 +136,15 @@ export interface RunState {
    * Set while the step at `next` waits between retry attempts (`durableRetries`): the attempts made so far, when
    * the first began, and how the last one ended.
    */
-  attempt?: { number: number; startedAt: string; status: StepStatus };
+  attempt?: {
+    number: number;
+    startedAt: string;
+    status: StepStatus;
+    /** Set while attempt `number + 1` is in the middle of a long wait (`WaitAgain`): the wait's deadline (ISO). */
+    waitUntil?: string;
+  };
+  /** Adapters' memory for the run (`AdapterContext.memory`), by channel; for example the SMS messages already matched. */
+  memory?: Record<string, Record<string, unknown>>;
 }
 
 /** Options for one step. Adapters are required: the caller creates them and closes them with `endRun`. */
@@ -247,21 +255,28 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
   const firstStarted = waiting ? Date.parse(waiting.startedAt) : Date.now();
   // Aborting stops setup and main steps; cleanup is never interrupted (it has its own timeout).
   const signal = phase === 'teardown' ? undefined : options.signal;
+  const memory: Record<string, Record<string, unknown>> = structuredClone(state.memory ?? {});
   const outcome = await runStep(step, phase, ctx, options.adapters, options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS, signal, {
     previous: waiting?.number ?? 0,
     startedAt: firstStarted,
     runStartedAt: Date.parse(state.startedAt),
     durable: options.durableRetries === true,
+    memory,
+    ...(waiting?.waitUntil && !options.cancelled ? { waitUntil: Date.parse(waiting.waitUntil) } : {}),
   });
   const result = maskResult(masker, outcome.result);
+  const remembered = Object.keys(memory).length > 0 ? { memory } : {};
   if (outcome.retryInMs !== undefined) {
-    return {
-      result,
-      retryInMs: outcome.retryInMs,
-      state: { ...state, attempt: { number: result.attempts, startedAt: new Date(firstStarted).toISOString(), status: result.status } },
+    const attempt = {
+      number: result.attempts,
+      startedAt: new Date(firstStarted).toISOString(),
+      status: result.status,
+      ...(outcome.waitUntil !== undefined ? { waitUntil: new Date(outcome.waitUntil).toISOString() } : {}),
     };
+    return { result, retryInMs: outcome.retryInMs, state: { ...state, ...remembered, attempt } };
   }
-  return after(result, signal?.aborted === true);
+  const next = after(result, signal?.aborted === true);
+  return { ...next, state: { ...next.state, ...remembered } };
 }
 
 /** The run's result from its step results: failed if any step failed or errored, else incomplete or passed. */
@@ -322,8 +337,16 @@ async function runStep(
   adapters: AdapterRegistry,
   defaultTimeoutMs: number,
   signal: AbortSignal | undefined,
-  progress: { previous: number; startedAt: number; runStartedAt: number; durable: boolean },
-): Promise<{ result: StepResult; retryInMs?: number }> {
+  progress: {
+    previous: number;
+    startedAt: number;
+    runStartedAt: number;
+    durable: boolean;
+    memory: Record<string, Record<string, unknown>>;
+    /** Continue attempt `previous + 1`'s long wait, which ends at this time. */
+    waitUntil?: number;
+  },
+): Promise<{ result: StepResult; retryInMs?: number; waitUntil?: number }> {
   const finish = (r: StepResult): { result: StepResult } => ({ result: { ...r, durationMs: Date.now() - progress.startedAt } });
 
   if (!isCompiled(step)) {
@@ -345,8 +368,22 @@ async function runStep(
   const attempts = step.retry?.attempts ?? 1;
   const delayMs = step.retry?.delay ? parseDuration(step.retry.delay) : 0;
   let last: StepResult = baseResult(step, phase);
+  const memory = (progress.memory[step.channel] ??= {});
   for (let attempt = progress.previous + 1; attempt <= attempts; attempt++) {
-    last = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs, signal, progress.runStartedAt);
+    const continuing = attempt === progress.previous + 1 ? progress.waitUntil : undefined;
+    const tried = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs, signal, {
+      runStartedAt: progress.runStartedAt,
+      durable: progress.durable,
+      memory,
+      ...(continuing !== undefined ? { waitUntil: continuing } : {}),
+    });
+    const { waitAgain, ...result } = tried;
+    last = result;
+    if (waitAgain && !signal?.aborted) {
+      // The attempt goes on later: it has not ended, so it is not counted yet.
+      if (Object.keys(memory).length === 0) delete progress.memory[step.channel];
+      return { ...finish({ ...last, attempts: attempt - 1 }), retryInMs: waitAgain.resumeInMs, waitUntil: waitAgain.waitUntil };
+    }
     last.attempts = attempt;
     if (last.status === 'passed' || signal?.aborted) break;
     if (attempt < attempts && delayMs > 0) {
@@ -357,6 +394,7 @@ async function runStep(
       if (signal?.aborted) return finish({ ...last, status: 'error', message: CANCELLED_MESSAGE });
     }
   }
+  if (Object.keys(memory).length === 0) delete progress.memory[step.channel];
   return finish(last);
 }
 
@@ -367,8 +405,8 @@ async function attemptStep(
   adapter: NonNullable<ReturnType<AdapterRegistry['get']>>,
   defaultTimeoutMs: number,
   signal: AbortSignal | undefined,
-  runStartedAt: number,
-): Promise<StepResult> {
+  run: { runStartedAt: number; durable: boolean; memory: Record<string, unknown>; waitUntil?: number },
+): Promise<StepResult & { waitAgain?: WaitAgain }> {
   const result = baseResult(step, phase);
 
   let resolved: Step;
@@ -393,13 +431,19 @@ async function attemptStep(
         signal: controller.signal,
         timeoutMs,
         runId: ctx.runId,
-        runStartedAt,
+        runStartedAt: run.runStartedAt,
+        memory: run.memory,
+        durable: run.durable,
+        ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
         log: (m) => logs.push(m),
       }),
       controller.signal,
     );
   } catch (e) {
+    if (e instanceof WaitAgain && !controller.signal.aborted) {
+      return { ...result, status: 'failed', message: `${e.message} (until ${new Date(e.waitUntil).toISOString()})`, evidence: logEvidence(logs), waitAgain: e };
+    }
     const reason = controller.signal.aborted ? controller.signal.reason : e;
     const evidence = [...(e instanceof StepError ? e.evidence : []), ...logEvidence(logs)];
     const status = e instanceof StepError && e.failed && !controller.signal.aborted ? 'failed' : 'error';
@@ -479,6 +523,11 @@ export function stepTimeBudget(step: Step, defaultTimeoutMs = DEFAULT_TIMEOUT_MS
   let perAttempt = defaultTimeoutMs;
   try {
     perAttempt = stepTimeout(step, defaultTimeoutMs);
+    // In orchestrated runs a long SMS wait is handed back after a short check (WaitAgain), so one call waits at most
+    // LONG_SMS_WAIT_MS before it ends or hands back.
+    if (options.durableRetries && step.channel === 'sms' && !step.timeout) {
+      perAttempt = Math.min(parseDuration(step.waitFor?.timeout ?? DEFAULT_SMS_WAIT), LONG_SMS_WAIT_MS) + 5_000;
+    }
   } catch {
     // A timeout written with ${...} is only known when the step runs; use the default.
   }

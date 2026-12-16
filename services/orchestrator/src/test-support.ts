@@ -45,6 +45,8 @@ export interface FakeApi {
   hits: Map<string, number>;
   /** Resolves when a request for the path first arrives. */
   reached(path: string): Promise<void>;
+  /** Puts an SMS in the inbox served at /api/messages (shaped like Telco Sim's, without a token). */
+  sendSms(to: string, text: string): void;
   close(): Promise<void>;
 }
 
@@ -52,12 +54,13 @@ export interface FakeApi {
  * A local stand-in for the public test API of examples/flows/public-api-smoke.flow.yaml, plus:
  * /fast (200), /hang (never answers), /slow-once (never answers the first time, then 200), /page (a web page
  * whose button changes its text), /whoami (echoes X-Token), /third-time/<key> (503 until the third request for
- * that key, then 200).
+ * that key, then 200), and /api/messages (an SMS inbox like Telco Sim's).
  */
 export async function startFakeApi(): Promise<FakeApi> {
   const hits = new Map<string, number>();
   const waiters = new Map<string, (() => void)[]>();
   const held: ServerResponse[] = [];
+  const sms: { id: string; from: string; to: string; text: string; receivedAt: string }[] = [];
   const handle = (req: IncomingMessage, res: ServerResponse, body: string): void => {
     const url = new URL(req.url ?? '/', 'http://x');
     const n = (hits.get(url.pathname) ?? 0) + 1;
@@ -79,6 +82,11 @@ export async function startFakeApi(): Promise<FakeApi> {
       res.writeHead(200, { 'content-type': 'text/plain' });
       res.end(text === '' ? 'CON Menu\n1. Balance' : 'END Your balance is 4500');
       return;
+    }
+    if (url.pathname === '/api/messages') {
+      const since = Date.parse(url.searchParams.get('since') ?? '1970-01-01T00:00:00Z');
+      const messages = sms.filter((m) => m.to === url.searchParams.get('to') && Date.parse(m.receivedAt) >= since).reverse();
+      return json(200, { now: new Date().toISOString(), messages });
     }
     if (url.pathname === '/whoami') return json(200, { token: req.headers['x-token'] });
     if (url.pathname === '/hang' || (url.pathname === '/slow-once' && n === 1)) {
@@ -106,6 +114,9 @@ export async function startFakeApi(): Promise<FakeApi> {
   return {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     hits,
+    sendSms: (to, text) => {
+      sms.push({ id: `sms-${sms.length + 1}`, from: 'DemoMoney', to, text, receivedAt: new Date().toISOString() });
+    },
     reached: (path) =>
       (hits.get(path) ?? 0) > 0
         ? Promise.resolve()
@@ -150,7 +161,7 @@ export async function createTestDb(): Promise<TestDb> {
 export async function createTestRun(
   db: Db,
   flows: { file: string; flow: Flow }[],
-  environment: { env?: Record<string, unknown>; web?: Record<string, unknown>; ussd?: Record<string, unknown> } = {},
+  environment: { env?: Record<string, unknown>; web?: Record<string, unknown>; ussd?: Record<string, unknown>; sms?: Record<string, unknown> } = {},
   secretNames: string[] = [],
 ): Promise<{ runId: string; runFlowIds: string[] }> {
   const slug = `p-${randomBytes(3).toString('hex')}`;

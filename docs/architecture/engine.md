@@ -73,9 +73,18 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   after the delay to run the next attempt. The final result counts every attempt, and its duration runs from
   the first attempt; `step:start` and `step:end` are emitted once. A step waiting to retry when the run is
   cancelled ends in `error` with `CANCELLED_MESSAGE` and the attempts it made.
+  It also lets adapters hand back a long wait (`AdapterContext.durable`): an adapter throws `WaitAgain(waitUntil,
+  resumeInMs)`, the result has `retryInMs` = `resumeInMs`, and `attempt` gets `waitUntil` (ISO) with `number` still
+  counting only finished attempts. The next call continues the same attempt, giving the adapter
+  `AdapterContext.waitUntil`. The SMS adapter does this for waits with more than 30 seconds left: it checks for
+  5 seconds, then hands back for 10.
+- **`memory`** in the state holds each adapter's memory for the run, by channel (`AdapterContext.memory`, a plain
+  JSON object the adapter changes in place). It carries across steps, calls and workers; the SMS adapter keeps the
+  ids of messages its steps matched there (`memory.sms.taken`).
 - **`stepTimeBudget(step)`** is the longest a step can take: every attempt's timeout plus the delays between
   attempts. With `{ durableRetries: true }`, a step whose retries have a delay counts one attempt (each call runs
-  one). Orchestrators set their own timeouts from it.
+  one), and an SMS step without its own `timeout` counts at most 30 seconds of wait plus 5 (longer waits are handed
+  back). Orchestrators set their own timeouts from it.
 - **`runFlow`, `runFlowForRows` and `runSuite` take `signal` too** (cancelling a whole run): the running step
   stops, the rest of the flow is skipped, its teardown runs, and no further rows or flows start (they are listed
   as not run).
@@ -156,7 +165,9 @@ built in milestone M2. The engine's part is the step API above; everything else 
   yet) and reports `retryInMs`. The workflow waits in a durable timer (`sleep`) and calls `runStep` again with
   the number of attempts made. No worker is held while it waits, so `retry: { attempts: 20, delay: 1m }` costs
   nothing between checks, and the wait survives worker restarts. A repeated call for an attempt that was
-  already stored reports the stored wait without calling the system under test again.
+  already stored reports the stored wait without calling the system under test again. Long SMS waits use the same
+  path: each call checks the inbox for up to 5 seconds, the workflow waits 10 seconds in a timer, and the wait's
+  deadline stays in the state, so a 30-minute wait holds no worker and a worker restart during it changes nothing.
 - **Scheduled runs (slice 2.8, [ADR 0019](../adr/0019-schedules.md)).** A Temporal schedule starts
   `scheduledRun` with the schedule id. It makes the run id (`uuid4()`, deterministic), and `startScheduledRun`
   reads the schedule, its environment and the flows folder (`CW_FLOWS_ROOT`) as they are now, stores the run and
@@ -356,6 +367,9 @@ interface AdapterContext {
   timeoutMs: number;               // the attempt's time budget, for remote enforcement (e.g. statement_timeout)
   runId: string;                   // unique per runFlow call (so per data row); key per-run state by it
   runStartedAt?: number;           // when the run (this data row's run) began (ms); the same for every step and retry
+  memory?: Record<string, unknown>;// this adapter's memory for the run, kept in the run state (plain JSON)
+  durable?: boolean;               // orchestrated run: a long wait may throw WaitAgain to continue later
+  waitUntil?: number;              // continuing a wait handed back with WaitAgain: its deadline (ms)
   env: Record<string, unknown>;
   log(message: string): void;
 }
@@ -371,7 +385,7 @@ interface StepOutput {
 Adapters receive the step with values already filled in. They throw only for problems that stop the
 step (connection refused, invalid URL) and must stop work when `signal` fires. They never decide
 pass or fail; the engine does that from `assert`. Register adapters with `AdapterRegistry`;
-`createDefaultAdapters({ databases, secrets, web, ussd })` returns the adapters available in this build (API, Database, Web and USSD).
+`createDefaultAdapters({ databases, secrets, web, ussd, sms })` returns the adapters available in this build (API, Database, Web, USSD and SMS).
 
 **Errors with evidence.** An adapter that stops part-way can throw `StepError(message, { evidence, failed })`.
 Its evidence (for example a screenshot of the page) is kept on the step. With `failed: true` the step is
@@ -419,15 +433,15 @@ polls `GET /api/messages?to=&since=&now=` (bearer token from the secret named by
 default 30 seconds, counted from the attempt's start) passes. Numbers and sender ids are compared without spaces,
 dashes or a leading `+`; `contains` is case-sensitive. Only messages that arrived from `runStartedAt` on count, so a
 message the system under test sent during an earlier step matches; Telco Sim corrects for clock differences using
-the `now` the adapter sends. Messages an earlier SMS step of the same run matched are skipped (the adapter keeps
-their ids per run and forgets them in `endRun`). Of several matches, the earliest wins. It returns `id`, `text`,
+the `now` the adapter sends. Messages an earlier SMS step of the same run matched are skipped (their ids are in the run
+state's `memory.sms.taken`). Of several matches, the earliest wins. It returns `id`, `text`,
 `from`, `to`, `receivedAt` and `waitedMs` (how long the attempt waited), with the message as evidence; regex
 extraction reads `text`.
 No match in time is a `failed` step, `No SMS to <to> [from <from>] [containing "<text>"] arrived within <wait>.`,
 with the latest five messages to that number as evidence. An inbox that cannot be reached, refuses the token or
 does not answer like Telco Sim stops the step with `error`. `parseSmsConfig` checks the `sms:` section; without
-one, an SMS step stops with a message saying what to add. In Temporal mode it runs on `chainwright-telco`, and
-waits longer than 30 seconds will become short checks with durable timers between them (build plan 9.4).
+one, an SMS step stops with a message saying what to add. In Temporal mode it runs on `chainwright-telco`; a wait
+with more than 30 seconds left checks for 5 seconds and then hands back (`WaitAgain`) for a 10-second durable timer.
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

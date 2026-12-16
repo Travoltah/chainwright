@@ -25,6 +25,23 @@ export class StepError extends EngineError {
   }
 }
 
+/**
+ * Thrown by an adapter in an orchestrated run (`AdapterContext.durable`) when a long wait should go on later
+ * instead of holding this process: the engine hands the step back with `retryInMs` = `resumeInMs`, and the next call
+ * continues the same attempt with `AdapterContext.waitUntil` = `waitUntil`.
+ */
+export class WaitAgain extends EngineError {
+  override name = 'WaitAgain';
+
+  constructor(
+    readonly waitUntil: number,
+    readonly resumeInMs: number,
+    message = 'Still waiting',
+  ) {
+    super(message);
+  }
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);

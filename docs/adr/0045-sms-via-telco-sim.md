@@ -56,7 +56,8 @@ Test environments already point their systems at a test SMSC or a provider sandb
    number, so a receipt with the wrong text is easy to spot. An inbox that cannot be reached or refuses the token
    stops the step with `error` and a plain message.
 8. **Long waits stay durable** (build plan 9.4). In Temporal mode, a wait longer than 30 seconds becomes short checks
-   with workflow timers between them, like retries with a delay (ADR 0017). The step's start carries over, so a
+   with workflow timers between them, like retries with a delay (ADR 0017): built in 9.4 as a 5-second check, then a
+   10-second timer, with the wait's deadline and the messages already matched kept in the run's state. The step's start carries over, so a
    30-minute wait holds no worker and a worker restart during it changes nothing. SMS steps run on the
    `chainwright-telco` queue.
 9. **Real providers later.** The adapter reads the inbox through an interface chosen by `sms.protocol` (only
@@ -68,7 +69,7 @@ The first version counted only messages that arrived after the SMS step started.
 step that causes an SMS (a cash-out, a request for a one-time PIN) runs before the SMS step, and the system under test
 usually sends the SMS during that earlier step, so the message the flow waits for was ignored. The window now starts
 with the run, which still keeps out every message from earlier runs, and messages already matched in the run are
-skipped. In Temporal mode, carrying the matched messages from one activity to the next is part of build plan 9.4.
+skipped. In Temporal mode the matched messages are kept in the run's state (`memory.sms.taken`, build plan 9.4), so they carry from one activity to the next.
 
 ## Consequences
 

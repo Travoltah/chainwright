@@ -40,6 +40,18 @@ export interface AdapterContext {
    * sent by an earlier run.
    */
   runStartedAt?: number;
+  /**
+   * This adapter's memory for the run: a JSON object kept in the run's state, so it carries across steps and, in
+   * orchestrated runs, across activities and workers. Change it in place; only plain JSON values survive.
+   */
+  memory?: Record<string, unknown>;
+  /**
+   * True in orchestrated runs: an adapter that waits a long time may throw `WaitAgain` to continue later in a
+   * durable timer instead of holding the worker.
+   */
+  durable?: boolean;
+  /** Set when this call continues a wait handed back with `WaitAgain`: the deadline it gave (milliseconds). */
+  waitUntil?: number;
   env: Record<string, unknown>;
   log(message: string): void;
 }

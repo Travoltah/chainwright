@@ -144,6 +144,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
         web: envFile.web,
         databases: envFile.databases,
         ussd: envFile.ussd,
+        sms: envFile.sms,
         env: envFile.env,
         data: { ...envFile.data, ...(loaded.rows?.[0] ?? {}) },
         secrets: secretsFromEnv(io.env),

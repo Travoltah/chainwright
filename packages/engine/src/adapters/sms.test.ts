@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { EngineError } from '../errors.js';
-import { runFlow, stepTimeBudget } from '../runner.js';
+import { runFlow, runNextStep, startRun, stepTimeBudget } from '../runner.js';
 import { HttpAdapter } from './http.js';
 import { AdapterRegistry } from './registry.js';
 import { parseSmsConfig, SmsAdapter, type SmsConfig } from './sms.js';
@@ -185,6 +185,48 @@ steps:
     step = await run(adapters(parseSmsConfig({ inbox: 'http://127.0.0.1:9', tokenSecret: 'telco_sim_token' })));
     assert.equal(step?.status, 'error');
     assert.match(step?.message ?? '', /^Could not reach the SMS inbox at http:\/\/127\.0\.0\.1:9/);
+  });
+
+  it('in orchestrated runs, hands a long wait back after a short check and continues it with the same deadline', async () => {
+    const parsed = parseFlow(`
+id: test.sms-durable
+flow: Long wait
+steps:
+  - id: first
+    channel: sms
+    waitFor: { to: "254700000001", contains: code, timeout: 2m }
+  - id: second
+    channel: sms
+    waitFor: { to: "254700000001", contains: code, timeout: 2m }
+`);
+    const f = parsed.flow!;
+    // Each call gets fresh adapters, as each activity does on a different worker.
+    const call = (state: ReturnType<typeof startRun>) => runNextStep(f, state, { adapters: adapters(), durableRetries: true });
+    let state = startRun(f);
+    const started = Date.now();
+    const first = await call(state);
+    assert.ok(first);
+    assert.equal(first.retryInMs, 10_000, 'the orchestrator waits 10 seconds in a timer');
+    assert.ok(Date.now() - started < 8_000, 'the check took about 5 seconds, not the whole wait');
+    assert.equal(first.result.attempts, 0, 'the attempt has not ended');
+    assert.equal(first.state.next, 0);
+    const waitUntil = Date.parse(first.state.attempt?.waitUntil ?? '');
+    assert.ok(Math.abs(waitUntil - (started + 120_000)) < 1_000, 'the deadline is two minutes after the first check');
+    state = first.state;
+
+    send('254700000001', 'code 1111');
+    send('254700000001', 'code 2222');
+    const second = await call(state);
+    assert.equal(second?.result.status, 'passed', second?.result.message);
+    assert.equal(second?.result.attempts, 1);
+    assert.equal(second?.retryInMs, undefined);
+    assert.deepEqual(second?.state.memory, { sms: { taken: ['m1'] } }, 'the matched message is kept in the run state');
+    assert.equal(second?.state.attempt, undefined);
+
+    const third = await call(second!.state);
+    assert.equal(third?.result.status, 'passed', third?.result.message);
+    assert.match(String(third?.result.evidence[0]?.content), /code 2222/, 'a new adapter still skips the message the first step took');
+    assert.equal(stepTimeBudget(f.steps[0]!, undefined, { durableRetries: true }), 35_000, 'one call waits at most 30 seconds plus 5');
   });
 
   it('gives an SMS step its wait plus 5 seconds, 30 seconds by default', () => {

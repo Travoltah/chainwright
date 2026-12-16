@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import { DURATION_PATTERN, parseDuration, type Step } from '@chainwright/flow-schema';
-import { EngineError, StepError } from '../errors.js';
+import { EngineError, StepError, WaitAgain } from '../errors.js';
 import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
 
 const SmsConfigSchema = z.strictObject({
@@ -36,6 +36,14 @@ export function parseSmsConfig(raw: unknown): SmsConfig | undefined {
 
 /** The default wait when a step sets no `waitFor.timeout`. */
 export const DEFAULT_SMS_WAIT = '30s';
+
+/**
+ * In orchestrated runs, a wait with more than this left is split: the adapter checks for `SMS_CHECK_WINDOW_MS`, then
+ * hands back (`WaitAgain`) and the orchestrator waits `SMS_RESUME_MS` in a durable timer before the next check.
+ */
+export const LONG_SMS_WAIT_MS = 30_000;
+export const SMS_CHECK_WINDOW_MS = 5_000;
+export const SMS_RESUME_MS = 10_000;
 
 /** One message in the inbox. */
 export interface SmsMessage {
@@ -135,8 +143,6 @@ const RECENT = 5;
 /** The SMS channel adapter. */
 export class SmsAdapter implements ChannelAdapter {
   readonly channel = 'sms' as const;
-  /** Ids of the messages each run's SMS steps matched, by run id. */
-  private readonly taken = new Map<string, Set<string>>();
 
   constructor(
     private readonly config: SmsConfig | undefined,
@@ -161,10 +167,17 @@ export class SmsAdapter implements ChannelAdapter {
     const { to, from, contains } = step.waitFor;
     const waitMs = parseDuration(step.waitFor.timeout ?? DEFAULT_SMS_WAIT);
     const pollMs = parseDuration(config.pollInterval);
-    const attemptStarted = Date.now();
-    const since = ctx.runStartedAt ?? attemptStarted;
-    const deadline = attemptStarted + waitMs;
-    const taken = this.taken.get(ctx.runId) ?? new Set<string>();
+    const now = Date.now();
+    const since = ctx.runStartedAt ?? now;
+    // A continued wait keeps the deadline its first check set.
+    const deadline = ctx.waitUntil ?? now + waitMs;
+    const attemptStarted = deadline - waitMs;
+    // Long waits in orchestrated runs check briefly, then continue later in a durable timer.
+    const handBack = ctx.durable === true && deadline - now > LONG_SMS_WAIT_MS;
+    const checkUntil = handBack ? now + SMS_CHECK_WINDOW_MS : deadline;
+    // Messages earlier SMS steps of this run matched, kept in the run's memory so they carry across workers.
+    const memory = ctx.memory ?? {};
+    const taken = new Set(Array.isArray(memory.taken) ? (memory.taken as string[]) : []);
     const matches = (m: SmsMessage): boolean =>
       !taken.has(m.id) &&
       sameAddress(m.to) === sameAddress(to) &&
@@ -179,17 +192,20 @@ export class SmsAdapter implements ChannelAdapter {
       const found = [...messages].reverse().find(matches);
       if (found) {
         ctx.log(`Found the SMS after ${checks} check(s) of ${config.inbox}.`);
-        taken.add(found.id);
-        this.taken.set(ctx.runId, taken);
+        memory.taken = [...taken, found.id];
         return {
           data: { id: found.id, text: found.text, from: found.from, to: found.to, receivedAt: found.receivedAt, waitedMs: Date.now() - attemptStarted },
           text: found.text,
           evidence: [{ kind: 'message', label: 'SMS received', content: describe(found), contentType: 'text/plain' }],
         };
       }
-      const left = deadline - Date.now();
+      const left = checkUntil - Date.now();
       if (left <= 0) break;
       await sleep(Math.min(pollMs, left), ctx.signal);
+    }
+    if (handBack) {
+      ctx.log(`No match yet after ${checks} check(s); looking again in ${SMS_RESUME_MS / 1000}s (waiting until ${new Date(deadline).toISOString()}).`);
+      throw new WaitAgain(deadline, SMS_RESUME_MS, 'Still waiting for the SMS');
     }
 
     const recent = await inbox.list({ to, limit: RECENT }, ctx.signal).catch(() => [] as SmsMessage[]);
@@ -205,9 +221,5 @@ export class SmsAdapter implements ChannelAdapter {
       },
     ];
     throw new StepError(`No SMS to ${to}${what ? ` ${what}` : ''} arrived within ${step.waitFor.timeout ?? DEFAULT_SMS_WAIT}.`, { failed: true, evidence });
-  }
-
-  async endRun(runId: string): Promise<void> {
-    this.taken.delete(runId);
   }
 }

@@ -8,6 +8,7 @@ import {
   createDefaultAdapters,
   Masker,
   parseDatabases,
+  parseSmsConfig,
   parseUssdConfig,
   parseWebConfig,
   runNextStep,
@@ -68,7 +69,7 @@ interface LoadedFlowRun {
   runId: string;
   flow: Flow;
   state: RunState;
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
   secretNames: string[];
   rowNumber: number | null;
   rowLabel: string | null;
@@ -212,6 +213,7 @@ export function createActivities(deps: ActivityDeps): Activities {
             databases: parseDatabases(loaded.environment.databases),
             web: parseWebConfig(loaded.environment.web),
             ussd: parseUssdConfig(loaded.environment.ussd),
+            sms: parseSmsConfig(loaded.environment.sms),
             secrets,
           });
         const adapters = web ? pool.get(input.runFlowId, create) : create();

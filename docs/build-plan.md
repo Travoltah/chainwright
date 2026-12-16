@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M9 SMS channel (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 9.4
-- **Last completed:** 9.3 SMS waits in the engine and CLI
+- **Next slice:** 9.5
+- **Last completed:** 9.4 SMS in the orchestrator
 
 ### Waiting on you
 
@@ -371,7 +371,7 @@ Goal: "wait for an SMS containing …" works against a system that sends SMS thr
   works on the text.
   *Done when:* `cw run` passes an SMS step against Telco Sim, and a timeout fails it with the last messages to that
   number in the evidence.
-- [ ] **9.4 SMS in the orchestrator.** Long waits become short checks with workflow timers between them (from
+- [x] **9.4 SMS in the orchestrator.** Long waits become short checks with workflow timers between them (from
   "Found along the way"), so a 30-minute wait holds no worker. The messages earlier SMS steps matched (kept per run in
   the adapter today) must carry over between activities, and API environments take the `sms:` section. The run page shows the received message.
   *Done when:* an SMS step started through the API survives a worker restart during its wait and passes.

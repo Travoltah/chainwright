@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { isCompiled, parseDuration, type Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import type { DatabaseConfig } from './adapters/db.js';
+import type { SmsConfig } from './adapters/sms.js';
 import { callbackProtocol, type UssdConfig } from './adapters/ussd.js';
 import { WebAdapter, type WebConfig } from './adapters/web.js';
 import { EngineError } from './errors.js';
@@ -19,6 +20,8 @@ export interface ExplorerOptions {
   databases?: Record<string, DatabaseConfig>;
   /** The USSD application, for earlier USSD steps. */
   ussd?: UssdConfig;
+  /** The SMS inbox, for earlier SMS steps. */
+  sms?: SmsConfig;
   env?: Record<string, unknown>;
   /** Test data: the environment's data, plus the first dataset row for flows with rows. */
   data?: Record<string, unknown>;
@@ -63,7 +66,7 @@ export class FlowExplorer {
     } else {
       // Exploring never records videos or traces.
       this.web = new WebAdapter({ ...options.web, video: 'off', trace: 'off' });
-      this.registry = createDefaultAdapters({ databases: options.databases ?? {}, secrets: options.secrets ?? {}, ussd: options.ussd }).register(this.web);
+      this.registry = createDefaultAdapters({ databases: options.databases ?? {}, secrets: options.secrets ?? {}, ussd: options.ussd, sms: options.sms }).register(this.web);
     }
     // Secrets typed into a form can come back in the address, URL-encoded.
     const values = Object.values(options.secrets ?? {});

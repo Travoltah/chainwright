@@ -4,8 +4,7 @@ An SMS step waits for a text message, such as a receipt or a one-time PIN, that 
 the run. The system sends its SMS to [Telco Sim](telco-sim.md), a stand-in SMS centre, instead of a real one;
 Chainwright reads Telco Sim's inbox ([ADR 0045](../adr/0045-sms-via-telco-sim.md)).
 
-SMS steps run in `cw run` today. Running them from the API and the studio (through Temporal) arrives in build plan
-9.4.
+SMS steps run in `cw run`, and from the API and the studio, where long waits hold no worker (below).
 
 ## 1. Point the system at Telco Sim
 
@@ -87,6 +86,18 @@ secret that is not set, a token the inbox refuses, or an inbox that cannot be re
 
 The step's time limit is its wait plus 5 seconds (35 seconds by default), so the wait always ends first. A step-level
 `timeout` replaces that limit. With `retry`, each attempt waits again for up to `waitFor.timeout`.
+
+## From the API and the studio
+
+Give the environment an `sms:` section (the studio's environment form takes it in the YAML box, next to `ussd:`).
+Inside Docker Compose, use `inbox: http://telco-sim:8072`, and add the token secret's file to
+`deploy/compose/secrets/` (`telco_sim_token`; `npm run demo:seed` writes it). The environment lists `tokenSecret`
+among its secrets on its own.
+
+Runs started from the API go through Temporal, and SMS steps run on the `chainwright-telco` queue. A wait with more
+than 30 seconds left checks the inbox for 5 seconds, then waits 10 seconds in a Temporal timer before the next
+check, so a `timeout: 30m` wait holds no worker, and a worker that restarts during it changes nothing. A message
+can therefore be noticed up to 10 seconds after it arrives. The run page shows the message the step received.
 
 ## Try it
 

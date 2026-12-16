@@ -47,7 +47,7 @@ export interface EnvironmentForm {
   name: string;
   settings: SettingRow[];
   secrets: string[];
-  /** The data:, databases:, web: and ussd: sections, as YAML. */
+  /** The data:, databases:, web:, ussd: and sms: sections, as YAML. */
   advanced: string;
 }
 
@@ -58,10 +58,11 @@ export interface EnvironmentView {
   databases?: Record<string, unknown>;
   web?: Record<string, unknown>;
   ussd?: Record<string, unknown>;
+  sms?: Record<string, unknown>;
   secrets: string[];
 }
 
-const ADVANCED = ['data', 'databases', 'web', 'ussd'] as const;
+const ADVANCED = ['data', 'databases', 'web', 'ussd', 'sms'] as const;
 /** The API's rule for secret names, checked here too so one save reports every problem. */
 const SECRET_NAME = /^[a-z0-9_]+$/;
 
@@ -129,11 +130,11 @@ export function environmentBody(form: EnvironmentForm): { body?: Record<string, 
     }
     if (parsed !== undefined && parsed !== null) {
       if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-        errors.fields['advanced'] = 'Write the sections as a map, starting with data:, databases:, web: or ussd:.';
+        errors.fields['advanced'] = 'Write the sections as a map, starting with data:, databases:, web:, ussd: or sms:.';
       } else {
         for (const [section, content] of Object.entries(parsed)) {
           if ((ADVANCED as readonly string[]).includes(section)) body[section] = content;
-          else errors.fields['advanced'] = `"${section}" is not a section here. Use data:, databases:, web: or ussd: (settings and secrets have their own fields).`;
+          else errors.fields['advanced'] = `"${section}" is not a section here. Use data:, databases:, web:, ussd: or sms: (settings and secrets have their own fields).`;
         }
       }
     }
@@ -144,7 +145,7 @@ export function environmentBody(form: EnvironmentForm): { body?: Record<string, 
 
 /**
  * Puts each API issue next to its field. `env.<key>` goes to that setting's row, `secrets.<n>` to that secret,
- * data/databases/web/ussd to the advanced box, and project fields (`name`, `slug`, `flowsPath`) to themselves.
+ * data/databases/web/ussd/sms to the advanced box, and project fields (`name`, `slug`, `flowsPath`) to themselves.
  */
 export function placeIssues(issues: FieldIssue[], form?: EnvironmentForm): FormErrors {
   const out = noErrors();

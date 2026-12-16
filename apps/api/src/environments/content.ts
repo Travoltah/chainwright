@@ -1,8 +1,8 @@
 /**
- * What an environment holds: the env:, data:, databases:, web: and ussd: sections of an `--env-file`, plus the
+ * What an environment holds: the env:, data:, databases:, web:, ussd: and sms: sections of an `--env-file`, plus the
  * names of the secrets it needs. Secret values are refused (build plan slice 1.5, ADR 0016).
  */
-import { parseDatabases, parseUssdConfig, parseWebConfig } from '@chainwright/engine';
+import { parseDatabases, parseSmsConfig, parseUssdConfig, parseWebConfig, type SmsConfig } from '@chainwright/engine';
 import { z } from 'zod';
 import type { FieldIssue } from '../validation.js';
 
@@ -19,18 +19,19 @@ export const EnvironmentBody = z.strictObject(
     web: Section.optional(),
     /** The USSD application for USSD steps (ADR 0044). */
     ussd: Section.optional(),
+    sms: Section.optional(),
     /** Names of the secrets this environment needs, for example `login_pin`. Never the values. */
     secrets: z
       .array(z.string().regex(SECRET_NAME, 'secret names use lowercase letters, digits and underscores, for example login_pin'))
       .max(200)
       .optional(),
   },
-  { message: 'An environment has env, data, databases, web, ussd and secrets sections only' },
+  { message: 'An environment has env, data, databases, web, ussd, sms and secrets sections only' },
 );
 export type EnvironmentBody = z.infer<typeof EnvironmentBody>;
 
 /** The sections stored in `environments.config`. */
-export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd'>;
+export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd' | 'sms'>;
 
 export const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 
@@ -53,6 +54,9 @@ const SECRET_WORDS = new Set([
   'privatekey',
   'accesskey',
 ]);
+
+/** Keys whose value names a secret (passwordSecret: core_db_password), checked as a name instead of a value. */
+const SECRET_NAME_KEYS = new Set(['passwordSecret', 'tokenSecret']);
 
 const SECRET_VALUES: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
@@ -121,6 +125,8 @@ function scan(value: unknown, path: string[], key: string, out: FieldIssue[]): v
       return;
     }
   }
+  // Keys such as sms.tokenSecret hold the name of a secret, not its value.
+  if (SECRET_NAME_KEYS.has(key) && typeof value === 'string' && /^[a-z0-9_]+$/.test(value)) return;
   const filled = (typeof value === 'string' && value.length > 0) || typeof value === 'number';
   if (filled && isSecretKey(key)) {
     out.push({ field, message: `${field} looks like a secret value. ${advice(suggestSecretName(key))}` });
@@ -130,7 +136,7 @@ function scan(value: unknown, path: string[], key: string, out: FieldIssue[]): v
 /** Every place where the environment holds a secret value instead of a secret name. */
 export function findSecretValues(body: EnvironmentConfig): FieldIssue[] {
   const out: FieldIssue[] = [];
-  for (const section of ['env', 'data', 'web', 'ussd'] as const) {
+  for (const section of ['env', 'data', 'web', 'ussd', 'sms'] as const) {
     const content = body[section];
     if (content) scan(content, [section], section, out);
   }
@@ -169,7 +175,7 @@ export type EnvironmentCheck =
  */
 export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
   const config: EnvironmentConfig = {};
-  for (const section of ['env', 'data', 'databases', 'web', 'ussd'] as const) {
+  for (const section of ['env', 'data', 'databases', 'web', 'ussd', 'sms'] as const) {
     const content = body[section];
     if (content !== undefined) config[section] = content;
   }
@@ -194,9 +200,16 @@ export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
   } catch (e) {
     issues.push({ field: 'ussd', message: (e as Error).message });
   }
+  let sms: SmsConfig | undefined;
+  try {
+    sms = parseSmsConfig(config.sms);
+  } catch (e) {
+    issues.push({ field: 'sms', message: (e as Error).message });
+  }
   if (issues.length > 0) return { ok: false, code: 'invalid_environment', issues };
 
   const names = new Set(body.secrets ?? []);
   for (const settings of Object.values(databases)) if (settings.passwordSecret) names.add(settings.passwordSecret);
+  if (sms?.tokenSecret) names.add(sms.tokenSecret);
   return { ok: true, value: { config, secretNames: [...names].sort() } };
 }

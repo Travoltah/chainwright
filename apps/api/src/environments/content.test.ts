@@ -110,4 +110,21 @@ describe('checkEnvironment', () => {
     assert.equal(secret.code, 'secret_value');
     assert.equal(secret.issues[0]?.field, 'ussd.gatewayToken');
   });
+
+  it('keeps an sms: section, checks it like --env-file, and adds its token secret to the secret names', () => {
+    const sms = { inbox: 'http://telco-sim:8072', tokenSecret: 'telco_sim_token' };
+    const kept = checkEnvironment({ sms, secrets: ['demo_pin'] });
+    assert.ok(kept.ok);
+    assert.deepEqual(kept.value.config, { sms });
+    assert.deepEqual(kept.value.secretNames, ['demo_pin', 'telco_sim_token']);
+
+    const invalid = checkEnvironment({ sms: { inbox: 'telco-sim' } });
+    assert.ok(!invalid.ok);
+    assert.equal(invalid.issues[0]?.field, 'sms');
+    assert.match(invalid.issues[0]?.message ?? '', /^sms\.inbox: /);
+
+    const secret = checkEnvironment({ sms: { ...sms, token: 'abc123' } });
+    assert.ok(!secret.ok);
+    assert.equal(secret.code, 'secret_value');
+  });
 });
