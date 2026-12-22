@@ -440,8 +440,11 @@ Goal: reusable test data that parallel runs don't trip over.
   while the flow runs and released after teardown.
   *Done when:* the 11.4b test passes in Temporal mode too.
 - [ ] **11.5 Data in the studio.** Pages for data sets and pools: rows, leases held and by which run, and a
-  manual release; **Run again with the same values** (the seed) on the run page.
+  manual release. The API lists a pool's leases and releases one.
   *Done when:* the studio e2e test creates a pool and sees a running test's lease.
+- [ ] **11.5b Run again with the same values.** A button on the run page that starts the run again with the same
+  selection and seed, so generated values repeat.
+  *Done when:* the studio e2e test reruns a run with generators and both runs show the same seed.
 
 ### M12 Self-healing and the Triage agent
 
