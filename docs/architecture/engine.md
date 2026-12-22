@@ -167,6 +167,15 @@ built in milestone M2. The engine's part is the step API above; everything else 
   No flow starts after the first failed flow with `failFast` (running ones finish), and then it calls `finishRun`, which rebuilds the suite result from the stored steps
   and stores the run's status, summary and JUnit report. A cancellation reaches the running child, which still
   runs its cleanup; the run ends `cancelled`.
+- **Pools (slice 11.4c, ADR 0047).** A pool flow is stored as `take` flow runs with no row yet; each `run_flows` row
+  keeps the pool (`pool`: name, wait, every row, which run of how many). `planFlow` reports the pool, and `flowRun`
+  calls `leaseRow` before the first step: it leases a free row (`leaseFlowRunRow` in `packages/runs`) and stores the
+  lease id, row number, label and data on the flow run in one transaction, so a repeated call returns the same
+  lease. While every row is held the workflow waits in a durable timer and asks again every 15 seconds, up to the
+  flow's `wait`; then `failPoolWait` stores the flow run as failed with row 0 and the message naming the holders,
+  and no step runs. While the flow runs, a workflow timer renews the lease every minute (also during cleanup after
+  a cancellation); after teardown and `endRun` the lease is released. `finishRun` frees any lease a flow run of the
+  run still holds. A cancellation while waiting ends the flow run without a row.
 - **Durable waits (slice 2.6).** `runStep` calls the engine with `durableRetries`. When an attempt fails and the
   step retries after a delay, the activity stores only the new state (the attempts so far; no `run_steps` row
   yet) and reports `retryInMs`. The workflow waits in a durable timer (`sleep`) and calls `runStep` again with
@@ -339,7 +348,8 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
   `options.leaser`) and gives it to every entry with `pool`, holder = the entry's file, so parallel flows never
   hold the same row. `cw run` uses it; separate processes do not coordinate.
 - The control plane passes `PostgresPoolLeaser` (`packages/runs`), which leases in the `pool_leases` table; see
-  [Data sets](control-plane.md#data-sets-built-in-slice-113b-adr-0047).
+  [Data sets](control-plane.md#data-sets-built-in-slice-113b-adr-0047). Runs in Temporal lease in the same table,
+  from the `flowRun` workflow (see Pools under Orchestrated runs above).
 
 ## Suites
 

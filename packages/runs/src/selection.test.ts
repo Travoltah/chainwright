@@ -4,7 +4,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { withoutPools } from './data-sets.js';
 import { prepareRun } from './selection.js';
 
 let root = '';
@@ -44,10 +43,6 @@ describe('prepareRun', () => {
       assert.deepEqual(prepared.entries.map((e) => [e.file, e.rows]), [['plain.flow.yaml', undefined], ['pool.flow.yaml', undefined]]);
       assert.deepEqual(prepared.problems, []);
       await assert.rejects(prepareRun({ paths: ['pool.flow.yaml'], row: 1 }, dir, dir, 'p'), /row does not apply to pool\.flow\.yaml: it leases whichever row of the pool "agents" is free/);
-      // Executors that cannot lease (Temporal, until 11.4c) list pool flows as problems.
-      const without = withoutPools(prepared);
-      assert.deepEqual(without.entries.map((e) => e.file), ['plain.flow.yaml']);
-      assert.match(without.problems[0]?.message ?? '', /runs through Temporal cannot lease rows from a pool yet/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

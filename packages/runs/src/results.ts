@@ -13,8 +13,8 @@ import {
   type SuiteFlowResult,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import type { Flow } from '@chainwright/flow-schema';
-import type { Db, RunStep } from '@chainwright/store';
+import { poolRowKey, type DataRow, type Flow } from '@chainwright/flow-schema';
+import type { Db, RunFlow, RunFlowPool, RunStep } from '@chainwright/store';
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '@chainwright/store';
 import { fileContentType, withoutStorage } from './artifacts.js';
@@ -171,29 +171,39 @@ export async function storedSuite(db: Db, runId: string, name: string, problems:
 
   const flows: SuiteFlowResult[] = [];
   const notRun: string[] = [];
-  // Rows of one flow are consecutive flow runs with the same file.
+  // Rows of one flow are consecutive flow runs with the same file; so are the runs of a pool flow (ADR 0047).
+  const hasRows = (f: RunFlow | undefined): boolean => f !== undefined && (f.row_number !== null || f.pool !== null);
   for (let i = 0; i < flowRuns.length; ) {
     const first = flowRuns[i];
     if (!first) break;
     const group = [first];
-    while (first.row_number !== null && flowRuns[i + group.length]?.file === first.file && flowRuns[i + group.length]?.row_number !== null) {
+    while (hasRows(first) && flowRuns[i + group.length]?.file === first.file && hasRows(flowRuns[i + group.length])) {
       const next = flowRuns[i + group.length];
       if (!next) break;
       group.push(next);
     }
     i += group.length;
     const flow = first.flow as unknown as Flow;
-    const ran = group.filter((g) => steps.some((s) => s.run_flow_id === g.id));
+    // A pool run that got no row ran no step but has a result: its error.
+    const ran = group.filter((g) => g.error !== null || steps.some((s) => s.run_flow_id === g.id));
     if (ran.length === 0) {
       notRun.push(first.file);
       continue;
     }
     const resultOf = (id: string): RunResult => flowResult(flow, steps.filter((s) => s.run_flow_id === id).map(storedStep), startedAt);
-    if (first.row_number === null) {
+    if (!hasRows(first)) {
       const result = resultOf(first.id);
       flows.push({ file: first.file, flowId: flow.id, flowName: flow.flow, status: result.status, durationMs: result.durationMs, result });
     } else {
-      const rows = ran.map((g) => ({ row: g.row_number ?? 0, label: g.row_label ?? `row ${g.row_number}`, result: resultOf(g.id) }));
+      const rows = ran.map((g) => {
+        const row = g.row_number ?? 0;
+        const result: RunResult =
+          g.error !== null ? { flowId: flow.id, flowName: flow.flow, status: 'failed', startedAt, durationMs: 0, steps: [], error: g.error } : resultOf(g.id);
+        const pool = g.pool as RunFlowPool | null;
+        // The pool row the run leased (ADR 0047).
+        const lease = pool && row > 0 ? { lease: { pool: pool.name, key: poolRowKey((g.row_data ?? {}) as DataRow, row - 1) } } : {};
+        return { row, label: g.row_label ?? `row ${row}`, result, ...lease };
+      });
       const dataset: DatasetRunResult = {
         flowId: flow.id,
         flowName: flow.flow,

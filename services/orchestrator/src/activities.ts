@@ -21,8 +21,20 @@ import {
   type StepResult,
 } from '@chainwright/engine';
 import { dataSecretNames, parseDuration, type Flow } from '@chainwright/flow-schema';
-import { finishStoredRun, notifyRun, recordingRow, stepRow, storeEvidence, type ArtifactStore } from '@chainwright/runs';
-import type { Db, FlowRunStatus } from '@chainwright/store';
+import {
+  failPoolWait,
+  finishStoredRun,
+  leaseFlowRunRow,
+  notifyRun,
+  recordingRow,
+  releaseLease,
+  releaseRunLeases,
+  renewLease,
+  stepRow,
+  storeEvidence,
+  type ArtifactStore,
+} from '@chainwright/runs';
+import type { Db, FlowRunStatus, RunFlowPool } from '@chainwright/store';
 import { sql } from 'kysely';
 import { AdapterPool } from './pool.js';
 import { failRun, startScheduledRun } from './scheduled.js';
@@ -75,6 +87,7 @@ interface LoadedFlowRun {
   rowLabel: string | null;
   rowData: Record<string, unknown> | null;
   file: string;
+  pool: RunFlowPool | null;
 }
 
 async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
@@ -89,6 +102,7 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
       'run_flows.row_number',
       'run_flows.row_label',
       'run_flows.row_data',
+      'run_flows.pool',
       'runs.environment_config',
       'runs.secret_names',
     ])
@@ -105,6 +119,7 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
     rowLabel: row.row_label,
     rowData: row.row_data,
     file: row.file,
+    pool: row.pool as RunFlowPool | null,
   };
 }
 
@@ -122,7 +137,7 @@ export function createActivities(deps: ActivityDeps): Activities {
 
   return {
     async planFlow(runFlowId: string): Promise<FlowPlan> {
-      const { flow } = await loadFlowRun(db, runFlowId);
+      const { flow, pool } = await loadFlowRun(db, runFlowId);
       return {
         runFlowId,
         flowId: flow.id,
@@ -131,7 +146,27 @@ export function createActivities(deps: ActivityDeps): Activities {
           channel: step.channel,
           budgetMs: stepTimeBudget(step, undefined, { durableRetries: true }),
         })),
+        ...(pool ? { pool: { name: pool.name, waitMs: pool.waitMs } } : {}),
       };
+    },
+
+    async leaseRow(runFlowId: string) {
+      const lease = await leaseFlowRunRow(db, runFlowId);
+      return lease ? { leaseId: lease.leaseId } : {};
+    },
+
+    async renewLease(leaseId: string) {
+      return await renewLease(db, leaseId);
+    },
+
+    async releaseLease(leaseId: string) {
+      await releaseLease(db, leaseId);
+    },
+
+    async failPoolWait(runFlowId: string): Promise<FlowRunOutput> {
+      await failPoolWait(db, runFlowId);
+      const { flow } = await loadFlowRun(db, runFlowId);
+      return { runFlowId, flowId: flow.id, status: 'failed', steps: 0 };
     },
 
     async runStep(input: StepInput): Promise<StepReport> {
@@ -360,7 +395,10 @@ export function createActivities(deps: ActivityDeps): Activities {
     },
 
     async finishRun(input) {
-      return await finishStoredRun(db, input);
+      const output = await finishStoredRun(db, input);
+      // Leases a flow run could not release itself (it failed, or a lease came back after a cancellation).
+      await releaseRunLeases(db, [input.runId]);
+      return output;
     },
 
     async startScheduledRun(input) {

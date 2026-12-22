@@ -6,8 +6,9 @@
  */
 import { LeaseCancelled, PoolWaitError, poolWaitMessage, type LeaseRequest, type PoolLease, type PoolLeaser } from '@chainwright/engine';
 import { poolRowKey, rowLabel, type DataRow } from '@chainwright/flow-schema';
-import type { Db } from '@chainwright/store';
+import type { Db, RunFlowPool } from '@chainwright/store';
 import { sql } from 'kysely';
+import { notifyRun } from './results.js';
 
 /** How long a lease lasts without being renewed. */
 export const LEASE_MS = 5 * 60_000;
@@ -167,4 +168,83 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
     const timer = setTimeout(done, ms);
     signal?.addEventListener('abort', done, { once: true });
   });
+}
+
+/**
+ * Leases a row for one flow run of a pool flow in Temporal (build plan 11.4c): the lease and the leased row are stored
+ * on the flow run in one transaction, so calling it again (a retried activity) returns the lease it already holds.
+ * Returns undefined when every row of the pool is held.
+ */
+export async function leaseFlowRunRow(db: Db, runFlowId: string, leaseMs = LEASE_MS): Promise<{ leaseId: string; row: number } | undefined> {
+  return await db.transaction().execute(async (trx) => {
+    const flowRun = await trx
+      .selectFrom('run_flows')
+      .innerJoin('runs', 'runs.id', 'run_flows.run_id')
+      .select(['run_flows.run_id', 'run_flows.file', 'run_flows.pool', 'run_flows.lease_id', 'run_flows.row_number', 'run_flows.state', 'runs.project_id'])
+      .where('run_flows.id', '=', runFlowId)
+      .forUpdate('run_flows')
+      .executeTakeFirst();
+    if (!flowRun?.pool) throw new Error(`Flow run ${runFlowId} does not lease from a pool. It may have been deleted with its project.`);
+    if (flowRun.lease_id !== null) return { leaseId: flowRun.lease_id, row: flowRun.row_number ?? 0 };
+    const pool = flowRun.pool as RunFlowPool;
+    const rows = pool.rows as DataRow[];
+    const got = await tryLease(trx, { projectId: flowRun.project_id, runId: flowRun.run_id, pool: pool.name, rows, holder: flowRun.file, leaseMs });
+    if (!got) return undefined;
+    const data = rows[got.index] as DataRow;
+    const row = got.index + 1;
+    await trx
+      .updateTable('run_flows')
+      .set({
+        lease_id: got.id,
+        row_number: row,
+        row_label: rowLabel(data, got.index),
+        row_data: JSON.stringify(data),
+        // Generated values depend on the row (ADR 0047), so the starting state gets the leased row.
+        state: JSON.stringify({ ...flowRun.state, row }),
+        updated_at: sql<Date>`now()`,
+      })
+      .where('id', '=', runFlowId)
+      .execute();
+    return { leaseId: got.id, row };
+  });
+}
+
+/** Keeps a lease for another `leaseMs`. False when it is gone (released, or expired and taken over). */
+export async function renewLease(db: Db, leaseId: string, leaseMs = LEASE_MS): Promise<boolean> {
+  const renewed = await db.updateTable('pool_leases').set({ expires_at: after(leaseMs) }).where('id', '=', leaseId).executeTakeFirst();
+  return Number(renewed.numUpdatedRows) > 0;
+}
+
+/** Frees one lease. Freeing a lease that is already gone does nothing. */
+export async function releaseLease(db: Db, leaseId: string): Promise<void> {
+  await db.deleteFrom('pool_leases').where('id', '=', leaseId).execute();
+}
+
+/**
+ * Ends a flow run of a pool flow that found no free row within `wait`: it ran no step, and its error names who holds
+ * the rows, as in-process runs do (row 0, "Run 2 of 3: no free row in the pool ...").
+ */
+export async function failPoolWait(db: Db, runFlowId: string): Promise<void> {
+  const flowRun = await db
+    .selectFrom('run_flows')
+    .innerJoin('runs', 'runs.id', 'run_flows.run_id')
+    .select(['run_flows.run_id', 'run_flows.pool', 'runs.project_id'])
+    .where('run_flows.id', '=', runFlowId)
+    .executeTakeFirst();
+  if (!flowRun?.pool) throw new Error(`Flow run ${runFlowId} does not lease from a pool. It may have been deleted with its project.`);
+  const pool = flowRun.pool as RunFlowPool;
+  const message = poolWaitMessage(pool.name, pool.waitMs, await poolHolders(db, flowRun.project_id, pool.name));
+  await db
+    .updateTable('run_flows')
+    .set({
+      row_number: 0,
+      row_label: `Run ${pool.run} of ${pool.of}: no free row in the pool "${pool.name}"`,
+      error: message,
+      status: 'failed',
+      finished_at: sql<Date>`now()`,
+      updated_at: sql<Date>`now()`,
+    })
+    .where('id', '=', runFlowId)
+    .execute();
+  await notifyRun(db, flowRun.run_id);
 }

@@ -255,4 +255,5 @@ steps:
 commands started at the same time do not know about each other's leases. Runs through the API lease in the
 control plane's database instead, so every run shares one set of leases: upload the pool as a data set
 (`PUT /v1/projects/<project>/data-sets/agents`, see [the control plane](../architecture/control-plane.md#data-sets-built-in-slice-113b-adr-0047)) and start runs as
-usual. Runs through Temporal and schedules cannot lease yet (build plan 11.4c) and list pool flows as problems.
+usual. This works the same whether the API runs flows in-process or in Temporal workers, and for scheduled
+runs; in Temporal a run waiting for a free row looks again every 15 seconds and holds no worker while it waits.

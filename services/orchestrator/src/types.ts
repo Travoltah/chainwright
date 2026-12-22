@@ -59,6 +59,13 @@ export interface FlowPlan {
   runFlowId: string;
   flowId: string;
   steps: PlannedStep[];
+  /** A run of a pool flow (ADR 0047): it leases a row before its first step, waiting up to `waitMs` for one. */
+  pool?: { name: string; waitMs: number };
+}
+
+/** What leaseRow did: the lease the flow run now holds, or nothing when every row of the pool is held. */
+export interface LeaseOutcome {
+  leaseId?: string;
 }
 
 export interface StepInput {
@@ -121,6 +128,13 @@ export interface FlowActivities {
   /** Ends a run that has not finished in `error` with this reason (a problem in Chainwright, not in the flows). */
   failRun(input: { runId: string; reason: string }): Promise<void>;
   planFlow(runFlowId: string): Promise<FlowPlan>;
+  /** Leases a free row of the flow run's pool and stores it on the flow run. Calling it again returns the same lease. */
+  leaseRow(runFlowId: string): Promise<LeaseOutcome>;
+  /** Keeps the lease for another 5 minutes. False when it is gone. */
+  renewLease(leaseId: string): Promise<boolean>;
+  releaseLease(leaseId: string): Promise<void>;
+  /** Ends a flow run that found no free pool row within its wait, with a message naming who holds the rows. */
+  failPoolWait(runFlowId: string): Promise<FlowRunOutput>;
   finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput>;
   /** Stores the run's status, summary and JUnit report from its stored steps. */
   finishRun(input: { runId: string; name: string; problems: RunProblem[]; cancelled: boolean }): Promise<SuiteRunOutput>;

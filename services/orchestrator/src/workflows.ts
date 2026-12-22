@@ -7,6 +7,7 @@ import {
   ActivityFailure,
   CancellationScope,
   ChildWorkflowCancellationType,
+  condition,
   executeChild,
   isCancellation,
   proxyActivities,
@@ -19,6 +20,7 @@ import {
   QUEUES,
   queueForChannel,
   type FlowActivities,
+  type FlowPlan,
   type FlowRunInput,
   type FlowRunOutput,
   type ScheduledRunInput,
@@ -35,6 +37,10 @@ const MARGIN_MS = 60_000;
 const BROWSER_OWNER_WAIT_MS = 60_000;
 /** How long a step waits for any worker on its queue before it ends in error naming the queue. */
 const QUEUE_WAIT_MS = 10 * 60_000;
+/** How often a run of a pool flow looks for a free row while every row is held (ADR 0047). */
+const POOL_POLL_MS = 15_000;
+/** How often a held pool lease is renewed; a lease lasts 5 minutes without renewal. */
+const LEASE_RENEW_MS = 60_000;
 
 const flows = proxyActivities<FlowActivities>({
   taskQueue: QUEUES.flows,
@@ -46,12 +52,74 @@ function isScheduleToStartTimeout(e: unknown): boolean {
   return e instanceof ActivityFailure && e.cause instanceof TimeoutFailure && e.cause.timeoutType === 'SCHEDULE_TO_START';
 }
 
-/** Runs one flow (or one data row) one activity per step. The workflow id is chosen by the caller. */
+/**
+ * Leases a row for a run of a pool flow (ADR 0047). While every row is held it waits on a durable timer, looking
+ * again every 15 seconds, up to the flow's `wait`. Returns the lease id, or the flow run's output when no row came
+ * free in time (it then ran no step). A cancellation while waiting ends the flow run without a row.
+ */
+async function leaseRow(runFlowId: string, waitMs: number): Promise<string | FlowRunOutput> {
+  const deadline = Date.now() + waitMs;
+  try {
+    for (;;) {
+      const outcome = await flows.leaseRow(runFlowId);
+      if (outcome.leaseId !== undefined) return outcome.leaseId;
+      const left = deadline - Date.now();
+      if (left <= 0) return await flows.failPoolWait(runFlowId);
+      await sleep(Math.min(POOL_POLL_MS, left));
+    }
+  } catch (e) {
+    if (!isCancellation(e)) throw e;
+    await CancellationScope.nonCancellable(() => flows.finishFlow({ runFlowId, cancelled: true }));
+    throw e;
+  }
+}
+
+/**
+ * Renews the lease every minute until the returned function is called, which stops renewing and frees the lease.
+ * Renewing goes on after a cancellation, since teardown steps still use the row.
+ */
+function holdLease(leaseId: string): () => Promise<void> {
+  let held = true;
+  const renewing = CancellationScope.nonCancellable(async () => {
+    while (!(await condition(() => !held, LEASE_RENEW_MS))) {
+      try {
+        await flows.renewLease(leaseId);
+      } catch {
+        // Tried again at the next renewal; the lease lasts 5 minutes.
+      }
+    }
+  });
+  return async () => {
+    held = false;
+    await CancellationScope.nonCancellable(async () => {
+      await renewing;
+      await flows.releaseLease(leaseId);
+    });
+  };
+}
+
+/**
+ * Runs one flow (or one data row) one activity per step. The workflow id is chosen by the caller. A run of a pool
+ * flow first leases its row, holds it while its steps run, and frees it after teardown.
+ */
 export async function flowRun(input: FlowRunInput): Promise<FlowRunOutput> {
+  const plan = await flows.planFlow(input.runFlowId);
+  if (!plan.pool) return await runPlannedFlow(input, plan);
+  const leased = await leaseRow(input.runFlowId, plan.pool.waitMs);
+  if (typeof leased !== 'string') return leased;
+  const release = holdLease(leased);
+  try {
+    return await runPlannedFlow(input, plan);
+  } finally {
+    await release();
+  }
+}
+
+/** Runs the planned steps of one flow run, then its cleanup. */
+async function runPlannedFlow(input: FlowRunInput, plan: FlowPlan): Promise<FlowRunOutput> {
   const { runFlowId } = input;
   const heartbeatTimeout = input.heartbeatTimeoutMs ?? 30_000;
   const queueWait = input.queueWaitMs ?? QUEUE_WAIT_MS;
-  const plan = await flows.planFlow(runFlowId);
 
   /** `waitMs`: how long the step may wait for a worker on the queue (unlimited when left out). */
   const steps = (taskQueue: string, budgetMs: number, waitMs?: number): StepActivities =>

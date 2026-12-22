@@ -1,7 +1,7 @@
 /**
- * Pools through the API (build plan 11.4b, ADR 0047): runs lease rows of a stored data set in Postgres, so two runs
- * never use the same row at the same time. Skipped unless CW_TEST_PG_HOST is set. In-process runs lease; Temporal
- * runs list pool flows as problems until 11.4c.
+ * Pools through the API (build plans 11.4b and 11.4c, ADR 0047): runs lease rows of a stored data set in Postgres, so
+ * two runs never use the same row at the same time, whether they run in-process or in Temporal. Skipped unless
+ * CW_TEST_PG_HOST is set; Temporal mode also needs CW_TEST_TEMPORAL=1.
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -10,7 +10,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { tryLease } from '@chainwright/runs';
+import { toJUnitXml, type SuiteEntry } from '@chainwright/engine';
+import type { Flow } from '@chainwright/flow-schema';
+import { failPoolWait, leaseFlowRunRow, releaseLease, renewLease, snapshotSuite, storedSuite, summarise, tryLease } from '@chainwright/runs';
 import { sql } from 'kysely';
 import { markInterruptedRuns } from '../runs/executor.js';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
@@ -52,7 +54,8 @@ for (const mode of RUN_MODES) describe(`pools (integration, ${mode})`, { skip: p
 
     root = await mkdtemp(join(tmpdir(), 'cw-api-pools-'));
     await mkdir(join(root, 'team'));
-    await writeFile(join(root, 'team', 'slow.flow.yaml'), flow('slow', 400));
+    // Long enough that a run in Temporal starts and asks for the row while the slow run holds it.
+    await writeFile(join(root, 'team', 'slow.flow.yaml'), flow('slow', 1500));
     await writeFile(join(root, 'team', 'impatient.flow.yaml'), flow('impatient', 0, '{ pool: agents, wait: 100ms }'));
     api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root });
     await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'team', name: 'Team', flowsPath: 'team' } });
@@ -70,7 +73,8 @@ for (const mode of RUN_MODES) describe(`pools (integration, ${mode})`, { skip: p
 
   async function finished(id: string): Promise<RunDetail> {
     let run = (await api.call('GET', `/v1/runs/${id}`, { token: OWNER })).body as RunDetail;
-    for (let i = 0; i < 400 && ['queued', 'running'].includes(run.status); i++) {
+    // A run in Temporal waiting for a row looks again every 15 seconds.
+    for (let i = 0; i < 1200 && ['queued', 'running'].includes(run.status); i++) {
       await new Promise((r) => setTimeout(r, 50));
       run = (await api.call('GET', `/v1/runs/${id}`, { token: OWNER })).body as RunDetail;
     }
@@ -82,15 +86,6 @@ for (const mode of RUN_MODES) describe(`pools (integration, ${mode})`, { skip: p
     assert.equal(started.status, 202, JSON.stringify(started.body));
     return (started.body as RunView).id;
   };
-
-  if (mode === 'temporal') {
-    it('lists pool flows as problems, since Temporal runs do not lease yet', async () => {
-      const run = await finished(await start(['slow.flow.yaml']));
-      assert.equal(run.status, 'failed');
-      assert.match(JSON.stringify(run.summary), /runs through Temporal cannot lease rows from a pool yet/);
-    });
-    return;
-  }
 
   it('runs two parallel runs on a one-row pool one after the other, never together', async () => {
     mostBusy = 0;
@@ -108,7 +103,7 @@ for (const mode of RUN_MODES) describe(`pools (integration, ${mode})`, { skip: p
   it('fails a run that waits longer than wait, naming the run that holds the row', async () => {
     const holder = await start(['slow.flow.yaml']);
     // Let the slow run take the row first.
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 500; i++) {
       if ((await api.db.selectFrom('pool_leases').select('id').execute()).length > 0) break;
       await new Promise((r) => setTimeout(r, 20));
     }
@@ -150,4 +145,39 @@ for (const mode of RUN_MODES) describe(`pools (integration, ${mode})`, { skip: p
     assert.equal(await markInterruptedRuns(api.db), 1);
     assert.deepEqual(await api.db.selectFrom('pool_leases').selectAll().execute(), []);
   });
+
+  if (mode === 'in-process') {
+    it('leases rows for flow runs in Temporal, once each, and stores the run that got none', async () => {
+      const project = await api.db.selectFrom('projects').select('id').where('slug', '=', 'team').executeTakeFirstOrThrow();
+      const runId = await start(['nobody.flow.yaml']);
+      await finished(runId);
+      await api.db.deleteFrom('run_flows').where('run_id', '=', runId).execute();
+      const poolFlow = { flow: 'Pool t', id: 'test.pool.t', data: { pool: 'agents' }, steps: [] } as unknown as Flow;
+      const entry: SuiteEntry = { file: 't.flow.yaml', flow: poolFlow, rows: [{ _key: 'A7', _label: 'Agent 7' }], pool: { name: 'agents', take: 2, waitMs: 100 } };
+      const [ids] = await snapshotSuite(api.db, runId, [entry], 'seed-1');
+      assert.equal(ids?.length, 2, 'one flow run per take');
+      const [first, second] = ids as [string, string];
+
+      const lease = await leaseFlowRunRow(api.db, first);
+      assert.deepEqual(await leaseFlowRunRow(api.db, first), lease, 'asking again returns the same lease');
+      assert.equal(await leaseFlowRunRow(api.db, second), undefined, 'the only row is held');
+      const stored = await api.db.selectFrom('run_flows').selectAll().where('id', '=', first).executeTakeFirstOrThrow();
+      assert.equal(stored.row_number, 1);
+      assert.equal(stored.row_label, 'Agent 7');
+      assert.equal((stored.state as { row: number }).row, 1, 'generated values use the leased row');
+      assert.ok(lease && (await renewLease(api.db, lease.leaseId)));
+
+      await failPoolWait(api.db, second);
+      const suite = await storedSuite(api.db, runId, 'r', []);
+      // The first flow run ran no step yet, so only the one that got no row is listed.
+      const rows = (summarise(suite)['flows'] as { rows: { row: number; label: string; status: string; error?: string }[] }[])[0]?.rows ?? [];
+      assert.deepEqual(rows.map((r) => [r.row, r.label, r.status]), [[0, 'Run 2 of 2: no free row in the pool "agents"', 'failed']]);
+      assert.equal(rows[0]?.error, `No row of the pool "agents" came free within 100ms. Its rows are held by t.flow.yaml (run ${runId.slice(0, 8)}). Add rows to the pool, raise wait, or run fewer flows or rows at the same time.`);
+      assert.match(toJUnitXml(suite), /<error message="No row of the pool/);
+
+      await releaseLease(api.db, lease?.leaseId ?? '');
+      assert.equal(await renewLease(api.db, lease?.leaseId ?? ''), false, 'a released lease is gone');
+      assert.deepEqual(await api.db.selectFrom('pool_leases').selectAll().execute(), []);
+    });
+  }
 });

@@ -191,6 +191,24 @@ export interface RunFlowsTable {
   status: FlowRunStatus | null;
   updated_at: UpdatedAt;
   finished_at: Timestamp | null;
+  /** For a run of a pool flow (ADR 0047): the pool it leases a row from. The row columns are set once it has one. */
+  pool: JSONColumnType<RunFlowPool> | null;
+  /** The pool lease this flow run holds while it runs. */
+  lease_id: string | null;
+  /** Why the flow run ran no step, such as no free pool row within `wait`. */
+  error: string | null;
+}
+
+/** The pool of a pool flow's run, as it was when the run started (ADR 0047). */
+export interface RunFlowPool {
+  name: string;
+  /** How long the run waits for a free row, in milliseconds. */
+  waitMs: number;
+  /** Every row of the pool. */
+  rows: Record<string, unknown>[];
+  /** Which of the flow's runs this is, and how many there are (`take`). */
+  run: number;
+  of: number;
 }
 
 export interface RunStepsTable {

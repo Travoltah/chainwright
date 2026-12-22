@@ -188,8 +188,8 @@ run starts, from `cw run`, the studio, the API, schedules and pull request check
   `cw run` processes do not coordinate. `--row` does not apply to pools, and `--data` replaces the pool with its
   own rows.
 - Runs through the API lease rows of the project's stored data set in Postgres, shared by every run: 5-minute
-  leases renewed every minute, so a crashed run's rows come free. `row` is refused for pool flows. Runs through
-  Temporal and schedules list pool flows as problems until build plan 11.4c.
+  leases renewed every minute, so a crashed run's rows come free. `row` is refused for pool flows. Runs in
+  Temporal and scheduled runs lease the same way; while waiting they look for a free row every 15 seconds.
 - Secret references work in pools as in data sets.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.

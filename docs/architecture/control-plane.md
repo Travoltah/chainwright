@@ -217,8 +217,12 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Authorizati
   step, its message naming the pool and the flow files and runs holding its rows. At startup, the in-process API
   frees the leases of runs it marks as interrupted. The run summary's rows carry `lease: { pool, key }` (or
   `error` for a run that got no row); `row` is refused for pool flows (`400`).
-- Runs through Temporal and schedules do not lease yet (build plan 11.4c): their pool flows are listed as problems
-  and the rest of the run goes on.
+- Runs through Temporal and schedules lease in the same table (build plan 11.4c). The snapshot holds `take` flow
+  runs per pool flow, each with the pool's rows and no row yet; the `flowRun` workflow leases a row in an activity
+  before the first step, stores it on the flow run, renews the lease every minute from a workflow timer and
+  releases it after teardown. While no row is free it waits on a durable timer that looks again every 15 seconds,
+  so waiting holds no worker; after `wait` the flow run fails the same way as in-process. `finishRun` frees any
+  lease the run still holds. See [the engine](engine.md).
 
 ## Flow sources (built in slice 1.6)
 
@@ -602,7 +606,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_recordings` | `id`, `run_id`, `run_flow_id` (unique), `flow_id`, `flow_file`, `row_number`, `row_label`, `evidence` (jsonb), `created_at` | Browser videos and traces of one flow run or data row, as evidence entries with file keys; deleted with the run |
-| `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at` | One flow (or data row) of an orchestrated run. `state` holds no secret values |
+| `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at`, `pool` (jsonb: name, `waitMs`, rows, `run`, `of`), `lease_id`, `error` | One flow (or data row) of an orchestrated run. `state` holds no secret values. A run of a pool flow gets its row columns and `lease_id` when it leases a row, or `error` with row 0 when none came free (migration `0014_run_flow_pools`) |
 | `connector_outbox` | `id`, `connector`, `operation`, `idempotency_key` (unique per connector), `project_id`, `payload` (jsonb), `status`, `attempts`, `max_attempts`, `next_attempt_at`, `locked_until`, `last_error`, `result` (jsonb), timestamps, `delivered_at` | One write to an outside service. `status`: `pending`, `delivering`, `delivered`, `dead`. Written and delivered by `packages/connector-sdk`; deleted with its project |
 | `flow_drafts` | `id`, `project_id`, `actor`, `file` (unique together), `repo_owner`, `repo_name`, `base_branch`, `branch`, `pr_number`, `pr_url`, timestamps | A person's pull request for one flow file of a linked project (ADR 0031); replaced when that pull request is merged or closed and they save again; deleted with its project |
 | `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |

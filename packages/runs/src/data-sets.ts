@@ -100,18 +100,3 @@ export async function resolveDataSets(
   }
   return { entries, problems, dataSets };
 }
-
-/** Why a Temporal run cannot run a pool flow yet (build plan 11.4c). */
-export const POOLS_NOT_IN_TEMPORAL =
-  'runs through Temporal cannot lease rows from a pool yet. Run this flow with an API that runs flows in-process (CW_RUN_EXECUTOR=in-process) or with cw run.';
-
-/** The prepared run with its pool flows moved to problems, for executors that cannot lease pool rows. */
-export function withoutPools<T extends { entries: SuiteEntry[]; problems: SuiteProblem[] }>(prepared: T, message = POOLS_NOT_IN_TEMPORAL): T {
-  const pooled = prepared.entries.filter((e) => e.pool !== undefined || isDataPool(e.flow.data));
-  if (pooled.length === 0) return prepared;
-  return {
-    ...prepared,
-    entries: prepared.entries.filter((e) => !pooled.includes(e)),
-    problems: [...prepared.problems, ...pooled.map((e) => ({ file: e.file, message }))],
-  };
-}

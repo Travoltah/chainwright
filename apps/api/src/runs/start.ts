@@ -2,7 +2,7 @@
  * Starting a run: stores it with its selection and environment and hands it to the executor. Shared by
  * `POST /v1/projects/:projectId/runs` and pull request checks (slice 5.4), so both start runs the same way.
  */
-import { withDataSets, withoutPools, type RunRequest } from '@chainwright/runs';
+import { withDataSets, type RunRequest } from '@chainwright/runs';
 import type { Db } from '../db/database.js';
 import type { Project, Run } from '../db/types.js';
 import { findEnvironment } from '../environments/lookup.js';
@@ -41,9 +41,7 @@ export interface StartedRun {
 export async function startRun(db: Db, executor: RunExecutor, input: StartRun): Promise<StartedRun | undefined> {
   const environment = input.environment !== undefined ? await findEnvironment(db, input.project.id, input.project.slug, input.environment) : null;
   // Rows of stored data sets are copied in now, so the run keeps them whatever happens to the data set later.
-  const withRows = await withDataSets(await prepareRun(input.request, input.flows.folder, input.flows.root, input.project.slug), db, input.project);
-  // Only in-process runs lease pool rows so far; Temporal runs list pool flows as problems (build plan 11.4c).
-  const prepared = executor.inProcess ? withRows : withoutPools(withRows);
+  const prepared = await withDataSets(await prepareRun(input.request, input.flows.folder, input.flows.root, input.project.slug), db, input.project);
 
   const run = await db
     .insertInto('runs')
