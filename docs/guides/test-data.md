@@ -215,7 +215,8 @@ Seed 3f9a1c0b7e2d4a65: run again with --seed 3f9a1c0b7e2d4a65 for the same gener
 ```
 
 Run again with `--seed 3f9a1c0b7e2d4a65` to send exactly the same values, for example to reproduce a failure. Runs
-started through the API show the seed in `selection.seed` and take it as `seed`. The
+started through the API show the seed in `selection.seed` and take it as `seed`. In the studio, the run page shows
+the seed, and **Run again with the same values** starts the same tests with it ([the studio guide](studio.md#runs)). The
 [flow format reference](../reference/flow-format.md#generated-values-gen) lists every generator.
 
 ## Accounts that only one test uses at a time (pools)

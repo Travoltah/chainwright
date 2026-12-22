@@ -29,7 +29,7 @@ import {
   startedBy,
   defectText,
 } from '../lib/runs';
-import { cancelRun, startRun } from '../server/actions';
+import { cancelRun, rerunRun, startRun } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -95,6 +95,25 @@ export function RunForm({ project, environments, paths = [], tags = [], label, b
         <span key={m} className="err" role="alert">
           {m}
         </span>
+      ))}
+    </form>
+  );
+}
+
+/** Starts the run again with the same tests, environment and seed (build plan 11.5b). */
+function RerunRun({ project, runId }: { project: string; runId: string }) {
+  const [state, action] = useActionState(rerunRun, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="runId" value={runId} />
+      <Submit className="btn" busy="Starting…">
+        Run again with the same values
+      </Submit>
+      {state.errors?.general.map((m) => (
+        <p key={m} className="err" role="alert">
+          {m}
+        </p>
       ))}
     </form>
   );
@@ -252,7 +271,7 @@ function StepDetail({ step, recordings }: { step: RunStep; recordings: Evidence[
 }
 
 /** The run page: a timeline that updates live, the chosen step, and a summary. */
-export function RunView({ start, project, canCancel }: { start: RunDetail; project: string; canCancel: boolean }) {
+export function RunView({ start, project, canCancel, canRerun = false }: { start: RunDetail; project: string; canCancel: boolean; canRerun?: boolean }) {
   const router = useRouter();
   const [run, setRun] = useState(start);
   const [chosen, setChosen] = useState<number | null>(() => firstToShow(start));
@@ -409,6 +428,15 @@ export function RunView({ start, project, canCancel }: { start: RunDetail; proje
               </>
             ) : null}
           </div>
+          {run.selection.seed ? (
+            <div>
+              <dt>Seed</dt>
+              <dd className="mono" data-testid="seed">
+                {run.selection.seed}
+              </dd>
+              <dd className="hint">Generated values repeat in a run with the same seed.</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Duration</dt>
             <dd>{run.startedAt ? formatDuration(Math.max(0, duration)) : 'Not started'}</dd>
@@ -458,6 +486,7 @@ export function RunView({ start, project, canCancel }: { start: RunDetail; proje
             </a>
           ) : null}
           {!finished && canCancel ? <CancelRun project={project} runId={run.id} /> : null}
+          {finished && canRerun ? <RerunRun project={project} runId={run.id} /> : null}
         </div>
       </aside>
     </div>

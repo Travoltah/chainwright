@@ -2,7 +2,8 @@
  * The studio's end-to-end test (build plan 4.7, the M4 done-when): a business tester signs in with Keycloak,
  * creates an agent cash-out test in plain English, has the AI Author write its steps (answering its question),
  * runs it, reads the run and its evidence, and finds it on the dashboard, all without touching YAML. Then (build plan
- * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds.
+ * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds, and (11.5b) runs a test
+ * with generated values again with the same seed.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -327,6 +328,38 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     }
     assert.equal(done.status, 'passed', JSON.stringify(done.summary));
     assert.deepEqual(done.summary.flows[0].rows, [{ row: 1, label: 'Agent 7', status: 'passed', lease: { pool: 'agents', key: 'A7' } }]);
+    await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('runs a test with generated values again with the same values (build plan 11.5b)', async () => {
+    writeFileSync(
+      join(root, 'flows', 'new-customer.flow.yaml'),
+      ['flow: New customer', 'id: payments.new-customer', 'steps:', '  - id: register', '    channel: api', '    request: { url: "${env.coreApi}/echo/${gen.digits(6)}" }', '    assert: { status: 200 }', ''].join('\n'),
+    );
+    const { ctx, page: t } = await signIn('author');
+    await t.goto(`${STUDIO}/projects/payments/tests/new-customer.flow.yaml`);
+    await t.waitForSelector('.outline');
+    await t.selectOption('#run-env', 'staging');
+    await t.click('.runform button:has-text("Run this test")');
+    await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+    const first = t.url();
+    await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+    const seed = (await t.textContent('[data-testid="seed"]')).trim();
+    assert.match(seed, /^[A-Za-z0-9_-]+$/);
+
+    await t.click('button:has-text("Run again with the same values")');
+    await t.waitForURL(/\/runs\/[0-9a-f-]{36}\?rerunOf=/);
+    assert.notEqual(t.url().split('?')[0], first, 'a new run');
+    assert.match(await t.textContent('.notice'), /Started again with the same tests, environment and seed/);
+    await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+    assert.equal((await t.textContent('[data-testid="seed"]')).trim(), seed, 'both runs show the same seed');
+    await shot(t, '6-run-again');
+    assert.equal(standIns.state.echoed.length, 2);
+    assert.match(standIns.state.echoed[0], /^\d{6}$/);
+    assert.equal(standIns.state.echoed[1], standIns.state.echoed[0], 'the rerun sent the same generated value');
+    await t.locator('.notice a').click();
+    await t.waitForURL(first);
     await ctx.close();
     assert.deepEqual(pageErrors, []);
   });

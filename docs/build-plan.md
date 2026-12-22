@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.5b
-- **Last completed:** 11.5 Data in the studio
+- **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 12.1
+- **Last completed:** 11.5b Run again with the same values
 
 ### Waiting on you
 
@@ -442,7 +442,7 @@ Goal: reusable test data that parallel runs don't trip over.
 - [x] **11.5 Data in the studio.** Pages for data sets and pools: rows, leases held and by which run, and a
   manual release. The API lists a pool's leases and releases one.
   *Done when:* the studio e2e test creates a pool and sees a running test's lease.
-- [ ] **11.5b Run again with the same values.** A button on the run page that starts the run again with the same
+- [x] **11.5b Run again with the same values.** A button on the run page that starts the run again with the same
   selection and seed, so generated values repeat.
   *Done when:* the studio e2e test reruns a run with generators and both runs show the same seed.
 

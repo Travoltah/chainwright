@@ -8,7 +8,7 @@ import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type Fo
 import { checksBody, checksErrors, repositoryBody, repositoryErrors, type ChecksForm, type PullRequestRef } from '../lib/repository';
 import { authorBody, type AuthorRequest } from '../lib/editor';
 import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
-import { startRunBody } from '../lib/runs';
+import { rerunBody, startRunBody, type RunDetail } from '../lib/runs';
 import { dataSetBody } from '../lib/data-sets';
 import { callApi } from './studio';
 
@@ -239,6 +239,18 @@ export async function startRun(_prev: FormState, data: FormData): Promise<FormSt
   const res = await callApi<{ id?: string }>(`/v1/projects/${enc(project)}/runs`, back, { method: 'POST', body: built.body });
   if (res.status !== 202 && res.status !== 200) return { errors: errorsFromApi(res.status, res.body) };
   redirect(`/projects/${enc(project)}/runs/${enc(String(res.body.id))}`);
+}
+
+/** Starts a run again with the same tests, environment, options and seed, so generated values repeat (build plan 11.5b). */
+export async function rerunRun(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const runId = text(data, 'runId');
+  const here = `/projects/${enc(project)}/runs/${enc(runId)}`;
+  const run = await callApi<RunDetail>(`/v1/runs/${enc(runId)}`, here);
+  if (run.status !== 200) return { errors: errorsFromApi(run.status, run.body) };
+  const res = await callApi<{ id?: string }>(`/v1/projects/${enc(project)}/runs`, here, { method: 'POST', body: rerunBody(run.body) });
+  if (res.status !== 202 && res.status !== 200) return { errors: errorsFromApi(res.status, res.body) };
+  redirect(`/projects/${enc(project)}/runs/${enc(String(res.body.id))}?rerunOf=${enc(runId)}`);
 }
 
 export async function cancelRun(_prev: FormState, data: FormData): Promise<FormState> {

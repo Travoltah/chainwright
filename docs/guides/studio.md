@@ -217,12 +217,15 @@ Starting a run opens it. The run page updates live while the run goes on, with n
   with replies from secrets shown as `••••`. When the environment records web runs
   (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
   **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
-- **The summary**: the result, counts, environment, what ran, who started it and how long it took. While the run
-  goes on, Runners and above can **Cancel run** (the running step stops, cleanup steps still run, the rest are
-  skipped). When it has finished, **Download JUnit report**.
+- **The summary**: the result, counts, environment, what ran, who started it, the seed of its generated values and
+  how long it took. While the run goes on, Runners and above can **Cancel run** (the running step stops, cleanup
+  steps still run, the rest are skipped). When it has finished, **Download JUnit report**, and **Run again with the
+  same values**: a new run of the same tests in the same environment, with the same options and seed, so values
+  from `${gen.*}` repeat (for example to reproduce a failure). The new run reads the tests and data sets as they
+  are now, and links back to the run it repeats.
 
 **Runs** in the sidebar lists a project's runs, newest first. Viewers can open every run and its evidence, but do
-not see **Run** or **Cancel run**; the API refuses them anyway.
+not see **Run**, **Cancel run** or **Run again with the same values**; the API refuses them anyway.
 
 The live updates come from the API's event stream (`GET /v1/runs/:runId/events`). The browser never holds the
 sign-in token: it follows `/stream/runs/<runId>` on the studio, which passes the stream through with the

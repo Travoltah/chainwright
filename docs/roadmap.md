@@ -35,7 +35,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] USSD channel: runner, Demo Money menu, API, orchestrator, studio and Author ([USSD steps](guides/ussd.md))
 - [x] SMS channel with an SMPP simulator: Telco Sim, runner, API, orchestrator and the whole cash-out demo ([SMS steps](guides/sms.md))
 - [x] MCP server for AI assistants: tools, prompts and the flow format over stdio and HTTP ([MCP server](guides/mcp.md))
-- [ ] Test data manager
+- [x] Test data manager: seeded generators, data sets per project, leased account pools, test data in the studio ([Test data](guides/test-data.md))
 - [ ] Self-healing with a review queue; Triage agent
 - [ ] Process template library
 - [ ] Excel import/export, TestRail, Zephyr, Xray

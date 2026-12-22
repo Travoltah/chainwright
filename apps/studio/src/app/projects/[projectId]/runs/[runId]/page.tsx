@@ -8,9 +8,9 @@ import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../../
 
 export const dynamic = 'force-dynamic';
 
-export default async function RunPage({ params, searchParams }: { params: Promise<{ projectId: string; runId: string }>; searchParams: Promise<{ cancelled?: string }> }) {
+export default async function RunPage({ params, searchParams }: { params: Promise<{ projectId: string; runId: string }>; searchParams: Promise<{ cancelled?: string; rerunOf?: string }> }) {
   const { projectId, runId } = await params;
-  const { cancelled } = await searchParams;
+  const { cancelled, rerunOf } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}`;
   const me = await whoAmI(here);
   const { project, problem } = await loadProject(projectId, here);
@@ -51,6 +51,15 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           Cancelling: the running step stops, cleanup steps still run, and the rest are skipped.
         </p>
       ) : null}
+      {rerunOf ? (
+        <p className="notice" role="status">
+          Started again with the same tests, environment and seed as{' '}
+          <Link className="mono" href={`${runs}/${encodeURIComponent(rerunOf)}`}>
+            run {rerunOf.slice(0, 8)}
+          </Link>
+          . The tests and test data are read as they are now.
+        </p>
+      ) : null}
       <div className="pagehead">
         <div>
           <p className="eyebrow">Run {run.id.slice(0, 8)}</p>
@@ -58,7 +67,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <p>Queued {formatDate(run.queuedAt)}.</p>
         </div>
       </div>
-      <RunView start={run} project={project.slug} canCancel={can(me, 'runs.cancel')} />
+      <RunView start={run} project={project.slug} canCancel={can(me, 'runs.cancel')} canRerun={can(me, 'runs.start')} />
     </Shell>
   );
 }

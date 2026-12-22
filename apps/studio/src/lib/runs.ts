@@ -59,7 +59,16 @@ export interface Run {
   project: { id: string; slug: string };
   environment: string | null;
   status: RunStatus;
-  selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null; failFast?: boolean | null; parallelFlows?: number | null };
+  selection: {
+    paths?: string[] | null;
+    tags?: string[] | null;
+    excludeTags?: string[] | null;
+    row?: number | null;
+    failFast?: boolean | null;
+    parallelFlows?: number | null;
+    /** The seed of the run's generated values (ADR 0047); runs from before 11.2 have none. */
+    seed?: string | null;
+  };
   trigger: string;
   scheduleId: string | null;
   /** The pull request a pull request check ran for (ADR 0032); missing or null for other runs. */
@@ -436,4 +445,22 @@ export function startRunBody(input: { environment: string; paths?: string[]; tag
   if (input.failFast) body['failFast'] = true;
   if (parallelFlows > 1) body['parallelFlows'] = parallelFlows;
   return { body };
+}
+
+/**
+ * The body of POST /v1/projects/:p/runs that starts this run again (build plan 11.5b): the same tests, environment,
+ * options and seed, so generated values repeat. The tests and data sets are read as they are now.
+ */
+export function rerunBody(run: Pick<Run, 'environment' | 'selection'>): Record<string, unknown> {
+  const sel = run.selection;
+  const body: Record<string, unknown> = {};
+  if (run.environment) body['environment'] = run.environment;
+  if (sel.paths && sel.paths.length > 0) body['paths'] = sel.paths;
+  if (sel.tags && sel.tags.length > 0) body['tags'] = sel.tags;
+  if (sel.excludeTags && sel.excludeTags.length > 0) body['excludeTags'] = sel.excludeTags;
+  if (typeof sel.row === 'number') body['row'] = sel.row;
+  if (sel.failFast) body['failFast'] = true;
+  if (typeof sel.parallelFlows === 'number' && sel.parallelFlows > 1) body['parallelFlows'] = sel.parallelFlows;
+  if (sel.seed) body['seed'] = sel.seed;
+  return body;
 }

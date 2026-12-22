@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -226,5 +226,21 @@ describe('USSD sessions on the run page (build plan 8.4b)', () => {
     const slow = viewEvidence({ kind: 'transcript', label: 'USSD session *123#', content: 'Dial *123# from 1 (session s)\n> 9\n(no screen)', contentType: USSD_SESSION_TYPE });
     assert.deepEqual(slow.conversation?.turns.at(-1), { from: 'note', text: 'No screen came back in time.' });
     assert.equal(viewEvidence({ kind: 'transcript', label: 'Browser', content: 'goto /' }).text, 'goto /', 'other transcripts stay text');
+  });
+});
+
+describe('run again with the same values (build plan 11.5b)', () => {
+  it('starts the same tests in the same environment with the same seed and options', () => {
+    assert.deepEqual(
+      rerunBody({
+        environment: 'staging',
+        selection: { paths: ['cash-out.flow.yaml'], tags: ['smoke'], excludeTags: ['slow'], row: 2, failFast: true, parallelFlows: 4, seed: 'Ab3_x' },
+      }),
+      { environment: 'staging', paths: ['cash-out.flow.yaml'], tags: ['smoke'], excludeTags: ['slow'], row: 2, failFast: true, parallelFlows: 4, seed: 'Ab3_x' },
+    );
+  });
+
+  it('leaves out what the run did not set, including the seed of runs from before seeds', () => {
+    assert.deepEqual(rerunBody({ environment: null, selection: { paths: [], tags: [], excludeTags: [], row: null, failFast: false, parallelFlows: 1 } }), {});
   });
 });
