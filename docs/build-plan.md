@@ -413,9 +413,15 @@ Goal: reusable test data that parallel runs don't trip over.
 - [x] **11.2 Generators.** `${gen.*}` in the expression language and validation (ADR 0047), seeded per run by
   place; `cw run --seed` and the API's `seed`; the seed in the run's result, JSON report and JUnit.
   *Done when:* a flow that uses generators passes, and rerunning with its seed produces the same values.
-- [ ] **11.3 Data sets in the control plane.** CRUD for named data sets per project (CSV, YAML or JSON), used by
-  `data: { set: name }`. Values that look like secrets are refused, as in environments; `secret:<name>` cells are
-  resolved and masked. `cw run --data-sets <folder>` reads them from files.
+- [ ] **11.3 Data sets in flows and the CLI.** `data: { set: name }` in the flow format and validation;
+  `secret:<name>` cells resolved from the secret provider and masked, in every kind of dataset; columns whose
+  names look secret refused unless they hold references; `cw run --data-sets <folder>` (default `data-sets`)
+  reads `<name>.csv`, `.yaml`, `.yml` or `.json`.
+  *Done when:* `cw run` runs a flow once per row of a data set file, with a `secret:` cell masked in the output.
+- [ ] **11.3b Data sets in the control plane.** A `data_sets` table and CRUD routes per project (CSV, YAML or JSON
+  in, at most 10,000 rows and 1 MB; Viewer reads, Author changes, audited). Runs that use `data: { set }` copy the
+  rows when they start, in-process and through Temporal, and record the set's name and content hash; secret
+  references join the run's secret names.
   *Done when:* a flow runs once per row of a stored data set through the API.
 - [ ] **11.4 Account pools with reservation.** `data: { pool: agents, take: 1 }` leases rows in Postgres for the run.
   Parallel rows and flows never get the same row, and leases are released at the end or when they expire; a flow
