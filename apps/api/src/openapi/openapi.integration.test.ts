@@ -114,6 +114,8 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('PUT', '/v1/projects/demo/data-sets/plain', { rows: [{ pin: '1234' }] }); // 400 secret_value
     await call('GET', '/v1/projects/demo/data-sets');
     await call('GET', '/v1/projects/demo/data-sets/agents');
+    await call('GET', '/v1/projects/demo/data-sets/agents/leases');
+    await call('DELETE', '/v1/projects/demo/data-sets/agents/leases/00000000-0000-4000-8000-000000000000'); // 404
     await call('DELETE', '/v1/projects/demo/data-sets/agents');
     await call('DELETE', '/v1/projects/demo/data-sets/agents'); // 404
 

@@ -325,3 +325,8 @@ ol.ussd li.turn-phone { align-self: flex-end; align-items: flex-end; }
 ol.ussd li.turn-phone .turn-said { background: var(--accent-soft); }
 ol.ussd li.turn-note { align-self: center; max-width: 100%; }
 ol.ussd li.turn-note .turn-said { border: 0; padding: 0; font-family: var(--f-body); color: var(--muted); font-size: 0.82em; }
+
+/* Test data (build plan 11.5): the release control in the leases table. */
+form.release details summary { list-style: none; display: inline-block; }
+form.release details summary::-webkit-details-marker { display: none; }
+form.release details[open] { display: grid; gap: 6px; max-width: 280px; }

@@ -126,10 +126,22 @@ const DataSetFields = {
   hash: z.string().describe("sha256 of the rows; runs record it in selection.dataSets"),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  leased: z.number().int().describe('Rows leased now by flows that use the data set as a pool (data: { pool: name })'),
 };
 export const DataSetSummary = z.strictObject(DataSetFields);
 export const DataSet = z.strictObject({ ...DataSetFields, rows: z.array(z.record(z.string(), z.unknown())) });
 export const DataSetList = z.strictObject({ dataSets: z.array(DataSetSummary) });
+export const PoolLease = z.strictObject({
+  id: Id,
+  rowKey: z.string().describe('The row\'s _key, or its position when it has none'),
+  rowLabel: z.string(),
+  runId: Id,
+  flowFile: z.string(),
+  leasedAt: Timestamp,
+  expiresAt: Timestamp.describe('Renewed every minute while the flow runs; after this time another run may take the row'),
+  expired: z.boolean(),
+});
+export const PoolLeaseList = z.strictObject({ leases: z.array(PoolLease) });
 
 const Issue = z.strictObject({ level: z.enum(['error', 'warning']), path: z.string(), message: z.string(), line: z.number().int().nullable() });
 export const FlowListing = z

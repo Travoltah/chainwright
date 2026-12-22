@@ -61,7 +61,8 @@ function stepFor(intent, ids) {
 export async function startStandIns({ gatewayToken }) {
   const transactions = new Map();
   const ids = {};
-  const state = { authorCalls: 0, failNext: false };
+  // Agent sign-ins are held until the test calls letGo(), so a test can look at a run while it holds a pool row.
+  const state = { authorCalls: 0, failNext: false, held: [], letGo: () => state.held.splice(0).forEach((answer) => answer()) };
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -90,6 +91,11 @@ export async function startStandIns({ gatewayToken }) {
         transactions.set(id, { transactionId: id, status, amount: body.amount, agent: body.agent });
         // The cash-out answer always says Completed; only reading the transaction shows the truth.
         return json(200, { transactionId: id, status: 'Completed' });
+      }
+      const login = /^\/agent-login\/(\w+)$/.exec(url.pathname);
+      if (login) {
+        state.held.push(() => json(200, { agent: login[1], signedIn: true }));
+        return;
       }
       const tx = /^\/transactions\/(\w+)$/.exec(url.pathname);
       if (tx) {

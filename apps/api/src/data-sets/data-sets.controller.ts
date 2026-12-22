@@ -24,6 +24,21 @@ export interface DataSetSummary {
   hash: string;
   createdAt: string;
   updatedAt: string;
+  /** Rows leased now by flows that use the data set as a pool (`data: { pool: name }`, ADR 0047). */
+  leased: number;
+}
+
+/** A row of a pool held by a flow run (build plan 11.5). */
+export interface PoolLeaseView {
+  id: string;
+  rowKey: string;
+  rowLabel: string;
+  runId: string;
+  flowFile: string;
+  leasedAt: string;
+  /** Renewed every minute while the flow runs; after this time another run may take the row. */
+  expiresAt: string;
+  expired: boolean;
 }
 
 export interface DataSetView extends DataSetSummary {
@@ -32,7 +47,7 @@ export interface DataSetView extends DataSetSummary {
 
 type Summary = Omit<DataSet, 'rows'>;
 
-function summaryOf(d: Summary): DataSetSummary {
+function summaryOf(d: Summary, leased = 0): DataSetSummary {
   return {
     id: d.id,
     name: d.name,
@@ -42,8 +57,11 @@ function summaryOf(d: Summary): DataSetSummary {
     hash: d.content_hash,
     createdAt: d.created_at.toISOString(),
     updatedAt: d.updated_at.toISOString(),
+    leased,
   };
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function checkName(name: string): void {
   if (!isDataSetName(name)) throw new ApiError(400, 'invalid_request', `"${name}" is not a valid data set name. ${DATA_SET_NAME_RULE}.`);
@@ -66,14 +84,80 @@ export class DataSetsController {
       .where('project_id', '=', project.id)
       .orderBy('name')
       .execute();
-    return { dataSets: rows.map(summaryOf) };
+    const leased = await this.leasedCounts(project.id);
+    return { dataSets: rows.map((r) => summaryOf(r, leased.get(r.name) ?? 0)) };
   }
 
   @Get(':name')
   async get(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('name') name: string): Promise<DataSetView> {
     const project = await findProject(this.db, ref, principal);
     const set = await this.find(project.id, project.slug, name);
-    return { ...summaryOf(set), rows: set.rows };
+    return { ...summaryOf(set, (await this.leasedCounts(project.id, name)).get(name) ?? 0), rows: set.rows };
+  }
+
+  /** The rows of this pool held now, and leases that expired without being taken over (build plan 11.5). */
+  @Get(':name/leases')
+  async leases(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('name') name: string): Promise<{ leases: PoolLeaseView[] }> {
+    const project = await findProject(this.db, ref, principal);
+    await this.find(project.id, project.slug, name);
+    const rows = await this.db
+      .selectFrom('pool_leases')
+      .select(['id', 'row_key', 'row_label', 'run_id', 'flow_file', 'leased_at', 'expires_at', sql<boolean>`expires_at < now()`.as('expired')])
+      .where('project_id', '=', project.id)
+      .where('pool', '=', name)
+      .orderBy('leased_at')
+      .execute();
+    return {
+      leases: rows.map((l) => ({
+        id: l.id,
+        rowKey: l.row_key,
+        rowLabel: l.row_label,
+        runId: l.run_id,
+        flowFile: l.flow_file,
+        leasedAt: l.leased_at.toISOString(),
+        expiresAt: l.expires_at.toISOString(),
+        expired: l.expired,
+      })),
+    };
+  }
+
+  /**
+   * Releases a lease by hand, for a row held by a run that is stuck. Another run may then take the row at once, even
+   * while the run that held it is still going.
+   */
+  @Delete(':name/leases/:leaseId')
+  @RequireAction('dataSets.write')
+  @HttpCode(204)
+  async release(
+    @CurrentPrincipal() principal: Principal,
+    @Param('projectId') ref: string,
+    @Param('name') name: string,
+    @Param('leaseId') leaseId: string,
+  ): Promise<void> {
+    const project = await findProject(this.db, ref, principal);
+    const notHeld = (): ApiError =>
+      new ApiError(
+        404,
+        'lease_not_found',
+        `No lease ${leaseId} is held on the pool "${name}" in project "${project.slug}". It may have been released when its run ended. See the leases with GET /v1/projects/${project.slug}/data-sets/${name}/leases.`,
+      );
+    if (!UUID.test(leaseId)) throw notHeld();
+    await this.db.transaction().execute(async (trx) => {
+      const removed = await trx
+        .deleteFrom('pool_leases')
+        .where('id', '=', leaseId)
+        .where('project_id', '=', project.id)
+        .where('pool', '=', name)
+        .returning(['row_key', 'run_id', 'flow_file'])
+        .executeTakeFirst();
+      if (!removed) throw notHeld();
+      await writeAudit(trx, principal, {
+        action: 'pool_lease.release',
+        targetType: 'pool_lease',
+        targetId: leaseId,
+        details: { project: project.slug, pool: name, rowKey: removed.row_key, runId: removed.run_id, flowFile: removed.flow_file },
+      });
+    });
   }
 
   /** Creates the data set (201) or replaces all of its rows (200). */
@@ -147,6 +231,18 @@ export class DataSetsController {
         details: { project: project.slug, name },
       });
     });
+  }
+
+  /** Rows leased now, by pool name. */
+  private async leasedCounts(projectId: string, pool?: string): Promise<Map<string, number>> {
+    let query = this.db
+      .selectFrom('pool_leases')
+      .select(['pool', sql<number>`count(*)::int`.as('n')])
+      .where('project_id', '=', projectId)
+      .where('expires_at', '>=', sql<Date>`now()`);
+    if (pool !== undefined) query = query.where('pool', '=', pool);
+    const rows = await query.groupBy('pool').execute();
+    return new Map(rows.map((r) => [r.pool, r.n]));
   }
 
   private async find(projectId: string, slug: string, name: string): Promise<DataSet> {

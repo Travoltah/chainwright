@@ -40,6 +40,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
 | `GET /projects/:projectId/data-sets` | List data sets: names, row counts, columns, hashes (built) | Viewer | 11.3b |
 | `GET /projects/:projectId/data-sets/:name`, `PUT`, `DELETE` | Read (with rows), create or replace, delete a data set (built, [ADR 0047](../adr/0047-test-data-manager.md)) | Viewer / Author / Author | 11.3b |
+| `GET /projects/:projectId/data-sets/:name/leases` | The rows of the pool held now: row key and label, run, flow file, `leasedAt`, `expiresAt`, `expired` (built) | Viewer | 11.5 |
+| `DELETE /projects/:projectId/data-sets/:name/leases/:leaseId` | Release a lease by hand, for a row a stuck run holds; audited as `pool_lease.release` (built) | Author | 11.5 |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
 | `POST /projects/:projectId/flows/validate` | Check flow text as if saved at `file`, storing nothing (built in 10.2, [ADR 0046](../adr/0046-mcp-server.md)) | Viewer | 10.2 |
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, row, fail-fast (built) | Runner | 1.7 |
@@ -92,7 +94,7 @@ curl -X POST 127.0.0.1:3000/v1/tokens -H "Authorization: Bearer $CW_BOOTSTRAP_TO
 | 403 | `no_role` | A signed-in person has no Chainwright role in Keycloak |
 | 503 | `sign_in_unavailable` | The API cannot read Keycloak's signing keys to check a sign-in token |
 | 400 | `invalid_request` | The body or query is not valid; `details.issues` lists each field and problem |
-| 404 | `token_not_found`, `project_not_found`, `environment_not_found`, `data_set_not_found` | Missing, or outside the caller's project |
+| 404 | `token_not_found`, `project_not_found`, `environment_not_found`, `data_set_not_found`, `lease_not_found` | Missing, or outside the caller's project |
 
 Errors always look like this, with a plain `message`. Bodies that are not valid JSON (`invalid_json`), larger than
 2 MB (`body_too_large`; room for a 1 MB data set sent as CSV or YAML text) and unknown paths (`not_found`) use the same shape:
@@ -119,7 +121,7 @@ expiry; anything else is treated as an API token, as before.
 | `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
 | `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
 | `flows.write` | author | `PUT /v1/projects/:projectId/flows/source` |
-| `dataSets.write` | author | `PUT` and `DELETE /v1/projects/:projectId/data-sets/:name` |
+| `dataSets.write` | author | `PUT` and `DELETE /v1/projects/:projectId/data-sets/:name`, `DELETE .../leases/:leaseId` |
 | `flows.author` | author | `POST /v1/projects/:projectId/flows/author` |
 | `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |
 | `schedules.write` | admin | `POST`, `PATCH` and `DELETE` on schedules |
@@ -217,6 +219,11 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Authorizati
   step, its message naming the pool and the flow files and runs holding its rows. At startup, the in-process API
   frees the leases of runs it marks as interrupted. The run summary's rows carry `lease: { pool, key }` (or
   `error` for a run that got no row); `row` is refused for pool flows (`400`).
+- The data set list carries `leased` (rows held now) for each data set. `GET .../data-sets/:name/leases` lists the
+  leases of the pool, oldest first, including expired ones not yet taken over. `DELETE .../leases/:leaseId` frees
+  one at once (404 when it is already gone): another run may then take the row even while the run that held it is
+  still going, so it is meant for stuck runs. The holding run carries on; its renewals and its own release then
+  find nothing.
 - Runs through Temporal and schedules lease in the same table (build plan 11.4c). The snapshot holds `take` flow
   runs per pool flow, each with the pool's rows and no row yet; the `flowRun` workflow leases a row in an activity
   before the first step, stores it on the flow run, renews the lease every minute from a workflow timer and

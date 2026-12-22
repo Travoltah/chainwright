@@ -9,6 +9,7 @@ import { checksBody, checksErrors, repositoryBody, repositoryErrors, type Checks
 import { authorBody, type AuthorRequest } from '../lib/editor';
 import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
 import { startRunBody } from '../lib/runs';
+import { dataSetBody } from '../lib/data-sets';
 import { callApi } from './studio';
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -165,6 +166,59 @@ export async function deleteEnvironment(_prev: FormState, data: FormData): Promi
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/environments/${enc(name)}`, `/projects/${enc(project)}/environments/${enc(name)}`, { method: 'DELETE' });
   if (res.status !== 204) return { errors: errorsFromApi(res.status, res.body) };
   redirect(`/projects/${enc(project)}/environments?deleted=${enc(name)}`);
+}
+
+/** Creates a data set, or replaces all of its rows (build plan 11.5). */
+export async function saveDataSet(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const creating = text(data, 'mode') === 'new';
+  const form = { name: text(data, 'name'), format: text(data, 'format'), content: text(data, 'content') };
+  const values = { ...form };
+  const name = form.name.trim();
+  const here = creating ? `/projects/${enc(project)}/data/new` : `/projects/${enc(project)}/data/${enc(name)}`;
+  const built = dataSetBody(form, creating);
+  if (!built.body) return { errors: built.errors, values };
+  const path = `/v1/projects/${enc(project)}/data-sets/${enc(name)}`;
+  if (creating) {
+    // PUT creates or replaces; a new data set must not replace one that exists.
+    const existing = await callApi<unknown>(path, here);
+    if (existing.status === 200) {
+      const errors = noErrors();
+      errors.fields['name'] = `This project already has a data set called ${name}. Choose another name, or open ${name} to change its rows.`;
+      return { errors, values };
+    }
+  }
+  const res = await callApi<unknown>(path, here, { method: 'PUT', body: built.body });
+  if (res.status !== 200 && res.status !== 201) {
+    const errors = errorsFromApi(res.status, res.body);
+    // The API's issues name rows and cells ("rows.2.pin"), which belong next to the rows box.
+    for (const [field, message] of Object.entries(errors.fields)) {
+      if (field !== 'name' && field !== 'format' && field !== 'content') {
+        errors.fields['content'] = errors.fields['content'] ? `${errors.fields['content']} ${message}` : message;
+        delete errors.fields[field];
+      }
+    }
+    return { errors, values };
+  }
+  redirect(`/projects/${enc(project)}/data/${enc(name)}?saved=${res.status === 201 ? 'created' : 'updated'}`);
+}
+
+export async function deleteDataSet(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const name = text(data, 'name');
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/data-sets/${enc(name)}`, `/projects/${enc(project)}/data/${enc(name)}`, { method: 'DELETE' });
+  if (res.status !== 204) return { errors: errorsFromApi(res.status, res.body) };
+  redirect(`/projects/${enc(project)}/data?deleted=${enc(name)}`);
+}
+
+/** Releases a pool lease by hand, for a row a stuck run still holds. */
+export async function releaseLease(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const name = text(data, 'name');
+  const here = `/projects/${enc(project)}/data/${enc(name)}`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/data-sets/${enc(name)}/leases/${enc(text(data, 'lease'))}`, here, { method: 'DELETE' });
+  if (res.status !== 204) return { errors: errorsFromApi(res.status, res.body) };
+  redirect(`${here}?released=${enc(text(data, 'row'))}`);
 }
 
 export async function startRun(_prev: FormState, data: FormData): Promise<FormState> {

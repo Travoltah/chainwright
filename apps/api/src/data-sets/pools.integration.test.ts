@@ -17,6 +17,7 @@ import { sql } from 'kysely';
 import { markInterruptedRuns } from '../runs/executor.js';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import type { RunDetail, RunView } from '../runs/runs.controller.js';
+import type { DataSetSummary, PoolLeaseView } from './data-sets.controller.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
 
@@ -114,6 +115,35 @@ for (const mode of RUN_MODES) describe(`pools (integration, ${mode})`, { skip: p
     assert.ok(text.includes(holder.slice(0, 8)));
     const junit = await fetch(`${api.base}/v1/runs/${impatient.id}/junit`, { headers: { authorization: `Bearer ${OWNER}` } });
     assert.match(await junit.text(), /<error message="No row of the pool/);
+    assert.equal((await finished(holder)).status, 'passed');
+  });
+
+  it('lists the leases of a pool and releases one by hand (studio, build plan 11.5)', async () => {
+    const holder = await start(['slow.flow.yaml']);
+    let leases: PoolLeaseView[] = [];
+    for (let i = 0; i < 500 && leases.length === 0; i++) {
+      leases = ((await api.call('GET', '/v1/projects/team/data-sets/agents/leases', { token: OWNER })).body as { leases: PoolLeaseView[] }).leases;
+      if (leases.length === 0) await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.deepEqual(
+      leases.map((l) => [l.rowKey, l.rowLabel, l.runId, l.flowFile, l.expired]),
+      [['A7', 'Agent 7', holder, 'slow.flow.yaml', false]],
+    );
+    const list = (await api.call('GET', '/v1/projects/team/data-sets', { token: OWNER })).body as { dataSets: DataSetSummary[] };
+    assert.equal(list.dataSets.find((d) => d.name === 'agents')?.leased, 1);
+
+    const viewer = (await api.call('POST', '/v1/tokens', { token: OWNER, body: { name: 'pool-reader', role: 'viewer' } })).body as { token: string };
+    const path = `/v1/projects/team/data-sets/agents/leases/${leases[0]?.id}`;
+    assert.equal((await api.call('GET', '/v1/projects/team/data-sets/agents/leases', { token: viewer.token })).status, 200, 'viewers see leases');
+    assert.equal((await api.call('DELETE', path, { token: viewer.token })).status, 403, 'only Authors release them');
+    assert.equal((await api.call('DELETE', path, { token: OWNER })).status, 204);
+    const again = await api.call('DELETE', path, { token: OWNER });
+    assert.equal(again.status, 404);
+    assert.match(JSON.stringify(again.body), /It may have been released when its run ended/);
+    assert.equal((await api.call('DELETE', '/v1/projects/team/data-sets/agents/leases/not-a-lease', { token: OWNER })).status, 404);
+    const audit = await api.db.selectFrom('audit_log').select('details').where('action', '=', 'pool_lease.release').execute();
+    assert.deepEqual(audit.map((a) => (a.details as { runId: string }).runId), [holder]);
+    // The run that held the row goes on and ends as usual.
     assert.equal((await finished(holder)).status, 'passed');
   });
 

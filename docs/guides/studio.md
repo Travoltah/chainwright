@@ -228,6 +228,21 @@ The live updates come from the API's event stream (`GET /v1/runs/:runId/events`)
 sign-in token: it follows `/stream/runs/<runId>` on the studio, which passes the stream through with the
 signed-in person's token and renews the token when it has expired.
 
+## Test data
+
+A project's **Test data** page lists its data sets: rows, columns, how many rows runs hold now, and when each
+changed. A flow uses one with `data: { set: agents }` (once per row) or `data: { pool: agents }` (one free row per
+run, so two tests never use the same account at once); see [Test data](test-data.md). Authors add one with **New
+data set**: a name and the rows pasted as CSV (a header line, then one line per row), YAML or JSON. Write secrets
+as `secret:<name>`; the studio refuses values that look like secrets, as the API does.
+
+Open a data set to see its rows and, under **Leased now**, each row a run holds: the row, the run (a link to it)
+and the test file, how long it has been held, and whether the lease is held or expired. A held lease is renewed
+every minute while its run goes on and released after its cleanup steps. If a run is stuck, an Author can
+**Release** its row; another run may take it straight away, even if the stuck run is still using it. Authors also
+replace all the rows (shown as CSV to edit) and delete the data set. Viewers and Runners see the same pages
+read-only.
+
 ## Roles
 
 A person's role is the highest client role of `chainwright-api` they have in Keycloak. Give roles in the Keycloak
@@ -238,7 +253,7 @@ admin console (http://localhost:8080, user `admin`): Users, the user, Role mappi
 |---|---|
 | Viewer | See projects, environments, flows and runs |
 | Runner | Also start, cancel and trigger runs |
-| Author | Also write and change tests (plain-English editor, visual builder) |
+| Author | Also write and change tests (plain-English editor, visual builder) and test data, and release leases |
 | Admin | Also create and change projects, environments, schedules and API tokens |
 | Owner | Also delete projects |
 

@@ -1,7 +1,8 @@
 /**
  * The studio's end-to-end test (build plan 4.7, the M4 done-when): a business tester signs in with Keycloak,
  * creates an agent cash-out test in plain English, has the AI Author write its steps (answering its question),
- * runs it, reads the run and its evidence, and finds it on the dashboard, all without touching YAML.
+ * runs it, reads the run and its evidence, and finds it on the dashboard, all without touching YAML. Then (build plan
+ * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -15,7 +16,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -258,6 +259,75 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     await vctx.close();
 
     assert.ok(standIns.state.authorCalls >= 4, 'every step went through the gateway');
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('creates a pool and sees the lease a running test holds (build plan 11.5)', async () => {
+    const { ctx, page: t } = await signIn('author');
+    await t.goto(`${STUDIO}/projects/payments`);
+    await t.click('nav a:text-is("Test data")');
+    await t.waitForSelector('h1:text-is("Test data")');
+    await t.click('a.btn:has-text("New data set")');
+    await t.waitForURL(/\/data\/new$/);
+    await t.fill('#ds-name', 'agents');
+    await t.fill('#ds-content', '_key,_label,till\nA7,Agent 7,40211');
+    await t.click('button:has-text("Create data set")');
+    await t.waitForURL(/\/data\/agents\?saved=created$/);
+    assert.match(await t.textContent('table[aria-label="Rows"]'), /Agent 7\s*40211/);
+    assert.match(await t.textContent('section[aria-labelledby="leases-h"]'), /No run holds a row of agents now/);
+
+    // A test that signs in as whichever agent of the pool is free; the stand-in holds the sign-in until we let it go.
+    writeFileSync(
+      join(root, 'flows', 'agent-login.flow.yaml'),
+      [
+        'flow: Agent login',
+        'id: payments.agent-login',
+        'data: { pool: agents }',
+        'steps:',
+        '  - id: login',
+        '    channel: api',
+        '    timeout: 2m',
+        '    request: { url: "${env.coreApi}/agent-login/${data._key}" }',
+        '    assert: { status: 200, body.signedIn: true }',
+        '',
+      ].join('\n'),
+    );
+    const res = await fetch(`${API}/v1/projects/payments/runs`, { method: 'POST', headers: H, body: JSON.stringify({ paths: ['agent-login.flow.yaml'], environment: 'staging' }) });
+    assert.equal(res.status, 202, await res.clone().text());
+    const run = await res.json();
+    await waitFor('The agent sign-in', async () => standIns.state.held.length > 0, 60);
+
+    await t.reload();
+    const lease = t.locator('table[aria-label="Leases"] tbody tr');
+    assert.equal(await lease.count(), 1);
+    const held = await lease.textContent();
+    assert.match(held, /Agent 7\s*A7/);
+    assert.match(held, new RegExp(`run ${run.id.slice(0, 8)}`));
+    assert.match(held, /agent-login\.flow\.yaml/);
+    assert.match(held, /Held/);
+    await shot(t, '5-pool-lease');
+    await lease.locator('a:has-text("run ")').click();
+    await t.waitForURL(new RegExp(`/runs/${run.id}$`));
+    await t.goBack();
+
+    // The run is stuck (as far as the tester knows): release its row by hand.
+    await t.locator('table[aria-label="Leases"] summary:has-text("Release")').click();
+    await t.click('button:has-text("Yes, release Agent 7")');
+    await t.waitForSelector('.notice:has-text("Released Agent 7")');
+    assert.equal(await t.locator('table[aria-label="Leases"]').count(), 0);
+    await t.click('nav a:text-is("Test data")');
+    assert.match(await t.textContent('table[aria-label="Data sets"]'), /agents\s*1\s*_key, _label, till\s*–/);
+
+    // The run itself goes on and passes on the row it leased.
+    standIns.state.letGo();
+    let done;
+    for (let i = 0; i < 120 && !['passed', 'failed', 'error', 'cancelled'].includes(done?.status); i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      done = await (await fetch(`${API}/v1/runs/${run.id}`, { headers: H })).json();
+    }
+    assert.equal(done.status, 'passed', JSON.stringify(done.summary));
+    assert.deepEqual(done.summary.flows[0].rows, [{ row: 1, label: 'Agent 7', status: 'passed', lease: { pool: 'agents', key: 'A7' } }]);
+    await ctx.close();
     assert.deepEqual(pageErrors, []);
   });
 });

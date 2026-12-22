@@ -9,7 +9,8 @@ import { secretField, settingField, slugify, type EnvironmentForm, type FormErro
 import type { ChecksForm as ChecksValues } from '../lib/repository';
 import type { JiraForm as JiraValues } from '../lib/jira';
 import { PARALLEL_CHOICES } from '../lib/runs';
-import { createProject, deleteEnvironment, deleteProject, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
+import type { DataSetForm as DataSetValues } from '../lib/data-sets';
+import { createProject, deleteDataSet, deleteEnvironment, deleteProject, releaseLease, saveDataSet, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -457,6 +458,106 @@ export function DeleteEnvironmentForm({ project, name }: { project: string; name
             Yes, delete {name}
           </Submit>
         </div>
+      </details>
+    </form>
+  );
+}
+
+const ROWS_HINT = 'A header line with the column names, then one line per row. Add a _key column to name each row (pools need one per row) and _label for how runs show it. Write secrets as secret:<name>, never their values.';
+
+/** Creates a data set from pasted CSV, YAML or JSON, or replaces all of its rows (build plan 11.5). */
+export function DataSetEditor({ project, mode, start }: { project: string; mode: 'new' | 'edit'; start: DataSetValues }) {
+  const [state, action] = useActionState(saveDataSet, initial);
+  const [form, setForm] = useState<DataSetValues>(start);
+  const f = state.errors?.fields ?? {};
+  const update = (next: Partial<DataSetValues>) => setForm({ ...form, ...next });
+  return (
+    <form action={action} className="card" noValidate aria-label={mode === 'new' ? 'New data set' : 'Replace the rows'}>
+      {mode === 'edit' ? <h2>Replace the rows</h2> : null}
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="mode" value={mode} />
+      {mode === 'new' ? (
+        <Field id="ds-name" label="Name" hint="Flows use it as data: { set: name } or, for accounts one test uses at a time, data: { pool: name }." error={f['name']}>
+          <input id="ds-name" name="name" value={form.name} onChange={(e) => update({ name: e.target.value })} className="mono" autoComplete="off" required aria-invalid={Boolean(f['name'])} aria-describedby={describedBy('ds-name', f['name'], true)} />
+        </Field>
+      ) : (
+        <input type="hidden" name="name" value={form.name} />
+      )}
+      <Field id="ds-format" label="Format" error={f['format']}>
+        <select id="ds-format" name="format" value={form.format} onChange={(e) => update({ format: e.target.value })} aria-invalid={Boolean(f['format'])} aria-describedby={describedBy('ds-format', f['format'])}>
+          <option value="csv">CSV</option>
+          <option value="yaml">YAML</option>
+          <option value="json">JSON</option>
+        </select>
+      </Field>
+      <div className="field wide">
+        <label htmlFor="ds-content">Rows</label>
+        <textarea
+          id="ds-content"
+          name="content"
+          className="mono"
+          rows={10}
+          value={form.content}
+          onChange={(e) => update({ content: e.target.value })}
+          spellCheck={false}
+          aria-invalid={Boolean(f['content'])}
+          aria-describedby={describedBy('ds-content', f['content'], true)}
+        />
+        {f['content'] ? (
+          <span className="err" id="ds-content-err">
+            {f['content']}
+          </span>
+        ) : (
+          <span className="hint" id="ds-content-hint">
+            {ROWS_HINT}
+          </span>
+        )}
+      </div>
+      <div className="actions">
+        <Submit busy="Saving…">{mode === 'new' ? 'Create data set' : 'Save the rows'}</Submit>
+      </div>
+    </form>
+  );
+}
+
+export function DeleteDataSetForm({ project, name }: { project: string; name: string }) {
+  const [state, action] = useActionState(deleteDataSet, initial);
+  return (
+    <form action={action} className="card danger-zone">
+      <h2>Delete this data set</h2>
+      <p className="hint">Flows that use {name} cannot run until it is uploaded again. Runs already started keep their rows.</p>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="name" value={name} />
+      <details>
+        <summary className="btn danger">Delete {name}…</summary>
+        <div className="actions mt">
+          <Submit className="btn danger solid" busy="Deleting…">
+            Yes, delete {name}
+          </Submit>
+        </div>
+      </details>
+    </form>
+  );
+}
+
+/** Releases one lease by hand, after a warning that its run may still be using the row. */
+export function ReleaseLeaseForm({ project, name, lease, row }: { project: string; name: string; lease: string; row: string }) {
+  const [state, action] = useActionState(releaseLease, initial);
+  return (
+    <form action={action} className="release">
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="name" value={name} />
+      <input type="hidden" name="lease" value={lease} />
+      <input type="hidden" name="row" value={row} />
+      <details>
+        <summary className="btn danger">Release…</summary>
+        <p className="hint">Another run may take {row} straight away, even if this run is still using it. Release only a row a stuck run holds.</p>
+        <Submit className="btn danger solid" busy="Releasing…">
+          Yes, release {row}
+        </Submit>
       </details>
     </form>
   );

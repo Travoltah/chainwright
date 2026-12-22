@@ -79,6 +79,7 @@ curl -X PUT http://127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Auth
   -d "$(jq -Rs '{format: "csv", content: .}' data-sets/agents.csv)"
 ```
 
+You can also create it in the studio: **Test data**, **New data set**, then paste the CSV ([the studio guide](studio.md#test-data)).
 Each run copies the rows when it starts and records the data set's hash, so a past run's record never changes.
 Uploading needs the Author role; the [control-plane reference](../architecture/control-plane.md#data-sets-built-in-slice-113b-adr-0047)
 has the details.
@@ -257,3 +258,5 @@ control plane's database instead, so every run shares one set of leases: upload 
 (`PUT /v1/projects/<project>/data-sets/agents`, see [the control plane](../architecture/control-plane.md#data-sets-built-in-slice-113b-adr-0047)) and start runs as
 usual. This works the same whether the API runs flows in-process or in Temporal workers, and for scheduled
 runs; in Temporal a run waiting for a free row looks again every 15 seconds and holds no worker while it waits.
+The studio's **Test data** page shows which run holds which row, and an Author can release the row of a stuck run
+there (or with `DELETE /v1/projects/<project>/data-sets/agents/leases/<lease id>`).
