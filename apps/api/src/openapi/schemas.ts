@@ -210,7 +210,7 @@ export const Run = z
     environment: z.string().nullable(),
     status: z.enum(RUN_STATUSES),
     selection: z.record(z.string(), z.unknown()).describe('paths, tags, excludeTags, row, failFast and parallelFlows as requested'),
-    trigger: z.string().describe('api, schedule for runs a schedule started, or pull_request for pull request checks'),
+    trigger: z.string().describe('api, mcp for runs started through the MCP server, schedule for runs a schedule started, or pull_request for pull request checks'),
     scheduleId: Id.nullable().describe('The schedule that started the run'),
     pullRequest: z
       .strictObject({

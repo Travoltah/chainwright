@@ -12,7 +12,7 @@ flowchart TB
   subgraph EXP["Experience"]
     Studio["Web studio: builder, plain-English editor, recorder, dashboards"]
     CLI["cw CLI (built)"]
-    MCPS["MCP server (read tools built)"]
+    MCPS["MCP server (stdio built)"]
   end
   subgraph CP["Control plane"]
     API["API service: REST, SSE, webhooks"]
@@ -72,7 +72,7 @@ flowchart TB
 
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
-| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI, MCP TypeScript SDK | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder); MCP server read tools built over stdio ([below](#mcp-server-for-ai-assistants)) |
+| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI, MCP TypeScript SDK | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder); MCP server built over stdio: read and run tools, prompts ([below](#mcp-server-for-ai-assistants)) |
 | Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API, schedules and Keycloak sign-in built ([control plane](control-plane.md)); connector SDK built ([integrations](integrations.md)); flows from GitHub built in the API (studio next) |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |
@@ -81,7 +81,7 @@ flowchart TB
 
 ## MCP server for AI assistants
 
-Designed in [ADR 0046](../adr/0046-mcp-server.md) and built in M10 as `apps/mcp` ([MCP server guide](../guides/mcp.md)): the read tools over stdio are built (10.2); `start_run`, `list_runs`, `get_run`, the prompts and the HTTP transport come next. AI assistants (Claude Code,
+Designed in [ADR 0046](../adr/0046-mcp-server.md) and built in M10 as `apps/mcp` ([MCP server guide](../guides/mcp.md)): the tools, prompts and resource are built over stdio (10.2, 10.3); the HTTP transport comes next. AI assistants (Claude Code,
 Claude Desktop and other MCP clients) list, read, validate and run tests through it. It is a thin client of the
 control-plane API and acts with the caller's own API token, so the token's role and project limit apply, and it
 never sees secret values. It runs over stdio on a person's machine, and over Streamable HTTP as the `mcp` Compose
@@ -98,7 +98,10 @@ service.
 | `list_runs` | A project's latest runs | Viewer |
 | `get_run` | A run's result, with each failed step's message and evidence links | Viewer |
 
-Prompts: `run_tests`, `explain_failure` and `draft_flow`. Resource: the flow-format reference.
+Prompts: `run_tests`, `explain_failure` and `draft_flow`. Resource: the flow-format reference
+(`chainwright://reference/flow-format`), copied into the package from `docs/reference/flow-format.md` by
+`npm run sync:mcp-reference`. Runs started through it record `trigger: "mcp"`: the server sends
+`X-Chainwright-Client: mcp` and the API stores it.
 
 ## Packages in this repository
 
@@ -113,7 +116,7 @@ Prompts: `run_tests`, `explain_failure` and `draft_flow`. Resource: the flow-for
 | `packages/connector-sdk` | What every connector is built on: the connector interface, HMAC webhook verification, the outbox with retries and idempotency keys, and health checks. See [integrations](integrations.md) and [ADR 0029](../adr/0029-connector-sdk.md). |
 | `apps/cli` | The `cw` command. See the [CLI guide](../guides/cli.md). |
 | `apps/api` | The control-plane API. See [control plane](control-plane.md). |
-| `apps/mcp` | The MCP server (`cw-mcp`): AI assistants list, read and check tests through the API with their own token. See the [MCP server guide](../guides/mcp.md) and [ADR 0046](../adr/0046-mcp-server.md). |
+| `apps/mcp` | The MCP server (`cw-mcp`): AI assistants list, read, check and run tests through the API with their own token. See the [MCP server guide](../guides/mcp.md) and [ADR 0046](../adr/0046-mcp-server.md). |
 | `packages/runs` | Run records shared by the API and the orchestrator: flow snapshots, step rows, summaries, JUnit from stored steps, workflow names. |
 | `services/llm-gateway` | The LLM gateway: `POST /v1/complete` routes each AI call by task to a provider, holds the provider keys, redacts personal data, enforces project token budgets and keeps an audit log. See [LLM gateway](../operations/llm-gateway.md). |
 | `services/demo-money` | Demo Money, the end-to-end demo's system under test (not part of Chainwright): a cash-out API, a wallets database and an agent portal. See [the demo](../guides/demo.md) and [ADR 0041](../adr/0041-demo-system-under-test.md). |

@@ -349,7 +349,8 @@ export const ROUTES: RouteDoc[] = [
     path: '/v1/projects/:projectId/runs',
     tag: 'Runs',
     summary: 'Start a run',
-    description: 'Selects flows like cw run. Answers 202 at once, or 200 with the finished run when wait is true.',
+    description:
+      'Selects flows like cw run. Answers 202 at once, or 200 with the finished run when wait is true. Send the header X-Chainwright-Client: mcp to record the run as started through the MCP server (trigger mcp).',
     role: 'runner',
     body: StartRunBody,
     responses: { 200: ok('The finished run (wait: true)', S.Run), 202: ok('The queued run', S.Run) },

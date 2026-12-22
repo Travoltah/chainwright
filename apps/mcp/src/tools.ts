@@ -1,7 +1,7 @@
 /**
  * The MCP tools (ADR 0046). Each is one or two calls to the public API with the caller's token: the API decides
  * what the token may see and do. Read tools (build plan 10.2): projects, environments, flows, flow source and
- * validation.
+ * validation. The run tools are in runs.ts.
  */
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -64,20 +64,20 @@ const OutlineStep = z.object({
   line: z.number().int().nullable(),
 });
 
-const ProjectArg = z.string().trim().min(1, 'give the project slug, for example examples').max(200).describe('The project slug (or id), from list_projects');
+export const ProjectArg = z.string().trim().min(1, 'give the project slug, for example examples').max(200).describe('The project slug (or id), from list_projects');
 const FileArg = z
   .string()
   .trim()
   .min(1, 'give the flow file, for example payments/cash-out.flow.yaml')
   .max(500)
   .describe('Path of the flow file inside the project, as list_flows gives it, for example payments/cash-out.flow.yaml');
-const TagsArg = z
+export const TagsArg = z
   .array(z.string().trim().min(1).max(200))
   .max(20)
   .optional()
   .describe('Tag groups like cw run --tags: each entry is one group ("smoke,payments" means smoke or payments), and a flow must match every group');
 
-const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+export const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
 // ---- Results ----
 
@@ -92,7 +92,7 @@ export function failure(err: unknown): CallToolResult {
   return { isError: true, content: [{ type: 'text', text }] };
 }
 
-async function attempt(work: () => Promise<CallToolResult>): Promise<CallToolResult> {
+export async function attempt(work: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await work();
   } catch (err) {

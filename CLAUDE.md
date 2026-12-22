@@ -32,6 +32,7 @@ ticks it and updates Current position.
    - `packages/flow-schema/src/schema.ts` and `docs/reference/flow-format.md`
    - `packages/engine/src/runner.ts` and `docs/architecture/engine.md`
    - `apps/cli/src/main.ts` and `docs/guides/cli.md`
+   - `docs/reference/flow-format.md` and `apps/mcp/src/flow-format.generated.ts` (run `npm run sync:mcp-reference`)
 3. **Tests ship with every change.** Add or update tests next to the code (`*.test.ts`). `npm test` must pass before committing.
 4. **Conventional Commits**: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `ci:` with an optional scope, for example `feat(engine): add SMS adapter`.
 5. **No secrets in the repo.** Never commit `.env` files or real credentials. Write database settings as separate

@@ -207,6 +207,19 @@ for (const mode of RUN_MODES) describe(`runs (integration, ${mode})`, { skip: pg
     assert.deepEqual(row2.selection, { paths: ['users.flow.yaml'], tags: [], excludeTags: [], row: 2, failFast: false, parallelFlows: 1 });
   });
 
+  it('records runs the MCP server starts as trigger mcp (ADR 0046)', async () => {
+    const send = (client: string): Promise<Response> =>
+      fetch(`${api.base}/v1/projects/team/runs`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${runner}`, 'content-type': 'application/json', 'x-chainwright-client': client },
+        body: JSON.stringify({ paths: ['token.flow.yaml'], environment: 'local', wait: true }),
+      });
+    const fromMcp = (await (await send('mcp')).json()) as RunView;
+    assert.equal(fromMcp.trigger, 'mcp');
+    const other = (await (await send('something-else')).json()) as RunView;
+    assert.equal(other.trigger, 'api', 'only mcp is recorded; other clients are api');
+  });
+
   it('explains selections that cannot run, before creating a run', async () => {
     const cases: [Record<string, unknown>, number, string][] = [
       // A broken file in the selection still makes a (failing) run, as with cw run, so pick valid files here.

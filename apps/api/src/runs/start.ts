@@ -16,7 +16,7 @@ export interface StartRun {
   request: RunRequest;
   /** Where the flows are: the project's folder (or a commit's checkout) and the root nothing may leave. */
   flows: { folder: string; root: string };
-  trigger: 'api' | 'pull_request';
+  trigger: 'api' | 'mcp' | 'pull_request';
   createdBy: string;
   /** Names the event that started the run; a second run with the same key in the project is not started. */
   triggerKey?: string;

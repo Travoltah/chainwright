@@ -65,8 +65,9 @@ revisions. It defines tool inputs and outputs with Zod 4, which the repository a
      with `validate_flow` until it has no errors, and show it. Nothing is saved.
 
    **The resource:** `chainwright://reference/flow-format` is the flow-format reference
-   (`docs/reference/flow-format.md`), copied into the package when it is built, so `draft_flow` works without
-   the repository. There are no other resources. Flows and runs are reached through tools, which check the
+   (`docs/reference/flow-format.md`), copied into the package as `src/flow-format.generated.ts` by
+   `npm run sync:mcp-reference` (a test fails when the copy is out of date), so `draft_flow` works without the
+   repository. There are no other resources. Flows and runs are reached through tools, which check the
    token on every call.
 
 4. **Authentication: the caller's API token, passed through.**
@@ -111,7 +112,7 @@ revisions. It defines tool inputs and outputs with Zod 4, which the repository a
 ## Consequences
 
 - An assistant can only do what its token allows. Revoking the token cuts it off at once, and everything it
-  starts is in the audit log and run history as `trigger: "mcp"`.
+  starts is in the run history as `trigger: "mcp"`, with the token as the one who started it.
 - The MCP server needs no access to the database or the secrets folder, so a fault in it cannot leak secret
   values. It can run outside the network the systems under test are in.
 - The API gains one route (`flows/validate`) and records a run's client. Both are useful outside MCP.

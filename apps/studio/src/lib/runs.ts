@@ -82,12 +82,15 @@ export interface PullRequestRun {
   author: string | null;
 }
 
-/** Who or what started a run, in a few words: a schedule, a pull request, or the person or token. */
+/** Who or what started a run, in a few words: a schedule, a pull request, or the person or token (and whether through MCP). */
 export function startedBy(run: Pick<Run, 'trigger' | 'createdBy' | 'pullRequest'>): string {
   if (run.trigger === 'schedule') return 'A schedule';
   if (run.trigger === 'pull_request' && run.pullRequest) return `Pull request #${run.pullRequest.number}${run.pullRequest.author ? ` by ${run.pullRequest.author}` : ''}`;
   if (run.trigger === 'pull_request') return 'A pull request';
-  return run.createdBy.replace(/^user:/, '');
+  const who = run.createdBy.replace(/^user:/, '');
+  // Started by an AI assistant through the MCP server (ADR 0046), with this token or sign-in.
+  if (run.trigger === 'mcp') return `${who} through an AI assistant (MCP)`;
+  return who;
 }
 
 /** The browser videos and Playwright traces of one flow run or data row (ADR 0038). */

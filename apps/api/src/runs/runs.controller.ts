@@ -27,7 +27,10 @@ export interface RunView {
   environment: string | null;
   status: Run['status'];
   selection: Record<string, unknown>;
-  /** `api`, `schedule` for runs a schedule started, or `pull_request` for a pull request check. */
+  /**
+   * `api`, `mcp` for runs an AI assistant started through the MCP server (ADR 0046), `schedule` for runs a schedule
+   * started, or `pull_request` for a pull request check.
+   */
   trigger: string;
   /** The schedule that started the run; null for other runs, and after the schedule is deleted. */
   scheduleId: string | null;
@@ -144,6 +147,9 @@ function stepView(s: RunStep): StepView {
   };
 }
 
+/** Names the client that started a run; `mcp` (the MCP server, ADR 0046) is stored as the run's trigger. */
+export const CLIENT_HEADER = 'x-chainwright-client';
+
 export const ListRunsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   /** The `next` value from the previous page. */
@@ -167,6 +173,7 @@ export class ProjectRunsController {
     @CurrentPrincipal() principal: Principal,
     @Param('projectId') ref: string,
     @Body(new ZodPipe(StartRunBody)) body: StartRunBody,
+    @Headers(CLIENT_HEADER) client: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ): Promise<RunView> {
     const project = await findProject(this.db, ref, principal);
@@ -176,7 +183,7 @@ export class ProjectRunsController {
       environment: body.environment,
       request: body,
       flows,
-      trigger: 'api',
+      trigger: client?.trim().toLowerCase() === 'mcp' ? 'mcp' : 'api',
       createdBy: principal.actor,
     });
     // Runs started over HTTP have no trigger key, so one is always started.

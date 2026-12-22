@@ -192,6 +192,7 @@ describe('who started a run', () => {
     assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:amina', pullRequest }), 'Pull request #7 by amina');
     assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:unknown', pullRequest: { ...pullRequest, author: null } }), 'Pull request #7');
     assert.equal(startedBy({ trigger: 'api', createdBy: 'user:Amina Otieno', pullRequest: null }), 'Amina Otieno');
+    assert.equal(startedBy({ trigger: 'mcp', createdBy: 'token:assistant', pullRequest: null }), 'token:assistant through an AI assistant (MCP)');
   });
 });
 

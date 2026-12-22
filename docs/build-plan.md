@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M10 MCP server (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 10.3
-- **Last completed:** 10.2 MCP server, read tools
+- **Next slice:** 10.4
+- **Last completed:** 10.3 MCP run tools, prompts and resource
 
 ### Waiting on you
 
@@ -393,7 +393,7 @@ Goal: AI assistants (Claude Code, Claude Desktop and others) list, read, validat
 - [x] **10.2 MCP server, read tools.** `apps/mcp` on the official MCP SDK, over stdio: projects, environments,
   flows, flow source and validation, with the API's new `POST .../flows/validate` route (ADR 0046).
   *Done when:* an MCP client in the tests lists the Examples project's flows through a real API.
-- [ ] **10.3 Run tools.** Start a run (waiting or not), list runs, read a run, its failed steps with messages, and
+- [x] **10.3 Run tools.** Start a run (waiting or not), list runs, read a run, its failed steps with messages, and
   its evidence as short-lived links; runs started through MCP record `trigger: "mcp"`. The prompts and the
   flow-format resource.
   *Done when:* an MCP client starts `public-api-smoke` and reads its passed result.
