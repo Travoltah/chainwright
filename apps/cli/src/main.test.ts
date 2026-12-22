@@ -314,6 +314,49 @@ describe('cw', () => {
     assert.match(bad.errors.join('\n'), /--seed: .*got "has space"/);
   });
 
+  it('runs a flow once per row of a data set file, sending secret cells and masking them', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'sets', 'test-data'), { recursive: true });
+    await writeFile(join(dir, 'sets', 'test-data', 'agents.csv'), '_label,agent,pin\nAgent 7,A7,secret:agent_07_pin\nAgent 8,A8,secret:agent_08_pin\n');
+    await writeFile(
+      join(dir, 'sets', 'agents.flow.yaml'),
+      [
+        'flow: Agents',
+        'id: cli.agents',
+        'data: { set: agents }',
+        'steps:',
+        '  - { id: login, channel: api, request: { url: "${env.api}/slow/0", headers: { x-pin: "${data.pin}" } }, assert: { status: 200, body.pin: "${data.pin}" } }',
+      ].join('\n'),
+    );
+    await writeFile(join(dir, 'sets', 'staging.yaml'), `env:\n  api: ${baseUrl}\n`);
+    const cwd = join(dir, 'sets');
+    const env = { CW_SECRET_AGENT_07_PIN: '7777', CW_SECRET_AGENT_08_PIN: '8888' };
+
+    const io = fakeIo(cwd, env);
+    const code = await main(['run', 'agents.flow.yaml', '--env-file', 'staging.yaml', '--data-sets', 'test-data', '--json'], io);
+    const out = io.lines.join('\n');
+    assert.equal(code, EXIT.ok, out + io.errors.join('\n'));
+    assert.equal((JSON.parse(out) as { rows: unknown[] }).rows.length, 2);
+    assert.ok(!out.includes('7777') && !out.includes('8888'), 'secret values are masked');
+
+    // The default folder is data-sets; a missing data set is a warning for validate and stops the run.
+    const validate = fakeIo(cwd);
+    assert.equal(await main(['validate', 'agents.flow.yaml'], validate), EXIT.ok);
+    assert.match(validate.lines.join('\n'), /Data set "agents" is not in data-sets: add agents\.csv/);
+    const run = fakeIo(cwd, env);
+    assert.equal(await main(['run', 'agents.flow.yaml', '--env-file', 'staging.yaml'], run), EXIT.failed);
+    assert.match(run.errors.join('\n'), /agents\.flow\.yaml can't run: data set "agents" is not in data-sets/);
+    const listed = fakeIo(cwd);
+    assert.equal(await main(['list', '.', '--data-sets', 'test-data', '--json'], listed), EXIT.ok);
+    assert.equal((JSON.parse(listed.lines.join('\n')) as { rows: number }[])[0]?.rows, 2);
+
+    // Secret values in a dataset are refused, from a data set or from --data.
+    await writeFile(join(dir, 'sets', 'plain.csv'), 'agent,pin\nA7,1234\n');
+    const plain = fakeIo(cwd, env);
+    assert.equal(await main(['run', 'agents.flow.yaml', '--data', 'plain.csv'], plain), EXIT.usage);
+    assert.match(plain.errors.join('\n'), /plain\.csv row 1: "pin" looks like a secret value/);
+  });
+
   it('reads a dataset from a database query, and explains when the query cannot run', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dir, 'qflows'), { recursive: true });

@@ -149,7 +149,7 @@ It warns when you read a value that the referenced step does not list in `extrac
 | YAML or JSON file with named sets | `data: datasets/subscribers.yaml#active_wallet` |
 | Inline rows | `data: [ { msisdn: "254700000001" }, { msisdn: "254700000002" } ]` |
 | Database query, run when the run starts | `data: { connection: reporting, query: "SELECT msisdn FROM wallets WHERE tier = :tier LIMIT 20", params: { tier: gold } }` |
-| A data set stored in the project (planned, 11.3) | `data: { set: customers }` |
+| A data set by name: a file in `--data-sets` for `cw run` (stored in the project for the API: planned, 11.3b) | `data: { set: customers }` |
 | Rows leased from a pool, one run at a time (planned, 11.4) | `data: { pool: agents, take: 1, wait: 10m }` |
 
 A query dataset (`connection`, optional, default `default`; `query`; `params`, optional) must be a `SELECT` or
@@ -157,18 +157,28 @@ A query dataset (`connection`, optional, default `default`; `query`; `params`, o
 `${secrets.*}` and context values. Each result row is a data row (at most 500). The query runs when the
 run starts, from `cw run`, the studio, the API, schedules and pull request checks alike.
 
-**Stored data sets and pools** (planned, [ADR 0047](../adr/0047-test-data-manager.md)):
+**Data sets** ([ADR 0047](../adr/0047-test-data-manager.md)):
 
-- `data: { set: <name> }` runs once per row of a data set kept in the project (uploaded as CSV, YAML or JSON
-  through the API or the studio). The rows are copied into the run when it starts. `cw run` reads
-  `<name>.csv`, `.yaml`, `.yml` or `.json` from `--data-sets <folder>` (default `data-sets`).
+- `data: { set: <name> }` runs once per row of a named data set. Names are lower-case letters, digits, `-` and
+  `_` (at most 64). `cw run`, `cw validate` and `cw list` read `<name>.csv`, `.yaml`, `.yml` or `.json` (one list
+  of rows) from `--data-sets <folder>`, default `data-sets` in the current folder; two files for one name is an
+  error, and a missing file is a warning in `cw validate` and stops that flow in `cw run`.
+- Data sets kept in the project (uploaded as CSV, YAML or JSON through the API or the studio, copied into the run
+  when it starts) are planned for build plan 11.3b. Until then, runs through the API, schedules and pull request
+  checks report a flow with `data: { set }` as one that cannot run, and run the others.
+- **Cells never hold secret values**, in any kind of dataset. A cell `secret:<name>` is a reference: when a step
+  reads it, the run reads the secret (`CW_SECRET_<NAME>` locally) and masks it, so `${data.pin}` works for an
+  agent whose PIN is in the vault. A value in a column whose name ends in a secret word (`pin`, `password`,
+  `token`, `otp`, `secret`, ...) is an error, as is a reference that is not a valid secret name.
+
+**Pools** (planned, 11.4):
+
 - `data: { pool: <name> }` leases `take` rows (1 to 16, default 1) of a data set and runs once per leased row. A
   leased row belongs to one flow run at a time: other runs, and other parallel rows and flows, wait for it, up to
   `wait` (default `10m`, at most `1h`). Rows are released when the flow ends, after teardown, or 5 minutes after a
   crashed run stops renewing them. A `_key` column names each row; without one, its position does. `cw run`
   leases only within its own process.
-- Cells never hold secret values. A cell `secret:<name>` is a reference: the run reads the secret
-  (`CW_SECRET_<NAME>` locally) and masks it, so `${data.pin}` works for an agent whose PIN is in the vault.
+- Secret references work in pools as in data sets.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.
 Rows run one after another and do not share saved values. Validation warns when a row lacks a column

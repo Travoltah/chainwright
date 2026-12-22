@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.3
-- **Last completed:** 11.2 Generators (`${gen.*}` and run seeds)
+- **Next slice:** 11.3b
+- **Last completed:** 11.3 Data sets in flows and the CLI
 
 ### Waiting on you
 
@@ -413,7 +413,7 @@ Goal: reusable test data that parallel runs don't trip over.
 - [x] **11.2 Generators.** `${gen.*}` in the expression language and validation (ADR 0047), seeded per run by
   place; `cw run --seed` and the API's `seed`; the seed in the run's result, JSON report and JUnit.
   *Done when:* a flow that uses generators passes, and rerunning with its seed produces the same values.
-- [ ] **11.3 Data sets in flows and the CLI.** `data: { set: name }` in the flow format and validation;
+- [x] **11.3 Data sets in flows and the CLI.** `data: { set: name }` in the flow format and validation;
   `secret:<name>` cells resolved from the secret provider and masked, in every kind of dataset; columns whose
   names look secret refused unless they hold references; `cw run --data-sets <folder>` (default `data-sets`)
   reads `<name>.csv`, `.yaml`, `.yml` or `.json`.

@@ -11,6 +11,8 @@ import {
   findMissingDataKeys,
   flowUsesGenerators,
   isDataQuery,
+  isDataSetRef,
+  findDataSecretProblems,
   isEmptyTagFilter,
   matchesTags,
   parseTagFilter,
@@ -42,7 +44,7 @@ import {
   type SuiteRunResult,
 } from '@chainwright/engine';
 import { hasRecordings, writeEvidence } from './evidence.js';
-import { loadFlowFile, summariseErrors } from './flows.js';
+import { DEFAULT_DATA_SETS, loadFlowFile, summariseErrors } from './flows.js';
 import {
   EXIT,
   UsageError,
@@ -81,6 +83,8 @@ interface RunArgs {
   trace?: RecordMode;
   /** The seed for generated values (`${gen.*}`, ADR 0047); a new one when not given. */
   seed?: string;
+  /** The folder of data set files for `data: { set }` (ADR 0047). */
+  dataSets: string;
 }
 
 const RECORD_MODES = ['off', 'on-failure', 'on'] as const;
@@ -92,7 +96,7 @@ function recordMode(option: string, v: string): RecordMode {
 }
 
 export function parseRunArgs(args: string[]): RunArgs {
-  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false, headed: false };
+  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false, headed: false, dataSets: DEFAULT_DATA_SETS };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     const value = (what: string): string => {
@@ -128,7 +132,8 @@ export function parseRunArgs(args: string[]): RunArgs {
       const v = value('a seed, e.g. --seed 3f9a1c0b7e2d4a65');
       if (!isValidSeed(v)) throw new UsageError(`--seed: ${SEED_RULE}; got "${v}"`);
       out.seed = v;
-    } else if (a === '--json') out.json = true;
+    } else if (a === '--data-sets') out.dataSets = value('a folder, e.g. --data-sets test-data');
+    else if (a === '--json') out.json = true;
     else if (a === '--fail-fast') out.failFast = true;
     else if (a === '--headed') out.headed = true;
     else if (a === '--evidence') out.evidence = value('a folder, e.g. --evidence reports/evidence');
@@ -256,7 +261,7 @@ async function runSingle(
   adapters: AdapterRegistry,
   io: Io,
 ): Promise<number> {
-  const loaded = await loadFlowFile(resolve(io.cwd, opts.paths[0] ?? ''), io);
+  const loaded = await loadFlowFile(resolve(io.cwd, opts.paths[0] ?? ''), io, opts.dataSets);
   for (const i of loaded.issues) io.err(describeIssue(loaded.rel, i, io));
   if (!loaded.flow) {
     io.err(`${loaded.rel} has errors; fix them before running (see cw validate).`);
@@ -271,6 +276,11 @@ async function runSingle(
     } catch (e) {
       throw new UsageError((e as Error).message);
     }
+    const problems = findDataSecretProblems(rows, opts.data);
+    if (problems.length > 0) throw new UsageError(problems.map((p) => p.message).join('\n'));
+  } else if (isDataSetRef(flow.data) && !rows) {
+    io.err(`${paint(io, 31, '✗')} ${loaded.rel} can't run: ${missingDataSet(flow.data.set, opts.dataSets)}`);
+    return EXIT.failed;
   } else if (isDataQuery(flow.data)) {
     try {
       rows = await loadQueryRows(flow, { adapters, env: envFile.env, secrets });
@@ -316,6 +326,10 @@ async function runSingle(
   return finish(result, opts, io, generated);
 }
 
+function missingDataSet(name: string, folder: string): string {
+  return `data set "${name}" is not in ${folder}. Add ${name}.csv, .yaml, .yml or .json there, or point --data-sets at the folder that has it`;
+}
+
 /** Several files, folders or a tag filter: a suite with one combined summary and report. */
 async function runMany(
   opts: RunArgs,
@@ -330,12 +344,17 @@ async function runMany(
     io.err(`No *.flow.yaml files found in: ${opts.paths.join(', ')}`);
     return EXIT.usage;
   }
-  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io)));
+  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io, opts.dataSets)));
 
   // Broken files are reported and fail the suite; they cannot be filtered by tag because their tags are unknown.
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
-  const entries: SuiteEntry[] = loaded
-    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
+  const selected = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
+  // A flow whose data set file is missing cannot run; the others still do.
+  for (const l of selected) {
+    if (l.flow && isDataSetRef(l.flow.data) && !l.rows) problems.push({ file: l.rel, message: missingDataSet(l.flow.data.set, opts.dataSets) });
+  }
+  const entries: SuiteEntry[] = selected
+    .filter((l) => !(l.flow && isDataSetRef(l.flow.data) && !l.rows))
     .map((l) => ({
       file: l.rel,
       flow: l.flow as Flow,

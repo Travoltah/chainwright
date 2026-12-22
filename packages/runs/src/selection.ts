@@ -6,7 +6,7 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { FlowSourceError, MAX_PARALLEL_FLOWS, SEED_RULE, findFlowFiles, isInside, isValidSeed, loadFlowFile, newSeed, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
-import { describeTagFilter, isDataQuery, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
+import { describeTagFilter, isDataQuery, isDataSetRef, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
 
 /** What to run, as `POST /v1/projects/:projectId/runs` and schedules take it. */
 export interface RunRequest {
@@ -127,8 +127,18 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   const loaded = await Promise.all(files.map((f) => loadFlowFile(f, folder, { root: flowsRoot })));
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
   // Flows whose dataset is a database query have no rows yet: resolveQueryRows reads them with the environment.
-  const entries: SuiteEntry[] = loaded
-    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
+  const selected = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
+  // Data sets stored in the project come with build plan 11.3b; until then such flows run only with cw run.
+  for (const l of selected) {
+    if (l.flow && isDataSetRef(l.flow.data)) {
+      problems.push({
+        file: l.rel,
+        message: `uses the data set "${l.flow.data.set}", but runs through the control plane cannot read data sets yet. Run it with cw run --data-sets <folder>, or use a dataset file next to the flow.`,
+      });
+    }
+  }
+  const entries: SuiteEntry[] = selected
+    .filter((l) => !(l.flow && isDataSetRef(l.flow.data)))
     .map((l) => {
       const flow = l.flow as Flow;
       return {

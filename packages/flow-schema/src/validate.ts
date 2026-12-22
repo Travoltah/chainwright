@@ -11,6 +11,7 @@ import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, isDataQuery, type Flow, ty
 import { findNamedParams, isReadStatement } from './sql.js';
 import { parseWebAction, WebActionError } from './web.js';
 import { describeMissingDataKey, findMissingDataKeys, referencedDataKeys } from './dataset.js';
+import { findDataSecretProblems } from './secret-names.js';
 
 export type IssueLevel = 'error' | 'warning';
 
@@ -247,11 +248,12 @@ export function validateFlow(flow: Flow): Issue[] {
     });
   }
 
-  // Inline datasets: every row should have every column the steps read.
+  // Inline datasets: every row should have every column the steps read, and no secret values (ADR 0047).
   if (Array.isArray(flow.data)) {
     for (const m of findMissingDataKeys(flow.data, referencedDataKeys(flow))) {
       issues.push(issue('warning', ['data', m.row - 1], describeMissingDataKey(m)));
     }
+    for (const p of findDataSecretProblems(flow.data, 'data')) issues.push(issue('error', ['data', p.row, p.column], p.message));
   }
   // Datasets from a query: read-only, every :name has a value, and values come from env, secrets or context only
   // (the query runs before any row or step).

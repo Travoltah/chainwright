@@ -1,8 +1,19 @@
 /** cw validate [paths...] */
-import { EXIT, describeIssue, findFlowFiles, paint, type Io } from './shared.js';
-import { loadFlowFile } from './flows.js';
+import { EXIT, UsageError, describeIssue, findFlowFiles, paint, type Io } from './shared.js';
+import { DEFAULT_DATA_SETS, loadFlowFile } from './flows.js';
 
-export async function validateCommand(paths: string[], io: Io): Promise<number> {
+export async function validateCommand(args: string[], io: Io): Promise<number> {
+  const paths: string[] = [];
+  let dataSets = DEFAULT_DATA_SETS;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (a === '--data-sets') {
+      const v = args[++i];
+      if (v === undefined || v.startsWith('--')) throw new UsageError('--data-sets needs a folder, e.g. --data-sets test-data');
+      dataSets = v;
+    } else if (a.startsWith('--')) throw new UsageError(`Unknown option ${a}`);
+    else paths.push(a);
+  }
   const targets = paths.length ? paths : ['.'];
   const files = await findFlowFiles(targets, io.cwd);
   if (files.length === 0) {
@@ -10,7 +21,7 @@ export async function validateCommand(paths: string[], io: Io): Promise<number> 
     return EXIT.usage;
   }
 
-  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io)));
+  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io, dataSets)));
 
   // Flow ids must be unique across files, or reports and suites become ambiguous.
   const firstById = new Map<string, string>();

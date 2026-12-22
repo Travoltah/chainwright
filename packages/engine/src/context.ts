@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { findTemplates, evaluate, parseExpression, type PathSegment } from '@chainwright/flow-schema';
+import { findTemplates, evaluate, parseExpression, secretRef, type PathSegment } from '@chainwright/flow-schema';
 import { EngineError } from './errors.js';
 import type { ValueGenerator } from './generate.js';
 
@@ -47,7 +47,7 @@ export class RunContext {
     let base: unknown;
     if (name === 'env') base = this.env;
     else if (name === 'secrets') base = this.secrets;
-    else if (name === 'data') base = this.data;
+    else if (name === 'data') base = this.dataWithSecrets(rest[0]);
     else if (this.stepValues.has(name)) base = this.stepValues.get(name);
     // A context value that generates (`msisdn: "${gen.msisdn}"`) is worked out from its place, so it is the same
     // every time it is read in this run and row.
@@ -69,6 +69,21 @@ export class RunContext {
     }
     if (cur === undefined) throw new EngineError(`"${walked}" has no value`);
     return cur;
+  }
+
+  /**
+   * The data row, with a `secret:<name>` cell (ADR 0047) replaced by the secret's value when it is read. Only the
+   * column being read is resolved, so a row's other secrets need not be set.
+   */
+  private dataWithSecrets(column: PathSegment | undefined): Record<string, unknown> {
+    if (typeof column !== 'string' || !Object.hasOwn(this.data, column)) return this.data;
+    const ref = secretRef(this.data[column]);
+    if (ref === undefined) return this.data;
+    if (typeof ref !== 'string') throw new EngineError(`data.${column} refers to "secret:${ref.invalid}", which is not a valid secret name`);
+    if (!Object.hasOwn(this.secrets, ref)) {
+      throw new EngineError(`data.${column} refers to the secret "${ref}", which is not set. ${this.missingSecretHint(ref)}`);
+    }
+    return { ...this.data, [column]: this.secrets[ref] };
   }
 
   /**

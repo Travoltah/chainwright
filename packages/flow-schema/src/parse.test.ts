@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseFlow } from './parse.js';
+import { isDataQuery } from './schema.js';
 
 const VALID = `
 flow: Agent cash-out, end to end
@@ -107,7 +108,7 @@ describe('parseFlow', () => {
     );
     assert.ok(ok.flow, JSON.stringify(ok.issues));
     assert.deepEqual(ok.issues, []);
-    assert.equal(typeof ok.flow.data === 'object' && !Array.isArray(ok.flow.data) ? ok.flow.data.connection : '', 'reporting');
+    assert.equal(isDataQuery(ok.flow.data) ? ok.flow.data.connection : '', 'reporting');
 
     const bad = parseFlow(
       `flow: X\nid: x\ndata:\n  query: DELETE FROM wallets WHERE id = :id AND x = :missing\n  params: { id: "\${data.id}", password: hunter22 }\n${step}`,

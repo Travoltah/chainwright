@@ -6,7 +6,7 @@ Source: `apps/cli/src/` (`main.ts` dispatches to `validate.ts`, `list.ts`, `run.
 After `npm run build`, run it as `node apps/cli/dist/bin.js`, or link it once with
 `npm link --workspace @chainwright/cli` and use `cw`.
 
-## `cw validate [paths...]`
+## `cw validate [paths...] [--data-sets <folder>]`
 
 Checks flow files for mistakes without running them.
 
@@ -14,8 +14,10 @@ Checks flow files for mistakes without running them.
   (skipping `node_modules`, `.git` and `dist`). With no paths it searches the current folder.
 - Prints each file with ✓ (clean), ! (warnings only) or ✗ (errors), then each problem as
   `file:line  level  location: message`.
-- Loads dataset files named by `data:` and reports files that are missing or unreadable (errors) and rows
-  that lack a column the steps read (warnings). See [Test data](test-data.md).
+- Loads dataset files named by `data:` and reports files that are missing or unreadable (errors), secret values
+  in rows (errors; write `secret:<name>` instead) and rows that lack a column the steps read (warnings). Data sets
+  (`data: { set: name }`) are read from `--data-sets <folder>`, default `data-sets`; a missing one is a warning.
+  See [Test data](test-data.md).
 
 ```
 ✗ flows/bad.flow.yaml
@@ -28,10 +30,10 @@ Checks flow files for mistakes without running them.
 
 Exit code: `0` when there are no errors (warnings allowed), `1` with errors, `2` when no files are found.
 
-## `cw list [paths...] [--tags ...] [--exclude-tags ...] [--json]`
+## `cw list [paths...] [--tags ...] [--exclude-tags ...] [--data-sets <folder>] [--json]`
 
 Shows the flows that paths and tag filters select, without running them: name, id, tags, file, number of
-steps, channels and data rows. Files with errors are listed as "can't run" with their first error.
+steps, channels and data rows (data sets are read from `--data-sets`, as for `cw validate`). Files with errors are listed as "can't run" with their first error.
 `--json` prints the same as JSON, with every validation issue (`level`, `path`, `message`, `line`) in `issues`;
 the control-plane API returns exactly these entries from `GET /v1/projects/:projectId/flows`. File paths use `/`
 on every system. Exit code `0`, or `2` when no files are found.
@@ -60,6 +62,7 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--parallel-rows <n>` | Run up to `n` data rows of each flow at the same time (1 to 16), overriding the flows' `parallelRows`; `1` runs rows one at a time |
 | `--parallel-flows <n>` | Suites: run up to `n` flows at the same time (1 to 16). Default: one after another. Use it only for flows that do not share test data |
 | `--seed <seed>` | The seed for generated values (`${gen.*}`). After a run of flows with generated values, `cw run` prints its seed; pass it here to send the same values again. 1 to 64 letters, digits, `-` and `_`. Default: a new seed for every run. See [Generated values](../reference/flow-format.md#generated-values-gen) |
+| `--data-sets <folder>` | Where `data: { set: name }` finds `name.csv`, `.yaml`, `.yml` or `.json` (one list of rows). Relative to the current folder; default `data-sets`. A flow whose data set is not there cannot run; the other flows of a suite still do. See [Test data](test-data.md#1-choose-where-the-rows-live) |
 
 ### Flows with a dataset
 

@@ -308,6 +308,9 @@ with one `RowRun { row, label, result }` per row.
 - Adapters are shared across rows (one database pool per connection). If no adapters are passed,
   they are created once and closed after the last row.
 - A row's data is `{ ...options.data, ...row }`: environment defaults, overridden by the row.
+- A cell `secret:<name>` is a secret reference ([ADR 0047](../adr/0047-test-data-manager.md)): when a step reads
+  that column, `RunContext` gives the value of `secrets[name]`, which the masker hides like any secret. An unset
+  secret fails the step with the same hint as `${secrets.name}`. Only the column being read is resolved.
 - `label` is the row's `_label` value, else `row N`. `options.rowNumbers` keeps original numbers when running a subset.
 - Combined status: `failed` if any row failed, else `incomplete` if any row was incomplete, else `passed`.
 - `onRow` receives `row:start` and `row:end` events; `onEvent(event, row)` still receives every step event, with
@@ -344,9 +347,13 @@ flows the same way:
 
 - `findFlowFiles(paths, cwd)` expands files and folders into `*.flow.yaml` / `*.flow.yml` files, sorted, skipping
   `node_modules`, `.git` and `dist`. A missing path throws `FlowSourceError`.
-- `loadFlowFile(file, cwd, { root? })` parses and validates the flow and loads its `data:` file. A missing
-  dataset is an error; rows that lack columns the steps read are warnings. With `root`, datasets outside that
-  folder (after following symbolic links) are refused; the API and the orchestrator pass `CW_FLOWS_ROOT`, the CLI passes nothing.
+- `loadFlowFile(file, cwd, { root?, dataSets?, dataSetsLabel? })` parses and validates the flow and loads its
+  `data:` file. A missing dataset is an error; secret values in rows (`findDataSecretProblems`) are errors; rows
+  that lack columns the steps read are warnings. With `root`, datasets outside that folder (after following
+  symbolic links) are refused; the API and the orchestrator pass `CW_FLOWS_ROOT`, the CLI passes nothing.
+- With `dataSets` (a folder; the CLI's `--data-sets`), `data: { set: name }` loads `loadDataSetFile(name,
+  folder)`: `name.csv`, `.yaml`, `.yml` or `.json`, undefined when there is none (a warning), an error when there
+  are two. Without it, such flows load with no rows and the caller supplies them.
 - `listingOf(loaded)` is the entry printed by `cw list --json` and returned by `GET /v1/projects/:projectId/flows`:
   `file` (relative, with `/`), `id`, `name`, `tags`, `channels`, `steps`, `rows` and `issues`; or, for a file
   that cannot run, `file`, `invalid` (the first error) and `issues`.

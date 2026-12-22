@@ -59,6 +59,18 @@ data:
   starts, with the run's environment (its `databases:` and secrets). The run keeps each row's values, so a
   failure can be repeated later with `--data` or inline rows even after the database has changed.
 
+**A named data set**, when several flows share the same rows and you want to refer to them by name instead of
+by path. Put `agents.csv` (or `.yaml`, `.yml`, `.json`: one list of rows) in a `data-sets` folder where you run
+`cw`, and write:
+
+```yaml
+data: { set: agents }
+```
+
+`cw run --data-sets test-data/qa` reads them from another folder, for example one folder per environment;
+`cw validate` and `cw list` take the same option. Data sets kept in the project, for runs from the studio and the
+API, come next (build plan 11.3b).
+
 ## 2. Point the flow at it
 
 ```yaml
@@ -144,8 +156,27 @@ when `cw run` has the rows.
 
 - CSV values are text. Numeric text such as `500` or `"12,450.00"` still works in arithmetic and comparisons.
 - Quote phone numbers and codes in YAML (`"254700000001"`) so they stay text and keep leading zeros.
-- Never put passwords, PINs or tokens in datasets; use `${secrets.name}`.
+- Never put passwords, PINs or tokens in datasets; see [Secrets in rows](#secrets-in-rows).
 - Datasets live in Git with the flows, so changes to test data are reviewed like any other change.
+
+## Secrets in rows
+
+When each row needs its own secret, such as each agent's PIN, write a **reference** in the cell instead of the
+value:
+
+```csv
+_label,agent,pin
+Agent 7,40211,secret:agent_07_pin
+Agent 8,40212,secret:agent_08_pin
+```
+
+`${data.pin}` then gives the secret `agent_07_pin` for the first row (`CW_SECRET_AGENT_07_PIN` when running
+locally), masked as `••••` in all output and reports. A row whose secret is not set fails at the step that reads
+it, with a message naming the variable to set.
+
+Datasets never hold secret values: a value in a column whose name ends in a secret word (`pin`, `password`,
+`token`, `otp`, `secret`, `apiKey`, ...) is an error in `cw validate` and `cw run`, in files, inline rows, data
+sets and `--data` alike.
 
 ## Fresh values for every run
 
@@ -177,5 +208,5 @@ started through the API show the seed in `selection.seed` and take it as `seed`.
 ## Coming next
 
 The rest of the test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds data sets
-stored in the project (`data: { set: customers }`), and pools of accounts that only one test uses at a time
+stored in the project, for runs from the studio and the API, and pools of accounts that only one test uses at a time
 (`data: { pool: agents }`). The [flow format reference](../reference/flow-format.md#test-data) describes them.

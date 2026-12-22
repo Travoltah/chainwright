@@ -8,21 +8,25 @@ import {
   type Channel,
 } from '@chainwright/flow-schema';
 import { EXIT, UsageError, findFlowFiles, paint, type Io } from './shared.js';
-import { channelsOf, listingOf, loadFlowFile, summariseErrors } from './flows.js';
+import { channelsOf, DEFAULT_DATA_SETS, listingOf, loadFlowFile, summariseErrors } from './flows.js';
 
 export async function listCommand(args: string[], io: Io): Promise<number> {
   const paths: string[] = [];
   const tags: string[] = [];
   const excludeTags: string[] = [];
   let json = false;
+  let dataSets = DEFAULT_DATA_SETS;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     const value = (): string => {
       const v = args[++i];
-      if (v === undefined || v.startsWith('--')) throw new UsageError(`${a} needs a list of tags, e.g. ${a} smoke,payments`);
+      if (v === undefined || v.startsWith('--')) {
+        throw new UsageError(a === '--data-sets' ? '--data-sets needs a folder, e.g. --data-sets test-data' : `${a} needs a list of tags, e.g. ${a} smoke,payments`);
+      }
       return v;
     };
-    if (a === '--tags') tags.push(value());
+    if (a === '--data-sets') dataSets = value();
+    else if (a === '--tags') tags.push(value());
     else if (a === '--exclude-tags') excludeTags.push(value());
     else if (a === '--json') json = true;
     else if (a.startsWith('--')) throw new UsageError(`Unknown option ${a}`);
@@ -36,7 +40,7 @@ export async function listCommand(args: string[], io: Io): Promise<number> {
     return EXIT.usage;
   }
   const filter = parseTagFilter(tags, excludeTags);
-  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io)));
+  const loaded = await Promise.all(files.map((f) => loadFlowFile(f, io, dataSets)));
   const matched = loaded.filter((l) => !l.flow || matchesTags(l.flow.tags, filter));
 
   if (json) {

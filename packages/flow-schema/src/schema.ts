@@ -99,9 +99,28 @@ export const DataQuerySchema = z.strictObject({
 
 export type DataQuery = z.output<typeof DataQuerySchema>;
 
-/** True when a flow's data: is a database query rather than a file or inline rows. */
+/** Data set names: lower-case letters, digits, "-" and "_", starting with a letter or digit (ADR 0047). */
+export const DATA_SET_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+export const DATA_SET_NAME_RULE = 'Data set names use lower-case letters, digits, "-" and "_" (at most 64), such as customers or agents_ke';
+
+/**
+ * A data set by name (ADR 0047): stored in the project for runs through the API, or `<name>.csv`, `.yaml`, `.yml`
+ * or `.json` in the `--data-sets` folder for `cw run`.
+ */
+export const DataSetRefSchema = z.strictObject({
+  set: z.string().regex(DATA_SET_NAME, DATA_SET_NAME_RULE),
+});
+
+export type DataSetRef = z.output<typeof DataSetRefSchema>;
+
+/** True when a flow's data: is a database query rather than a file, inline rows or a data set. */
 export function isDataQuery(data: Flow['data']): data is DataQuery {
-  return typeof data === 'object' && data !== null && !Array.isArray(data);
+  return typeof data === 'object' && data !== null && !Array.isArray(data) && 'query' in data;
+}
+
+/** True when a flow's data: names a data set (`data: { set: customers }`). */
+export function isDataSetRef(data: Flow['data']): data is DataSetRef {
+  return typeof data === 'object' && data !== null && !Array.isArray(data) && 'set' in data;
 }
 
 export const UssdStepSchema = z.strictObject({
@@ -176,14 +195,16 @@ export const FlowSchema = z.strictObject({
   requirement: z.string().optional(),
   /**
    * Test data; the flow runs once per row. A file next to the flow ("datasets/subscribers.csv",
-   * "datasets/subscribers.yaml#active_wallet"), an inline list of rows, or a database query run when the run starts.
+   * "datasets/subscribers.yaml#active_wallet"), an inline list of rows, a database query run when the run starts,
+   * or a data set by name (`{ set: customers }`, ADR 0047).
    */
   data: z
     .union([
       z.string().min(1),
-      z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name, a list of rows or a query').min(1, 'data needs at least one row'),
+      z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name, a list of rows, a query or a data set').min(1, 'data needs at least one row'),
+      DataSetRefSchema,
       DataQuerySchema,
-    ])
+    ], { error: 'data must be a dataset file name, a list of rows, a data set ({ set: customers }) or a database query ({ query: ... })' })
     .optional(),
   /**
    * How many data rows may run at the same time (1 to 16). Default 1: rows run one after another. Only set it when

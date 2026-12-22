@@ -7,7 +7,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   DatasetError,
   describeMissingDataKey,
+  findDataSecretProblems,
   findMissingDataKeys,
+  isDataSetRef,
   parseDatasetText,
   parseFlow,
   referencedDataKeys,
@@ -68,6 +70,37 @@ export async function loadDataset(ref: string, baseDir: string, options: { root?
   return parseDatasetText(text, file, selector);
 }
 
+const DATA_SET_EXTENSIONS = ['.csv', '.yaml', '.yml', '.json'];
+
+/**
+ * Loads the data set `name` from a folder (ADR 0047): `<name>.csv`, `.yaml`, `.yml` or `.json`, a single list of
+ * rows. Undefined when no such file exists; an error when there are two, or the file is not a valid list of rows.
+ */
+export async function loadDataSetFile(name: string, folder: string): Promise<DataRow[] | undefined> {
+  const found: string[] = [];
+  for (const ext of DATA_SET_EXTENSIONS) {
+    const info = await stat(join(folder, name + ext)).catch(() => undefined);
+    if (info?.isFile()) found.push(name + ext);
+  }
+  const [file, other] = found;
+  if (file === undefined) return undefined;
+  if (other !== undefined) throw new DatasetError(`Data set "${name}" is in both ${found.join(' and ')}; keep one of them`);
+  const text = await readFile(join(folder, file), 'utf8');
+  return parseDatasetText(text, file);
+}
+
+export interface LoadOptions {
+  /** Refuse dataset files outside this folder. */
+  root?: string;
+  /**
+   * The folder of data set files for `data: { set }` (cw run's --data-sets). Without it, data sets are left for
+   * the caller (the API reads them from the project).
+   */
+  dataSets?: string;
+  /** The --data-sets value as the person wrote it, for messages. */
+  dataSetsLabel?: string;
+}
+
 export interface LoadedFlow {
   file: string;
   /** Path relative to the folder the caller works from, for messages and listings. */
@@ -75,7 +108,7 @@ export interface LoadedFlow {
   /** Present when the file has no errors. */
   flow: Flow | undefined;
   issues: Issue[];
-  /** Rows from the flow's data: (file or inline), when it has a dataset that loaded. */
+  /** Rows from the flow's data: (file, inline or data set file), when it has a dataset that loaded. */
   rows?: DataRow[];
   lineOf(at: readonly PathSegment[]): number | undefined;
 }
@@ -85,7 +118,7 @@ export interface LoadedFlow {
  * a missing or unreadable dataset is an error, rows lacking columns the steps read are warnings.
  * With `root`, datasets outside that folder are refused.
  */
-export async function loadFlowFile(file: string, cwd: string, options: { root?: string } = {}): Promise<LoadedFlow> {
+export async function loadFlowFile(file: string, cwd: string, options: LoadOptions = {}): Promise<LoadedFlow> {
   return loadFlowText(await readFile(file, 'utf8'), file, cwd, options);
 }
 
@@ -93,7 +126,7 @@ export async function loadFlowFile(file: string, cwd: string, options: { root?: 
  * Validates a flow's text as if it were the file `file` (for example a version that is not on disk, such as a
  * person's open pull request); datasets are read relative to that file, as {@link loadFlowFile} does.
  */
-export async function loadFlowText(text: string, file: string, cwd: string, options: { root?: string } = {}): Promise<LoadedFlow> {
+export async function loadFlowText(text: string, file: string, cwd: string, options: LoadOptions = {}): Promise<LoadedFlow> {
   const rel = (relative(cwd, file) || file).split(sep).join('/');
   const parsed = parseFlow(text);
   const issues = [...parsed.issues];
@@ -107,6 +140,12 @@ export async function loadFlowText(text: string, file: string, cwd: string, opti
       for (const m of findMissingDataKeys(rows, referencedDataKeys(flow))) {
         issues.push({ level: 'warning', path: 'data', message: describeMissingDataKey(m), line });
       }
+      const problems = findDataSecretProblems(rows, flow.data);
+      for (const p of problems) issues.push({ level: 'error', path: 'data', message: p.message, line });
+      if (problems.length > 0) {
+        flow = undefined;
+        rows = undefined;
+      }
     } catch (e) {
       issues.push({ level: 'error', path: 'data', message: (e as Error).message, line });
       flow = undefined;
@@ -114,6 +153,32 @@ export async function loadFlowText(text: string, file: string, cwd: string, opti
     }
   } else if (flow && Array.isArray(flow.data)) {
     rows = flow.data;
+  } else if (flow && isDataSetRef(flow.data) && options.dataSets !== undefined) {
+    const line = parsed.lineOf(['data', 'set']);
+    const name = flow.data.set;
+    const where = options.dataSetsLabel ?? options.dataSets;
+    try {
+      rows = await loadDataSetFile(name, options.dataSets);
+      if (rows === undefined) {
+        issues.push({
+          level: 'warning',
+          path: 'data.set',
+          message: `Data set "${name}" is not in ${where}: add ${name}.csv, .yaml, .yml or .json there, or point --data-sets at the folder that has it`,
+          line,
+        });
+      } else {
+        for (const m of findMissingDataKeys(rows, referencedDataKeys(flow))) {
+          issues.push({ level: 'warning', path: 'data', message: describeMissingDataKey(m), line });
+        }
+        for (const p of findDataSecretProblems(rows, `Data set ${name}`)) issues.push({ level: 'error', path: 'data', message: p.message, line });
+      }
+    } catch (e) {
+      issues.push({ level: 'error', path: 'data', message: (e as Error).message, line });
+    }
+    if (issues.some((i) => i.level === 'error')) {
+      flow = undefined;
+      rows = undefined;
+    }
   }
   return { file, rel, flow, issues, rows, lineOf: parsed.lineOf };
 }

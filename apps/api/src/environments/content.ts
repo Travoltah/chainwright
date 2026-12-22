@@ -3,10 +3,9 @@
  * names of the secrets it needs. Secret values are refused (build plan slice 1.5, ADR 0016).
  */
 import { parseDatabases, parseSmsConfig, parseUssdConfig, parseWebConfig, type SmsConfig } from '@chainwright/engine';
+import { isSecretKey, SECRET_NAME, suggestSecretName } from '@chainwright/flow-schema';
 import { z } from 'zod';
 import type { FieldIssue } from '../validation.js';
-
-const SECRET_NAME = /^[a-z0-9_]+$/;
 
 const Section = z.record(z.string(), z.unknown(), { message: 'must be a map of names to values' });
 
@@ -35,26 +34,6 @@ export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'database
 
 export const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 
-// Keys whose last word is one of these hold a secret: dbPassword, loginPin, x-api-key, clientSecret.
-// Only the last word counts, so tokenUrl, pinLength and secretName are ordinary settings.
-const SECRET_WORDS = new Set([
-  'password',
-  'passwd',
-  'passcode',
-  'pwd',
-  'secret',
-  'token',
-  'pin',
-  'otp',
-  'credential',
-  'credentials',
-  'cookie',
-  'authorization',
-  'apikey',
-  'privatekey',
-  'accesskey',
-]);
-
 /** Keys whose value names a secret (passwordSecret: core_db_password), checked as a name instead of a value. */
 const SECRET_NAME_KEYS = new Set(['passwordSecret', 'tokenSecret']);
 
@@ -70,26 +49,7 @@ const SECRET_VALUES: [RegExp, string][] = [
   [/^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i, 'a URL with a password in it'],
 ];
 
-function words(key: string): string[] {
-  return key
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-}
-
-/** True when a key such as `dbPassword` or `X-Api-Key` names a secret. */
-export function isSecretKey(key: string): boolean {
-  const w = words(key);
-  const last = w.at(-1);
-  if (last === undefined) return false;
-  return SECRET_WORDS.has(last) || (w.length >= 2 && SECRET_WORDS.has(w.slice(-2).join('')));
-}
-
-/** A secret name suggested for a key: `loginPin` -> `login_pin`. */
-export function suggestSecretName(key: string): string {
-  return words(key).join('_') || 'my_secret';
-}
+export { isSecretKey, suggestSecretName };
 
 function advice(name: string): string {
   return (
