@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Security
 
+- The MySQL driver `mysql2` moves from 3.24.6 to 3.25.0, which fixes a high-severity advisory (GHSA-f763-mv98-7rv9: SQL injection when the server runs in `NO_BACKSLASH_ESCAPES` SQL mode). The CI security job caught it.
 - The SQL Server driver `tedious` moves from 20.3.9 to 20.4.4, which fixes a high-severity advisory (GHSA-2mw9-3rwf-qwcg: a server could send a packet-size change that put the driver into an endless loop). The CI security job caught it the day after release 0.1.0.
 
 ## [0.1.0] - 2026-12-14

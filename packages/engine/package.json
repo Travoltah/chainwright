@@ -21,7 +21,7 @@
   "dependencies": {
     "@chainwright/flow-schema": "0.1.0",
     "mssql": "12.7.14",
-    "mysql2": "3.24.6",
+    "mysql2": "3.25.0",
     "oracledb": "26.0.0",
     "pg": "^8.23.1",
     "tedious": "20.4.4",
