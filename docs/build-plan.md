@@ -423,10 +423,17 @@ Goal: reusable test data that parallel runs don't trip over.
   rows when they start, in-process and through Temporal, and record the set's name and content hash; secret
   references join the run's secret names.
   *Done when:* a flow runs once per row of a stored data set through the API.
-- [ ] **11.4 Account pools with reservation.** `data: { pool: agents, take: 1 }` leases rows in Postgres for the run.
-  Parallel rows and flows never get the same row, and leases are released at the end or when they expire; a flow
-  waits up to `wait` for a free row, in Temporal on a durable timer. The CLI reserves within its own process.
-  *Done when:* two parallel runs on a one-row pool run one after the other, never together.
+- [ ] **11.4 Pools in flows and the CLI.** `data: { pool: agents, take: 1, wait: 10m }` in the flow format and
+  validation (a `_key` column names each row and must be unique). The engine leases a row before each run of the
+  flow and releases it after teardown, through a lease interface; `cw run` leases within its own process, so
+  parallel rows and flows never get the same row, and a run waits up to `wait` for a free row, then fails with a
+  plain message naming the pool. The result lists the rows each flow leased. Runs through the API refuse pools
+  until 11.4b.
+  *Done when:* `cw run` of two parallel flows on a one-row pool runs them one after the other, never together.
+- [ ] **11.4b Pools in the control plane.** A `pool_leases` table; runs through the API lease rows of stored data
+  sets with `SELECT ... FOR UPDATE SKIP LOCKED`, a 5-minute lease renewed every minute, released after teardown
+  or when it expires; in Temporal the wait is a durable timer that checks every 15 seconds.
+  *Done when:* two parallel runs through the API on a one-row pool run one after the other, never together.
 - [ ] **11.5 Data in the studio.** Pages for data sets and pools: rows, leases held and by which run, and a
   manual release; **Run again with the same values** (the seed) on the run page.
   *Done when:* the studio e2e test creates a pool and sees a running test's lease.
