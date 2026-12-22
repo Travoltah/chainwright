@@ -38,6 +38,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/jira`, `PUT`, `DELETE` | Read, link or unlink the Jira project failed runs file issues in (built) | Viewer / Admin / Admin | 5.5 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
+| `GET /projects/:projectId/data-sets` | List data sets: names, row counts, columns, hashes (built) | Viewer | 11.3b |
+| `GET /projects/:projectId/data-sets/:name`, `PUT`, `DELETE` | Read (with rows), create or replace, delete a data set (built, [ADR 0047](../adr/0047-test-data-manager.md)) | Viewer / Author / Author | 11.3b |
 | `GET /projects/:projectId/flows` | Flows with tags, channels and validation issues, the same entries as `cw list --json` (built) | Viewer | 1.6 |
 | `POST /projects/:projectId/flows/validate` | Check flow text as if saved at `file`, storing nothing (built in 10.2, [ADR 0046](../adr/0046-mcp-server.md)) | Viewer | 10.2 |
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, row, fail-fast (built) | Runner | 1.7 |
@@ -90,10 +92,10 @@ curl -X POST 127.0.0.1:3000/v1/tokens -H "Authorization: Bearer $CW_BOOTSTRAP_TO
 | 403 | `no_role` | A signed-in person has no Chainwright role in Keycloak |
 | 503 | `sign_in_unavailable` | The API cannot read Keycloak's signing keys to check a sign-in token |
 | 400 | `invalid_request` | The body or query is not valid; `details.issues` lists each field and problem |
-| 404 | `token_not_found`, `project_not_found`, `environment_not_found` | Missing, or outside the caller's project |
+| 404 | `token_not_found`, `project_not_found`, `environment_not_found`, `data_set_not_found` | Missing, or outside the caller's project |
 
 Errors always look like this, with a plain `message`. Bodies that are not valid JSON (`invalid_json`), larger than
-1 MB (`body_too_large`) and unknown paths (`not_found`) use the same shape:
+2 MB (`body_too_large`; room for a 1 MB data set sent as CSV or YAML text) and unknown paths (`not_found`) use the same shape:
 
 ```json
 { "error": { "code": "environment_not_found", "message": "Environment \"staging\" does not exist in project \"payments\". Pick one of: dev, uat, or create it with PUT /v1/projects/payments/environments/staging." } }
@@ -117,6 +119,7 @@ expiry; anything else is treated as an API token, as before.
 | `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
 | `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
 | `flows.write` | author | `PUT /v1/projects/:projectId/flows/source` |
+| `dataSets.write` | author | `PUT` and `DELETE /v1/projects/:projectId/data-sets/:name` |
 | `flows.author` | author | `POST /v1/projects/:projectId/flows/author` |
 | `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |
 | `schedules.write` | admin | `POST`, `PATCH` and `DELETE` on schedules |
@@ -172,6 +175,39 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/environments/staging -H "Authori
     directly in flows.
 - Creating, replacing and deleting environments is written to the audit log with the section and secret names,
   never the values.
+
+## Data sets (built in slice 11.3b, [ADR 0047](../adr/0047-test-data-manager.md))
+
+**Data sets** are named lists of rows that flows use with `data: { set: name }`, kept per project so teams can
+change test data without changing flow files. `PUT` takes the rows, or a file's text with its format:
+
+```bash
+curl -X PUT 127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{
+    "format": "csv",
+    "content": "_label,agent,pin\nAgent 7,40211,secret:agent_07_pin\nAgent 8,40212,secret:agent_08_pin\n"
+  }'
+# or: -d '{"rows": [{"_label": "Agent 7", "agent": "40211", "pin": "secret:agent_07_pin"}]}'
+```
+
+- `PUT` creates the data set (`201`) or replaces all of its rows (`200`). Names are lower-case letters, digits,
+  `-` and `_` (at most 64). `format` is `csv` (a header row), `yaml` or `json` (one list of rows), read exactly
+  as `cw run` reads data set files. Cells are text, numbers, `true`/`false` or empty; at most 10,000 rows and
+  1 MB. Anything else answers `400 invalid_request` with `details.issues`.
+- **Secret values are refused** with `400 secret_value`, as in environments: a value in a column whose name
+  ends in a secret word (`pin`, `password`, `token`, ...). Write `secret:<name>` in the cell instead; responses
+  list those names in `secrets`.
+- Answers carry `name`, `rowCount`, `columns`, `secrets`, `hash` (sha256 of the rows) and timestamps; `GET` of
+  one data set adds `rows`. Viewers read; Authors change (`dataSets.write`). Creating, replacing and deleting is
+  audited (`data_set.create`, `data_set.update`, `data_set.delete`) with the row count, columns, hash and secret
+  names.
+- **Runs.** When a run starts (from the API, the studio, an MCP client, a schedule or a pull request check), each
+  flow with `data: { set }` gets a copy of the data set's rows, in-process and in the Temporal snapshot alike, and
+  the run records `selection.dataSets` (`{ "agents": "<hash>" }`). Changing or deleting the data set later never
+  changes a run already started. `row` picks one row, as for dataset files. A data set that does not exist
+  makes only that flow unable to run, with a message saying how to upload it.
+- Secret references in the copied rows join the secrets the run reads (see Secrets below), and their values are
+  masked like every secret.
 
 ## Flow sources (built in slice 1.6)
 
@@ -463,7 +499,8 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin   # used by ${secrets.logi
 ```
 
 - A run reads only the secrets it needs: the names its environment lists (`secrets` and every
-  `passwordSecret`) plus every `${secrets.name}` in the selected flows. Values are read when the run starts,
+  `passwordSecret`), every `${secrets.name}` in the selected flows, and every `secret:<name>` cell in their data
+  rows (ADR 0047). Values are read when the run starts,
   so a changed file applies to the next run without restarting the API.
 - Every value is masked as `••••` in step results, the summary, the JUnit report, events and error messages
   before anything is stored or sent.
@@ -547,6 +584,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 |---|---|---|
 | `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases`, `web`, `ussd` and `sms` sections of an environment file; no secret values |
+| `data_sets` | `id`, `project_id`, `name` (unique per project), `rows` (jsonb), `columns` (text[]), `row_count`, `content_hash`, `secret_names` (text[]), timestamps | Rows for `data: { set }` (migration `0012_data_sets`); no secret values, only `secret:<name>` references |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |

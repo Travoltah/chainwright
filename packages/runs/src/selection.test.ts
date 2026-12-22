@@ -26,10 +26,11 @@ describe('prepareRun', () => {
     assert.equal((await prepareRun({ paths: ['plain.flow.yaml'], seed: 'again' }, root, root, 'p')).selection.seed, 'again');
   });
 
-  it('reports flows that use a data set with a plain message, and runs the rest', async () => {
+  it('leaves flows that use a data set without rows, for resolveDataSets, and defers their row', async () => {
     const prepared = await prepareRun({}, root, root, 'p');
-    assert.deepEqual(prepared.entries.map((e) => e.file), ['plain.flow.yaml']);
-    assert.equal(prepared.problems[0]?.file, 'agents.flow.yaml');
-    assert.match(prepared.problems[0]?.message ?? '', /uses the data set "agents", but runs through the control plane cannot read data sets yet/);
+    assert.deepEqual(prepared.entries.map((e) => [e.file, e.rows]), [['agents.flow.yaml', undefined], ['plain.flow.yaml', undefined]]);
+    assert.deepEqual(prepared.problems, []);
+    const one = await prepareRun({ paths: ['agents.flow.yaml'], row: 3 }, root, root, 'p');
+    assert.deepEqual(one.entries[0]?.rowNumbers, [3]);
   });
 });

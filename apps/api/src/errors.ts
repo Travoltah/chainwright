@@ -63,7 +63,7 @@ function describe(exception: unknown, req: Request): [number, ErrorBody] {
     return [400, errorBody('invalid_json', 'The request body is not valid JSON. Check for missing quotes, commas or brackets.')];
   }
   if (type === 'entity.too.large') {
-    return [413, errorBody('body_too_large', 'The request body is larger than 1 MB. Send less data in one request.')];
+    return [413, errorBody('body_too_large', 'The request body is larger than 2 MB. Send less data in one request.')];
   }
   if (original instanceof URIError) {
     return [400, errorBody('invalid_path', 'The request path has invalid percent-encoding (for example a lone "%"). Encode special characters in the path.')];

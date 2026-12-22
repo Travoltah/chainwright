@@ -20,7 +20,7 @@ import {
   type SecretProvider,
   type StepResult,
 } from '@chainwright/engine';
-import { parseDuration, type Flow } from '@chainwright/flow-schema';
+import { dataSecretNames, parseDuration, type Flow } from '@chainwright/flow-schema';
 import { finishStoredRun, notifyRun, recordingRow, stepRow, storeEvidence, type ArtifactStore } from '@chainwright/runs';
 import type { Db, FlowRunStatus } from '@chainwright/store';
 import { sql } from 'kysely';
@@ -206,7 +206,8 @@ export function createActivities(deps: ActivityDeps): Activities {
         if (label !== undefined) result.label = label;
         newState = { ...state, next: state.next + 1, blocked: state.blocked || planned.phase !== 'teardown' };
       } else {
-        const names = [...new Set([...loaded.secretNames, ...secretNamesIn(flow)])].sort();
+        // Plus the secrets the row's cells refer to (`secret:<name>`, ADR 0047).
+        const names = [...new Set([...loaded.secretNames, ...secretNamesIn(flow), ...dataSecretNames([{ ...(loaded.environment.data ?? {}), ...(loaded.rowData ?? {}) }])])].sort();
         const secrets = await secretProvider.resolve(names);
         const create = (): AdapterRegistry =>
           createDefaultAdapters({

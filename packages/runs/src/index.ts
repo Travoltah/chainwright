@@ -13,5 +13,6 @@ export {
   type StoredEvidence,
 } from './artifacts.js';
 export { prepareRun, projectFolder, RunSelectionError, type PreparedRun, type RunRequest, type RunSelection } from './selection.js';
+export { needsDataSets, resolveDataSets, withDataSets, type ResolvedDataSets } from './data-sets.js';
 export { needsQueryRows, resolveQueryRows, type QueryRowsEnvironment, type ResolvedEntries } from './query-rows.js';
 export { commitFolder, mirrorFolder, projectFlows, type FlowLocations, type ProjectFlows, type ProjectSource } from './sources.js';

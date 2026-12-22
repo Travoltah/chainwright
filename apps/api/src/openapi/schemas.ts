@@ -117,6 +117,20 @@ export const Environment = z
   });
 export const EnvironmentList = z.strictObject({ environments: z.array(Environment) });
 
+const DataSetFields = {
+  id: Id,
+  name: z.string(),
+  rowCount: z.number().int(),
+  columns: z.array(z.string()).describe('Every column, in first-seen order'),
+  secrets: z.array(z.string()).describe('Secrets the rows refer to with secret:<name>. Values are never stored'),
+  hash: z.string().describe("sha256 of the rows; runs record it in selection.dataSets"),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+};
+export const DataSetSummary = z.strictObject(DataSetFields);
+export const DataSet = z.strictObject({ ...DataSetFields, rows: z.array(z.record(z.string(), z.unknown())) });
+export const DataSetList = z.strictObject({ dataSets: z.array(DataSetSummary) });
+
 const Issue = z.strictObject({ level: z.enum(['error', 'warning']), path: z.string(), message: z.string(), line: z.number().int().nullable() });
 export const FlowListing = z
   .union([

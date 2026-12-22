@@ -14,6 +14,7 @@ export const ACTIONS = {
   'projects.delete': 'owner',
   'environments.write': 'admin',
   'flows.write': 'author',
+  'dataSets.write': 'author',
   'flows.author': 'author',
   'runs.start': 'runner',
   'runs.cancel': 'runner',

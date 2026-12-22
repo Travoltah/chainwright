@@ -17,6 +17,7 @@ import type { Db } from './db/database.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { MeController } from './auth/me.controller.js';
 import { TokensController } from './auth/tokens.controller.js';
+import { DataSetsController } from './data-sets/data-sets.controller.js';
 import { EnvironmentsController } from './environments/environments.controller.js';
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
@@ -71,6 +72,7 @@ export const CONTROLLERS = [
   GitHubWebhookController,
   JiraController,
   EnvironmentsController,
+  DataSetsController,
   FlowsController,
   ProjectRunsController,
   DashboardController,
@@ -148,7 +150,8 @@ export async function createApp(config: ApiConfig, options: CreateAppOptions): P
     // GitHub signs the exact bytes of a webhook, so the JSON parser keeps them (req.rawBody).
     rawBody: true,
   });
-  app.useBodyParser('json', { limit: '1mb' });
+  // 2 MB: a data set may hold 1 MB of rows, and its CSV or YAML text arrives inside a JSON body (ADR 0047).
+  app.useBodyParser('json', { limit: '2mb' });
   app.setGlobalPrefix('v1', {
     exclude: [
       { path: 'health', method: RequestMethod.GET },

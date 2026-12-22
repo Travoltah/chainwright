@@ -34,6 +34,11 @@ export interface RunSelection {
   parallelFlows: number;
   /** The seed of the run's generated values (ADR 0047); rerun with it to get the same values. */
   seed: string;
+  /**
+   * The stored data sets the run read, by name, with the sha256 of their rows when it started (ADR 0047). Set by
+   * resolveDataSets; absent when the run uses none.
+   */
+  dataSets?: Record<string, string>;
 }
 
 export interface PreparedRun {
@@ -126,19 +131,10 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   const filter = parseTagFilter(selection.tags, selection.excludeTags);
   const loaded = await Promise.all(files.map((f) => loadFlowFile(f, folder, { root: flowsRoot })));
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
-  // Flows whose dataset is a database query have no rows yet: resolveQueryRows reads them with the environment.
-  const selected = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
-  // Data sets stored in the project come with build plan 11.3b; until then such flows run only with cw run.
-  for (const l of selected) {
-    if (l.flow && isDataSetRef(l.flow.data)) {
-      problems.push({
-        file: l.rel,
-        message: `uses the data set "${l.flow.data.set}", but runs through the control plane cannot read data sets yet. Run it with cw run --data-sets <folder>, or use a dataset file next to the flow.`,
-      });
-    }
-  }
-  const entries: SuiteEntry[] = selected
-    .filter((l) => !(l.flow && isDataSetRef(l.flow.data)))
+  // Flows whose dataset is a database query or a stored data set have no rows yet: resolveQueryRows and
+  // resolveDataSets fill them in.
+  const entries: SuiteEntry[] = loaded
+    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
     .map((l) => {
       const flow = l.flow as Flow;
       return {
@@ -167,8 +163,8 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
         `row works with one flow, but the selection has ${entries.length + problems.length} flow file(s). Select one file in paths.`,
       );
     }
-    if (!only.rows && isDataQuery(only.flow.data)) {
-      // The rows come from a query when the run starts; resolveQueryRows keeps only this one.
+    if (!only.rows && (isDataQuery(only.flow.data) || isDataSetRef(only.flow.data))) {
+      // The rows come from a query or a data set when the run starts; resolveQueryRows and resolveDataSets keep only this one.
       only.rowNumbers = [selection.row];
       return { name: isEmptyTagFilter(filter) ? 'chainwright' : describeTagFilter(filter), entries, problems, selection };
     }

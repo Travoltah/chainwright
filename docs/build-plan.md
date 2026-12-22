@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.3b
-- **Last completed:** 11.3 Data sets in flows and the CLI
+- **Next slice:** 11.4
+- **Last completed:** 11.3b Data sets in the control plane
 
 ### Waiting on you
 
@@ -418,7 +418,7 @@ Goal: reusable test data that parallel runs don't trip over.
   names look secret refused unless they hold references; `cw run --data-sets <folder>` (default `data-sets`)
   reads `<name>.csv`, `.yaml`, `.yml` or `.json`.
   *Done when:* `cw run` runs a flow once per row of a data set file, with a `secret:` cell masked in the output.
-- [ ] **11.3b Data sets in the control plane.** A `data_sets` table and CRUD routes per project (CSV, YAML or JSON
+- [x] **11.3b Data sets in the control plane.** A `data_sets` table and CRUD routes per project (CSV, YAML or JSON
   in, at most 10,000 rows and 1 MB; Viewer reads, Author changes, audited). Runs that use `data: { set }` copy the
   rows when they start, in-process and through Temporal, and record the set's name and content hash; secret
   references join the run's secret names.

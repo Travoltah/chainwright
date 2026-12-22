@@ -20,6 +20,7 @@ import {
   type SuiteRunResult,
 } from '@chainwright/engine';
 import { CANCELLED_RUN_MESSAGE, recordingRow, resolveQueryRows, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
+import { dataSecretNames } from '@chainwright/flow-schema';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
 import { DATABASE } from '../injection.js';
@@ -122,7 +123,13 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
       // Datasets from database queries are read now, with the run's environment (ADR 0035).
       job = { ...job, ...(await resolveQueryRows(job, job.environment, job.secretNames, this.secrets, this.controllers.get(job.runId)?.signal)) };
       // The environment's secret names plus every secret the selected flows use; nothing else is read.
-      const names = new Set([...job.secretNames, ...job.entries.flatMap((entry) => secretNamesIn(entry.flow))]);
+      // Data cells that refer to a secret (`secret:<name>`, ADR 0047) add theirs.
+      const names = new Set([
+        ...job.secretNames,
+        ...job.entries.flatMap((entry) => secretNamesIn(entry.flow)),
+        ...job.entries.flatMap((entry) => dataSecretNames(entry.rows ?? [])),
+        ...dataSecretNames([job.environment.data ?? {}]),
+      ]);
       const secrets = await this.secrets.resolve([...names].sort());
       masker = new Masker(Object.values(secrets));
       const { suite, steps } = await this.runAndRecord(job, secrets);

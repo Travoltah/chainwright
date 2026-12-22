@@ -44,7 +44,7 @@ curl -s $API/v1/tokens -H "$AUTH" | jq '.tokens[] | {name, role, prefix}'
 Then remove `CW_BOOTSTRAP_TOKEN` from `deploy/compose/.env` and restart the API; it logs a warning while the
 bootstrap token is set.
 
-Roles, lowest first: `viewer` (read), `runner` (start runs), `author`, `admin` (projects, environments, tokens),
+Roles, lowest first: `viewer` (read), `runner` (start runs), `author` (save flows and data sets), `admin` (projects, environments, tokens),
 `owner` (delete projects, create owner tokens). A token works for one project or for all projects, and nobody can
 create a token above their own role.
 

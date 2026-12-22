@@ -1,0 +1,163 @@
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { sql } from 'kysely';
+import { writeAudit } from '../audit.js';
+import { CurrentPrincipal, type Principal } from '../auth/principal.js';
+import { RequireAction } from '../auth/permissions.js';
+import type { Db } from '../db/database.js';
+import type { DataSet } from '../db/types.js';
+import { ApiError } from '../errors.js';
+import { DATABASE } from '../injection.js';
+import { findProject } from '../projects/lookup.js';
+import { ZodPipe } from '../validation.js';
+import { checkDataSet, DATA_SET_NAME_RULE, DataSetBody, isDataSetName } from './content.js';
+
+/** A data set without its rows, as listed. */
+export interface DataSetSummary {
+  id: string;
+  name: string;
+  rowCount: number;
+  columns: string[];
+  /** The secrets its rows refer to with `secret:<name>`. Never values. */
+  secrets: string[];
+  /** sha256 of the rows; runs record it in `selection.dataSets`. */
+  hash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DataSetView extends DataSetSummary {
+  rows: Record<string, unknown>[];
+}
+
+type Summary = Omit<DataSet, 'rows'>;
+
+function summaryOf(d: Summary): DataSetSummary {
+  return {
+    id: d.id,
+    name: d.name,
+    rowCount: d.row_count,
+    columns: d.columns,
+    secrets: d.secret_names,
+    hash: d.content_hash,
+    createdAt: d.created_at.toISOString(),
+    updatedAt: d.updated_at.toISOString(),
+  };
+}
+
+function checkName(name: string): void {
+  if (!isDataSetName(name)) throw new ApiError(400, 'invalid_request', `"${name}" is not a valid data set name. ${DATA_SET_NAME_RULE}.`);
+}
+
+/**
+ * /v1/projects/:projectId/data-sets (build plan 11.3b, ADR 0047): named rows that flows use with
+ * `data: { set: name }`. Viewers read them; Authors change them. Secret values are refused.
+ */
+@Controller('projects/:projectId/data-sets')
+export class DataSetsController {
+  constructor(@Inject(DATABASE) private readonly db: Db) {}
+
+  @Get()
+  async list(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string): Promise<{ dataSets: DataSetSummary[] }> {
+    const project = await findProject(this.db, ref, principal);
+    const rows = await this.db
+      .selectFrom('data_sets')
+      .select(['id', 'project_id', 'name', 'columns', 'row_count', 'content_hash', 'secret_names', 'created_at', 'updated_at'])
+      .where('project_id', '=', project.id)
+      .orderBy('name')
+      .execute();
+    return { dataSets: rows.map(summaryOf) };
+  }
+
+  @Get(':name')
+  async get(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('name') name: string): Promise<DataSetView> {
+    const project = await findProject(this.db, ref, principal);
+    const set = await this.find(project.id, project.slug, name);
+    return { ...summaryOf(set), rows: set.rows };
+  }
+
+  /** Creates the data set (201) or replaces all of its rows (200). */
+  @Put(':name')
+  @RequireAction('dataSets.write')
+  async put(
+    @CurrentPrincipal() principal: Principal,
+    @Param('projectId') ref: string,
+    @Param('name') name: string,
+    @Body(new ZodPipe(DataSetBody)) body: DataSetBody,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<DataSetView> {
+    checkName(name);
+    const project = await findProject(this.db, ref, principal);
+    const checked = checkDataSet(name, body);
+    if (!checked.ok) {
+      const summary = checked.issues.map((i) => i.message).join(' ');
+      throw new ApiError(
+        400,
+        checked.code,
+        checked.code === 'secret_value'
+          ? `The data set contains secret values, which Chainwright never stores. ${summary}`
+          : `The data set is not valid. ${summary}`,
+        { issues: checked.issues },
+      );
+    }
+    const { rows, columns, hash, secretNames } = checked.value;
+    const values = { rows: JSON.stringify(rows), columns, row_count: rows.length, content_hash: hash, secret_names: secretNames };
+
+    const { saved, created } = await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('data_sets')
+        .select('id')
+        .where('project_id', '=', project.id)
+        .where('name', '=', name)
+        .forUpdate()
+        .executeTakeFirst();
+      const row = existing
+        ? await trx.updateTable('data_sets').set({ ...values, updated_at: sql<Date>`now()` }).where('id', '=', existing.id).returningAll().executeTakeFirstOrThrow()
+        : await trx
+            .insertInto('data_sets')
+            .values({ project_id: project.id, name, ...values })
+            // Two requests creating the same data set at once: the second one replaces the first.
+            .onConflict((oc) => oc.constraint('data_sets_project_name').doUpdateSet({ ...values, updated_at: sql<Date>`now()` }))
+            .returningAll()
+            .executeTakeFirstOrThrow();
+      await writeAudit(trx, principal, {
+        action: existing ? 'data_set.update' : 'data_set.create',
+        targetType: 'data_set',
+        targetId: row.id,
+        details: { project: project.slug, name, rows: rows.length, columns, hash, secretNames },
+      });
+      return { saved: row, created: !existing };
+    });
+    res.status(created ? 201 : 200);
+    return { ...summaryOf(saved), rows: saved.rows };
+  }
+
+  @Delete(':name')
+  @RequireAction('dataSets.write')
+  @HttpCode(204)
+  async remove(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('name') name: string): Promise<void> {
+    const project = await findProject(this.db, ref, principal);
+    const set = await this.find(project.id, project.slug, name);
+    await this.db.transaction().execute(async (trx) => {
+      await trx.deleteFrom('data_sets').where('id', '=', set.id).execute();
+      await writeAudit(trx, principal, {
+        action: 'data_set.delete',
+        targetType: 'data_set',
+        targetId: set.id,
+        details: { project: project.slug, name },
+      });
+    });
+  }
+
+  private async find(projectId: string, slug: string, name: string): Promise<DataSet> {
+    const set = await this.db.selectFrom('data_sets').selectAll().where('project_id', '=', projectId).where('name', '=', name).executeTakeFirst();
+    if (!set) {
+      throw new ApiError(
+        404,
+        'data_set_not_found',
+        `No data set "${name}" in project "${slug}". See the data sets with GET /v1/projects/${slug}/data-sets, or upload it with PUT /v1/projects/${slug}/data-sets/${name}.`,
+      );
+    }
+    return set;
+  }
+}

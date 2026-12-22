@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
+import { DataSetBody } from '../data-sets/content.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody, ValidateFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
@@ -272,6 +273,42 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Delete an environment',
     role: 'admin',
     responses: { 204: ok('Deleted') },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/data-sets',
+    tag: 'Data sets',
+    summary: 'List data sets',
+    description: 'Names, row counts, columns and hashes; without the rows.',
+    role: 'viewer',
+    responses: { 200: ok('Data sets by name', S.DataSetList) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/data-sets/:name',
+    tag: 'Data sets',
+    summary: 'Read a data set with its rows',
+    role: 'viewer',
+    responses: { 200: ok('The data set', S.DataSet), 404: ok('No such data set', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/data-sets/:name',
+    tag: 'Data sets',
+    summary: 'Create or replace a data set',
+    description:
+      'Rows for flows with data: { set: name }: give rows, or content with format csv, yaml or json. At most 10,000 rows and 1 MB. Secret values are refused with 400 secret_value; write secret:<name> in the cell instead.',
+    role: 'author',
+    body: DataSetBody,
+    responses: { 200: ok('Replaced', S.DataSet), 201: ok('Created', S.DataSet), 400: ok('Not valid, or holds secret values', S.ErrorResponse) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/data-sets/:name',
+    tag: 'Data sets',
+    summary: 'Delete a data set',
+    role: 'author',
+    responses: { 204: ok('Deleted'), 404: ok('No such data set', S.ErrorResponse) },
   },
   {
     method: 'get',
@@ -610,7 +647,7 @@ export function buildOpenApiDocument(version: string): Json {
         'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
     },
     security: [{ bearer: [] }],
-    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Flows', 'Runs', 'Schedules', 'Webhooks'].map((name) => ({ name })),
+    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Webhooks'].map((name) => ({ name })),
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...), the bootstrap token, or a Keycloak access token when CW_OIDC_ISSUER is set' } },

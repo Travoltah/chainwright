@@ -68,8 +68,20 @@ data: { set: agents }
 ```
 
 `cw run --data-sets test-data/qa` reads them from another folder, for example one folder per environment;
-`cw validate` and `cw list` take the same option. Data sets kept in the project, for runs from the studio and the
-API, come next (build plan 11.3b).
+`cw validate` and `cw list` take the same option.
+
+Runs from the studio, the API, schedules and pull request checks read data sets stored in the project instead,
+so the test data can change without changing the flows. Upload one from the same file:
+
+```bash
+curl -X PUT http://127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d "$(jq -Rs '{format: "csv", content: .}' data-sets/agents.csv)"
+```
+
+Each run copies the rows when it starts and records the data set's hash, so a past run's record never changes.
+Uploading needs the Author role; the [control-plane reference](../architecture/control-plane.md#data-sets-built-in-slice-113b-adr-0047)
+has the details.
 
 ## 2. Point the flow at it
 
@@ -207,6 +219,5 @@ started through the API show the seed in `selection.seed` and take it as `seed`.
 
 ## Coming next
 
-The rest of the test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds data sets
-stored in the project, for runs from the studio and the API, and pools of accounts that only one test uses at a time
+The rest of the test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds pools of accounts that only one test uses at a time
 (`data: { pool: agents }`). The [flow format reference](../reference/flow-format.md#test-data) describes them.

@@ -5,7 +5,7 @@
  * environment, a missing folder) still stores a run, ended in `error` with a message saying how to fix it.
  */
 import type { SecretProvider } from '@chainwright/engine';
-import { notifyRun, prepareRun, projectFlows, resolveQueryRows, flowLimit, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
+import { notifyRun, prepareRun, withDataSets, projectFlows, resolveQueryRows, flowLimit, rowLimits, RunSelectionError, snapshotSuite, type RunRequest } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { sql } from 'kysely';
 import type { ScheduledStart } from './types.js';
@@ -92,7 +92,7 @@ export async function startScheduledRun(
     if (!schedule.repo_provider && flowsRoot === undefined) throw new RunSelectionError(409, 'no_flows_root', NO_FLOWS_ROOT);
     // A project linked to a repository reads the commit it was last synced to (ADR 0030).
     const { folder, root } = await projectFlows({ flowsRoot, reposDir }, { ...schedule, id: schedule.project_id });
-    const selected = await prepareRun(request, folder, root, schedule.slug);
+    const selected = await withDataSets(await prepareRun(request, folder, root, schedule.slug), db, { id: schedule.project_id, slug: schedule.slug });
     // Datasets from database queries are read now, with the schedule's environment (ADR 0035).
     const config = (environment?.config ?? {}) as { env?: Record<string, unknown>; databases?: unknown };
     const prepared = { ...selected, ...(await resolveQueryRows(selected, config, environment?.secret_names ?? [], secrets)) };

@@ -80,6 +80,23 @@ export interface EnvironmentsTable {
   updated_at: UpdatedAt;
 }
 
+/** A data set stored in a project (ADR 0047): rows for `data: { set: name }`, never secret values. */
+export interface DataSetsTable {
+  id: Generated<string>;
+  project_id: string;
+  name: string;
+  rows: JSONColumnType<Record<string, unknown>[]>;
+  /** Every column name, in first-seen order. */
+  columns: ColumnType<string[], string[], string[]>;
+  row_count: number;
+  /** sha256 of the rows as JSON; a run records it, so later changes never change a past run's record. */
+  content_hash: string;
+  /** The secrets the rows refer to with `secret:<name>`. */
+  secret_names: ColumnType<string[], string[] | undefined, string[]>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 export interface RunsTable {
   id: Generated<string>;
   project_id: string;
@@ -280,6 +297,7 @@ export interface FlowDraftsTable {
 export interface Database {
   projects: ProjectsTable;
   environments: EnvironmentsTable;
+  data_sets: DataSetsTable;
   runs: RunsTable;
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
@@ -295,6 +313,7 @@ export type Project = Selectable<ProjectsTable>;
 export type NewProject = Insertable<ProjectsTable>;
 export type ProjectUpdate = Updateable<ProjectsTable>;
 export type Environment = Selectable<EnvironmentsTable>;
+export type DataSet = Selectable<DataSetsTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;

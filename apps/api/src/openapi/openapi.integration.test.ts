@@ -109,6 +109,14 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', '/v1/projects/demo/environments/local');
     await call('GET', '/v1/projects/demo/environments/missing'); // 404
 
+    await call('PUT', '/v1/projects/demo/data-sets/agents', { content: 'agent,pin\n40211,secret:agent_07_pin\n', format: 'csv' }); // 201
+    await call('PUT', '/v1/projects/demo/data-sets/agents', { rows: [{ agent: '40211', pin: 'secret:agent_07_pin' }] }); // 200
+    await call('PUT', '/v1/projects/demo/data-sets/plain', { rows: [{ pin: '1234' }] }); // 400 secret_value
+    await call('GET', '/v1/projects/demo/data-sets');
+    await call('GET', '/v1/projects/demo/data-sets/agents');
+    await call('DELETE', '/v1/projects/demo/data-sets/agents');
+    await call('DELETE', '/v1/projects/demo/data-sets/agents'); // 404
+
     await call('GET', '/v1/projects/demo/flows?tags=smoke');
     assert.equal(((await call('GET', '/v1/projects/demo/flows/source?file=ping.flow.yaml')).body as { outline: unknown[] }).outline.length, 1);
     await call('GET', '/v1/projects/demo/flows/source?file=bad.flow.yaml');

@@ -90,7 +90,7 @@ describe('API app', () => {
     const res = await fetch(`${base}/v1/anything`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ big: 'x'.repeat(1_100_000) }),
+      body: JSON.stringify({ big: 'x'.repeat(2_200_000) }),
     });
     assert.equal(res.status, 413);
     const body = (await res.json()) as ErrorBody;
