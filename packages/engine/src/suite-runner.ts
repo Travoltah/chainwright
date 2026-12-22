@@ -7,6 +7,7 @@ import type { DataRow, Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters } from './adapters/registry.js';
 import { combineStatus, runFlowForRows, type DatasetRunOptions, type DatasetRunResult, type RowEvent, type RowRef } from './dataset-runner.js';
 import { newSeed } from './generate.js';
+import { LocalPoolLeaser, type PoolLeaser, type PoolUse } from './pool.js';
 import { runFlow, type RunEvent, type RunResult, type RunStatus } from './runner.js';
 
 /** The most flows a suite may run at the same time (`parallelFlows`). */
@@ -21,6 +22,8 @@ export interface SuiteEntry {
   rowNumbers?: number[];
   /** How many of the rows may run at the same time (the flow's parallelRows). Default 1. */
   rowConcurrency?: number;
+  /** Lease rows from a pool (ADR 0047); `rows` are then every row of the pool. */
+  pool?: PoolUse;
 }
 
 /** A flow file that could not be run (invalid, unreadable dataset). It makes the suite fail. */
@@ -77,10 +80,15 @@ export interface SuiteRunOptions extends Omit<DatasetRunOptions, 'rowNumbers' | 
   /** Problems found while preparing the suite; they are reported and make it fail. */
   problems?: SuiteProblem[];
   onFlow?: (event: SuiteEvent) => void;
+  /**
+   * Who leases pool rows for every flow of the suite, so parallel flows never hold the same row. Default: a
+   * {@link LocalPoolLeaser} for this suite.
+   */
+  leaser?: PoolLeaser;
 }
 
 export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions = {}): Promise<SuiteRunResult> {
-  const { name = 'chainwright', failFast = false, problems = [], onFlow, onEvent, onRow, parallelFlows = 1, ...runOptions } = options;
+  const { name = 'chainwright', failFast = false, problems = [], onFlow, onEvent, onRow, parallelFlows = 1, leaser = new LocalPoolLeaser(), ...runOptions } = options;
   const ownsAdapters = runOptions.adapters === undefined;
   const adapters = runOptions.adapters ?? createDefaultAdapters({ secrets: runOptions.secrets });
   const startedAt = new Date();
@@ -100,6 +108,7 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
           ...shared,
           rowNumbers: entry.rowNumbers,
           concurrency: entry.rowConcurrency,
+          ...(entry.pool ? { pool: entry.pool, leaser, holder: entry.file } : {}),
           ...(onEvent ? { onEvent: (e: RunEvent, row?: RowRef) => onEvent(e, row, ref) } : {}),
           ...(onRow ? { onRow: (e: RowEvent) => onRow(e, ref) } : {}),
         })

@@ -54,6 +54,8 @@ export interface RunResult {
   evidence?: Evidence[];
   /** The seed `${gen.*}` values came from (ADR 0047); rerun with it to get the same values. */
   seed?: string;
+  /** Why the run failed before its first step, such as a pool with no free row; it then has no steps. */
+  error?: string;
 }
 
 export type RunEvent =

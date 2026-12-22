@@ -319,6 +319,28 @@ with one `RowRun { row, label, result }` per row.
 
 See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 
+## Pools
+
+`pool.ts` leases pool rows ([ADR 0047](../adr/0047-test-data-manager.md)); `poolUseOf(flow)` reads
+`data: { pool, take, wait }` into `PoolUse { name, take, waitMs }`.
+
+- `runFlowForRows(flow, rows, { pool, leaser?, holder? })` treats `rows` as every row of the pool and runs the flow
+  `take` times (with `concurrency` as for data rows). Each run calls `leaser.lease({ pool, rows, waitMs, holder,
+  signal })` before `runFlow`, runs on the leased row (`row` is its position in the pool, `label` its `_label`), and
+  calls `release()` in a `finally`, after teardown, whatever the outcome. The `RowRun` records
+  `lease: { pool, key }`.
+- A `PoolLeaser` gives a `PoolLease { pool, key, row, label, data, release }` or throws `PoolWaitError` when no row
+  came free within `waitMs`. The run then fails without a step: its `RunResult` has no steps and `error` set to
+  the message (naming the pool and the holders, from `poolWaitMessage`), its `RowRun.row` is 0, and the other runs
+  go on. `toJUnitXml` writes that as one `<error>` case named "Start the run". A cancellation while waiting throws
+  `LeaseCancelled`, and that run is left out like a row that never started.
+- `LocalPoolLeaser` holds leases in memory, per pool and row key (`poolRowKey`: the `_key` column, else the
+  position). A released row goes straight to the run that has waited longest. `runSuite` creates one (or takes
+  `options.leaser`) and gives it to every entry with `pool`, holder = the entry's file, so parallel flows never
+  hold the same row. `cw run` uses it; separate processes do not coordinate.
+- The control plane's Postgres leaser (5-minute leases renewed every minute, `SKIP LOCKED`) comes in build plan
+  11.4b; until then `prepareRun` refuses pool flows as problems.
+
 ## Suites
 
 `runSuite(entries, options)` runs several flows and returns a `SuiteRunResult` with one
@@ -327,7 +349,7 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 - Entries run one after another, or up to `parallelFlows` at the same time (1 to `MAX_PARALLEL_FLOWS` = 16; ADR
   0036): each free slot takes the next entry in suite order. `flows` stays in suite order whatever order flows end
   in. An entry with `rows` runs through `runFlowForRows` (with its `rowConcurrency`, default 1); others through
-  `runFlow`.
+  `runFlow`. An entry with `pool` leases its rows (see [Pools](#pools)).
 - Adapters are shared by every flow; when none are passed they are created once and closed at the end.
 - `failFast: true` stops after the first `failed` flow; remaining files are listed in `notRun`. A cancellation
   (`signal`) starts no more flows either. Flows already running when either happens finish first.
@@ -353,7 +375,9 @@ flows the same way:
   symbolic links) are refused; the API and the orchestrator pass `CW_FLOWS_ROOT`, the CLI passes nothing.
 - With `dataSets` (a folder; the CLI's `--data-sets`), `data: { set: name }` loads `loadDataSetFile(name,
   folder)`: `name.csv`, `.yaml`, `.yml` or `.json`, undefined when there is none (a warning), an error when there
-  are two. Without it, such flows load with no rows and the caller supplies them.
+  are two. Without it, such flows load with no rows and the caller supplies them. `data: { pool: name }` loads the
+  same file as the pool's rows; a `_key` used by two rows is an error, and `take` larger than the rows a warning.
+  `listingOf` gives `rows: take` for a pool flow (the number of runs).
 - `listingOf(loaded)` is the entry printed by `cw list --json` and returned by `GET /v1/projects/:projectId/flows`:
   `file` (relative, with `/`), `id`, `name`, `tags`, `channels`, `steps`, `rows` and `issues`; or, for a file
   that cannot run, `file`, `invalid` (the first error) and `issues`.

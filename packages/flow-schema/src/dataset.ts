@@ -148,6 +148,25 @@ export function rowLabel(row: DataRow, index: number): string {
   return typeof label === 'string' && label.trim() ? label.trim() : `row ${index + 1}`;
 }
 
+/** A pool row's identity (ADR 0047): its `_key` column, else its 1-based position. */
+export function poolRowKey(row: DataRow, index: number): string {
+  const key = row['_key'];
+  return typeof key === 'string' || typeof key === 'number' ? String(key).trim() || String(index + 1) : String(index + 1);
+}
+
+/** Problems with a pool's `_key` column: keys used by more than one row. Empty when every row's key is its own. */
+export function findPoolKeyProblems(rows: DataRow[], pool: string): string[] {
+  const seen = new Map<string, number>();
+  const problems: string[] = [];
+  rows.forEach((row, i) => {
+    const key = poolRowKey(row, i);
+    const first = seen.get(key);
+    if (first === undefined) seen.set(key, i + 1);
+    else problems.push(`Pool ${pool}: rows ${first} and ${i + 1} have the same _key "${key}". Each row of a pool needs its own _key, since a lease holds one key.`);
+  });
+  return problems;
+}
+
 /** The data columns a flow reads through ${data.name} (order not significant). */
 export function referencedDataKeys(flow: Flow): string[] {
   const keys = new Set<string>();

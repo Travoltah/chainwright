@@ -10,6 +10,7 @@
  * The full reference lives in docs/reference/flow-format.md. Keep the two in sync.
  */
 import { z } from 'zod';
+import { parseDuration } from './duration.js';
 
 export const CHANNELS = ['web', 'api', 'db', 'ussd', 'sms', 'mobile', 'perf'] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -113,6 +114,37 @@ export const DataSetRefSchema = z.strictObject({
 
 export type DataSetRef = z.output<typeof DataSetRefSchema>;
 
+/** The most rows one flow may lease from a pool (`take`). */
+export const MAX_POOL_TAKE = 16;
+/** How long a flow waits for a free pool row when it sets no `wait`. */
+export const DEFAULT_POOL_WAIT = '10m';
+/** The longest a flow may wait for a free pool row (`wait`). */
+export const MAX_POOL_WAIT_MS = 60 * 60_000;
+const TAKE_RULE = `take must be a whole number from 1 to ${MAX_POOL_TAKE}`;
+const WAIT_RULE = 'wait must be a duration of at most 60m, such as 30s or 10m';
+
+/**
+ * A pool (ADR 0047): a data set whose rows are leased, one flow run at a time. The flow runs `take` times, each run
+ * on a row no other run holds, waiting up to `wait` for one to come free.
+ */
+export const DataPoolSchema = z.strictObject({
+  pool: z.string().regex(DATA_SET_NAME, DATA_SET_NAME_RULE),
+  // refine rather than .int(): inside the data union, .int() fails as a type mismatch and hides this message.
+  take: z.number(TAKE_RULE).min(1, TAKE_RULE).max(MAX_POOL_TAKE, TAKE_RULE).refine(Number.isInteger, TAKE_RULE).default(1),
+  wait: z
+    .string(WAIT_RULE)
+    .regex(DURATION_PATTERN, WAIT_RULE)
+    .refine((v) => !DURATION_PATTERN.test(v) || parseDuration(v) <= MAX_POOL_WAIT_MS, WAIT_RULE)
+    .default(DEFAULT_POOL_WAIT),
+});
+
+export type DataPool = z.output<typeof DataPoolSchema>;
+
+/** True when a flow's data: leases rows from a pool (`data: { pool: agents }`). */
+export function isDataPool(data: Flow['data']): data is DataPool {
+  return typeof data === 'object' && data !== null && !Array.isArray(data) && 'pool' in data;
+}
+
 /** True when a flow's data: is a database query rather than a file, inline rows or a data set. */
 export function isDataQuery(data: Flow['data']): data is DataQuery {
   return typeof data === 'object' && data !== null && !Array.isArray(data) && 'query' in data;
@@ -196,15 +228,16 @@ export const FlowSchema = z.strictObject({
   /**
    * Test data; the flow runs once per row. A file next to the flow ("datasets/subscribers.csv",
    * "datasets/subscribers.yaml#active_wallet"), an inline list of rows, a database query run when the run starts,
-   * or a data set by name (`{ set: customers }`, ADR 0047).
+   * a data set by name (`{ set: customers }`, ADR 0047), or a pool whose rows are leased (`{ pool: agents }`).
    */
   data: z
     .union([
       z.string().min(1),
       z.array(z.record(z.string(), z.unknown()), 'data must be a dataset file name, a list of rows, a query or a data set').min(1, 'data needs at least one row'),
       DataSetRefSchema,
+      DataPoolSchema,
       DataQuerySchema,
-    ], { error: 'data must be a dataset file name, a list of rows, a data set ({ set: customers }) or a database query ({ query: ... })' })
+    ], { error: 'data must be a dataset file name, a list of rows, a data set ({ set: customers }), a pool ({ pool: agents }) or a database query ({ query: ... })' })
     .optional(),
   /**
    * How many data rows may run at the same time (1 to 16). Default 1: rows run one after another. Only set it when

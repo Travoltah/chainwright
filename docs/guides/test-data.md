@@ -217,7 +217,41 @@ Run again with `--seed 3f9a1c0b7e2d4a65` to send exactly the same values, for ex
 started through the API show the seed in `selection.seed` and take it as `seed`. The
 [flow format reference](../reference/flow-format.md#generated-values-gen) lists every generator.
 
-## Coming next
+## Accounts that only one test uses at a time (pools)
 
-The rest of the test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds pools of accounts that only one test uses at a time
-(`data: { pool: agents }`). The [flow format reference](../reference/flow-format.md#test-data) describes them.
+Some test data cannot be shared: two tests that log in as the same agent at the same time lock each other out, or
+see each other's balance changes. Put those accounts in a data set and use it as a **pool**: each run of the flow
+leases one row, and no other run gets that row until it is released after teardown.
+
+```csv
+_key,_label,msisdn,pin
+agent-07,Agent 7,254700000007,secret:agent_07_pin
+agent-08,Agent 8,254700000008,secret:agent_08_pin
+```
+
+```yaml
+flow: Agent float top-up
+id: agents.float-topup
+data: { pool: agents, take: 1, wait: 10m }
+steps:
+  - id: login
+    channel: api
+    request:
+      method: POST
+      url: "${env.api}/agents/login"
+      body: { msisdn: "${data.msisdn}", pin: "${data.pin}" }
+```
+
+- Save the file as `data-sets/agents.csv` (or in the folder you give `--data-sets`). `_key` names each account and must be
+  unique; `_label` names it in the output.
+- `take` (1 to 16, default 1) is how many times the flow runs, each on a different leased row; with
+  `parallelRows` several of those runs go at once.
+- `wait` (default `10m`, at most `60m`) is how long a run waits when every row is leased. Then it fails with a
+  message naming the pool and the flows holding its rows: add accounts to the pool, or run fewer flows at once.
+- Mix pools with [generated values](#fresh-values-for-every-run) when a flow needs a fixed account but fresh
+  customer details: lease the agent, generate the customer.
+
+`cw run` leases within its own process, so its parallel flows and rows never share an account. Two `cw run`
+commands started at the same time do not know about each other's leases. Runs through the API will lease in the
+control plane's database, so every run, schedule and pull request check shares one set of leases (build plan
+11.4b); until then the API refuses pool flows and says to use `cw run`.

@@ -22,12 +22,27 @@ function fakeIo(cwd: string, env: Record<string, string> = {}): Io & { lines: st
 let dir = '';
 let server: Server;
 let baseUrl = '';
+/** Requests to /agent/<key>/<ms> being answered now, and the most there were at once. */
+let agentsBusy = 0;
+let mostAgentsBusy = 0;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'cw-cli-'));
   server = createServer((req, res) => {
     // /slow/<ms> answers after a delay, for rows that run at the same time.
     const delay = Number(/^\/slow\/(\d+)$/.exec(req.url ?? '')?.[1] ?? 0);
+    // /agent/<key>/<ms> does the same, counting how many are being answered at once (pools).
+    const agent = /^\/agent\/[^/]+\/(\d+)$/.exec(req.url ?? '');
+    if (agent) {
+      agentsBusy++;
+      mostAgentsBusy = Math.max(mostAgentsBusy, agentsBusy);
+      setTimeout(() => {
+        agentsBusy--;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{}');
+      }, Number(agent[1]));
+      return;
+    }
     setTimeout(() => {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ id: 1, pin: req.headers['x-pin'] }));
@@ -355,6 +370,55 @@ describe('cw', () => {
     const plain = fakeIo(cwd, env);
     assert.equal(await main(['run', 'agents.flow.yaml', '--data', 'plain.csv'], plain), EXIT.usage);
     assert.match(plain.errors.join('\n'), /plain\.csv row 1: "pin" looks like a secret value/);
+  });
+
+  it('runs two parallel flows on a one-row pool one after the other, never together', async () => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'pools', 'data-sets'), { recursive: true });
+    await writeFile(join(dir, 'pools', 'data-sets', 'agents.yaml'), '- { _key: A7, _label: Agent 7 }\n');
+    const flowFile = (id: string, wait = ''): string =>
+      [
+        `flow: Pool ${id}`,
+        `id: cli.pool.${id}`,
+        `data: { pool: agents${wait} }`,
+        'steps:',
+        '  - { id: login, channel: api, request: { url: "${env.api}/agent/${data._key}/200" }, assert: { status: 200 } }',
+      ].join('\n');
+    await writeFile(join(dir, 'pools', 'a.flow.yaml'), flowFile('a'));
+    await writeFile(join(dir, 'pools', 'b.flow.yaml'), flowFile('b'));
+    await writeFile(join(dir, 'pools', 'staging.yaml'), `env:\n  api: ${baseUrl}\n`);
+    const cwd = join(dir, 'pools');
+
+    mostAgentsBusy = 0;
+    const io = fakeIo(cwd);
+    const code = await main(['run', 'a.flow.yaml', 'b.flow.yaml', '--env-file', 'staging.yaml', '--parallel-flows', '2'], io);
+    const out = io.lines.join('\n');
+    assert.equal(code, EXIT.ok, out + io.errors.join('\n'));
+    assert.equal(mostAgentsBusy, 1, 'the flows never used the agent at the same time');
+    assert.match(out, /Running 2 flow\(s\).*2 at a time/);
+    assert.match(out, /Row 1: Agent 7\n    ✓ login/);
+
+    // One flow: the heading names the pool; --row does not apply.
+    const single = fakeIo(cwd);
+    assert.equal(await main(['run', 'a.flow.yaml', '--env-file', 'staging.yaml'], single), EXIT.ok, single.errors.join('\n'));
+    assert.match(single.lines.join('\n'), /\(a\.flow\.yaml, 1 run\(s\) on rows leased from the pool "agents"\)/);
+    const row = fakeIo(cwd);
+    assert.equal(await main(['run', 'a.flow.yaml', '--row', '1'], row), EXIT.usage);
+    assert.match(row.errors.join('\n'), /--row does not apply to a pool/);
+
+    // A run that waits longer than wait fails with a plain message.
+    await writeFile(join(dir, 'pools', 'impatient.flow.yaml'), flowFile('impatient', ', take: 2, wait: 50ms').replace('id: cli.pool.impatient', 'id: cli.pool.impatient\nparallelRows: 2'));
+    const impatient = fakeIo(cwd);
+    assert.equal(await main(['run', 'impatient.flow.yaml', '--env-file', 'staging.yaml'], impatient), EXIT.failed);
+    const said = impatient.lines.join('\n');
+    assert.match(said, /Run 2 of 2: no free row in the pool "agents"\n  ✗ No row of the pool "agents" came free within 50ms\. Its rows are held by impatient\.flow\.yaml\./);
+    assert.doesNotMatch(said, /--row/);
+
+    // A missing pool file stops the flow.
+    await writeFile(join(dir, 'pools', 'nobody.flow.yaml'), flowFile('nobody').replace('pool: agents', 'pool: nobody'));
+    const missing = fakeIo(cwd);
+    assert.equal(await main(['run', 'nobody.flow.yaml'], missing), EXIT.failed);
+    assert.match(missing.errors.join('\n'), /nobody\.flow\.yaml can't run: pool "nobody" is not in data-sets/);
   });
 
   it('reads a dataset from a database query, and explains when the query cannot run', async () => {

@@ -150,7 +150,7 @@ It warns when you read a value that the referenced step does not list in `extrac
 | Inline rows | `data: [ { msisdn: "254700000001" }, { msisdn: "254700000002" } ]` |
 | Database query, run when the run starts | `data: { connection: reporting, query: "SELECT msisdn FROM wallets WHERE tier = :tier LIMIT 20", params: { tier: gold } }` |
 | A data set by name: stored in the project for runs through the API, a file in `--data-sets` for `cw run` | `data: { set: customers }` |
-| Rows leased from a pool, one run at a time (planned, 11.4) | `data: { pool: agents, take: 1, wait: 10m }` |
+| Rows leased from a pool, one run at a time (`cw run`; through the API in 11.4b) | `data: { pool: agents, take: 1, wait: 10m }` |
 
 A query dataset (`connection`, optional, default `default`; `query`; `params`, optional) must be a `SELECT` or
 `WITH ... SELECT`; every `:name` in it needs a value in `params`, and `params` may use only `${env.*}`,
@@ -172,13 +172,22 @@ run starts, from `cw run`, the studio, the API, schedules and pull request check
   agent whose PIN is in the vault. A value in a column whose name ends in a secret word (`pin`, `password`,
   `token`, `otp`, `secret`, ...) is an error, as is a reference that is not a valid secret name.
 
-**Pools** (planned, 11.4):
+**Pools** ([ADR 0047](../adr/0047-test-data-manager.md)):
 
-- `data: { pool: <name> }` leases `take` rows (1 to 16, default 1) of a data set and runs once per leased row. A
-  leased row belongs to one flow run at a time: other runs, and other parallel rows and flows, wait for it, up to
-  `wait` (default `10m`, at most `1h`). Rows are released when the flow ends, after teardown, or 5 minutes after a
-  crashed run stops renewing them. A `_key` column names each row; without one, its position does. `cw run`
-  leases only within its own process.
+- `data: { pool: <name> }` reads the data set `<name>` (from `--data-sets` for `cw run`, as above) and leases its
+  rows instead of sharing them. The flow runs `take` times (a whole number from 1 to 16, default 1); each run
+  leases a free row before its first step, reads it as `${data.*}`, and releases it after its teardown steps.
+  `parallelRows` lets several of those runs go at once, each on its own row.
+- **A leased row belongs to one run at a time.** Other parallel runs and flows that lease from the same pool wait
+  for a free row, up to `wait` (a duration of at most `60m`, default `10m`). A run that gets no row in time fails
+  without running a step, with a message naming the pool and the flows holding its rows; the other runs go on.
+- A `_key` column names each row (keys must be unique); without one, the row's position does. `_label` names it in
+  output and reports, and each run's result records the row it leased (`lease: { pool, key }`).
+- Validation warns when `take` is more than the pool's rows, since some runs then wait for others.
+- `cw run` leases only within its own process: parallel rows and flows of one run never share a row, but separate
+  `cw run` processes do not coordinate. `--row` does not apply to pools, and `--data` replaces the pool with its
+  own rows. Runs through the API refuse pool flows until build plan 11.4b, which leases rows in Postgres (5-minute
+  leases renewed every minute, so a crashed run's rows come free).
 - Secret references work in pools as in data sets.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.

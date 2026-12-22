@@ -10,6 +10,7 @@ import {
   describeTagFilter,
   findMissingDataKeys,
   flowUsesGenerators,
+  isDataPool,
   isDataQuery,
   isDataSetRef,
   findDataSecretProblems,
@@ -29,6 +30,7 @@ import {
   runFlow,
   runFlowForRows,
   loadQueryRows,
+  poolUseOf,
   runSuite,
   toJUnitXml,
   type AdapterRegistry,
@@ -204,13 +206,15 @@ class RowPrinter {
 
   readonly onRow = (e: RowEvent): void => {
     if (e.type === 'row:start') {
-      const heading = `\n${this.indent}${paint(this.io, 1, `Row ${e.row}: ${e.label}`)}`;
+      // Row 0 is a pool run that got no row; its label says so.
+      const heading = `\n${this.indent}${paint(this.io, 1, e.row > 0 ? `Row ${e.row}: ${e.label}` : e.label)}`;
       if (this.parallel) this.held.set(e.row, [heading]);
       else this.write(heading);
       return;
     }
     for (const line of this.held.get(e.run.row) ?? []) this.write(line);
     this.held.delete(e.run.row);
+    if (e.run.result.error) this.write(`${this.indent}  ${paint(this.io, 31, '✗')} ${e.run.result.error}`);
     this.write(`${this.indent}  ${paint(this.io, colourOf(e.run.result.status), `→ ${e.run.result.status}`)}`);
   };
 
@@ -278,8 +282,8 @@ async function runSingle(
     }
     const problems = findDataSecretProblems(rows, opts.data);
     if (problems.length > 0) throw new UsageError(problems.map((p) => p.message).join('\n'));
-  } else if (isDataSetRef(flow.data) && !rows) {
-    io.err(`${paint(io, 31, '✗')} ${loaded.rel} can't run: ${missingDataSet(flow.data.set, opts.dataSets)}`);
+  } else if ((isDataSetRef(flow.data) || isDataPool(flow.data)) && !rows) {
+    io.err(`${paint(io, 31, '✗')} ${loaded.rel} can't run: ${missingDataSetOf(flow, opts.dataSets)}`);
     return EXIT.failed;
   } else if (isDataQuery(flow.data)) {
     try {
@@ -289,7 +293,12 @@ async function runSingle(
       return EXIT.failed;
     }
   }
+  // --data replaces the flow's data:, pool included; otherwise a pool's rows are leased, `take` runs in all.
+  const pool = opts.data ? undefined : poolUseOf(flow);
   let numbers = rows?.map((_, i) => i + 1) ?? [];
+  if (opts.row !== undefined && pool) {
+    throw new UsageError(`--row does not apply to a pool: each run of ${loaded.rel} leases whichever row of "${pool.name}" is free`);
+  }
   if (opts.row !== undefined) {
     if (!rows) throw new UsageError('--row needs a dataset: give the flow a data: section or use --data');
     const picked = rows[opts.row - 1];
@@ -300,9 +309,11 @@ async function runSingle(
   if (rows) warnMissingColumns(flow, rows, numbers, envFile.data, io);
 
   const quiet = opts.json;
-  const concurrency = rows ? Math.min(rowsAtOnce(flow, opts), rows.length) : 1;
+  const runs = pool ? pool.take : (rows?.length ?? 1);
+  const concurrency = rows ? Math.min(rowsAtOnce(flow, opts), runs) : 1;
   const atOnce = concurrency > 1 ? `, ${concurrency} at a time` : '';
-  if (!quiet) io.out(`Running ${paint(io, 1, flow.flow)} (${loaded.rel}${rows ? `, ${rows.length} data row(s)${atOnce}` : ''})`);
+  const what = pool ? `${runs} run(s) on rows leased from the pool "${pool.name}"` : `${runs} data row(s)`;
+  if (!quiet) io.out(`Running ${paint(io, 1, flow.flow)} (${loaded.rel}${rows ? `, ${what}${atOnce}` : ''})`);
   const indent = rows ? '  ' : '';
   const printer = new RowPrinter(io, '');
   printer.parallel = concurrency > 1;
@@ -313,11 +324,17 @@ async function runSingle(
   const generated = flowUsesGenerators(flow);
 
   if (rows) {
-    const result = await runFlowForRows(flow, rows, { ...common, rowNumbers: numbers, concurrency, onRow: quiet ? undefined : printer.onRow });
+    const result = await runFlowForRows(flow, rows, {
+      ...common,
+      rowNumbers: numbers,
+      concurrency,
+      onRow: quiet ? undefined : printer.onRow,
+      ...(pool ? { pool, holder: loaded.rel } : {}),
+    });
     if (!quiet) {
       io.out(`\n${paint(io, colourOf(result.status), `Run ${result.status}`)}: ${rowSummary(result)} in ${secondsInWords(result.durationMs)}`);
       const notPassed = result.rows.filter((r) => r.result.status !== 'passed');
-      if (notPassed.length === 1) io.out(`Rerun the row that did not pass with: --row ${notPassed[0]?.row}`);
+      if (notPassed.length === 1 && !pool) io.out(`Rerun the row that did not pass with: --row ${notPassed[0]?.row}`);
     }
     return finish(result, opts, io, generated);
   }
@@ -326,8 +343,19 @@ async function runSingle(
   return finish(result, opts, io, generated);
 }
 
-function missingDataSet(name: string, folder: string): string {
-  return `data set "${name}" is not in ${folder}. Add ${name}.csv, .yaml, .yml or .json there, or point --data-sets at the folder that has it`;
+function missingDataSet(name: string, folder: string, kind = 'data set'): string {
+  return `${kind} "${name}" is not in ${folder}. Add ${name}.csv, .yaml, .yml or .json there, or point --data-sets at the folder that has it`;
+}
+
+/** Why a flow whose data set or pool file is missing cannot run. */
+function missingDataSetOf(flow: Flow, folder: string): string {
+  if (isDataPool(flow.data)) return missingDataSet(flow.data.pool, folder, 'pool');
+  return missingDataSet(isDataSetRef(flow.data) ? flow.data.set : '', folder);
+}
+
+/** True when the flow reads a data set or pool file that was not found. */
+function lacksDataSet(l: { flow: Flow | undefined; rows?: DataRow[] }): boolean {
+  return !!l.flow && (isDataSetRef(l.flow.data) || isDataPool(l.flow.data)) && !l.rows;
 }
 
 /** Several files, folders or a tag filter: a suite with one combined summary and report. */
@@ -351,17 +379,22 @@ async function runMany(
   const selected = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
   // A flow whose data set file is missing cannot run; the others still do.
   for (const l of selected) {
-    if (l.flow && isDataSetRef(l.flow.data) && !l.rows) problems.push({ file: l.rel, message: missingDataSet(l.flow.data.set, opts.dataSets) });
+    if (l.flow && lacksDataSet(l)) problems.push({ file: l.rel, message: missingDataSetOf(l.flow, opts.dataSets) });
   }
+  // Pool flows share one leaser (runSuite's), so parallel flows never hold the same row.
   const entries: SuiteEntry[] = selected
-    .filter((l) => !(l.flow && isDataSetRef(l.flow.data) && !l.rows))
-    .map((l) => ({
-      file: l.rel,
-      flow: l.flow as Flow,
-      rows: l.rows,
-      rowNumbers: l.rows?.map((_, i) => i + 1),
-      rowConcurrency: rowsAtOnce(l.flow as Flow, opts),
-    }));
+    .filter((l) => !lacksDataSet(l))
+    .map((l) => {
+      const pool = poolUseOf(l.flow as Flow);
+      return {
+        file: l.rel,
+        flow: l.flow as Flow,
+        rows: l.rows,
+        rowNumbers: l.rows?.map((_, i) => i + 1),
+        rowConcurrency: rowsAtOnce(l.flow as Flow, opts),
+        ...(pool ? { pool } : {}),
+      };
+    });
 
   if (entries.length === 0 && problems.length === 0) {
     io.err(`No flows match ${describeTagFilter(filter)} (${files.length} flow file(s) checked). See them with: cw list ${opts.paths.join(' ')}`);
@@ -421,7 +454,8 @@ async function runMany(
           ...(flowsAtOnce > 1 ? { held: [] } : {}),
         };
         outputs.set(e.index, out);
-        const concurrency = e.entry.rows ? Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows.length) : 1;
+        const runs = e.entry.pool ? e.entry.pool.take : (e.entry.rows?.length ?? 1);
+        const concurrency = e.entry.rows ? Math.min(e.entry.rowConcurrency ?? 1, runs) : 1;
         out.printer.parallel = concurrency > 1;
         const atOnce = concurrency > 1 ? paint(io, 90, ` ${concurrency} rows at a time`) : '';
         emit(out, () => io.out(`\n${paint(io, 1, `[${e.index + 1}/${e.total}] ${e.entry.flow.flow}`)} ${paint(io, 90, `(${e.entry.file})`)}${atOnce}`));

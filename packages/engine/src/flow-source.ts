@@ -9,6 +9,8 @@ import {
   describeMissingDataKey,
   findDataSecretProblems,
   findMissingDataKeys,
+  findPoolKeyProblems,
+  isDataPool,
   isDataSetRef,
   parseDatasetText,
   parseFlow,
@@ -108,7 +110,10 @@ export interface LoadedFlow {
   /** Present when the file has no errors. */
   flow: Flow | undefined;
   issues: Issue[];
-  /** Rows from the flow's data: (file, inline or data set file), when it has a dataset that loaded. */
+  /**
+   * Rows from the flow's data: (file, inline or data set file), when it has a dataset that loaded. For a pool, every
+   * row of the pool; the flow runs `take` times, on rows it leases.
+   */
   rows?: DataRow[];
   lineOf(at: readonly PathSegment[]): number | undefined;
 }
@@ -153,24 +158,38 @@ export async function loadFlowText(text: string, file: string, cwd: string, opti
     }
   } else if (flow && Array.isArray(flow.data)) {
     rows = flow.data;
-  } else if (flow && isDataSetRef(flow.data) && options.dataSets !== undefined) {
-    const line = parsed.lineOf(['data', 'set']);
-    const name = flow.data.set;
+  } else if (flow && (isDataSetRef(flow.data) || isDataPool(flow.data)) && options.dataSets !== undefined) {
+    // A pool is a data set whose rows are leased (ADR 0047), so it is read from the same folder.
+    const pool = isDataPool(flow.data) ? flow.data : undefined;
+    const field = pool ? 'pool' : 'set';
+    const line = parsed.lineOf(['data', field]);
+    const name = pool ? pool.pool : isDataSetRef(flow.data) ? flow.data.set : '';
     const where = options.dataSetsLabel ?? options.dataSets;
     try {
       rows = await loadDataSetFile(name, options.dataSets);
       if (rows === undefined) {
         issues.push({
           level: 'warning',
-          path: 'data.set',
-          message: `Data set "${name}" is not in ${where}: add ${name}.csv, .yaml, .yml or .json there, or point --data-sets at the folder that has it`,
+          path: `data.${field}`,
+          message: `${pool ? 'Pool' : 'Data set'} "${name}" is not in ${where}: add ${name}.csv, .yaml, .yml or .json there, or point --data-sets at the folder that has it`,
           line,
         });
       } else {
         for (const m of findMissingDataKeys(rows, referencedDataKeys(flow))) {
           issues.push({ level: 'warning', path: 'data', message: describeMissingDataKey(m), line });
         }
-        for (const p of findDataSecretProblems(rows, `Data set ${name}`)) issues.push({ level: 'error', path: 'data', message: p.message, line });
+        for (const p of findDataSecretProblems(rows, `${pool ? 'Pool' : 'Data set'} ${name}`)) issues.push({ level: 'error', path: 'data', message: p.message, line });
+        if (pool) {
+          for (const message of findPoolKeyProblems(rows, name)) issues.push({ level: 'error', path: 'data.pool', message, line });
+          if (pool.take > rows.length) {
+            issues.push({
+              level: 'warning',
+              path: 'data.take',
+              message: `take is ${pool.take} but the pool "${name}" has ${rows.length} row(s), so some runs of this flow wait for others to release a row`,
+              line: parsed.lineOf(['data', 'take']) ?? line,
+            });
+          }
+        }
       }
     } catch (e) {
       issues.push({ level: 'error', path: 'data', message: (e as Error).message, line });
@@ -231,7 +250,8 @@ export function listingOf(loaded: LoadedFlow): FlowListing {
     tags: f.tags,
     channels: channelsOf(f),
     steps: f.setup.length + f.steps.length + f.teardown.length,
-    rows: loaded.rows?.length ?? null,
+    // How many times the flow runs: once per row, or `take` times for a pool.
+    rows: isDataPool(f.data) ? f.data.take : (loaded.rows?.length ?? null),
     issues,
   };
 }

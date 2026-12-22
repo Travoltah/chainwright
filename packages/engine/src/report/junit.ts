@@ -56,7 +56,7 @@ function testcase(classPrefix: string, s: StepResult): string {
 
 function runBlock(name: string, classPrefix: string, result: RunResult): Block {
   const steps = result.steps;
-  return {
+  const block: Block = {
     name,
     ms: result.durationMs,
     timestamp: result.startedAt,
@@ -68,6 +68,13 @@ function runBlock(name: string, classPrefix: string, result: RunResult): Block {
     },
     cases: steps.map((s) => testcase(classPrefix, s)),
   };
+  // A run that failed before its first step (no free pool row) is one error case, so CI shows why.
+  if (!result.error) return block;
+  const msg = xml(result.error);
+  block.counts.tests += 1;
+  block.counts.errors += 1;
+  block.cases.unshift(`    <testcase classname="${xml(`${classPrefix}.start`)}" name="Start the run" time="${seconds(result.durationMs)}">\n      <error message="${msg}">${msg}</error>\n    </testcase>`);
+  return block;
 }
 
 function isDataset(input: object): input is DatasetRunResult {

@@ -33,4 +33,19 @@ describe('prepareRun', () => {
     const one = await prepareRun({ paths: ['agents.flow.yaml'], row: 3 }, root, root, 'p');
     assert.deepEqual(one.entries[0]?.rowNumbers, [3]);
   });
+
+  it('refuses flows that lease from a pool until the control plane leases rows (11.4b), running the rest', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cw-runs-pool-'));
+    try {
+      await writeFile(join(dir, 'plain.flow.yaml'), flow('plain', ''));
+      await writeFile(join(dir, 'pool.flow.yaml'), flow('pool', 'data: { pool: agents }\n'));
+      const prepared = await prepareRun({}, dir, dir, 'p');
+      assert.deepEqual(prepared.entries.map((e) => e.file), ['plain.flow.yaml']);
+      assert.deepEqual(prepared.problems, [
+        { file: 'pool.flow.yaml', message: 'runs through the API cannot lease rows from a pool yet. Run this flow with cw run, which leases pool rows within its own process.' },
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

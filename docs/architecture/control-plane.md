@@ -208,6 +208,9 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Authorizati
   makes only that flow unable to run, with a message saying how to upload it.
 - Secret references in the copied rows join the secrets the run reads (see Secrets below), and their values are
   masked like every secret.
+- Flows that use a data set as a pool (`data: { pool: name }`) do not run through the API yet: `prepareRun` lists
+  them as problems ("runs through the API cannot lease rows from a pool yet") and the rest of the run goes on.
+  Leasing pool rows in Postgres is build plan 11.4b; `cw run` leases within its own process today.
 
 ## Flow sources (built in slice 1.6)
 

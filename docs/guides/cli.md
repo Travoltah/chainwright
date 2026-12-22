@@ -16,7 +16,8 @@ Checks flow files for mistakes without running them.
   `file:line  level  location: message`.
 - Loads dataset files named by `data:` and reports files that are missing or unreadable (errors), secret values
   in rows (errors; write `secret:<name>` instead) and rows that lack a column the steps read (warnings). Data sets
-  (`data: { set: name }`) are read from `--data-sets <folder>`, default `data-sets`; a missing one is a warning.
+  and pools (`data: { set: name }`, `data: { pool: name }`) are read from `--data-sets <folder>`, default
+  `data-sets`; a missing one is a warning, and two pool rows with the same `_key` are an error.
   See [Test data](test-data.md).
 
 ```
@@ -58,11 +59,11 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--junit <file>` | Also write a JUnit XML report |
 | `--json` | Print the full run result as JSON instead of the step list |
 | `--data <file>` | One flow only: use this dataset instead of the flow's `data:` (CSV, YAML or JSON; `file.yaml#set` for a named set). Relative to the current folder |
-| `--row <n>` | One flow only: run only row `n` of the dataset (1-based); output and reports keep the row number |
+| `--row <n>` | One flow only: run only row `n` of the dataset (1-based); output and reports keep the row number. Not for pools: each run leases whichever row is free |
 | `--parallel-rows <n>` | Run up to `n` data rows of each flow at the same time (1 to 16), overriding the flows' `parallelRows`; `1` runs rows one at a time |
 | `--parallel-flows <n>` | Suites: run up to `n` flows at the same time (1 to 16). Default: one after another. Use it only for flows that do not share test data |
 | `--seed <seed>` | The seed for generated values (`${gen.*}`). After a run of flows with generated values, `cw run` prints its seed; pass it here to send the same values again. 1 to 64 letters, digits, `-` and `_`. Default: a new seed for every run. See [Generated values](../reference/flow-format.md#generated-values-gen) |
-| `--data-sets <folder>` | Where `data: { set: name }` finds `name.csv`, `.yaml`, `.yml` or `.json` (one list of rows). Relative to the current folder; default `data-sets`. A flow whose data set is not there cannot run; the other flows of a suite still do. See [Test data](test-data.md#1-choose-where-the-rows-live) |
+| `--data-sets <folder>` | Where `data: { set: name }` and `data: { pool: name }` find `name.csv`, `.yaml`, `.yml` or `.json` (one list of rows). Relative to the current folder; default `data-sets`. A flow whose data set is not there cannot run; the other flows of a suite still do. See [Test data](test-data.md#1-choose-where-the-rows-live) |
 
 ### Flows with a dataset
 
@@ -85,6 +86,12 @@ suite, it is listed with the invalid files and the other flows still run). `--da
 
 When exactly one row does not pass, the summary suggests the `--row` option to rerun it. Missing columns
 are reported as warnings before the run starts. JUnit reports contain one suite per row.
+
+A flow with `data: { pool: name }` runs `take` times, each run on a row it leases from the pool, and says so in
+its first line (`2 run(s) on rows leased from the pool "agents"`). Rows are leased within this `cw run` only: its
+parallel rows and flows (`--parallel-flows`) never hold the same row and wait for one to come free, but another
+`cw run` at the same time does not know about them. A run that waits longer than the flow's `wait` fails with
+`No row of the pool "agents" came free within 10m. Its rows are held by ...`, without running a step.
 
 When rows run at the same time (the flow's `parallelRows`, or `--parallel-rows`), the first line says how many
 (`3 data row(s), 3 at a time`) and each row is printed as one block when it finishes, so rows appear in the order

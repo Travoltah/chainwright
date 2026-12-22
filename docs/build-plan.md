@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.4
-- **Last completed:** 11.3b Data sets in the control plane
+- **Next slice:** 11.4b
+- **Last completed:** 11.4 Pools in flows and the CLI
 
 ### Waiting on you
 
@@ -423,7 +423,7 @@ Goal: reusable test data that parallel runs don't trip over.
   rows when they start, in-process and through Temporal, and record the set's name and content hash; secret
   references join the run's secret names.
   *Done when:* a flow runs once per row of a stored data set through the API.
-- [ ] **11.4 Pools in flows and the CLI.** `data: { pool: agents, take: 1, wait: 10m }` in the flow format and
+- [x] **11.4 Pools in flows and the CLI.** `data: { pool: agents, take: 1, wait: 10m }` in the flow format and
   validation (a `_key` column names each row and must be unique). The engine leases a row before each run of the
   flow and releases it after teardown, through a lease interface; `cw run` leases within its own process, so
   parallel rows and flows never get the same row, and a run waits up to `wait` for a free row, then fails with a

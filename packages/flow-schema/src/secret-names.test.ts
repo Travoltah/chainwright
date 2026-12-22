@@ -57,6 +57,6 @@ describe('data: { set }', () => {
     const bad = parseFlow(`flow: X\nid: x\ndata: { set: Agents KE }\n${step}`);
     assert.match(bad.issues.map((i) => i.message).join('\n'), /Data set names use lower-case letters, digits, "-" and "_"/);
     const unknown = parseFlow(`flow: X\nid: x\ndata: { sets: agents }\n${step}`);
-    assert.match(unknown.issues.map((i) => i.message).join('\n'), /data must be a dataset file name, a list of rows, a data set \(\{ set: customers \}\) or a database query/);
+    assert.match(unknown.issues.map((i) => i.message).join('\n'), /data must be a dataset file name, a list of rows, a data set \(\{ set: customers \}\), a pool \(\{ pool: agents \}\) or a database query/);
   });
 });

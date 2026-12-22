@@ -6,7 +6,7 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { FlowSourceError, MAX_PARALLEL_FLOWS, SEED_RULE, findFlowFiles, isInside, isValidSeed, loadFlowFile, newSeed, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
-import { describeTagFilter, isDataQuery, isDataSetRef, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
+import { describeTagFilter, isDataPool, isDataQuery, isDataSetRef, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
 
 /** What to run, as `POST /v1/projects/:projectId/runs` and schedules take it. */
 export interface RunRequest {
@@ -133,8 +133,15 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
   // Flows whose dataset is a database query or a stored data set have no rows yet: resolveQueryRows and
   // resolveDataSets fill them in.
-  const entries: SuiteEntry[] = loaded
-    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
+  const matching = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
+  // Leasing pool rows through the control plane comes in build plan 11.4b; until then those flows cannot run here.
+  for (const l of matching) {
+    if (isDataPool(l.flow?.data)) {
+      problems.push({ file: l.rel, message: 'runs through the API cannot lease rows from a pool yet. Run this flow with cw run, which leases pool rows within its own process.' });
+    }
+  }
+  const entries: SuiteEntry[] = matching
+    .filter((l) => !isDataPool(l.flow?.data))
     .map((l) => {
       const flow = l.flow as Flow;
       return {
