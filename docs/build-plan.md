@@ -430,10 +430,15 @@ Goal: reusable test data that parallel runs don't trip over.
   plain message naming the pool. The result lists the rows each flow leased. Runs through the API refuse pools
   until 11.4b.
   *Done when:* `cw run` of two parallel flows on a one-row pool runs them one after the other, never together.
-- [ ] **11.4b Pools in the control plane.** A `pool_leases` table; runs through the API lease rows of stored data
-  sets with `SELECT ... FOR UPDATE SKIP LOCKED`, a 5-minute lease renewed every minute, released after teardown
-  or when it expires; in Temporal the wait is a durable timer that checks every 15 seconds.
+- [ ] **11.4b Pool leases in the control plane.** A `pool_leases` table; in-process runs through the API lease rows
+  of stored data sets in Postgres (one lease per project, pool and row key, taken atomically), 5-minute leases
+  renewed every minute, released after teardown or when they expire; leases of runs interrupted by a restart are
+  freed at startup. The run summary lists each run's lease. Runs through Temporal refuse pools until 11.4c.
   *Done when:* two parallel runs through the API on a one-row pool run one after the other, never together.
+- [ ] **11.4c Pools in Temporal.** A flow run leases its row in an activity before its first step; while no row
+  is free the workflow waits on a durable timer that checks every 15 seconds, up to `wait`; the lease is renewed
+  while the flow runs and released after teardown.
+  *Done when:* the 11.4b test passes in Temporal mode too.
 - [ ] **11.5 Data in the studio.** Pages for data sets and pools: rows, leases held and by which run, and a
   manual release; **Run again with the same values** (the seed) on the run page.
   *Done when:* the studio e2e test creates a pool and sees a running test's lease.
