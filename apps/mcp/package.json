@@ -5,7 +5,8 @@
   "description": "MCP server: AI assistants list, read, validate and run Chainwright tests through the API (ADR 0046).",
   "type": "module",
   "bin": {
-    "cw-mcp": "./dist/bin.js"
+    "cw-mcp": "./dist/bin.js",
+    "cw-mcp-http": "./dist/http-main.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

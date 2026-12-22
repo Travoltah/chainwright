@@ -164,6 +164,29 @@ jobs:
         if: failure()
         run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api orchestrator evidence llm-gateway
 
+  mcp-guide:
+    # Starts the API and the MCP server with Docker Compose, then connects to every client configuration in
+    # docs/guides/mcp.md as written (stdio and HTTP) and calls its tools (build plan 10.4).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the MCP server (for the stdio configuration)
+        run: npx tsc -b apps/mcp
+      - name: Create a throwaway Compose .env
+        run: node scripts/stack-env.mjs
+      - name: Start Postgres, Temporal, evidence storage, the orchestrator, the API and the MCP server
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build --wait postgres temporal evidence orchestrator api mcp
+      - name: Check the MCP guide's configurations
+        run: npm run check:mcp-guide
+      - name: Show logs
+        if: failure()
+        run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api orchestrator mcp
+
   security:
     runs-on: ubuntu-latest
     steps:

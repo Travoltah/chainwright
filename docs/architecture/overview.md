@@ -12,7 +12,7 @@ flowchart TB
   subgraph EXP["Experience"]
     Studio["Web studio: builder, plain-English editor, recorder, dashboards"]
     CLI["cw CLI (built)"]
-    MCPS["MCP server (stdio built)"]
+    MCPS["MCP server (built)"]
   end
   subgraph CP["Control plane"]
     API["API service: REST, SSE, webhooks"]
@@ -72,7 +72,7 @@ flowchart TB
 
 | Layer | Responsibility | Technology | Status |
 |---|---|---|---|
-| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI, MCP TypeScript SDK | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder); MCP server built over stdio: read and run tools, prompts ([below](#mcp-server-for-ai-assistants)) |
+| Experience | Studio, CLI, MCP server for AI assistants | Next.js, React Flow, TypeScript CLI, MCP TypeScript SDK | CLI built; studio built (sign-in, dashboard, projects, environments, tests, runs, plain-English editor, visual builder); MCP server built over stdio and Streamable HTTP: read and run tools, prompts ([below](#mcp-server-for-ai-assistants)) |
 | Control plane | Projects, users, RBAC, environments, test data, schedules, Git sync, audit log, integrations | NestJS, Postgres, Keycloak | API, schedules and Keycloak sign-in built ([control plane](control-plane.md)); connector SDK built ([integrations](integrations.md)); flows from GitHub built in the API (studio next) |
 | Agent layer | Authoring, exploration, healing, triage, reporting through allow-listed tools | TypeScript agents, MCP, pgvector | Planned |
 | Orchestration | Durable execution: one activity per step, long waits for SMS and callbacks, cleanup after cancellation ([ADR 0017](../adr/0017-orchestrated-runs.md)) | Temporal (task queues per channel) | Engine library and step API built; orchestrator being built |
@@ -81,7 +81,7 @@ flowchart TB
 
 ## MCP server for AI assistants
 
-Designed in [ADR 0046](../adr/0046-mcp-server.md) and built in M10 as `apps/mcp` ([MCP server guide](../guides/mcp.md)): the tools, prompts and resource are built over stdio (10.2, 10.3); the HTTP transport comes next. AI assistants (Claude Code,
+Designed in [ADR 0046](../adr/0046-mcp-server.md) and built in M10 as `apps/mcp` ([MCP server guide](../guides/mcp.md)): the tools, prompts and resource are built (10.2, 10.3), over stdio and over Streamable HTTP as the `mcp` Compose service (10.4). AI assistants (Claude Code,
 Claude Desktop and other MCP clients) list, read, validate and run tests through it. It is a thin client of the
 control-plane API and acts with the caller's own API token, so the token's role and project limit apply, and it
 never sees secret values. It runs over stdio on a person's machine, and over Streamable HTTP as the `mcp` Compose

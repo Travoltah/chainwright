@@ -9,8 +9,14 @@ The server is a thin client of the [control-plane API](api.md). Every tool call 
 token**. The assistant sees exactly what that token can see, can do only what its role allows, and never sees
 secret values ([ADR 0046](../adr/0046-mcp-server.md)).
 
-Today it runs over **stdio**: the assistant starts it on your machine. A shared HTTP server in Docker Compose is
-coming in the next slice of the [build plan](../build-plan.md).
+It runs two ways:
+
+- **On your machine (stdio):** your assistant starts the server itself. Good for one person.
+- **Shared, in Docker Compose (HTTP):** the `mcp` service at `http://127.0.0.1:8073/mcp`. Good for a team: nothing to
+  build on each machine, and each person still sends their own token.
+
+The configurations below are checked in CI: the `mcp-guide` job starts Compose, then connects to each JSON example
+on this page as written and calls its tools (`scripts/check-mcp-guide.mjs`).
 
 ## What the assistant can do
 
@@ -51,14 +57,7 @@ The server also offers three **prompts**, templates your client shows you (in Cl
 And one **resource**, `chainwright://reference/flow-format`: the [flow format reference](../reference/flow-format.md),
 built into the server so assistants can write flows without the repository. `draft_flow` includes it.
 
-## 1. Build it and get a token
-
-From the repository root:
-
-```bash
-npm install
-npm run build
-```
+## 1. Get a token
 
 Create a token for the assistant. A token limited to one project, with an expiry, is safest. Viewer is enough to
 read flows and results; `start_run` needs Runner. With an admin token in `$TOKEN`:
@@ -69,9 +68,17 @@ curl -s -X POST http://127.0.0.1:3000/v1/tokens -H "Authorization: Bearer $TOKEN
   -d '{"name": "my-assistant", "role": "runner", "project": "examples", "expiresInDays": 90}' | jq -r .token
 ```
 
-The token is shown once. Keep it out of files in the repository.
+The token is shown once. Keep it out of files in the repository. The examples below read it from the `CW_TOKEN`
+environment variable, so set that in your shell (or your system's environment, for Claude Desktop).
 
-## 2. Add it to your assistant
+## 2a. On your machine (stdio)
+
+Build the server from the repository root:
+
+```bash
+npm install
+npm run build
+```
 
 The server reads two settings from its environment:
 
@@ -105,6 +112,58 @@ environment, so no token is written in the file:
 
 **Claude Desktop**: add the same `chainwright` entry to `claude_desktop_config.json` (Settings, Developer, Edit
 Config), with the full path to `bin.js` and your token in `env`. That file is your own, outside the repository.
+Claude Desktop starts servers this way (stdio); it does not take a local HTTP address in this file.
+
+## 2b. Shared, in Docker Compose (HTTP)
+
+Start the API and the MCP server (with the rest of the stack from [getting started](getting-started.md)):
+
+<!-- not checked -->
+```bash
+docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build api mcp
+```
+
+The server listens on `127.0.0.1:8073`, path `/mcp`, and reaches the API inside Compose as `http://api:3000`. Every
+request must carry `Authorization: Bearer <your token>`: the server forwards it to the API on that request and keeps
+no token of its own. Each request is served on its own (stateless), so the server can be restarted at any time.
+
+**Claude Code**, for yourself:
+
+<!-- not checked -->
+```bash
+claude mcp add --transport http chainwright http://127.0.0.1:8073/mcp --header "Authorization: Bearer $CW_TOKEN"
+```
+
+**Claude Code**, shared with a team in the repository's `.mcp.json`, each person's token from their environment:
+
+```json
+{
+  "mcpServers": {
+    "chainwright": {
+      "type": "http",
+      "url": "http://127.0.0.1:8073/mcp",
+      "headers": { "Authorization": "Bearer ${CW_TOKEN}" }
+    }
+  }
+}
+```
+
+To share one server across a team's machines, put it behind HTTPS on an address they can reach (a reverse proxy in
+front of port 8073) and use that address as `url`.
+
+**Web pages.** The server refuses requests that come from a web page (they carry an `Origin` header) unless that
+origin is listed in `CW_MCP_ALLOWED_ORIGINS` in `deploy/compose/.env`, for example `https://claude.ai`. This stops
+pages you visit from reaching it through your browser. Assistants outside a browser send no `Origin` and need no
+entry.
+
+| Setting (mcp service) | Meaning |
+|---|---|
+| `CW_API_URL` | The API; `http://api:3000` in Compose |
+| `CW_MCP_ALLOWED_ORIGINS` | Comma-separated origins of web pages allowed to call it; empty by default |
+| `CW_MCP_HOST`, `CW_MCP_PORT` | Where it listens: `0.0.0.0:8073` in the image, published on `127.0.0.1:8073` |
+
+Outside Docker, `node apps/mcp/dist/http-main.js` (the `cw-mcp-http` command) runs the same server on
+`127.0.0.1:8073`.
 
 ## 3. Ask
 
@@ -121,11 +180,14 @@ Failed calls come back to the assistant as tool errors with the API's plain mess
 | `CW_TOKEN is not set` (the server stops at once) | Set `CW_TOKEN` in the assistant's configuration for the server |
 | `The Chainwright API refused the token` | The token is wrong, revoked or expired. Create a new one |
 | `Could not reach the Chainwright API at ...` | Start the API (`docker compose ... up -d api`) or fix `CW_API_URL` |
+| `Send your Chainwright API token as "Authorization: Bearer <token>"` (HTTP 401) | Add the `Authorization` header to the assistant's configuration for the server |
+| `Requests from ... are not allowed` (HTTP 403) | A web page called the server. Add its origin to `CW_MCP_ALLOWED_ORIGINS` if it should |
 | `Project "..." does not exist` | The project slug is wrong, or your token is limited to another project |
 | `This needs the runner role or higher; your token has the viewer role` | Create a token with the Runner role to let the assistant run tests |
 | A run that says `still running` | Long runs outlast `waitSeconds`. Ask the assistant to check it again (`get_run`) |
 
-The server writes its own messages to stderr; stdout carries the protocol.
+Over stdio the server writes its own messages to stderr; stdout carries the protocol. In Compose, see
+`docker compose ... logs mcp`.
 
 ## Safety
 

@@ -1,0 +1,9 @@
+{
+  "//": "The Docker image's build: the server without its tests, which are the only code that needs the API package.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "dist/.tsbuildinfo.image"
+  },
+  "exclude": ["src/**/*.test.ts"],
+  "references": []
+}

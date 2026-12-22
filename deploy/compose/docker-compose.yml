@@ -218,6 +218,24 @@ services:
     ports:
       - "127.0.0.1:3001:3000"
 
+  mcp:
+    # The MCP server for AI assistants over Streamable HTTP (ADR 0046, docs/guides/mcp.md): http://127.0.0.1:8073/mcp.
+    # Each assistant sends its own API token as "Authorization: Bearer <token>"; the server forwards it to the API and
+    # keeps none of its own. Web pages may call it only from the origins listed in CW_MCP_ALLOWED_ORIGINS.
+    build:
+      context: ../..
+      dockerfile: apps/mcp/Dockerfile
+    image: chainwright/mcp:dev
+    restart: unless-stopped
+    environment:
+      CW_API_URL: http://api:3000
+      CW_MCP_ALLOWED_ORIGINS: ${CW_MCP_ALLOWED_ORIGINS:-}
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8073:8073"
+
   llm-gateway:
     # Every AI call goes through here: routing by task, provider credentials (ADR 0006, ADR 0021).
     build:

@@ -24,6 +24,8 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
   /** How long one call may take; default 30 seconds. */
   timeoutMs?: number;
+  /** Where the token came from, for the message when the API refuses it; default CW_TOKEN (stdio). */
+  tokenSource?: string;
 }
 
 export type Query = Record<string, string | string[] | number | undefined>;
@@ -79,7 +81,7 @@ export class ApiClient {
     const error = (parsed as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
     const code = typeof error?.code === 'string' ? error.code : `http_${res.status}`;
     let message = typeof error?.message === 'string' ? error.message : `The Chainwright API answered ${res.status} ${res.statusText}.`;
-    if (res.status === 401) message = `The Chainwright API refused the token: ${message} Give the MCP server a valid API token (CW_TOKEN).`;
+    if (res.status === 401) message = `The Chainwright API refused the token: ${message} Give the MCP server a valid API token (${this.options.tokenSource ?? 'CW_TOKEN'}).`;
     throw new ApiCallError(message, res.status, code);
   }
 }

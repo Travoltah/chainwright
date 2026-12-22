@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M10 MCP server (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 10.4
-- **Last completed:** 10.3 MCP run tools, prompts and resource
+- **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 11.1
+- **Last completed:** 10.4 MCP over HTTP and the checked guide (M10 complete)
 
 ### Waiting on you
 
@@ -397,7 +397,7 @@ Goal: AI assistants (Claude Code, Claude Desktop and others) list, read, validat
   its evidence as short-lived links; runs started through MCP record `trigger: "mcp"`. The prompts and the
   flow-format resource.
   *Done when:* an MCP client starts `public-api-smoke` and reads its passed result.
-- [ ] **10.4 HTTP transport and guide.** Streamable HTTP in Compose (token per caller), and a guide for adding it to
+- [x] **10.4 HTTP transport and guide.** Streamable HTTP in Compose (token per caller), and a guide for adding it to
   Claude Code and Claude Desktop.
   *Done when:* the Compose MCP service answers a tool call, and the guide's configuration is checked in CI.
 
