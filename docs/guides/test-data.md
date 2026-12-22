@@ -146,3 +146,10 @@ when `cw run` has the rows.
 - Quote phone numbers and codes in YAML (`"254700000001"`) so they stay text and keep leading zeros.
 - Never put passwords, PINs or tokens in datasets; use `${secrets.name}`.
 - Datasets live in Git with the flows, so changes to test data are reviewed like any other change.
+
+## Coming next
+
+The test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds fresh generated values
+(`${gen.msisdn}`, `${gen.uuid}` and more, reproducible with the run's seed), data sets stored in the project
+(`data: { set: customers }`), and pools of accounts that only one test uses at a time
+(`data: { pool: agents }`). The [flow format reference](../reference/flow-format.md#test-data) describes them.

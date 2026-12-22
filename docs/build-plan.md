@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.1
-- **Last completed:** 10.4 MCP over HTTP and the checked guide (M10 complete)
+- **Next slice:** 11.2
+- **Last completed:** 11.1 Test data design (ADR 0047)
 
 ### Waiting on you
 
@@ -405,22 +405,24 @@ Goal: AI assistants (Claude Code, Claude Desktop and others) list, read, validat
 
 Goal: reusable test data that parallel runs don't trip over.
 
-- [ ] **11.1 Design and ADR.** Generators in expressions (for example `${gen.msisdn}`, `${gen.uuid}`,
+- [x] **11.1 Design and ADR.** Generators in expressions (for example `${gen.msisdn}`, `${gen.uuid}`,
   `${gen.digits(6)}`, seeded per run so a rerun is the same), project data sets stored in the control plane, and
   account pools with reservation (a row leased by one run at a time, released at the end or when the lease
   expires).
   *Done when:* the ADR is accepted and the flow-format reference describes the design.
-- [ ] **11.2 Generators.** In the expression language and validation, with the seed in the run's result.
+- [ ] **11.2 Generators.** `${gen.*}` in the expression language and validation (ADR 0047), seeded per run by
+  place; `cw run --seed` and the API's `seed`; the seed in the run's result, JSON report and JUnit.
   *Done when:* a flow that uses generators passes, and rerunning with its seed produces the same values.
 - [ ] **11.3 Data sets in the control plane.** CRUD for named data sets per project (CSV, YAML or JSON), used by
-  `data: { set: name }`. Values that look like secrets are refused, as in environments.
+  `data: { set: name }`. Values that look like secrets are refused, as in environments; `secret:<name>` cells are
+  resolved and masked. `cw run --data-sets <folder>` reads them from files.
   *Done when:* a flow runs once per row of a stored data set through the API.
 - [ ] **11.4 Account pools with reservation.** `data: { pool: agents, take: 1 }` leases rows in Postgres for the run.
-  Parallel rows and flows never get the same row, and leases are released at the end or when they expire. The CLI
-  reserves within its own process.
+  Parallel rows and flows never get the same row, and leases are released at the end or when they expire; a flow
+  waits up to `wait` for a free row, in Temporal on a durable timer. The CLI reserves within its own process.
   *Done when:* two parallel runs on a one-row pool run one after the other, never together.
 - [ ] **11.5 Data in the studio.** Pages for data sets and pools: rows, leases held and by which run, and a
-  manual release.
+  manual release; **Run again with the same values** (the seed) on the run page.
   *Done when:* the studio e2e test creates a pool and sees a running test's lease.
 
 ### M12 Self-healing and the Triage agent

@@ -104,7 +104,31 @@ Rules:
 - When a value is exactly one `${...}`, it keeps its type (a number stays a number). Otherwise the result is text.
 - Numeric text such as `"12,450.00"` counts as a number in arithmetic and comparisons.
 - `+` joins text when either side is not a number.
-- There are no function calls; flow files cannot run code.
+- There are no function calls apart from the built-in generators below; flow files cannot run code.
+
+### Generated values: `${gen.*}` (planned, build plan 11.2)
+
+Generators make fresh values, such as a phone number no earlier run used
+([ADR 0047](../adr/0047-test-data-manager.md)):
+
+| Write | Gives |
+|---|---|
+| `${gen.uuid}` | A UUID |
+| `${gen.digits(6)}` | 6 digits as text, leading zeros kept (1 to 32) |
+| `${gen.int(100, 5000)}` | A whole number from 100 to 5000 |
+| `${gen.alnum(8)}` | 8 lower-case letters and digits (1 to 64) |
+| `${gen.msisdn}`, `${gen.msisdn('25670')}` | A 12-digit phone number starting with the prefix (default `2547`) |
+| `${gen.email}`, `${gen.email('test.example.com')}` | `cw-<10 letters and digits>@` the domain (default `example.test`) |
+| `${gen.pick('gold', 'basic')}` | One of the values |
+
+- Arguments are literal numbers or quoted text. Generators work in `context` and in step fields, not in `data:`,
+  `tags` or ids, and combine with other expressions: `${'REF-' + gen.digits(8)}`.
+- Each run has a **seed** (`cw run --seed`, `seed` in the API; random otherwise, and shown in the run's result).
+  A value depends only on the seed and where it is written, so retries get the same value, each data row gets its
+  own, and rerunning with the seed gives the same values again.
+- Each place gives its own value: `${gen.msisdn}` in two steps is two numbers. To use one value in several steps,
+  generate it once in `context` (`context: { msisdn: "${gen.msisdn}" }`) and read `${msisdn}`.
+- Values are random, not guaranteed unique: use 8 or more digits, or `gen.uuid`, where duplicates matter.
 
 Validation catches references to unknown names, to steps that run later, and to the step itself.
 For database steps it also checks that every `:name` in the query has a value in `params`.
@@ -121,11 +145,26 @@ It warns when you read a value that the referenced step does not list in `extrac
 | YAML or JSON file with named sets | `data: datasets/subscribers.yaml#active_wallet` |
 | Inline rows | `data: [ { msisdn: "254700000001" }, { msisdn: "254700000002" } ]` |
 | Database query, run when the run starts | `data: { connection: reporting, query: "SELECT msisdn FROM wallets WHERE tier = :tier LIMIT 20", params: { tier: gold } }` |
+| A data set stored in the project (planned, 11.3) | `data: { set: customers }` |
+| Rows leased from a pool, one run at a time (planned, 11.4) | `data: { pool: agents, take: 1, wait: 10m }` |
 
 A query dataset (`connection`, optional, default `default`; `query`; `params`, optional) must be a `SELECT` or
 `WITH ... SELECT`; every `:name` in it needs a value in `params`, and `params` may use only `${env.*}`,
 `${secrets.*}` and context values. Each result row is a data row (at most 500). The query runs when the
 run starts, from `cw run`, the studio, the API, schedules and pull request checks alike.
+
+**Stored data sets and pools** (planned, [ADR 0047](../adr/0047-test-data-manager.md)):
+
+- `data: { set: <name> }` runs once per row of a data set kept in the project (uploaded as CSV, YAML or JSON
+  through the API or the studio). The rows are copied into the run when it starts. `cw run` reads
+  `<name>.csv`, `.yaml`, `.yml` or `.json` from `--data-sets <folder>` (default `data-sets`).
+- `data: { pool: <name> }` leases `take` rows (1 to 16, default 1) of a data set and runs once per leased row. A
+  leased row belongs to one flow run at a time: other runs, and other parallel rows and flows, wait for it, up to
+  `wait` (default `10m`, at most `1h`). Rows are released when the flow ends, after teardown, or 5 minutes after a
+  crashed run stops renewing them. A `_key` column names each row; without one, its position does. `cw run`
+  leases only within its own process.
+- Cells never hold secret values. A cell `secret:<name>` is a reference: the run reads the secret
+  (`CW_SECRET_<NAME>` locally) and masks it, so `${data.pin}` works for an agent whose PIN is in the vault.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.
 Rows run one after another and do not share saved values. Validation warns when a row lacks a column

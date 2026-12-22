@@ -196,3 +196,4 @@ See the [ADR index](../adr/README.md). The most important:
 - [0016](../adr/0016-control-plane-api.md): The control-plane API stores secret names, never secret values.
 - [0017](../adr/0017-orchestrated-runs.md): Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues.
 - [0046](../adr/0046-mcp-server.md): The MCP server is a thin client of the API that acts with the caller's own token.
+- [0047](../adr/0047-test-data-manager.md): Test data comes from seeded generators, data sets stored per project, and leased account pools.
