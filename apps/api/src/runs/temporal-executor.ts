@@ -3,7 +3,7 @@
  * and rows and starts the suiteRun workflow, whose id is the run id. The workers store every step and the final
  * result; this process only waits for the workflow when the caller asked to wait.
  */
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type BeforeApplicationShutdown } from '@nestjs/common';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
 import type { SecretProvider } from '@chainwright/engine';
 import { flowLimit, notifyRun, QUEUES, resolveQueryRows, rowLimits, snapshotSuite, WORKFLOWS, type SuiteRunInput, type SuiteRunOutput } from '@chainwright/runs';
@@ -15,11 +15,15 @@ import { SECRET_PROVIDER, type RunExecutor, type RunJob } from './executor.js';
 export const TEMPORAL_CLIENT = Symbol('TEMPORAL_CLIENT');
 
 @Injectable()
-export class TemporalRunExecutor implements RunExecutor {
+export class TemporalRunExecutor implements RunExecutor, BeforeApplicationShutdown {
   readonly inProcess = false;
   private readonly logger = new Logger('Runs');
   /** Runs this process is still starting (snapshot stored, workflow not yet started). */
   private readonly starting = new Map<string, Promise<unknown>>();
+  /** Aborted when the API stops: it stops waiting for workflows, which the workers finish and store on their own. */
+  private readonly stopping = new AbortController();
+  /** Runs this process is waiting for. */
+  private readonly waiting = new Set<Promise<void>>();
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
@@ -27,7 +31,19 @@ export class TemporalRunExecutor implements RunExecutor {
     @Inject(SECRET_PROVIDER) private readonly secrets: SecretProvider,
   ) {}
 
-  async start(job: RunJob): Promise<void> {
+  start(job: RunJob): Promise<void> {
+    const waiting = this.startAndWait(job);
+    this.waiting.add(waiting);
+    return waiting.finally(() => this.waiting.delete(waiting));
+  }
+
+  /** Stops waiting for workflows, without cancelling them, before the Temporal connection closes. */
+  async beforeApplicationShutdown(): Promise<void> {
+    this.stopping.abort();
+    await Promise.allSettled([...this.waiting]);
+  }
+
+  private async startAndWait(job: RunJob): Promise<void> {
     try {
       const starting = (async () => {
         // Datasets from database queries are read before the snapshot, so the workers run fixed rows (ADR 0035).
@@ -42,8 +58,10 @@ export class TemporalRunExecutor implements RunExecutor {
       })();
       this.starting.set(job.runId, starting.catch(() => undefined));
       const handle = await starting.finally(() => this.starting.delete(job.runId));
-      await handle.result();
+      await this.client.withAbortSignal(this.stopping.signal, () => handle.result());
     } catch (e) {
+      // The API is stopping: the workflow goes on in the workers and stores its own result.
+      if (this.stopping.signal.aborted) return;
       // A cancelled run is already finished by the workflow; anything else that ends it early is an error.
       const reason = e instanceof Error ? (e.cause instanceof Error ? `${e.message}: ${e.cause.message}` : e.message) : String(e);
       const updated = await this.db

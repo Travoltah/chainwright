@@ -51,6 +51,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - A step whose queue no worker serves (for example USSD steps when no worker serves `telco`) no longer waits forever: after 10 minutes it ends in `error` with a message naming the queue and the `CW_WORKER_QUEUES` value that serves it, and the run goes on to its cleanup.
 
+### Fixed
+
+- With Temporal, an API that stops while it waits for a run's workflow now stops waiting cleanly instead of failing when the Temporal connection closes; the workers finish the run and store its result as before.
+
 ### Security
 
 - The MySQL driver `mysql2` moves from 3.24.6 to 3.25.0, which fixes a high-severity advisory (GHSA-f763-mv98-7rv9: SQL injection when the server runs in `NO_BACKSLASH_ESCAPES` SQL mode). The CI security job caught it.
