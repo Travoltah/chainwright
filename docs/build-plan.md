@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.4b
-- **Last completed:** 11.4 Pools in flows and the CLI
+- **Next slice:** 11.4c
+- **Last completed:** 11.4b Pool leases in the control plane
 
 ### Waiting on you
 
@@ -430,7 +430,7 @@ Goal: reusable test data that parallel runs don't trip over.
   plain message naming the pool. The result lists the rows each flow leased. Runs through the API refuse pools
   until 11.4b.
   *Done when:* `cw run` of two parallel flows on a one-row pool runs them one after the other, never together.
-- [ ] **11.4b Pool leases in the control plane.** A `pool_leases` table; in-process runs through the API lease rows
+- [x] **11.4b Pool leases in the control plane.** A `pool_leases` table; in-process runs through the API lease rows
   of stored data sets in Postgres (one lease per project, pool and row key, taken atomically), 5-minute leases
   renewed every minute, released after teardown or when they expire; leases of runs interrupted by a restart are
   freed at startup. The run summary lists each run's lease. Runs through Temporal refuse pools until 11.4c.

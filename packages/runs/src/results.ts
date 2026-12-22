@@ -112,7 +112,18 @@ export function summarise(suite: SuiteRunResult): Record<string, unknown> {
       flowName: f.flowName,
       status: f.status,
       durationMs: f.durationMs,
-      ...('rows' in f.result ? { rows: f.result.rows.map((r) => ({ row: r.row, label: r.label, status: r.result.status })) } : {}),
+      ...('rows' in f.result
+        ? {
+            rows: f.result.rows.map((r) => ({
+              row: r.row,
+              label: r.label,
+              status: r.result.status,
+              // The pool row the run leased, or why it got none (ADR 0047).
+              ...(r.lease ? { lease: r.lease } : {}),
+              ...(r.result.error ? { error: r.result.error } : {}),
+            })),
+          }
+        : {}),
     })),
     problems: suite.problems,
     notRun: suite.notRun,

@@ -208,9 +208,17 @@ curl -X PUT 127.0.0.1:3000/v1/projects/payments/data-sets/agents -H "Authorizati
   makes only that flow unable to run, with a message saying how to upload it.
 - Secret references in the copied rows join the secrets the run reads (see Secrets below), and their values are
   masked like every secret.
-- Flows that use a data set as a pool (`data: { pool: name }`) do not run through the API yet: `prepareRun` lists
-  them as problems ("runs through the API cannot lease rows from a pool yet") and the rest of the run goes on.
-  Leasing pool rows in Postgres is build plan 11.4b; `cw run` leases within its own process today.
+- **Pools.** A flow with `data: { pool: name }` gets every row of the data set when the run starts (the hash is
+  recorded the same way), and each of its `take` runs leases one row in `pool_leases` before its first step
+  (`PostgresPoolLeaser` in `packages/runs`). A lease is exclusive per project, pool and row key, across runs, API
+  instances and workers: `tryLease` inserts it, or takes over a lease whose `expires_at` has passed, in one
+  statement. Leases last 5 minutes and are renewed every minute while the flow runs; they are deleted after
+  teardown. A run with no free row looks again every second, up to the flow's `wait`, then fails without running a
+  step, its message naming the pool and the flow files and runs holding its rows. At startup, the in-process API
+  frees the leases of runs it marks as interrupted. The run summary's rows carry `lease: { pool, key }` (or
+  `error` for a run that got no row); `row` is refused for pool flows (`400`).
+- Runs through Temporal and schedules do not lease yet (build plan 11.4c): their pool flows are listed as problems
+  and the rest of the run goes on.
 
 ## Flow sources (built in slice 1.6)
 
@@ -588,6 +596,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases`, `web`, `ussd` and `sms` sections of an environment file; no secret values |
 | `data_sets` | `id`, `project_id`, `name` (unique per project), `rows` (jsonb), `columns` (text[]), `row_count`, `content_hash`, `secret_names` (text[]), timestamps | Rows for `data: { set }` (migration `0012_data_sets`); no secret values, only `secret:<name>` references |
+| `pool_leases` | `id`, `project_id`, `pool`, `row_key` (unique with project and pool), `row_label`, `run_id`, `flow_file`, `leased_at`, `expires_at` | Pool rows held by a flow run (migration `0013_pool_leases`); deleted after teardown, taken over once expired |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |

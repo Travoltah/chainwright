@@ -133,15 +133,9 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
   const problems: SuiteProblem[] = loaded.filter((l) => !l.flow).map((l) => ({ file: l.rel, message: summariseErrors(l) }));
   // Flows whose dataset is a database query or a stored data set have no rows yet: resolveQueryRows and
   // resolveDataSets fill them in.
-  const matching = loaded.filter((l) => l.flow && matchesTags(l.flow.tags, filter));
-  // Leasing pool rows through the control plane comes in build plan 11.4b; until then those flows cannot run here.
-  for (const l of matching) {
-    if (isDataPool(l.flow?.data)) {
-      problems.push({ file: l.rel, message: 'runs through the API cannot lease rows from a pool yet. Run this flow with cw run, which leases pool rows within its own process.' });
-    }
-  }
-  const entries: SuiteEntry[] = matching
-    .filter((l) => !isDataPool(l.flow?.data))
+  // Flows that lease from a pool get the pool's rows from resolveDataSets too, and lease one per run when it starts.
+  const entries: SuiteEntry[] = loaded
+    .filter((l) => l.flow && matchesTags(l.flow.tags, filter))
     .map((l) => {
       const flow = l.flow as Flow;
       return {
@@ -169,6 +163,9 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
         'invalid_request',
         `row works with one flow, but the selection has ${entries.length + problems.length} flow file(s). Select one file in paths.`,
       );
+    }
+    if (isDataPool(only.flow.data)) {
+      throw new RunSelectionError(400, 'invalid_request', `row does not apply to ${only.file}: it leases whichever row of the pool "${only.flow.data.pool}" is free.`);
     }
     if (!only.rows && (isDataQuery(only.flow.data) || isDataSetRef(only.flow.data))) {
       // The rows come from a query or a data set when the run starts; resolveQueryRows and resolveDataSets keep only this one.

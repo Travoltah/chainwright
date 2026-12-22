@@ -97,6 +97,21 @@ export interface DataSetsTable {
   updated_at: UpdatedAt;
 }
 
+/** A pool row held by one flow run (ADR 0047). Exclusive by project, pool and row key; expired leases may be taken. */
+export interface PoolLeasesTable {
+  id: Generated<string>;
+  project_id: string;
+  pool: string;
+  /** The row's `_key`, or its 1-based position in the pool. */
+  row_key: string;
+  row_label: string;
+  run_id: string;
+  /** The flow file whose run holds the row, named to runs that wait for it. */
+  flow_file: string;
+  leased_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  expires_at: ColumnType<Date, Date | string, Date | string>;
+}
+
 export interface RunsTable {
   id: Generated<string>;
   project_id: string;
@@ -298,6 +313,7 @@ export interface Database {
   projects: ProjectsTable;
   environments: EnvironmentsTable;
   data_sets: DataSetsTable;
+  pool_leases: PoolLeasesTable;
   runs: RunsTable;
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
@@ -314,6 +330,7 @@ export type NewProject = Insertable<ProjectsTable>;
 export type ProjectUpdate = Updateable<ProjectsTable>;
 export type Environment = Selectable<EnvironmentsTable>;
 export type DataSet = Selectable<DataSetsTable>;
+export type PoolLease = Selectable<PoolLeasesTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;

@@ -90,6 +90,10 @@ values; Temporal workflows must stay deterministic; secret values must never be 
   taken with `SELECT ... FOR UPDATE SKIP LOCKED` so two API instances or workers never take the same row. A lease
   lasts 5 minutes and is renewed every minute while the flow runs (Temporal activity heartbeats and the in-process
   runner alike). It is released when the flow ends, after its teardown steps; if the run crashes, it expires.
+  *As built (11.4b):* there is one lease row per held pool row, not one row per pool row to lock, so instead of
+  `SKIP LOCKED` the table's unique constraint on project, pool and row key makes a lease exclusive: a run takes a
+  row with `INSERT ... ON CONFLICT DO UPDATE ... WHERE expires_at < now()`, which inserts a lease or takes over an
+  expired one in one statement, and returns nothing when the row is held. The guarantee is the same.
 - **Waiting:** when no row is free, the flow waits for one, up to `wait` (default `10m`, at most `1h`), then fails
   with a plain message naming the pool and the runs holding its rows. In Temporal the wait is a durable timer that
   checks again every 15 seconds, so waiting holds no worker.

@@ -338,8 +338,8 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
   position). A released row goes straight to the run that has waited longest. `runSuite` creates one (or takes
   `options.leaser`) and gives it to every entry with `pool`, holder = the entry's file, so parallel flows never
   hold the same row. `cw run` uses it; separate processes do not coordinate.
-- The control plane's Postgres leaser (5-minute leases renewed every minute, `SKIP LOCKED`) comes in build plan
-  11.4b; until then `prepareRun` refuses pool flows as problems.
+- The control plane passes `PostgresPoolLeaser` (`packages/runs`), which leases in the `pool_leases` table; see
+  [Data sets](control-plane.md#data-sets-built-in-slice-113b-adr-0047).
 
 ## Suites
 

@@ -150,7 +150,7 @@ It warns when you read a value that the referenced step does not list in `extrac
 | Inline rows | `data: [ { msisdn: "254700000001" }, { msisdn: "254700000002" } ]` |
 | Database query, run when the run starts | `data: { connection: reporting, query: "SELECT msisdn FROM wallets WHERE tier = :tier LIMIT 20", params: { tier: gold } }` |
 | A data set by name: stored in the project for runs through the API, a file in `--data-sets` for `cw run` | `data: { set: customers }` |
-| Rows leased from a pool, one run at a time (`cw run`; through the API in 11.4b) | `data: { pool: agents, take: 1, wait: 10m }` |
+| Rows leased from a pool, one run at a time | `data: { pool: agents, take: 1, wait: 10m }` |
 
 A query dataset (`connection`, optional, default `default`; `query`; `params`, optional) must be a `SELECT` or
 `WITH ... SELECT`; every `:name` in it needs a value in `params`, and `params` may use only `${env.*}`,
@@ -186,8 +186,10 @@ run starts, from `cw run`, the studio, the API, schedules and pull request check
 - Validation warns when `take` is more than the pool's rows, since some runs then wait for others.
 - `cw run` leases only within its own process: parallel rows and flows of one run never share a row, but separate
   `cw run` processes do not coordinate. `--row` does not apply to pools, and `--data` replaces the pool with its
-  own rows. Runs through the API refuse pool flows until build plan 11.4b, which leases rows in Postgres (5-minute
-  leases renewed every minute, so a crashed run's rows come free).
+  own rows.
+- Runs through the API lease rows of the project's stored data set in Postgres, shared by every run: 5-minute
+  leases renewed every minute, so a crashed run's rows come free. `row` is refused for pool flows. Runs through
+  Temporal and schedules list pool flows as problems until build plan 11.4c.
 - Secret references work in pools as in data sets.
 
 File paths are relative to the flow file. A `_label` column names the row in output and reports.

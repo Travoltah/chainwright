@@ -19,7 +19,17 @@ import {
   type SuiteProblem,
   type SuiteRunResult,
 } from '@chainwright/engine';
-import { CANCELLED_RUN_MESSAGE, recordingRow, resolveQueryRows, stepRow, storeEvidence, summarise, type ArtifactStore } from '@chainwright/runs';
+import {
+  CANCELLED_RUN_MESSAGE,
+  PostgresPoolLeaser,
+  recordingRow,
+  releaseRunLeases,
+  resolveQueryRows,
+  stepRow,
+  storeEvidence,
+  summarise,
+  type ArtifactStore,
+} from '@chainwright/runs';
 import { dataSecretNames } from '@chainwright/flow-schema';
 import { sql } from 'kysely';
 import type { Db } from '../db/database.js';
@@ -29,6 +39,8 @@ import { finishedEvent, queuedEvent, RunEventHub, startedEvent, stepEndEvent, st
 /** Everything needed to run one stored run. */
 export interface RunJob {
   runId: string;
+  /** The project the run belongs to; pool leases are per project. */
+  projectId: string;
   queuedAt: Date;
   name: string;
   entries: SuiteEntry[];
@@ -218,9 +230,12 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         parallelFlows: flowsAtOnce,
         seed: job.seed,
         problems: job.problems,
+        // Pool rows are leased in Postgres, so other runs, API instances and workers never get the same row.
+        leaser: new PostgresPoolLeaser(this.db, { projectId: job.projectId, runId: job.runId }),
         onFlow: (e) => {
           if (e.type === 'flow:start') {
-            running.set(e.index, { parallel: flowsAtOnce > 1 || Math.min(e.entry.rowConcurrency ?? 1, e.entry.rows?.length ?? 1) > 1 });
+            const runs = e.entry.pool ? e.entry.pool.take : (e.entry.rows?.length ?? 1);
+            running.set(e.index, { parallel: flowsAtOnce > 1 || Math.min(e.entry.rowConcurrency ?? 1, runs) > 1 });
           } else {
             running.delete(e.index);
             this.queueRecordings(job.runId, e.index, e.result, queue);
@@ -310,7 +325,10 @@ function labelOf(step: { name?: string; intent?: string }): string | null {
   return (step.name ?? step.intent)?.replace(/\s+/g, ' ').trim() ?? null;
 }
 
-/** Marks runs that were queued or running when the API stopped. Called once at startup, before serving. */
+/**
+ * Marks runs that were queued or running when the API stopped, and frees the pool rows they held. Called once at
+ * startup, before serving.
+ */
 export async function markInterruptedRuns(db: Db): Promise<number> {
   const rows = await db
     .updateTable('runs')
@@ -322,5 +340,6 @@ export async function markInterruptedRuns(db: Db): Promise<number> {
     .where('status', 'in', ['queued', 'running'])
     .returning('id')
     .execute();
+  await releaseRunLeases(db, rows.map((r) => r.id));
   return rows.length;
 }
