@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M11 Test data manager (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 11.2
-- **Last completed:** 11.1 Test data design (ADR 0047)
+- **Next slice:** 11.3
+- **Last completed:** 11.2 Generators (`${gen.*}` and run seeds)
 
 ### Waiting on you
 
@@ -410,7 +410,7 @@ Goal: reusable test data that parallel runs don't trip over.
   account pools with reservation (a row leased by one run at a time, released at the end or when the lease
   expires).
   *Done when:* the ADR is accepted and the flow-format reference describes the design.
-- [ ] **11.2 Generators.** `${gen.*}` in the expression language and validation (ADR 0047), seeded per run by
+- [x] **11.2 Generators.** `${gen.*}` in the expression language and validation (ADR 0047), seeded per run by
   place; `cw run --seed` and the API's `seed`; the seed in the run's result, JSON report and JUnit.
   *Done when:* a flow that uses generators passes, and rerunning with its seed produces the same values.
 - [ ] **11.3 Data sets in the control plane.** CRUD for named data sets per project (CSV, YAML or JSON), used by

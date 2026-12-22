@@ -3,9 +3,11 @@
  *
  * Supported: numbers, quoted strings, paths (`dial.txnRef`, `rows[0].balance`),
  * parentheses, unary minus and + - * /. `+` concatenates when either side is a
- * non-numeric string. There are no function calls and nothing is ever passed
- * to eval, so flow files cannot run arbitrary code.
+ * non-numeric string. The only calls are the built-in generators (`gen.digits(6)`,
+ * ADR 0047), with literal arguments; nothing is ever passed to eval, so flow files
+ * cannot run arbitrary code.
  */
+import { checkGenerator, type GeneratorArg } from './generators.js';
 
 export type PathSegment = string | number;
 
@@ -14,7 +16,8 @@ export type Expr =
   | { type: 'str'; value: string }
   | { type: 'path'; segments: PathSegment[] }
   | { type: 'bin'; op: '+' | '-' | '*' | '/'; left: Expr; right: Expr }
-  | { type: 'neg'; arg: Expr };
+  | { type: 'neg'; arg: Expr }
+  | { type: 'gen'; name: string; args: GeneratorArg[] };
 
 export class ExpressionError extends Error {
   override name = 'ExpressionError';
@@ -76,7 +79,7 @@ function tokenize(src: string): Token[] {
       while (j < src.length && /[A-Za-z0-9_]/.test(src.charAt(j))) j++;
       out.push({ t: 'id', v: src.slice(i, j) });
       i = j;
-    } else if ('+-*/().[]'.includes(c)) {
+    } else if ('+-*/().[],'.includes(c)) {
       out.push({ t: 'op', v: c });
       i++;
     } else {
@@ -97,6 +100,38 @@ export function parseExpression(src: string): Expr {
   const fail = (what: string): never => {
     throw new ExpressionError(`${what} in: ${src}`);
   };
+  const isOpAt = (at: number, v: string): boolean => {
+    const t = toks[at];
+    return t !== undefined && t.t === 'op' && t.v === v;
+  };
+
+  /** `gen.name` or `gen.name(literal, ...)`: a built-in generator (ADR 0047). */
+  function generator(): Expr {
+    p += 2;
+    const n = toks[p];
+    if (n === undefined || n.t !== 'id') return fail('Expected a generator name after "gen."');
+    p++;
+    const args: GeneratorArg[] = [];
+    if (isOp('(')) {
+      p++;
+      while (!isOp(')')) {
+        const negative = isOp('-');
+        if (negative) p++;
+        const a = toks[p];
+        if (a !== undefined && a.t === 'num') args.push(negative ? -a.v : a.v);
+        else if (a !== undefined && a.t === 'str' && !negative) args.push(a.v);
+        else fail(`gen.${n.v} takes literal numbers or quoted text, not names or expressions`);
+        p++;
+        if (isOp(',')) p++;
+        else if (!isOp(')')) fail(`Missing ")" after the values of gen.${n.v}`);
+      }
+      p++;
+    }
+    if (isOp('.') || isOp('[')) fail(`gen.${n.v} gives a single value; it has no fields`);
+    const problem = checkGenerator(n.v, args);
+    if (problem) fail(problem);
+    return { type: 'gen', name: n.v, args };
+  }
 
   function expr(): Expr {
     let left = term();
@@ -136,6 +171,7 @@ export function parseExpression(src: string): Expr {
       p++;
       return e;
     }
+    if (t.t === 'id' && t.v === 'gen' && isOpAt(p + 1, '.')) return generator();
     if (t.t === 'id') {
       p++;
       const segments: PathSegment[] = [t.v];
@@ -188,6 +224,22 @@ export function collectPaths(e: Expr, out: PathSegment[][] = []): PathSegment[][
   return out;
 }
 
+/** Lists every generator the expression calls, in evaluation order. */
+export function collectGenerators(e: Expr, out: Extract<Expr, { type: 'gen' }>[] = []): Extract<Expr, { type: 'gen' }>[] {
+  if (e.type === 'gen') out.push(e);
+  else if (e.type === 'bin') {
+    collectGenerators(e.left, out);
+    collectGenerators(e.right, out);
+  } else if (e.type === 'neg') collectGenerators(e.arg, out);
+  return out;
+}
+
+/**
+ * Makes a generator's value. `index` counts the generators of one expression in evaluation order (0, 1, ...), so
+ * `${gen.digits(2) + gen.digits(2)}` gives two values.
+ */
+export type GenerateValue = (gen: Extract<Expr, { type: 'gen' }>, index: number) => unknown;
+
 const PLAIN_NUMBER = /^\s*-?\d+(\.\d+)?\s*$/;
 const GROUPED_NUMBER = /^\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*$/;
 
@@ -207,19 +259,33 @@ function requireNumber(v: unknown): number {
   return n;
 }
 
-/** Evaluates an expression. `resolve` looks up a path and throws if it has no value. */
-export function evaluate(e: Expr, resolve: (segments: PathSegment[]) => unknown): unknown {
+/**
+ * Evaluates an expression. `resolve` looks up a path and throws if it has no value; `generate` makes generator
+ * values (without it, generators are refused).
+ */
+export function evaluate(e: Expr, resolve: (segments: PathSegment[]) => unknown, generate?: GenerateValue): unknown {
+  let count = 0;
+  const gen: GenerateValue = (g) => {
+    if (!generate) throw new ExpressionError(`gen.${g.name} cannot be used here`);
+    return generate(g, count++);
+  };
+  return evaluateNode(e, resolve, gen);
+}
+
+function evaluateNode(e: Expr, resolve: (segments: PathSegment[]) => unknown, gen: GenerateValue): unknown {
   switch (e.type) {
     case 'num':
     case 'str':
       return e.value;
     case 'path':
       return resolve(e.segments);
+    case 'gen':
+      return gen(e, 0);
     case 'neg':
-      return -requireNumber(evaluate(e.arg, resolve));
+      return -requireNumber(evaluateNode(e.arg, resolve, gen));
     case 'bin': {
-      const l = evaluate(e.left, resolve);
-      const r = evaluate(e.right, resolve);
+      const l = evaluateNode(e.left, resolve, gen);
+      const r = evaluateNode(e.right, resolve, gen);
       if (e.op === '+' && (asNumber(l) === undefined || asNumber(r) === undefined)) {
         return String(l) + String(r);
       }

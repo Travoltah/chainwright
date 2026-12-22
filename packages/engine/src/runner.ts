@@ -22,6 +22,7 @@ import { BINARY_EVIDENCE, type Evidence, type RunEnding, type StepOutput } from 
 import { RunContext } from './context.js';
 import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } from './errors.js';
 import { runExtract } from './extract.js';
+import { newSeed, ValueGenerator } from './generate.js';
 import { Masker } from './mask.js';
 
 export type StepStatus = 'passed' | 'failed' | 'error' | 'skipped' | 'not_compiled';
@@ -51,6 +52,8 @@ export interface RunResult {
   steps: StepResult[];
   /** Evidence that covers the whole run rather than one step: browser videos and traces (web.video, web.trace). */
   evidence?: Evidence[];
+  /** The seed `${gen.*}` values came from (ADR 0047); rerun with it to get the same values. */
+  seed?: string;
 }
 
 export type RunEvent =
@@ -75,6 +78,10 @@ export interface RunOptions {
    */
   signal?: AbortSignal;
   onEvent?: (event: RunEvent) => void;
+  /** The seed for `${gen.*}` values (ADR 0047). Default: a new random seed, given back in the result. */
+  seed?: string;
+  /** The data row (1-based) this run is for, which generated values depend on. Set by the dataset runner. */
+  row?: number;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -92,7 +99,7 @@ export async function runFlow(flow: Flow, options: RunOptions = {}): Promise<Run
 }
 
 async function runWithAdapters(flow: Flow, options: RunOptions, adapters: AdapterRegistry): Promise<RunResult> {
-  let state = startRun(flow);
+  let state = startRun(flow, { seed: options.seed ?? newSeed(), ...(options.row !== undefined ? { row: options.row } : {}) });
   const results: StepResult[] = [];
   try {
     for (;;) {
@@ -145,6 +152,10 @@ export interface RunState {
   };
   /** Adapters' memory for the run (`AdapterContext.memory`), by channel; for example the SMS messages already matched. */
   memory?: Record<string, Record<string, unknown>>;
+  /** The seed for `${gen.*}` values (ADR 0047). Missing in states stored before generators existed. */
+  seed?: string;
+  /** The data row (1-based) of this flow run, or null without a dataset; generated values depend on it. */
+  row?: number | null;
 }
 
 /** Options for one step. Adapters are required: the caller creates them and closes them with `endRun`. */
@@ -181,8 +192,11 @@ export function stepsInOrder(flow: Flow): { phase: Phase; step: Step }[] {
   ];
 }
 
-/** The state before the first step. Pass `runId` to keep an id chosen elsewhere (for example a workflow id). */
-export function startRun(flow: Flow, options: { runId?: string; startedAt?: Date } = {}): RunState {
+/**
+ * The state before the first step. Pass `runId` to keep an id chosen elsewhere (for example a workflow id), and
+ * the run's `seed` and the data `row` for generated values (a new seed when none is given).
+ */
+export function startRun(flow: Flow, options: { runId?: string; startedAt?: Date; seed?: string; row?: number | null } = {}): RunState {
   return {
     runId: options.runId ?? randomUUID(),
     flowId: flow.id,
@@ -190,6 +204,8 @@ export function startRun(flow: Flow, options: { runId?: string; startedAt?: Date
     next: 0,
     blocked: false,
     stepValues: {},
+    seed: options.seed ?? newSeed(),
+    row: options.row ?? null,
   };
 }
 
@@ -206,10 +222,16 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
   const { phase, step } = planned;
   const emit = options.onEvent ?? (() => undefined);
   const secrets = options.secrets ?? {};
-  const ctx = new RunContext(options.env ?? {}, secrets, options.data ?? {}, flow.context, options.missingSecretHint, {
-    runId: state.runId,
-    stepValues: state.stepValues,
-  });
+  const generator = state.seed !== undefined ? new ValueGenerator({ seed: state.seed, flowId: flow.id, row: state.row ?? null }) : undefined;
+  const ctx = new RunContext(
+    options.env ?? {},
+    secrets,
+    options.data ?? {},
+    flow.context,
+    options.missingSecretHint,
+    { runId: state.runId, stepValues: state.stepValues },
+    generator,
+  );
   const { attempt: waiting, ...settled } = state;
   const after = (result: StepResult, block = false): NextStep => {
     emit({ type: 'step:end', result });
@@ -293,6 +315,7 @@ export function finishRun(flow: Flow, state: RunState, steps: StepResult[], fini
     startedAt: state.startedAt,
     durationMs: finishedAt.getTime() - new Date(state.startedAt).getTime(),
     steps,
+    ...(state.seed !== undefined ? { seed: state.seed } : {}),
   };
 }
 
@@ -412,7 +435,8 @@ async function attemptStep(
   let resolved: Step;
   try {
     const { extract, assert, ...rest } = step;
-    resolved = { ...ctx.interpolate(rest), extract, assert } as Step;
+    // Generated values depend on where they are written: the step and the field (ADR 0047).
+    resolved = { ...ctx.interpolate(rest, `step:${step.id}`), extract, assert } as Step;
   } catch (e) {
     return { ...result, status: 'error', message: `Could not fill in a value: ${errorMessage(e)}` };
   }
@@ -467,7 +491,7 @@ async function attemptStep(
 
   let expected: Record<string, unknown>;
   try {
-    expected = { ...implicitAssertions(resolved), ...ctx.interpolate(step.assert ?? {}) };
+    expected = { ...implicitAssertions(resolved), ...ctx.interpolate(step.assert ?? {}, `step:${step.id}.assert`) };
   } catch (e) {
     return { ...result, status: 'error', message: `Could not fill in an expected value: ${errorMessage(e)}` };
   }

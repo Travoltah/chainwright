@@ -7,6 +7,7 @@
 import { rowLabel, type DataRow, type Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters } from './adapters/registry.js';
 import { EngineError } from './errors.js';
+import { newSeed } from './generate.js';
 import { runFlow, type RunEvent, type RunOptions, type RunResult, type RunStatus } from './runner.js';
 
 export interface RowRun {
@@ -23,6 +24,8 @@ export interface DatasetRunResult {
   startedAt: string;
   durationMs: number;
   rows: RowRun[];
+  /** The seed every row's `${gen.*}` values came from (ADR 0047). */
+  seed?: string;
 }
 
 export type RowEvent =
@@ -57,6 +60,8 @@ export async function runFlowForRows(flow: Flow, rows: DataRow[], options: Datas
   const ownsAdapters = options.adapters === undefined;
   const adapters = options.adapters ?? createDefaultAdapters({ secrets: options.secrets });
   const startedAt = new Date();
+  // One seed for every row; each row's values differ because its row number is part of their place.
+  const seed = options.seed ?? newSeed();
   const runs: RowRun[] = [];
   const limit = Math.max(1, Math.min(Math.floor(options.concurrency ?? 1), rows.length));
   const runRow = async (i: number): Promise<void> => {
@@ -66,7 +71,7 @@ export async function runFlowForRows(flow: Flow, rows: DataRow[], options: Datas
     const ref: RowRef = { row, label };
     options.onRow?.({ type: 'row:start', row, total: rows.length, label });
     const { onEvent, ...rest } = options;
-    const result = await runFlow(flow, { ...rest, adapters, data: { ...options.data, ...data }, ...(onEvent ? { onEvent: (e: RunEvent) => onEvent(e, ref) } : {}) });
+    const result = await runFlow(flow, { ...rest, adapters, seed, row, data: { ...options.data, ...data }, ...(onEvent ? { onEvent: (e: RunEvent) => onEvent(e, ref) } : {}) });
     const run: RowRun = { row, label, result };
     runs[i] = run;
     options.onRow?.({ type: 'row:end', run, total: rows.length });
@@ -101,5 +106,6 @@ export async function runFlowForRows(flow: Flow, rows: DataRow[], options: Datas
     startedAt: startedAt.toISOString(),
     durationMs: Date.now() - startedAt.getTime(),
     rows: done,
+    seed,
   };
 }

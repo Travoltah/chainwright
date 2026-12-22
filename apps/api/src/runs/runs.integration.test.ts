@@ -204,7 +204,9 @@ for (const mode of RUN_MODES) describe(`runs (integration, ${mode})`, { skip: pg
     const steps = (await detail(row2.id)).steps;
     assert.ok(steps.length > 0 && steps.every((s) => s.row === 2));
     assert.equal(row2.status, 'failed');
-    assert.deepEqual(row2.selection, { paths: ['users.flow.yaml'], tags: [], excludeTags: [], row: 2, failFast: false, parallelFlows: 1 });
+    const { seed, ...chosen } = row2.selection;
+    assert.deepEqual(chosen, { paths: ['users.flow.yaml'], tags: [], excludeTags: [], row: 2, failFast: false, parallelFlows: 1 });
+    assert.match(String(seed), /^[0-9a-f]{16}$/, 'every run gets a new seed for generated values');
   });
 
   it('records runs the MCP server starts as trigger mcp (ADR 0046)', async () => {

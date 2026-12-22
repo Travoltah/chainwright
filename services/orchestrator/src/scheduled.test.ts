@@ -74,7 +74,9 @@ describe('starting scheduled runs', { skip: pgSkip }, () => {
     assert.equal(run.environment_name, 'staging');
     assert.deepEqual(run.environment_config, { env: { baseUrl: 'http://127.0.0.1:1' } });
     assert.deepEqual(run.secret_names, ['pin']);
-    assert.deepEqual(run.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], row: null, failFast: true, parallelFlows: 1 });
+    const { seed, ...chosen } = run.selection as Record<string, unknown>;
+    assert.deepEqual(chosen, { paths: ['.'], tags: ['smoke'], excludeTags: [], row: null, failFast: true, parallelFlows: 1 });
+    assert.match(String(seed), /^[0-9a-f]{16}$/, 'each scheduled run gets a new seed for generated values');
     const flows = await t.db.selectFrom('run_flows').select('file').where('run_id', '=', runId).execute();
     assert.deepEqual(flows.map((f) => f.file), ['a.flow.yaml']);
 

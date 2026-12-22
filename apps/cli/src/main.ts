@@ -44,6 +44,7 @@ Run options
   --row <n>               One flow: run only row n of its dataset (1-based)
   --parallel-rows <n>     Run up to n data rows of a flow at the same time (1-16); overrides parallelRows
   --parallel-flows <n>    Suites: run up to n flows at the same time (1-16); default one after another
+  --seed <seed>           Repeat the generated values (\${gen.*}) of an earlier run; default a new seed
 
 Secrets
   Set CW_SECRET_<NAME> environment variables. CW_SECRET_PIN becomes \${secrets.pin}.

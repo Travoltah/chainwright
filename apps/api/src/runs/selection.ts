@@ -30,5 +30,7 @@ export const StartRunBody = z.strictObject({
   parallelFlows: z.number().int().min(1).max(MAX_PARALLEL_FLOWS).optional(),
   /** Answer when the run has finished instead of straight away. */
   wait: z.boolean().optional(),
+  /** The seed for generated values (ADR 0047), for example from an earlier run's result. Default: a new one. */
+  seed: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'seed is 1 to 64 letters, digits, "-" and "_", such as the seed in an earlier run\'s result').optional(),
 });
 export type StartRunBody = z.infer<typeof StartRunBody>;

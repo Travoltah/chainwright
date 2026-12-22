@@ -115,6 +115,7 @@ function suiteBlocks(suite: SuiteRunResult): Block[] {
  * JUnit XML that Jenkins, GitHub Actions, GitLab and Azure DevOps can display.
  * One <testsuite> per flow run; a dataset run has one per row; a suite run has one per flow (and row),
  * plus suites for flow files that could not run and flows skipped by --fail-fast or a cancellation.
+ * Each <testsuite> carries the run's seed as the property `chainwright.seed` (ADR 0047), so a rerun can use it.
  */
 export function toJUnitXml(input: RunResult | DatasetRunResult | SuiteRunResult): string {
   const blocks = isSuite(input) ? suiteBlocks(input) : flowBlocks(input);
@@ -128,11 +129,14 @@ export function toJUnitXml(input: RunResult | DatasetRunResult | SuiteRunResult)
     { tests: 0, failures: 0, errors: 0, skipped: 0 },
   );
   const suiteName = isSuite(input) ? input.name : 'chainwright';
+  const seed = input.seed;
+  const properties = seed ? [`    <properties>\n      <property name="chainwright.seed" value="${xml(seed)}"/>\n    </properties>`] : [];
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<testsuites name="${xml(suiteName)}" ${attrs(total, input.durationMs)}>`,
     ...blocks.flatMap((b) => [
       `  <testsuite name="${xml(b.name)}" ${attrs(b.counts, b.ms)}${b.timestamp ? ` timestamp="${xml(b.timestamp)}"` : ''}>`,
+      ...properties,
       ...b.cases,
       '  </testsuite>',
     ]),

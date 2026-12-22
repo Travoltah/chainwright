@@ -16,7 +16,7 @@ interface ApiRun {
   project: { id: string; slug: string };
   environment: string | null;
   status: string;
-  selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null };
+  selection: { paths?: string[] | null; tags?: string[] | null; excludeTags?: string[] | null; row?: number | null; seed?: string };
   trigger: string;
   createdBy: string;
   queuedAt: string;
@@ -113,6 +113,7 @@ const RunReport = z.object({
   finishedAt: z.string().nullable(),
   durationMs: z.number().nullable(),
   message: z.string().nullable().describe('Why the run ended in error'),
+  seed: z.string().nullable().describe('The seed of generated values (gen.*); start_run with it repeats them'),
   counts: Counts.nullable().describe('Step counts, once the run has finished'),
   flows: z.array(
     z.object({
@@ -206,6 +207,7 @@ export function reportOf(r: ApiRunDetail, steps: 'failed' | 'all', outputs: bool
     finishedAt: r.finishedAt,
     durationMs: s.durationMs ?? null,
     message: r.message === null ? null : cut(r.message),
+    seed: r.selection.seed ?? null,
     counts: s.steps ?? null,
     flows: (s.flows ?? []).map((f) => ({
       file: f.file,
@@ -275,6 +277,7 @@ export function registerRunTools(server: McpServer, api: ApiClient, options: Run
         environment: z.string().trim().min(1).max(200).optional().describe('Where to run, from list_environments; without one, flows run with no environment values'),
         row: z.number().int().min(1).optional().describe('Run only this dataset row (1-based); needs exactly one flow with a dataset'),
         failFast: z.boolean().optional().describe('Stop at the first failing flow'),
+        seed: z.string().trim().max(64).optional().describe('Repeat the generated values (gen.*) of an earlier run: its seed, from get_run'),
         wait: z.boolean().optional().describe('Wait for the result (default true)'),
         waitSeconds: z.number().int().min(1).max(MAX_WAIT_SECONDS).optional().describe(`How long to wait, 1 to ${MAX_WAIT_SECONDS} seconds (default 60)`),
         steps: StepsArg,
@@ -292,6 +295,7 @@ export function registerRunTools(server: McpServer, api: ApiClient, options: Run
           environment: args.environment,
           row: args.row,
           failFast: args.failFast,
+          seed: args.seed,
         };
         // Never the API's own wait: true, which holds the call for as long as the run takes (ADR 0046).
         const started = await api.post<ApiRun>(`/projects/${seg(args.project)}/runs`, body);

@@ -147,9 +147,35 @@ when `cw run` has the rows.
 - Never put passwords, PINs or tokens in datasets; use `${secrets.name}`.
 - Datasets live in Git with the flows, so changes to test data are reviewed like any other change.
 
+## Fresh values for every run
+
+When a test creates something (a customer, an order, a payment reference), a fixed value in a dataset clashes
+with the data the last run left behind. Generate it instead:
+
+```yaml
+context:
+  msisdn: "${gen.msisdn}"        # one new phone number for the whole flow
+steps:
+  - id: register
+    channel: api
+    request:
+      method: POST
+      url: "${env.api}/customers"
+      body: { msisdn: "${msisdn}", reference: "REF-${gen.digits(8)}" }
+```
+
+Each data row gets its own values. After the run `cw run` prints its seed:
+
+```text
+Seed 3f9a1c0b7e2d4a65: run again with --seed 3f9a1c0b7e2d4a65 for the same generated values.
+```
+
+Run again with `--seed 3f9a1c0b7e2d4a65` to send exactly the same values, for example to reproduce a failure. Runs
+started through the API show the seed in `selection.seed` and take it as `seed`. The
+[flow format reference](../reference/flow-format.md#generated-values-gen) lists every generator.
+
 ## Coming next
 
-The test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds fresh generated values
-(`${gen.msisdn}`, `${gen.uuid}` and more, reproducible with the run's seed), data sets stored in the project
-(`data: { set: customers }`), and pools of accounts that only one test uses at a time
+The rest of the test data manager (build plan M11, [ADR 0047](../adr/0047-test-data-manager.md)) adds data sets
+stored in the project (`data: { set: customers }`), and pools of accounts that only one test uses at a time
 (`data: { pool: agents }`). The [flow format reference](../reference/flow-format.md#test-data) describes them.

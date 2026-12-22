@@ -106,7 +106,7 @@ Rules:
 - `+` joins text when either side is not a number.
 - There are no function calls apart from the built-in generators below; flow files cannot run code.
 
-### Generated values: `${gen.*}` (planned, build plan 11.2)
+### Generated values: `${gen.*}`
 
 Generators make fresh values, such as a phone number no earlier run used
 ([ADR 0047](../adr/0047-test-data-manager.md)):
@@ -123,11 +123,15 @@ Generators make fresh values, such as a phone number no earlier run used
 
 - Arguments are literal numbers or quoted text. Generators work in `context` and in step fields, not in `data:`,
   `tags` or ids, and combine with other expressions: `${'REF-' + gen.digits(8)}`.
-- Each run has a **seed** (`cw run --seed`, `seed` in the API; random otherwise, and shown in the run's result).
-  A value depends only on the seed and where it is written, so retries get the same value, each data row gets its
-  own, and rerunning with the seed gives the same values again.
+- Each run has a **seed**: random unless you give one (`cw run --seed`, `seed` when starting a run through the API
+  or the MCP server). Schedules and pull request checks always use a new seed. The seed is shown after `cw run`,
+  in `--json` output, in the JUnit report (property `chainwright.seed`) and in the API's run `selection` and
+  `summary`. A seed is 1 to 64 letters, digits, `-` and `_`.
+- A value depends only on the seed, the flow id, the data row and where it is written, so retries get the same
+  value, each data row gets its own, and rerunning with the seed gives the same values again.
 - Each place gives its own value: `${gen.msisdn}` in two steps is two numbers. To use one value in several steps,
-  generate it once in `context` (`context: { msisdn: "${gen.msisdn}" }`) and read `${msisdn}`.
+  generate it once in `context` (`context: { msisdn: "${gen.msisdn}" }`) and read `${msisdn}`. Context values may
+  generate values but not read other values, and no context value may be called `gen`.
 - Values are random, not guaranteed unique: use 8 or more digits, or `gen.uuid`, where duplicates matter.
 
 Validation catches references to unknown names, to steps that run later, and to the step itself.

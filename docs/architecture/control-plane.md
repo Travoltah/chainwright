@@ -364,6 +364,7 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
 | `environment` | Environment name; its `env`, `data`, `databases`, `web`, `ussd` and `sms` sections are used as with `--env-file` |
 | `row` | Run only this dataset row (1-based), like `--row`. Needs a selection of exactly one flow with a dataset |
 | `failFast` | Stop after the first failed flow; the rest are listed as not run |
+| `seed` | The seed for generated values (`${gen.*}`), like `--seed`: 1 to 64 letters, digits, `-` and `_`. Default: a new one. Stored in the run's `selection` and shown in its `summary`, so starting a run with an earlier run's seed sends the same values ([ADR 0047](../adr/0047-test-data-manager.md)). Schedules and pull request checks always use a new seed |
 | `parallelFlows` | Run up to this many flows at the same time (1 to 16), like `--parallel-flows`; default 1, one after another ([ADR 0036](../adr/0036-parallel-flows.md)). Stored in the run's `selection` |
 | `wait` | `true`: answer `200` with the finished run. Otherwise answer `202` at once and follow the run with `GET /v1/runs/:runId` |
 

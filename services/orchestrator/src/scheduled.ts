@@ -100,7 +100,7 @@ export async function startScheduledRun(
       // A repeated call replaces the snapshot it stored before; no step has run yet, suiteRun starts after this.
       await trx.deleteFrom('run_flows').where('run_id', '=', input.runId).execute();
       await trx.updateTable('runs').set({ selection: JSON.stringify(prepared.selection) }).where('id', '=', input.runId).execute();
-      return await snapshotSuite(trx, input.runId, prepared.entries);
+      return await snapshotSuite(trx, input.runId, prepared.entries, prepared.selection.seed);
     });
     return {
       status: 'ready',

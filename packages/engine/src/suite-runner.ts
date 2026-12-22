@@ -6,6 +6,7 @@
 import type { DataRow, Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters } from './adapters/registry.js';
 import { combineStatus, runFlowForRows, type DatasetRunOptions, type DatasetRunResult, type RowEvent, type RowRef } from './dataset-runner.js';
+import { newSeed } from './generate.js';
 import { runFlow, type RunEvent, type RunResult, type RunStatus } from './runner.js';
 
 /** The most flows a suite may run at the same time (`parallelFlows`). */
@@ -46,6 +47,8 @@ export interface SuiteRunResult {
   problems: SuiteProblem[];
   /** Files not run because --fail-fast stopped the suite. */
   notRun: string[];
+  /** The seed of every `${gen.*}` value in the suite (ADR 0047); `cw run --seed` with it gives the same values. */
+  seed?: string;
 }
 
 export type SuiteEvent =
@@ -81,6 +84,7 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
   const ownsAdapters = runOptions.adapters === undefined;
   const adapters = runOptions.adapters ?? createDefaultAdapters({ secrets: runOptions.secrets });
   const startedAt = new Date();
+  const seed = runOptions.seed ?? newSeed();
   /** Results by suite position, so they stay in suite order whichever flow ends first. */
   const results: (SuiteFlowResult | undefined)[] = [];
   let stopped = false;
@@ -90,7 +94,7 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
     const entry = entries[index] as SuiteEntry;
     const ref: FlowRef = { index, file: entry.file, flowId: entry.flow.id };
     onFlow?.({ type: 'flow:start', index, total: entries.length, entry });
-    const shared = { ...runOptions, adapters };
+    const shared = { ...runOptions, adapters, seed };
     const result = entry.rows
       ? await runFlowForRows(entry.flow, entry.rows, {
           ...shared,
@@ -147,5 +151,6 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
     flows,
     problems,
     notRun,
+    seed,
   };
 }

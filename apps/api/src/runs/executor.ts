@@ -35,6 +35,8 @@ export interface RunJob {
   failFast: boolean;
   /** How many flows may run at the same time (ADR 0036). */
   parallelFlows: number;
+  /** The seed of generated values (ADR 0047). */
+  seed: string;
   /** The environment's stored sections; empty when the run has no environment. */
   environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
   secretNames: string[];
@@ -207,6 +209,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         ...(signal ? { signal } : {}),
         failFast: job.failFast,
         parallelFlows: flowsAtOnce,
+        seed: job.seed,
         problems: job.problems,
         onFlow: (e) => {
           if (e.type === 'flow:start') {

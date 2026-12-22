@@ -16,8 +16,11 @@ export interface FlowSnapshot {
   row?: { number: number; label: string; data: DataRow };
 }
 
+/** The run's seed for generated values (ADR 0047), kept in each flow run's starting state. */
+export type RunSeed = string | undefined;
+
 /** Inserts one run_flows row per snapshot and returns their ids, in order. */
-export async function snapshotFlows(db: Db, runId: string, snapshots: FlowSnapshot[]): Promise<string[]> {
+export async function snapshotFlows(db: Db, runId: string, snapshots: FlowSnapshot[], seed?: RunSeed): Promise<string[]> {
   const rows = snapshots.map((s) => {
     const id = randomUUID();
     return {
@@ -29,8 +32,9 @@ export async function snapshotFlows(db: Db, runId: string, snapshots: FlowSnapsh
       row_number: s.row?.number ?? null,
       row_label: s.row?.label ?? null,
       row_data: s.row ? JSON.stringify(s.row.data) : null,
-      // The run state's id is the flow run's id, so adapters key per-run state (the browser) by it.
-      state: JSON.stringify(startRun(s.flow, { runId: id })),
+      // The run state's id is the flow run's id, so adapters key per-run state (the browser) by it. The seed and row
+      // make each flow run's generated values (ADR 0047).
+      state: JSON.stringify(startRun(s.flow, { runId: id, row: s.row?.number ?? null, ...(seed !== undefined ? { seed } : {}) })),
     };
   });
   if (rows.length > 0) await db.insertInto('run_flows').values(rows).execute();
@@ -59,7 +63,7 @@ export function flowLimit(parallelFlows: number, groups: number): { parallelFlow
  * Snapshots for a suite: one per flow, or one per data row for flows with a dataset, in run order. Returns the
  * flow run ids grouped by flow, as the suiteRun workflow takes them.
  */
-export async function snapshotSuite(db: Db, runId: string, entries: SuiteEntry[]): Promise<string[][]> {
+export async function snapshotSuite(db: Db, runId: string, entries: SuiteEntry[], seed?: RunSeed): Promise<string[][]> {
   const snapshots: FlowSnapshot[] = [];
   const sizes: number[] = [];
   for (const entry of entries) {
@@ -74,7 +78,7 @@ export async function snapshotSuite(db: Db, runId: string, entries: SuiteEntry[]
       sizes.push(1);
     }
   }
-  const ids = await snapshotFlows(db, runId, snapshots);
+  const ids = await snapshotFlows(db, runId, snapshots, seed);
   const groups: string[][] = [];
   let at = 0;
   for (const size of sizes) {

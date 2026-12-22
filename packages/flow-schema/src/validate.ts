@@ -3,9 +3,10 @@
  *  - step ids are unique across setup, steps and teardown
  *  - every step has either a plain-English intent or the channel details
  *  - every ${...} reference points at env, secrets, data, a context value or an earlier step
+ *  - generators (${gen.*}) are written correctly, and used only in context and steps (ADR 0047)
  *  - secrets are not written in plain text
  */
-import { collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
+import { collectGenerators, collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
 import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, isDataQuery, type Flow, type Phase, type Step } from './schema.js';
 import { findNamedParams, isReadStatement } from './sql.js';
 import { parseWebAction, WebActionError } from './web.js';
@@ -71,6 +72,20 @@ function findPlainSecrets(value: unknown, at: PathSegment[], out: Issue[]): void
       }
     }
   }
+}
+
+/** True when the flow writes any generator (`${gen.*}`) in its context or steps (ADR 0047). */
+export function flowUsesGenerators(flow: Flow): boolean {
+  const found: FoundTemplate[] = [];
+  collectTemplateStrings(flow.context, ['context'], found, false);
+  for (const phase of ['setup', 'steps', 'teardown'] as const) flow[phase].forEach((step, i) => collectTemplateStrings(step, [phase, i], found, true));
+  return found.some(({ text }) => {
+    try {
+      return findTemplates(text).some((t) => collectGenerators(parseExpression(t.source)).length > 0);
+    } catch {
+      return false;
+    }
+  });
 }
 
 export function validateFlow(flow: Flow): Issue[] {
@@ -140,6 +155,31 @@ export function validateFlow(flow: Flow): Issue[] {
         );
       }
     });
+  }
+
+  // Context values may generate values (`msisdn: "${gen.msisdn}"`), but read nothing else: they are worked out
+  // before any step, once per run and data row (ADR 0047).
+  const generatedContext = new Set<string>();
+  for (const [name, value] of Object.entries(flow.context)) {
+    if (name === 'gen') {
+      issues.push(issue('error', ['context', name], 'The name "gen" is kept for generators (${gen.uuid} and others). Choose another context name'));
+    }
+    const found: FoundTemplate[] = [];
+    collectTemplateStrings(value, ['context', name], found, false);
+    for (const { at, text } of found) {
+      try {
+        for (const t of findTemplates(text)) {
+          const expr = parseExpression(t.source);
+          if (collectGenerators(expr).length > 0) generatedContext.add(name);
+          if (collectPaths(expr).length > 0) {
+            issues.push(issue('error', at, `Context values can generate values (\${gen.*}) but cannot read other values, so \${${t.source}} cannot be used here. Read it in the steps instead`));
+          }
+        }
+      } catch (e) {
+        if (!(e instanceof ExpressionError)) throw e;
+        issues.push(issue('error', at, e.message));
+      }
+    }
   }
 
   // Pass 2: references, in run order.
@@ -229,8 +269,16 @@ export function validateFlow(flow: Flow): Issue[] {
     for (const { at, text } of found) {
       try {
         for (const t of findTemplates(text)) {
-          for (const segments of collectPaths(parseExpression(t.source))) {
+          const expr = parseExpression(t.source);
+          if (collectGenerators(expr).length > 0) {
+            issues.push(issue('error', at, `The data query runs once before any row, so it cannot generate values (\${${t.source}}). Use env., secrets. or a context value without gen.`));
+          }
+          for (const segments of collectPaths(expr)) {
             const root = String(segments[0]);
+            if (generatedContext.has(root)) {
+              issues.push(issue('error', at, `The data query runs once before any row, but context value "${root}" is generated for each row. Use env., secrets. or a context value without gen.`));
+              continue;
+            }
             if (root === 'env' || root === 'secrets' || Object.hasOwn(flow.context, root)) continue;
             issues.push(
               issue('error', at, `The data query runs before any step or row, so \${${t.source}} cannot be used there. Use env., secrets. or a context value`),

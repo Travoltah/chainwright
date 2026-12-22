@@ -5,7 +5,7 @@
  */
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { FlowSourceError, MAX_PARALLEL_FLOWS, findFlowFiles, isInside, loadFlowFile, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
+import { FlowSourceError, MAX_PARALLEL_FLOWS, SEED_RULE, findFlowFiles, isInside, isValidSeed, loadFlowFile, newSeed, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
 import { describeTagFilter, isDataQuery, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
 
 /** What to run, as `POST /v1/projects/:projectId/runs` and schedules take it. */
@@ -19,6 +19,8 @@ export interface RunRequest {
   failFast?: boolean;
   /** How many flows may run at the same time (1 to 16; ADR 0036). Default 1: one after another. */
   parallelFlows?: number;
+  /** The seed for generated values (ADR 0047). Default: a new one, so schedules and checks get fresh values. */
+  seed?: string;
 }
 
 /** What is stored in `runs.selection`. */
@@ -30,6 +32,8 @@ export interface RunSelection {
   failFast: boolean;
   /** How many flows may run at the same time (ADR 0036). */
   parallelFlows: number;
+  /** The seed of the run's generated values (ADR 0047); rerun with it to get the same values. */
+  seed: string;
 }
 
 export interface PreparedRun {
@@ -90,7 +94,9 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
     row: request.row ?? null,
     failFast: request.failFast ?? false,
     parallelFlows: request.parallelFlows ?? 1,
+    seed: request.seed ?? newSeed(),
   };
+  if (!isValidSeed(selection.seed)) throw new RunSelectionError(400, 'invalid_request', `seed: ${SEED_RULE}; got "${selection.seed}".`);
   if (!Number.isInteger(selection.parallelFlows) || selection.parallelFlows < 1 || selection.parallelFlows > MAX_PARALLEL_FLOWS) {
     throw new RunSelectionError(400, 'invalid_request', `parallelFlows must be a whole number from 1 to ${MAX_PARALLEL_FLOWS}; got ${String(request.parallelFlows)}.`);
   }

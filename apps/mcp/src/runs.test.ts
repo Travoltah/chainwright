@@ -179,8 +179,9 @@ describe('MCP run tools, prompts and resource', () => {
 
   it('starts without waiting when asked', async () => {
     reply = () => ({ status: 202, body: run() });
-    const r = await client.callTool({ name: 'start_run', arguments: { project: 'examples', wait: false } });
+    const r = await client.callTool({ name: 'start_run', arguments: { project: 'examples', wait: false, seed: '3f9a1c0b7e2d4a65' } });
     assert.equal((r.structuredContent as { status: string }).status, 'queued');
+    assert.equal((JSON.parse(seen[0]?.body ?? '{}') as { seed?: string }).seed, '3f9a1c0b7e2d4a65', 'repeats an earlier run\'s generated values');
     assert.equal(seen.length, 1, 'no reads');
   });
 

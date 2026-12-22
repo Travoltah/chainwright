@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { findTemplates, evaluate, parseExpression, type PathSegment } from '@chainwright/flow-schema';
 import { EngineError } from './errors.js';
+import type { ValueGenerator } from './generate.js';
 
 /**
  * Holds every value a step can read through ${...}:
- * env.*, secrets.*, data.*, flow context values, and values saved by earlier steps.
+ * env.*, secrets.*, data.*, flow context values, values saved by earlier steps, and generated values (gen.*).
  */
 export class RunContext {
   private readonly stepValues: Map<string, Record<string, unknown>>;
@@ -20,6 +21,8 @@ export class RunContext {
     private readonly missingSecretHint: (name: string) => string = (name) => `Set the CW_SECRET_${name.toUpperCase()} environment variable.`,
     /** Continue a run: its id and the values its finished steps saved (see RunState). */
     resume?: { runId: string; stepValues: Record<string, Record<string, unknown>> },
+    /** Makes `${gen.*}` values from the run's seed (ADR 0047); without it, generators are refused. */
+    private readonly generator?: ValueGenerator,
   ) {
     this.runId = resume?.runId ?? randomUUID();
     this.stepValues = new Map(Object.entries(resume?.stepValues ?? {}));
@@ -46,7 +49,9 @@ export class RunContext {
     else if (name === 'secrets') base = this.secrets;
     else if (name === 'data') base = this.data;
     else if (this.stepValues.has(name)) base = this.stepValues.get(name);
-    else if (Object.hasOwn(this.vars, name)) base = this.vars[name];
+    // A context value that generates (`msisdn: "${gen.msisdn}"`) is worked out from its place, so it is the same
+    // every time it is read in this run and row.
+    else if (Object.hasOwn(this.vars, name)) base = this.interpolate(this.vars[name], `context.${name}`);
     else throw new EngineError(`Unknown name "${name}"`);
 
     const first = rest[0];
@@ -66,35 +71,45 @@ export class RunContext {
     return cur;
   }
 
-  /** Evaluates every ${...} in a string. A string that is exactly one ${...} keeps the value's type. */
-  interpolateString(text: string): unknown {
+  /**
+   * Evaluates every ${...} in a string. A string that is exactly one ${...} keeps the value's type. `place` names
+   * where the text is written (for example `step:pay/request.url`), which generated values depend on.
+   */
+  interpolateString(text: string, place = ''): unknown {
     const parts = findTemplates(text);
     if (parts.length === 0) return text;
     const only = parts[0];
     if (parts.length === 1 && only && only.start === 0 && only.end === text.length) {
-      return this.evaluateSource(only.source);
+      return this.evaluateSource(only.source, `${place}#0`);
     }
     let out = '';
     let from = 0;
-    for (const p of parts) {
-      out += text.slice(from, p.start) + stringify(this.evaluateSource(p.source));
+    parts.forEach((p, i) => {
+      out += text.slice(from, p.start) + stringify(this.evaluateSource(p.source, `${place}#${i}`));
       from = p.end;
-    }
+    });
     return out + text.slice(from);
   }
 
-  /** Deeply replaces ${...} in strings inside objects and arrays. */
-  interpolate<T>(value: T): T {
-    if (typeof value === 'string') return this.interpolateString(value) as T;
-    if (Array.isArray(value)) return value.map((v) => this.interpolate(v)) as T;
+  /** Deeply replaces ${...} in strings inside objects and arrays. `place` names where `value` is written. */
+  interpolate<T>(value: T, place = ''): T {
+    if (typeof value === 'string') return this.interpolateString(value, place) as T;
+    if (Array.isArray(value)) return value.map((v, i) => this.interpolate(v, `${place}[${i}]`)) as T;
     if (value !== null && typeof value === 'object') {
-      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.interpolate(v)])) as T;
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.interpolate(v, place ? `${place}.${k}` : k)])) as T;
     }
     return value;
   }
 
-  private evaluateSource(source: string): unknown {
-    return evaluate(parseExpression(source), (segments) => this.resolve(segments));
+  private evaluateSource(source: string, place: string): unknown {
+    return evaluate(
+      parseExpression(source),
+      (segments) => this.resolve(segments),
+      (gen, index) => {
+        if (!this.generator) throw new EngineError(`gen.${gen.name} cannot be used here`);
+        return this.generator.value(gen.name, gen.args, `${place}.${index}`);
+      },
+    );
   }
 }
 

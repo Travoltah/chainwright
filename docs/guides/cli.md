@@ -59,6 +59,7 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--row <n>` | One flow only: run only row `n` of the dataset (1-based); output and reports keep the row number |
 | `--parallel-rows <n>` | Run up to `n` data rows of each flow at the same time (1 to 16), overriding the flows' `parallelRows`; `1` runs rows one at a time |
 | `--parallel-flows <n>` | Suites: run up to `n` flows at the same time (1 to 16). Default: one after another. Use it only for flows that do not share test data |
+| `--seed <seed>` | The seed for generated values (`${gen.*}`). After a run of flows with generated values, `cw run` prints its seed; pass it here to send the same values again. 1 to 64 letters, digits, `-` and `_`. Default: a new seed for every run. See [Generated values](../reference/flow-format.md#generated-values-gen) |
 
 ### Flows with a dataset
 

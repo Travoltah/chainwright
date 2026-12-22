@@ -32,7 +32,7 @@ export class TemporalRunExecutor implements RunExecutor {
       const starting = (async () => {
         // Datasets from database queries are read before the snapshot, so the workers run fixed rows (ADR 0035).
         const { entries, problems } = await resolveQueryRows(job, job.environment, job.secretNames, this.secrets);
-        const groups = await snapshotSuite(this.db, job.runId, entries);
+        const groups = await snapshotSuite(this.db, job.runId, entries, job.seed);
         const input: SuiteRunInput = { runId: job.runId, name: job.name, groups, failFast: job.failFast, problems, ...rowLimits(entries), ...flowLimit(job.parallelFlows, groups.length) };
         return await this.client.workflow.start<(input: SuiteRunInput) => Promise<SuiteRunOutput>>(WORKFLOWS.suiteRun, {
           taskQueue: QUEUES.flows,

@@ -287,6 +287,33 @@ describe('cw', () => {
     assert.match(bad.errors.join('\n'), /--parallel-flows needs a whole number from 1 to 16; got "0"/);
   });
 
+  it('prints the seed of generated values, and repeats them with --seed', async () => {
+    await writeFile(
+      join(dir, 'gen.flow.yaml'),
+      ['flow: Generated', 'id: cli.gen', 'steps:', '  - { id: one, channel: api, request: { url: "${env.api}/slow/0?ref=${gen.digits(8)}" }, assert: { status: 200 } }'].join('\n'),
+    );
+    const io = fakeIo(dir);
+    assert.equal(await main(['run', 'gen.flow.yaml', '--env-file', 'staging.yaml'], io), EXIT.ok, io.lines.join('\n'));
+    assert.match(io.lines.join('\n'), /Seed [0-9a-f]{16}: run again with --seed [0-9a-f]{16} for the same generated values\./);
+
+    const again = fakeIo(dir);
+    assert.equal(await main(['run', 'gen.flow.yaml', '--env-file', 'staging.yaml', '--seed', 'my-seed'], again), EXIT.ok, again.errors.join('\n'));
+    assert.match(again.lines.join('\n'), /Seed my-seed: run again with --seed my-seed/);
+
+    // Flows without generated values do not mention a seed.
+    await writeFile(
+      join(dir, 'plain.flow.yaml'),
+      ['flow: Plain', 'id: cli.plain', 'steps:', '  - { id: one, channel: api, request: { url: "${env.api}/slow/0" }, assert: { status: 200 } }'].join('\n'),
+    );
+    const plain = fakeIo(dir);
+    assert.equal(await main(['run', 'plain.flow.yaml', '--env-file', 'staging.yaml'], plain), EXIT.ok, plain.lines.join('\n'));
+    assert.doesNotMatch(plain.lines.join('\n'), /Seed /);
+
+    const bad = fakeIo(dir);
+    assert.equal(await main(['run', 'gen.flow.yaml', '--seed', 'has space'], bad), EXIT.usage);
+    assert.match(bad.errors.join('\n'), /--seed: .*got "has space"/);
+  });
+
   it('reads a dataset from a database query, and explains when the query cannot run', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dir, 'qflows'), { recursive: true });

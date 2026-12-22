@@ -116,6 +116,7 @@ export function summarise(suite: SuiteRunResult): Record<string, unknown> {
     })),
     problems: suite.problems,
     notRun: suite.notRun,
+    ...(suite.seed !== undefined ? { seed: suite.seed } : {}),
   };
 }
 
@@ -151,7 +152,8 @@ function flowResult(flow: Flow, steps: StepResult[], startedAt: string): RunResu
  * Flow runs that never ran (fail-fast, cancellation) are listed as not run.
  */
 export async function storedSuite(db: Db, runId: string, name: string, problems: RunProblem[]): Promise<SuiteRunResult> {
-  const run = await db.selectFrom('runs').select(['started_at', 'queued_at']).where('id', '=', runId).executeTakeFirstOrThrow();
+  const run = await db.selectFrom('runs').select(['started_at', 'queued_at', 'selection']).where('id', '=', runId).executeTakeFirstOrThrow();
+  const seed = (run.selection as { seed?: unknown }).seed;
   const flowRuns = await db.selectFrom('run_flows').selectAll().where('run_id', '=', runId).orderBy('position').execute();
   const steps = await db.selectFrom('run_steps').selectAll().where('run_id', '=', runId).orderBy('position').execute();
   const startedAt = (run.started_at ?? run.queued_at).toISOString();
@@ -195,7 +197,7 @@ export async function storedSuite(db: Db, runId: string, name: string, problems:
 
   const status = problems.length > 0 ? 'failed' : combineStatus(flows.map((f) => f.status));
   const durationMs = flows.reduce((t, f) => t + f.durationMs, 0);
-  return { name, status, startedAt, durationMs, flows, problems, notRun };
+  return { name, status, startedAt, durationMs, flows, problems, notRun, ...(typeof seed === 'string' ? { seed } : {}) };
 }
 
 /** Stored on a cancelled run. */

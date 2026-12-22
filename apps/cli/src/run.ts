@@ -9,6 +9,7 @@ import {
   describeMissingDataKey,
   describeTagFilter,
   findMissingDataKeys,
+  flowUsesGenerators,
   isDataQuery,
   isEmptyTagFilter,
   matchesTags,
@@ -21,6 +22,8 @@ import {
 import {
   MAX_PARALLEL_FLOWS,
   createDefaultAdapters,
+  isValidSeed,
+  SEED_RULE,
   runFlow,
   runFlowForRows,
   loadQueryRows,
@@ -76,6 +79,8 @@ interface RunArgs {
   /** Overrides web.video and web.trace from the environment file. */
   video?: RecordMode;
   trace?: RecordMode;
+  /** The seed for generated values (`${gen.*}`, ADR 0047); a new one when not given. */
+  seed?: string;
 }
 
 const RECORD_MODES = ['off', 'on-failure', 'on'] as const;
@@ -119,7 +124,11 @@ export function parseRunArgs(args: string[]): RunArgs {
       out.parallelFlows = n;
     } else if (a === '--tags') out.tags.push(value('a list of tags, e.g. --tags smoke,payments'));
     else if (a === '--exclude-tags') out.excludeTags.push(value('a list of tags, e.g. --exclude-tags wip'));
-    else if (a === '--json') out.json = true;
+    else if (a === '--seed') {
+      const v = value('a seed, e.g. --seed 3f9a1c0b7e2d4a65');
+      if (!isValidSeed(v)) throw new UsageError(`--seed: ${SEED_RULE}; got "${v}"`);
+      out.seed = v;
+    } else if (a === '--json') out.json = true;
     else if (a === '--fail-fast') out.failFast = true;
     else if (a === '--headed') out.headed = true;
     else if (a === '--evidence') out.evidence = value('a folder, e.g. --evidence reports/evidence');
@@ -221,7 +230,10 @@ async function finish(
   report: RunResult | DatasetRunResult | SuiteRunResult,
   opts: RunArgs,
   io: Io,
+  generated = false,
 ): Promise<number> {
+  // Only flows with generated values need the seed to be rerun the same way (ADR 0047).
+  if (generated && !opts.json && report.seed) io.out(`Seed ${report.seed}: run again with --seed ${report.seed} for the same generated values.`);
   if (opts.junit) {
     await writeFile(resolve(io.cwd, opts.junit), toJUnitXml(report), 'utf8');
     if (!opts.json) io.out(`JUnit report written to ${opts.junit}`);
@@ -287,7 +299,8 @@ async function runSingle(
   const onEvent = (e: RunEvent, row?: RowRef): void => {
     if (!quiet && e.type === 'step:end') printer.line(stepLine(e.result, io, indent), row);
   };
-  const common = { env: envFile.env, data: envFile.data, secrets, adapters, onEvent };
+  const common = { env: envFile.env, data: envFile.data, secrets, adapters, onEvent, ...(opts.seed ? { seed: opts.seed } : {}) };
+  const generated = flowUsesGenerators(flow);
 
   if (rows) {
     const result = await runFlowForRows(flow, rows, { ...common, rowNumbers: numbers, concurrency, onRow: quiet ? undefined : printer.onRow });
@@ -296,11 +309,11 @@ async function runSingle(
       const notPassed = result.rows.filter((r) => r.result.status !== 'passed');
       if (notPassed.length === 1) io.out(`Rerun the row that did not pass with: --row ${notPassed[0]?.row}`);
     }
-    return finish(result, opts, io);
+    return finish(result, opts, io, generated);
   }
   const result = await runFlow(flow, common);
   if (!quiet) io.out(`\n${paint(io, colourOf(result.status), `Run ${result.status}`)}: ${stepSummary(result)} in ${secondsInWords(result.durationMs)}`);
-  return finish(result, opts, io);
+  return finish(result, opts, io, generated);
 }
 
 /** Several files, folders or a tag filter: a suite with one combined summary and report. */
@@ -378,6 +391,7 @@ async function runMany(
     adapters,
     failFast: opts.failFast,
     parallelFlows: flowsAtOnce,
+    ...(opts.seed ? { seed: opts.seed } : {}),
     problems,
     onFlow: (e) => {
       if (quiet) return;
@@ -413,7 +427,7 @@ async function runMany(
   });
 
   if (!quiet) printSuiteSummary(result, io);
-  return finish(result, opts, io);
+  return finish(result, opts, io, entries.some((e) => flowUsesGenerators(e.flow)));
 }
 
 function printSuiteSummary(result: SuiteRunResult, io: Io): void {

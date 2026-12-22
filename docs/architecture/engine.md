@@ -56,6 +56,13 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
 - `RunState` holds `runId`, `flowId`, `startedAt`, `next` (position in setup, steps, teardown), `blocked`
   (an earlier setup or main step did not pass) and `stepValues` (what each finished step saved). It survives a
   JSON round trip, and `runNextStep` never changes the state it is given.
+- **Generated values** (`${gen.*}`, [ADR 0047](../adr/0047-test-data-manager.md)). `RunState` also holds the run's
+  `seed` and data `row`; `startRun(flow, { seed, row })` makes a new 16-character seed when none is given. Each
+  value is HMAC-SHA256 of the seed over the flow id, the row and its place: `step:<id>` (or `step:<id>.assert`)
+  or `context.<name>`, plus the template's and the generator's position in the field. So a retried step, or a
+  step run again from a stored state by another worker, gets the same value, and `ValueGenerator` needs no memory
+  of earlier steps. `runFlowForRows` and `runSuite` use one seed for every row and flow and return it as `seed`;
+  the JUnit report holds it as the property `chainwright.seed`.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.
