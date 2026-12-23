@@ -197,3 +197,4 @@ See the [ADR index](../adr/README.md). The most important:
 - [0017](../adr/0017-orchestrated-runs.md): Orchestrated runs: one activity per step, run state in Postgres, Temporal task queues.
 - [0046](../adr/0046-mcp-server.md): The MCP server is a thin client of the API that acts with the caller's own token.
 - [0047](../adr/0047-test-data-manager.md): Test data comes from seeded generators, data sets stored per project, and leased account pools.
+- [0048](../adr/0048-self-healing-and-triage.md): Web steps heal from stored element fingerprints, changes go through review, and a Triage agent classifies failures.

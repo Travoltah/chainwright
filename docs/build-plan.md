@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.1
-- **Last completed:** 11.5b Run again with the same values
+- **Next slice:** 12.2
+- **Last completed:** 12.1 Self-healing and triage design (ADR 0048)
 
 ### Waiting on you
 
@@ -451,26 +451,37 @@ Goal: reusable test data that parallel runs don't trip over.
 Goal: when a page changes, a web step finds the moved element and proposes the fix for review. When a run fails,
 an agent says what probably went wrong.
 
-- [ ] **12.1 Design and ADR.** Element fingerprints (role, name, text, attributes, nearby labels, position, and an
+- [x] **12.1 Design and ADR.** Element fingerprints (role, name, text, attributes, nearby labels, position, and an
   embedding in pgvector per [ADR 0007](adr/0007-pgvector-first.md)). Matching combines rules and similarity. The
   policy: a heal is used for the rest of the run only when set to, and changes to files always go through review.
   The review queue and the Triage agent's categories (product bug, test needs updating, environment, flaky) are
   covered too.
-  *Done when:* the ADR is accepted.
-- [ ] **12.2 Fingerprints.** Passing web steps record their target's fingerprint. The API stores them per flow
-  and step.
-  *Done when:* a passing web run stores one fingerprint per targeted step.
-- [ ] **12.3 Healing candidates.** When a target is not found, the engine ranks elements on the page against the
-  fingerprint and records the best candidate with its score and evidence. Rules come first, then embeddings
-  through the LLM gateway.
+  *Done when:* the ADR is accepted. ([ADR 0048](adr/0048-self-healing-and-triage.md))
+- [ ] **12.2 Fingerprints.** Passing web actions record their element's fingerprint (ADR 0048 section 1), masked.
+  The API stores the latest per project, flow file, step and action in `element_fingerprints`, with the passing
+  step's screenshot. CI's Postgres moves to the `pgvector/pgvector:pg16` image and the migration enables `vector`.
+  *Done when:* a passing web run stores one fingerprint per targeted action.
+- [ ] **12.3 Healing candidates by rules.** When an action's element is missing, the engine asks an optional healer;
+  the API's healer ranks the page's elements against the fingerprint by rules and records the best candidate with
+  its score and evidence, and a unique people-style target. `heal: off | suggest` in `web:` and as a run option
+  (`suggest` is the default; the step still errors). `expect` and `waitFor` never heal.
   *Done when:* a test page with a renamed button produces the right candidate, and an unrelated page produces none.
+- [ ] **12.3b Embeddings through the gateway.** `POST /v1/embed` and an `embed` route to OpenAI-compatible
+  `/embeddings` providers, with redaction, budgets and audit. The healer adds cosine similarity for the 20 best
+  candidates when the route exists and stores the fingerprint's embedding.
+  *Done when:* with a stand-in embedding provider, a candidate that rules alone miss is found, and without an
+  `embed` route the result is the same as 12.3.
+- [ ] **12.3c Healing within a run.** `heal: use` retries the action with the candidate, marks the step healed,
+  and uses the new target for the rest of the run's steps on the old target in that flow file. The run summary,
+  JSON report, JUnit and run page show healed steps.
+  *Done when:* a run on the renamed-button page passes with one healed step, and the next run fails again.
 - [ ] **12.4 Review queue.** The API and the studio list proposed fixes with before and after screenshots.
   Accepting one changes the flow file, saved directly or as a pull request for linked projects. Rejecting one
   is remembered.
   *Done when:* accepting a fix in the studio e2e test makes the next run pass.
 - [ ] **12.5 Triage agent.** For each failed run, it classifies the failure from the step, the message, the
-  evidence and recent history, through the gateway with redaction. The result shows on the run page and goes
-  into Jira issues.
+  evidence and recent history: rules first, then the gateway's `triage` route with redaction. The result shows on
+  the run page and goes into Jira issues.
   *Done when:* the demo's fault is classified as a product bug and a renamed button as "test needs updating", in
   tests with a recorded model answer.
 

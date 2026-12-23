@@ -55,7 +55,8 @@ Every setting is optional. Unknown settings are rejected, so typos are caught.
 ## 3. Find elements the way a person would
 
 A **target** says which element an action uses. Prefer the forms near the top: they follow what people see,
-so they survive redesigns better, and they are what self-healing (planned) builds on.
+so they survive redesigns better, and they are what self-healing (planned, [ADR 0048](../adr/0048-self-healing-and-triage.md))
+builds on: a healed step is always given a target in one of these forms, never CSS.
 
 | Target | Finds | Example |
 |---|---|---|

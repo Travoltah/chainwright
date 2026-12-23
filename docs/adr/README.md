@@ -53,3 +53,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0045](0045-sms-via-telco-sim.md) | SMS steps read the inbox of Telco Sim, a stand-in SMS centre the system under test sends to | Accepted |
 | [0046](0046-mcp-server.md) | The MCP server is a thin client of the API that acts with the caller's own token | Accepted |
 | [0047](0047-test-data-manager.md) | Test data comes from seeded generators, data sets stored per project, and leased account pools | Accepted |
+| [0048](0048-self-healing-and-triage.md) | Web steps heal from stored element fingerprints, changes go through review, and a Triage agent classifies failures | Accepted |
