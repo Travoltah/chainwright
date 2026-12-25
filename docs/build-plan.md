@@ -488,9 +488,21 @@ an agent says what probably went wrong.
   run form take the run option `heal`, and the studio's run page marks healed steps with their old and new target.
   The CLI gets no `--heal`: `cw run` keeps no fingerprints, so it has nothing to heal from.
   *Done when:* a schedule with `heal: use` runs with it, and the studio e2e test shows a healed step.
-- [ ] **12.4 Review queue.** The API and the studio list proposed fixes with before and after screenshots.
-  Accepting one changes the flow file, saved directly or as a pull request for linked projects. Rejecting one
-  is remembered.
+- [ ] **12.4 Proposed fixes, stored and listed.** A `heal_proposals` table (ADR 0048 section 5). Runs in both
+  executors store each heal candidate as a proposal, or update the open one for the same step, action and new
+  target (a count and the latest run), with the "before" element picture and the "after" screenshot. The API lists
+  a project's proposals and rejects one (`heal.reject`, audited); a rejected candidate is not proposed again for
+  that step, and `heal: use` does not use it.
+  *Done when:* two runs on the renamed-button page leave one proposal seen twice, and after rejecting it the next
+  run proposes nothing and `heal: use` does not heal.
+- [ ] **12.4b Accepting a fix.** Accepting a proposal (`heal.accept`, needs `flows.write`) changes only that target
+  in the flow file with the comment-keeping YAML edit of the studio's editor (ADR 0027), saved directly or as a
+  pull request for linked projects (ADR 0031). A file that no longer has the old target at that step makes the
+  proposal `stale` and writes nothing.
+  *Done when:* accepting through the API makes the next run pass, a linked project gets a pull request from the
+  stand-in GitHub, and a changed file gives `stale`.
+- [ ] **12.4c The review queue in the studio.** A page lists open proposals with before and after screenshots, the
+  score and what matched; Authors accept or reject them. The run page links a proposed fix to its proposal.
   *Done when:* accepting a fix in the studio e2e test makes the next run pass.
 - [ ] **12.5 Triage agent.** For each failed run, it classifies the failure from the step, the message, the
   evidence and recent history: rules first, then the gateway's `triage` route with redaction. The result shows on
