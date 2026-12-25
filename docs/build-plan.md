@@ -478,11 +478,16 @@ an agent says what probably went wrong.
   0.80, see ADR 0048), and the fingerprint's embedding is stored with its model.
   *Done when:* with a stand-in embedding provider, a candidate that rules alone miss is found, and without an
   `embed:` section the result is the same as 12.3.
-- [ ] **12.3d Healing within a run.** `heal: use` (in `web:` and as a run option `heal` for the API, CLI and
-  schedules, moved here from 12.3) retries the action with the candidate, marks the step healed,
-  and uses the new target for the rest of the run's steps on the old target in that flow file. The run summary,
-  JSON report, JUnit and run page show healed steps.
-  *Done when:* a run on the renamed-button page passes with one healed step, and the next run fails again.
+- [ ] **12.3d Healing within a run.** `heal: use` (in the environment's `web:` and as the run option `heal` on
+  `POST /v1/projects/:project/runs`, in both executors) retries the action with the candidate, marks the step
+  healed, and uses the new target for the rest of that flow run's steps on the old target. The run detail, the
+  run summary counts, the JSON report and JUnit (a `healed` property and a `system-out` line) show healed steps.
+  *Done when:* a run through the API on the renamed-button page passes with one healed step, and the next run
+  without the option fails again.
+- [ ] **12.3e The heal option everywhere.** Schedules (a `heal` field), the MCP server's run tool and the studio's
+  run form take the run option `heal`, and the studio's run page marks healed steps with their old and new target.
+  The CLI gets no `--heal`: `cw run` keeps no fingerprints, so it has nothing to heal from.
+  *Done when:* a schedule with `heal: use` runs with it, and the studio e2e test shows a healed step.
 - [ ] **12.4 Review queue.** The API and the studio list proposed fixes with before and after screenshots.
   Accepting one changes the flow file, saved directly or as a pull request for linked projects. Rejecting one
   is remembered.
