@@ -111,6 +111,21 @@ export async function myVersion(db: Db, app: GitHubApp, project: Linked, actor: 
   }
 }
 
+/**
+ * The text a save by this person builds on (build plan 12.4b): their open pull request's version of `file`, otherwise
+ * the project's branch on GitHub; undefined when neither has the file.
+ */
+export async function latestVersion(db: Db, app: GitHubApp, project: Linked, actor: string, file: string): Promise<string | undefined> {
+  const mine = await myVersion(db, app, project, actor, file);
+  if (mine) return mine.content;
+  try {
+    const head = await app.branchHead(project.repo_owner, project.repo_name, project.repo_branch, project.repo_installation_id);
+    return (await app.fileAt(project.repo_owner, project.repo_name, repoPathOf(project, checkFlowPath(file)), head, project.repo_installation_id))?.content;
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
 function describe(principal: Pick<Principal, 'name' | 'actor'>, ai: AiChange | undefined): string {
   const lines = [`Saved in the Chainwright studio by ${principal.name ?? principal.actor}.`];
   if (ai && ai.steps.length > 0) lines.push(`The AI Author (${ai.model}) wrote these steps: ${ai.steps.join(', ')}. Review them before merging.`);

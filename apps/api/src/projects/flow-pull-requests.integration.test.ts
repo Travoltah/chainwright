@@ -139,4 +139,48 @@ describe('studio saves as pull requests (integration)', { skip: pgSkip }, () => 
     assert.equal(broken.status, 400);
     assert.equal(error(broken).code, 'invalid_flow');
   });
+
+  it('accepts a proposed fix as a pull request that changes only that target (12.4b)', async () => {
+    const web = 'flow: Sign in\nid: pay.sign-in\nsteps:\n  - id: open\n    channel: web\n    actions:\n      - goto: /page # the start page\n      - click: { role: button, name: Log in }\n';
+    gh.commit(REPO, { 'flows/sign-in.flow.yaml': web });
+    assert.equal((await call('POST', '/v1/projects/payments/repository/sync')).status, 200);
+    const project = await api.db.selectFrom('projects').select('id').where('slug', '=', 'payments').executeTakeFirstOrThrow();
+    const target = { role: 'button', name: 'Sign in' };
+    const { id } = await api.db
+      .insertInto('heal_proposals')
+      .values({
+        project_id: project.id,
+        flow_file: 'sign-in.flow.yaml',
+        step_id: 'open',
+        action_index: 1,
+        from_target: JSON.stringify({ role: 'button', name: 'Log in' }),
+        to_target: JSON.stringify(target),
+        to_key: JSON.stringify(target),
+        description: 'button "Sign in"',
+        score: 0.86,
+        evidence: JSON.stringify([]),
+        best: JSON.stringify([]),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    const res = await call('POST', `/v1/projects/payments/heal-proposals/${id}/accept`, undefined, author);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const accepted = res.body as { proposal: { status: string }; change: { file: string; commit: string | null; pullRequest: (PullRequestView & { opened: boolean }) | null } };
+    assert.equal(accepted.proposal.status, 'accepted');
+    assert.equal(accepted.change.file, 'sign-in.flow.yaml');
+    assert.match(accepted.change.commit ?? '', /^[0-9a-f]{40}$/);
+    assert.equal(accepted.change.pullRequest?.opened, true);
+    const branch = accepted.change.pullRequest?.branch ?? '';
+    assert.match(branch, /^chainwright\/token-[0-9a-f]{8}\/sign-in-[0-9a-f]{4}$/);
+    assert.equal(gh.fileAt(REPO, branch, 'flows/sign-in.flow.yaml'), web.replace('name: Log in', 'name: Sign in'), 'only the target changed, the comment stayed');
+    assert.equal(gh.fileAt(REPO, 'main', 'flows/sign-in.flow.yaml'), web, 'the project branch is untouched until the PR is merged');
+    assert.equal(gh.pulls(REPO).at(-1)?.title, 'Update test: Sign in');
+    const audit = await api.db.selectFrom('audit_log').select(['action', 'details']).where('action', '=', 'heal.accept').executeTakeFirstOrThrow();
+    assert.equal((audit.details as { pullRequest?: number }).pullRequest, accepted.change.pullRequest?.number);
+
+    const again = await call('POST', `/v1/projects/payments/heal-proposals/${id}/accept`, undefined, author);
+    assert.equal(again.status, 409);
+    assert.equal(error(again).code, 'proposal_decided');
+  });
 });

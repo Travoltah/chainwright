@@ -1,18 +1,24 @@
 /**
  * Proposed fixes from self-healing (build plan 12.4, ADR 0048 section 5): a project's proposals, and rejecting one.
- * Runs store them (`saveHealProposal`); accepting one into the flow file comes in 12.4b.
+ * Runs store them (`saveHealProposal`). Accepting one (12.4b) changes that target in the flow file, or in a pull
+ * request for a project linked to GitHub (ADR 0031).
  */
 import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
-import { withDownloadLinks, type ArtifactStore } from '@chainwright/runs';
+import { projectFlows, withDownloadLinks, type ArtifactStore } from '@chainwright/runs';
 import type { HealProposalRow } from '@chainwright/store';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import { RequireAction } from '../auth/permissions.js';
+import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
 import { ApiError } from '../errors.js';
-import { DATABASE } from '../injection.js';
+import { API_CONFIG, DATABASE } from '../injection.js';
+import { hashOf, readFlowSource, writeFlowSource } from '../projects/flow-file.js';
+import { latestVersion, linked, saveAsPullRequest, type PullRequestView } from '../projects/flow-pull-requests.js';
 import { findProject, UUID } from '../projects/lookup.js';
+import { RepositorySync } from '../projects/repository.js';
+import { applyTargetFix } from './fix.js';
 import { ARTIFACT_STORE } from '../runs/executor.js';
 import { ZodPipe } from '../validation.js';
 
@@ -51,11 +57,26 @@ export interface HealProposalView {
   updatedAt: string;
 }
 
+/** What accepting a fix answers: the proposal, and where the change went. */
+export interface AcceptedProposal {
+  proposal: HealProposalView;
+  change: {
+    file: string;
+    /** The flow file's hash after the change. */
+    hash: string;
+    /** For a project linked to GitHub: the commit and the pull request that carry the change; null otherwise. */
+    commit: string | null;
+    pullRequest: (PullRequestView & { opened: boolean }) | null;
+  };
+}
+
 @Controller('projects/:projectId/heal-proposals')
 export class HealProposalsController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     @Inject(ARTIFACT_STORE) private readonly artifacts: ArtifactStore | null,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(RepositorySync) private readonly repos: RepositorySync,
   ) {}
 
   @Get()
@@ -98,6 +119,93 @@ export class HealProposalsController {
       return updated;
     });
     return this.view(rejected);
+  }
+
+  /**
+   * Changes the proposal's target in the flow file (12.4b): written directly, or as a commit and pull request for a
+   * linked project. A file that no longer has the old target at that step makes the proposal stale; nothing is written.
+   */
+  @Post(':proposalId/accept')
+  @HttpCode(200)
+  @RequireAction('flows.write')
+  async accept(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Param('proposalId') id: string): Promise<AcceptedProposal> {
+    const project = await findProject(this.db, ref, principal);
+    const row = await this.find(project.id, project.slug, id);
+    if (row.status === 'accepted') {
+      throw new ApiError(409, 'proposal_decided', `This fix was already accepted into ${row.flow_file}.`);
+    }
+    const file = row.flow_file;
+    const repo = project.repo_provider ? linked(project) : undefined;
+    let current: string | undefined;
+    if (repo) current = await latestVersion(this.db, this.repos.github(), repo, principal.actor, file);
+    else {
+      const { folder, root } = await projectFlows(this.config, project);
+      current = await readFlowSource(folder, root, file).then(
+        (s) => s.content,
+        (err: unknown) => {
+          if (err instanceof ApiError && err.status === 404) return undefined;
+          throw err;
+        },
+      );
+    }
+    const outcome = current === undefined ? { stale: `the flow file is gone` } : applyTargetFix(current, { stepId: row.step_id, action: row.action_index, from: row.from_target, to: row.to_target });
+    if ('stale' in outcome) {
+      await this.db.updateTable('heal_proposals').set({ status: 'stale', updated_at: new Date() }).where('id', '=', row.id).execute();
+      throw new ApiError(
+        409,
+        'proposal_stale',
+        `This fix no longer fits ${file}: ${outcome.stale}. Nothing was changed. Run the flow again; if the step still fails, it proposes a fix for the file as it is now.`,
+      );
+    }
+
+    let change: AcceptedProposal['change'];
+    const hash = hashOf(current ?? '');
+    if (repo) {
+      const saved = await saveAsPullRequest(this.db, this.repos.github(), repo, principal, { file, content: outcome.content, hash });
+      const { labels: _labels, ...pullRequest } = saved.pullRequest;
+      change = { file: saved.file, hash: saved.hash, commit: saved.commit, pullRequest };
+    } else {
+      const { folder, root } = await projectFlows(this.config, project);
+      const { source } = await writeFlowSource(folder, root, file, outcome.content, hash);
+      change = { file: source.file, hash: source.hash, commit: null, pullRequest: null };
+    }
+
+    const accepted = await this.db.transaction().execute(async (trx) => {
+      const now = new Date();
+      const updated = await trx
+        .updateTable('heal_proposals')
+        .set({ status: 'accepted', decided_by: principal.actor, decided_at: now, updated_at: now })
+        .where('id', '=', row.id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      // Other fixes still open for the same action no longer apply to the changed file.
+      await trx
+        .updateTable('heal_proposals')
+        .set({ status: 'stale', updated_at: now })
+        .where('project_id', '=', project.id)
+        .where('flow_file', '=', file)
+        .where('step_id', '=', row.step_id)
+        .where('action_index', '=', row.action_index)
+        .where('status', '=', 'proposed')
+        .execute();
+      await writeAudit(trx, principal, {
+        action: 'heal.accept',
+        targetType: 'heal_proposal',
+        targetId: row.id,
+        details: {
+          project: project.slug,
+          file,
+          step: row.step_id,
+          action: row.action_index,
+          from: row.from_target,
+          to: row.to_target,
+          hash: change.hash,
+          ...(change.pullRequest ? { repository: `${repo?.repo_owner}/${repo?.repo_name}`, pullRequest: change.pullRequest.number, commit: change.commit } : {}),
+        },
+      });
+      return updated;
+    });
+    return { proposal: await this.view(accepted), change };
   }
 
   private async find(projectId: string, slug: string, id: string): Promise<HealProposalRow> {

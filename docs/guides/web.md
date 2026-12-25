@@ -175,8 +175,10 @@ Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It
   later runs that find it again count it (`seen`) instead of adding another. `GET /v1/projects/:project/heal-proposals`
   lists them with the old and new target, the score, what matched, and the element as it was. Rejecting one
   (`POST .../heal-proposals/:id/reject`, Authors and up) is remembered: that fix is not proposed again for that step,
-  and `heal: use` does not use it. Accepting a fix into the flow file, and reviewing them in the studio, are coming
-  next.
+  and `heal: use` does not use it. Accepting one (`POST .../heal-proposals/:id/accept`, Authors and up) changes only
+  that target in the flow file, keeping your comments and layout; a project linked to GitHub gets the change as a
+  pull request instead. If someone changed that action since the run, the fix is marked stale and nothing is
+  written: run the flow again for a fix that fits the file as it is now. Reviewing fixes in the studio is coming next.
 - A run that kept no fingerprint for the step (`cw run`, or a step that has never passed) does not look.
 
 ### Keeping a run going: `heal: use`

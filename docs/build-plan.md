@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.4b
-- **Last completed:** 12.4 Proposed fixes, stored and listed
+- **Next slice:** 12.4c
+- **Last completed:** 12.4b Accepting a fix
 
 ### Waiting on you
 
@@ -495,7 +495,7 @@ an agent says what probably went wrong.
   that step, and `heal: use` does not use it.
   *Done when:* two runs on the renamed-button page leave one proposal seen twice, and after rejecting it the next
   run proposes nothing and `heal: use` does not heal.
-- [ ] **12.4b Accepting a fix.** Accepting a proposal (`heal.accept`, needs `flows.write`) changes only that target
+- [x] **12.4b Accepting a fix.** Accepting a proposal (`heal.accept`, needs `flows.write`) changes only that target
   in the flow file with the comment-keeping YAML edit of the studio's editor (ADR 0027), saved directly or as a
   pull request for linked projects (ADR 0031). A file that no longer has the old target at that step makes the
   proposal `stale` and writes nothing.

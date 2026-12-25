@@ -541,6 +541,20 @@ export const ROUTES: RouteDoc[] = [
     role: 'author',
     responses: { 200: ok('Rejected', S.HealProposal), 404: ok('No such proposal', S.ErrorResponse), 409: ok('Already accepted', S.ErrorResponse) },
   },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/heal-proposals/:proposalId/accept',
+    tag: 'Healing',
+    summary: 'Accept a proposed fix',
+    description:
+      'Changes only that target of that step in the flow file, keeping comments and the rest of the file (ADR 0027). A project linked to GitHub gets the change as a commit on your branch and a pull request (ADR 0031); others have the file written. When the file no longer has the old target there, the proposal becomes stale and nothing is written (409 proposal_stale). Audited as heal.accept.',
+    role: 'author',
+    responses: {
+      200: ok('Accepted', S.AcceptedProposal),
+      404: ok('No such proposal', S.ErrorResponse),
+      409: ok('Already accepted, the file no longer fits the fix (proposal_stale), or the file changed while saving', S.ErrorResponse),
+    },
+  },
 ];
 
 const PARAMS: Record<string, string> = {
@@ -576,6 +590,7 @@ const NAMED: [string, z.ZodType][] = [
   ['ScheduleList', S.ScheduleList],
   ['HealProposal', S.HealProposal],
   ['HealProposalList', S.HealProposalList],
+  ['AcceptedProposal', S.AcceptedProposal],
 ];
 const REQUESTS: [string, z.ZodType][] = [
   ['CreateTokenRequest', CreateTokenBody],

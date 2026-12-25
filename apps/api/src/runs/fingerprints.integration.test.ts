@@ -6,7 +6,7 @@
  * executor modes. Needs Postgres with pgvector (CW_TEST_PG_HOST) and Playwright's Chromium.
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -348,5 +348,44 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     // heal: use does not use a rejected fix.
     assert.equal(used.status, 'failed');
   });
-});
 
+  it('accepting a proposed fix changes the flow file so the next run passes, and a changed file makes one stale (12.4b)', async () => {
+    await api.db.deleteFrom('heal_proposals').execute();
+    const file = join(root, 'flows', 'press.flow.yaml');
+    type Proposal = { id: string; status: string };
+    const open = async (): Promise<Proposal[]> => ((await api.call('GET', '/v1/projects/prints/heal-proposals', { token: OWNER })).body as { proposals: Proposal[] }).proposals;
+    button = 'Sign in';
+    try {
+      assert.equal((await run('press.flow.yaml')).status, 'failed');
+      const [proposal] = await open();
+      assert.ok(proposal);
+      const res = await api.call('POST', `/v1/projects/prints/heal-proposals/${proposal.id}/accept`, { token: OWNER });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const accepted = res.body as { proposal: Proposal; change: { file: string; hash: string; commit: string | null; pullRequest: unknown } };
+      assert.equal(accepted.proposal.status, 'accepted');
+      assert.equal(accepted.change.pullRequest, null);
+      assert.equal(accepted.change.commit, null);
+      assert.equal(await readFile(file, 'utf8'), passing.replace('{ role: button, name: Log in }', '{ role: button, name: Sign in }'));
+      assert.equal((await run('press.flow.yaml')).status, 'passed', 'the next run passes with the accepted fix');
+
+      // The page changes back; before the new proposal is accepted, someone edits that action by hand.
+      button = 'Log in';
+      assert.equal((await run('press.flow.yaml')).status, 'failed');
+      const [back] = await open();
+      assert.ok(back);
+      const edited = passing.replace('{ role: button, name: Log in }', '{ text: Log in }');
+      await writeFile(file, edited);
+      const stale = await api.call('POST', `/v1/projects/prints/heal-proposals/${back.id}/accept`, { token: OWNER });
+      assert.equal(stale.status, 409);
+      const error = (stale.body as { error: { code: string; message: string } }).error;
+      assert.equal(error.code, 'proposal_stale');
+      assert.match(error.message, /no longer targets \{"role":"button","name":"Sign in"\}\. Nothing was changed/);
+      assert.equal(await readFile(file, 'utf8'), edited, 'nothing was written');
+      const all = ((await api.call('GET', '/v1/projects/prints/heal-proposals?status=all', { token: OWNER })).body as { proposals: Proposal[] }).proposals;
+      assert.deepEqual(all.map((p) => p.status).sort(), ['accepted', 'stale']);
+    } finally {
+      button = 'Log in';
+      await writeFile(file, passing);
+    }
+  });
+});

@@ -71,8 +71,9 @@ export async function saveHealProposal(db: Db | Transaction<Database>, place: Pr
           decided_at: null,
           updated_at: sql<Date>`now()`,
         })
-        // A rejected fix stays rejected, whatever finds it.
-        .where('heal_proposals.status', '<>', 'rejected'),
+        // A rejected fix stays rejected and an accepted one accepted, whatever finds it (a linked project keeps
+        // failing until its pull request is merged).
+        .where('heal_proposals.status', 'not in', ['rejected', 'accepted']),
     )
     .returning('id')
     .executeTakeFirst();

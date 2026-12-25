@@ -131,7 +131,8 @@ A web step whose element was missing also has `heal`: the element it most likely
 element instead: the step then passes with `heal.used: true`, and `summary.steps.healed` counts such steps
 ([Keeping a run going](web.md#keeping-a-run-going-heal-use)). Proposed fixes are kept with the project: list them with
 `GET /v1/projects/walkthrough/heal-proposals`, and reject one with `POST .../heal-proposals/<id>/reject` so it is not
-proposed or used again.
+proposed or used again, or accept one with `POST .../heal-proposals/<id>/accept`, which changes that target in the flow
+file (or opens a pull request for a project linked to GitHub).
 Screenshots of web steps are kept in the evidence service; each has `download.url`, a link that opens the image
 without a token for 15 minutes. Read the run again for a fresh link. When the environment sets `web.video` or
 `web.trace`, the run's `recordings` list the browser videos and Playwright traces of each test (and data row) the

@@ -109,11 +109,23 @@ one that reads fingerprints and calls the gateway.
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
 *As built (12.4):* proposals are stored as section 5 says, keyed by `to_key` (the new target as JSON), so the same fix
-found again updates one row; accepted or stale rows open again when found again, rejected rows never do. The routes
+found again updates one row; stale rows open again when found again, rejected rows never do (nor, since 12.4b,
+accepted ones: a linked project keeps failing until its pull request is merged). The routes
 are `GET /v1/projects/:project/heal-proposals` (`?status=`) and `POST .../heal-proposals/:id/reject`. The "before"
 picture is the element picture from its fingerprint, copied when the proposal is stored; "after" is the step's
 "Likely fix outlined" screenshot as stored evidence. A rejected fix makes the heal give no candidate, with the reason
 that a person rejected it. Accepting comes in 12.4b, the studio's queue in 12.4c.
+
+*As built (12.4b):* `POST .../heal-proposals/:id/accept` (`flows.write`) reads the flow as a save would build on it:
+the file in the flows folder, or for a linked project the person's open pull request or else the project's branch
+on GitHub. The YAML document finds the action, and the file must still have the old target there (compared as parsed
+targets, so key order and quoting do not matter); then only that target's span of text is replaced, in the same
+style (a flow map stays one line, a block map stays a block at its indent), so comments and every other line are
+unchanged. Stored targets come back from `jsonb` with their keys reordered, so the new one is written in the flow
+format's key order. The change is written with the file's hash, or saved as a commit and pull request through the
+studio's save path (ADR 0031). When the old target is gone, the proposal becomes `stale`, nothing is written, and the
+answer is 409 `proposal_stale` with the reason. Accepting also marks other open proposals for the same action stale.
+Audited as `heal.accept` with the pull request when there is one.
 
 *As built (12.3e):* schedules store `heal` in their selection, so every run they start has it; the MCP server's
 `start_run` takes it and reports healed steps; the studio's run form has **If an element is missing**, and the run

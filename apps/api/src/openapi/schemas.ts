@@ -445,3 +445,16 @@ export const HealProposal = z
   .describe('A fix self-healing proposed for one action of a step (ADR 0048)');
 
 export const HealProposalList = z.strictObject({ proposals: z.array(HealProposal) });
+
+/** Accepting a proposed fix (build plan 12.4b): the proposal and where the change went. */
+export const AcceptedProposal = z.strictObject({
+  proposal: HealProposal,
+  change: z.strictObject({
+    file: z.string(),
+    hash: z.string().describe('SHA-256 of the flow file after the change'),
+    commit: z.string().nullable().describe('For a project linked to GitHub, the commit that carries the change; null otherwise'),
+    pullRequest: PullRequestRef.extend({ opened: z.boolean().describe('True when accepting opened the pull request; false when it added a commit to your open one') })
+      .nullable()
+      .describe('For a project linked to GitHub, the pull request with the change (ADR 0031); null when the file was written directly'),
+  }),
+});
