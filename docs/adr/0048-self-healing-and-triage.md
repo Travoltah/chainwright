@@ -115,7 +115,7 @@ one that reads fingerprints and calls the gateway.
 - **Collection:** the page's role and name for candidates are worked out by the in-page script, close to Playwright's
   for common elements.
 - **Result:** the outcome is kept on the step (`heal` in the run detail) until the review queue (12.4) stores proposals.
-  The run option `heal` arrives with `use` in 12.3c; until then only the environment's `web.heal` chooses.
+  The run option `heal` arrives with `use` in 12.3d; until then only the environment's `web.heal` chooses.
 
 No generative model takes part in this version. The `heal` route stays reserved for a later choice between close
 candidates.

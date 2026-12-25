@@ -466,12 +466,18 @@ an agent says what probably went wrong.
   score and evidence, and a unique people-style target. `heal: off | suggest` in the environment's `web:` section
   (`suggest` is the default; the step still errors). `expect` and `waitFor` never heal.
   *Done when:* a test page with a renamed button produces the right candidate, and an unrelated page produces none.
-- [ ] **12.3b Embeddings through the gateway.** `POST /v1/embed` and an `embed` route to OpenAI-compatible
-  `/embeddings` providers, with redaction, budgets and audit. The healer adds cosine similarity for the 20 best
-  candidates when the route exists and stores the fingerprint's embedding.
+- [ ] **12.3b Embeddings in the gateway.** `POST /v1/embed` (texts in, vectors out) and an `embed:` section in the
+  gateway file naming an OpenAI-compatible `/embeddings` provider (base URL, model, key variable, price), with the
+  same token, project, redaction, budgets, usage and audit as `/v1/complete`. `GatewayClient.embed` in `packages/llm`.
+  *Done when:* with a stand-in provider, an embed call returns its vectors with personal data redacted before it is
+  sent, counts against the project's budget and is audited; without an `embed:` section the gateway answers
+  `embed_not_configured`.
+- [ ] **12.3c Similarity in healing.** The API and the orchestrator (which gains `CW_GATEWAY_URL`) give the healer
+  the gateway's embeddings: it adds cosine similarity for the 20 best candidates by rules (0.6 × rules + 0.4 ×
+  similarity), and stores the fingerprint's embedding with its model.
   *Done when:* with a stand-in embedding provider, a candidate that rules alone miss is found, and without an
-  `embed` route the result is the same as 12.3.
-- [ ] **12.3c Healing within a run.** `heal: use` (in `web:` and as a run option `heal` for the API, CLI and
+  `embed:` section the result is the same as 12.3.
+- [ ] **12.3d Healing within a run.** `heal: use` (in `web:` and as a run option `heal` for the API, CLI and
   schedules, moved here from 12.3) retries the action with the candidate, marks the step healed,
   and uses the new target for the rest of the run's steps on the old target in that flow file. The run summary,
   JSON report, JUnit and run page show healed steps.
