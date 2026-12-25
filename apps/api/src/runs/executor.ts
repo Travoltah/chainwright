@@ -23,6 +23,7 @@ import {
   CANCELLED_RUN_MESSAGE,
   PostgresPoolLeaser,
   recordingRow,
+  saveFingerprints,
   releaseRunLeases,
   resolveQueryRows,
   stepRow,
@@ -230,6 +231,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         parallelFlows: flowsAtOnce,
         seed: job.seed,
         problems: job.problems,
+        // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
+        fingerprints: true,
         // Pool rows are leased in Postgres, so other runs, API instances and workers never get the same row.
         leaser: new PostgresPoolLeaser(this.db, { projectId: job.projectId, runId: job.runId }),
         onFlow: (e) => {
@@ -280,6 +283,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
           queue(async () => {
             const evidence = await storeEvidence(r.evidence, this.artifacts ?? undefined, `runs/${job.runId}/step-${place.position + 1}`);
             await this.db.insertInto('run_steps').values(stepRow(r, place, evidence)).execute();
+            if (r.status === 'passed') await saveFingerprints(this.db, { runId: job.runId, file: flow.file, stepId: r.id }, r.fingerprints);
           });
         },
       });

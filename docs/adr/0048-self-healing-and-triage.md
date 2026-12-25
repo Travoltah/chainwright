@@ -49,6 +49,12 @@ run evidence: per project, readable with the run's read permission.
 
 Recording costs a few milliseconds per action and makes no model calls, so green runs still make none (ADR 0001).
 
+*As built (12.2):* the fingerprint is read just before the action, because the action may change the page or remove
+the element. It is read only for actions that can heal (section 2). The "before" picture is a PNG of the element
+itself, taken then. A screenshot of the whole step would show the page after the action, often without the
+element. Role and name come from Playwright's aria snapshot of the element. The rest comes from one script in the
+page.
+
 The control plane stores the **latest** fingerprint per project, flow file, step id and action index in a new
 `element_fingerprints` table, with the run, the environment and the time it was taken. It also stores the screenshot
 of that passing step as the "before" picture for reviews. `cw run` without the control plane does not record
@@ -66,7 +72,7 @@ Healing starts only when **all** of these hold:
 
 - the step is a web step and its action could not find its element ("element missing" in ADR 0014). An element
   that was found but was not ready, a page that did not load, and two or more matches are not healed;
-- the action is `click`, `fill`, `select`, `check`, `press` or `read`. **`expect` and `waitFor` never heal**: their
+- the action is `click`, `fill`, `select`, `check`, `uncheck`, `press` or `read`. **`expect` and `waitFor` never heal**: their
   element is what the test checks, and finding "something similar" would turn a product bug into a pass;
 - a fingerprint is stored for that step and action;
 - healing is not `off` (section 4).

@@ -19,7 +19,8 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import type { AdapterContext, ChannelAdapter, Evidence, RunEnding, StepOutput } from './types.js';
+import { fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
+import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepOutput } from './types.js';
 
 export const WebConfigSchema = z.strictObject({
   browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
@@ -220,6 +221,7 @@ export class WebAdapter implements ChannelAdapter {
     const values: Record<string, unknown> = {};
     const log: string[] = [];
     const evidence: Evidence[] = [];
+    const fingerprints: ElementFingerprint[] = [];
     const transcript = (): Evidence => ({ kind: 'transcript', label: 'Browser actions', content: log.join('\n') });
 
     try {
@@ -227,6 +229,10 @@ export class WebAdapter implements ChannelAdapter {
         const a = actions[i] as WebAction;
         const started = performance.now();
         try {
+          // The element's fingerprint is read before the action, which may change the page or remove the element.
+          if (ctx.fingerprints && HEALABLE_ACTIONS.has(a.type) && 'target' in a && a.target !== undefined) {
+            fingerprints.push(await fingerprintOf(locate(page, a.target), i, a.type, a.target));
+          }
           const note = await this.perform(page, a, values, evidence, actionTimeout);
           log.push(`✓ ${i + 1}. ${describeAction(a)}${note ? ` (${note})` : ''} ${Math.round(performance.now() - started)} ms`);
         } catch (e) {
@@ -245,6 +251,7 @@ export class WebAdapter implements ChannelAdapter {
         data: { url: page.url(), title: await page.title(), values },
         text: await page.locator('body').innerText({ timeout: 2_000 }).catch(() => ''),
         evidence: [transcript(), ...evidence, ...shots],
+        ...(fingerprints.length > 0 ? { fingerprints } : {}),
       };
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);

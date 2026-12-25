@@ -1,4 +1,4 @@
-import type { Channel, Step } from '@chainwright/flow-schema';
+import type { Channel, Step, Target } from '@chainwright/flow-schema';
 
 export type EvidenceKind = 'request' | 'response' | 'transcript' | 'query' | 'message' | 'log' | 'screenshot' | 'video' | 'trace';
 
@@ -13,6 +13,41 @@ export interface Evidence {
   contentType?: string;
 }
 
+/**
+ * What a web action remembers about the element it used, so a later run can find that element again after the
+ * page changes (ADR 0048). Recorded only when a run asks for it (`RunOptions.fingerprints`), and kept only for
+ * steps that pass. Text parts are masked like the rest of the step's result; `picture` is not (it is an image).
+ */
+export interface ElementFingerprint {
+  /** The action's place in the step's `actions`, counting from 0. */
+  action: number;
+  /** The action, such as `click` or `fill`. */
+  type: string;
+  /** The target the action used, with every ${...} filled in. */
+  target: Target;
+  /** The role and accessible name Playwright gives the element, when it has a role. */
+  role?: string;
+  name?: string;
+  /** The element's tag, lower case. */
+  tag: string;
+  /** Visible text, at most 200 characters. */
+  text?: string;
+  /** An allow-list of attributes (id, name, type, data-testid, placeholder, aria-label, title, alt, the path of href). Never value. */
+  attributes: Record<string, string>;
+  /** Its field labels, the legend of its fieldset and the nearest heading before it: up to three. */
+  labels: string[];
+  /** Its nearest containers (form, dialog, table, nav, fieldset, named sections), described with their names: up to three. */
+  ancestors: string[];
+  /** Its box as fractions of the viewport. */
+  box?: { x: number; y: number; width: number; height: number };
+  /** Its place among the page's elements of the same kind (tag, and type for inputs), counting from 0. */
+  index: number;
+  /** The page: URL path (no query string) and title. */
+  page: { path: string; title: string };
+  /** A PNG of the element, base64, shown as the "before" picture when a fix is reviewed. */
+  picture?: string;
+}
+
 /** How a run ended, for adapters that keep run evidence only when a run did not pass. */
 export interface RunEnding {
   passed: boolean;
@@ -25,6 +60,8 @@ export interface StepOutput {
   /** Raw text used by regex extraction, e.g. the response body or the last USSD screen. */
   text?: string;
   evidence?: Evidence[];
+  /** Fingerprints of the elements the step's actions used, when `AdapterContext.fingerprints` asked for them. */
+  fingerprints?: ElementFingerprint[];
 }
 
 export interface AdapterContext {
@@ -52,6 +89,8 @@ export interface AdapterContext {
   durable?: boolean;
   /** Set when this call continues a wait handed back with `WaitAgain`: the deadline it gave (milliseconds). */
   waitUntil?: number;
+  /** Record the fingerprint of each element a web action uses (ADR 0048). */
+  fingerprints?: boolean;
   env: Record<string, unknown>;
   log(message: string): void;
 }

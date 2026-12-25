@@ -63,6 +63,16 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   step run again from a stored state by another worker, gets the same value, and `ValueGenerator` needs no memory
   of earlier steps. `runFlowForRows` and `runSuite` use one seed for every row and flow and return it as `seed`;
   the JUnit report holds it as the property `chainwright.seed`.
+- **Element fingerprints** ([ADR 0048](../adr/0048-self-healing-and-triage.md), slice 12.2). With
+  `fingerprints: true` in the options (the API and the orchestrator set it; `cw run` does not), the web adapter
+  reads the element of each `click`, `fill`, `select`, `check`, `uncheck`, `press` (with a target) and `read` before
+  the action, in the page: Playwright's role and accessible name, tag, visible text, an allow-list of attributes
+  (never a field's value), field labels and the nearest heading, up to three named containers, its box as fractions
+  of the viewport, its index among elements of its kind, the page's path and title, and a PNG of the element
+  (`packages/engine/src/adapters/fingerprint.ts`). A missing or ambiguous element fails there with the action's
+  usual message. Only a step that passes keeps them, as `StepResult.fingerprints`; they are masked like the rest of
+  the result, except the picture. The control plane stores them with `saveFingerprints` (`packages/runs`), one row
+  per project, flow file, step and action in `element_fingerprints`, replaced by later passing runs.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.
@@ -418,6 +428,7 @@ interface AdapterContext {
   memory?: Record<string, unknown>;// this adapter's memory for the run, kept in the run state (plain JSON)
   durable?: boolean;               // orchestrated run: a long wait may throw WaitAgain to continue later
   waitUntil?: number;              // continuing a wait handed back with WaitAgain: its deadline (ms)
+  fingerprints?: boolean;          // record ElementFingerprints of the elements web actions use (ADR 0048)
   env: Record<string, unknown>;
   log(message: string): void;
 }
@@ -426,6 +437,7 @@ interface StepOutput {
   data: Record<string, unknown>;   // what extract and assert paths read
   text?: string;                   // what regex extraction reads
   evidence?: Evidence[];           // request/response, transcript, query, message, screenshot, log
+  fingerprints?: ElementFingerprint[]; // web only, when ctx.fingerprints asks; kept by the engine only if the step passes
 }
 // Run evidence (RunResult.evidence) adds the kinds video and trace.
 ```

@@ -145,14 +145,15 @@ These run only when `CW_TEST_PG_HOST` is set, and are reported as skipped otherw
 locally with a throwaway container:
 
 ```bash
-docker run -d --rm --name cw-test-pg -e POSTGRES_PASSWORD=cw-local-test -p 127.0.0.1:55432:5432 postgres:16-alpine
+docker run -d --rm --name cw-test-pg -e POSTGRES_PASSWORD=cw-local-test -p 127.0.0.1:55432:5432 pgvector/pgvector:pg16
 export CW_TEST_PG_HOST=127.0.0.1 CW_TEST_PG_PORT=55432 CW_TEST_PG_USER=postgres \
        CW_TEST_PG_DATABASE=postgres CW_TEST_PG_PASSWORD=cw-local-test
 npm test
 docker stop cw-test-pg
 ```
 
-CI starts a Postgres service container and sets these variables, so the integration tests run on every push.
+CI starts a Postgres service container (the same `pgvector/pgvector:pg16` image as Compose, because the migrations
+enable pgvector) and sets these variables, so the integration tests run on every push.
 
 ## MySQL integration tests
 

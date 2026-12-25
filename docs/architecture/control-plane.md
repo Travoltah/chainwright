@@ -597,6 +597,8 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0009_pull_request_checks` (slice 5.4) adds `projects.repo_checks` and `runs.trigger_key`, `trigger_details`, `report_to` and `reported_at` ([ADR 0032](../adr/0032-pull-request-checks.md)).
 `0010_jira_defects` (slice 5.5) adds `projects.jira` and `runs.defects_at` ([ADR 0033](../adr/0033-jira-defects.md)).
 `0011_run_recordings` (slice 6.7b) adds `run_recordings` ([ADR 0038](../adr/0038-stored-run-recordings.md)).
+`0015_element_fingerprints` (slice 12.2) enables the pgvector extension and adds `element_fingerprints`
+([ADR 0048](../adr/0048-self-healing-and-triage.md)), so the database must have pgvector (below).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -608,6 +610,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases`, `web`, `ussd` and `sms` sections of an environment file; no secret values |
 | `data_sets` | `id`, `project_id`, `name` (unique per project), `rows` (jsonb), `columns` (text[]), `row_count`, `content_hash`, `secret_names` (text[]), timestamps | Rows for `data: { set }` (migration `0012_data_sets`); no secret values, only `secret:<name>` references |
 | `pool_leases` | `id`, `project_id`, `pool`, `row_key` (unique with project and pool), `row_label`, `run_id`, `flow_file`, `leased_at`, `expires_at` | Pool rows held by a flow run (migration `0013_pool_leases`); deleted after teardown, taken over once expired |
+| `element_fingerprints` | `id`, `project_id`, `flow_file`, `step_id`, `action_index` (unique together), `fingerprint` (jsonb), `picture` (base64 PNG), `embedding` (pgvector, no fixed size), `embedding_model`, `run_id`, `environment`, `captured_at` | The element each web action used in the last run where its step passed (ADR 0048), written by runs in either executor; masked text, never a field's value. A later passing run replaces the row and keeps `embedding` only if the fingerprint is unchanged. `run_id` becomes null when that run is deleted; deleted with the project |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
@@ -646,7 +649,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | Variable | Meaning |
 |---|---|
 | `CW_API_PORT` | Port to listen on (default `3000`) |
-| `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`) |
+| `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`). Postgres needs the [pgvector](https://github.com/pgvector/pgvector) extension, which the migrations enable (the Compose file's `pgvector/pgvector:pg16` image has it); without it the API stops at start and says so |
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
 | `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing. The orchestrator needs the same folder for schedules |

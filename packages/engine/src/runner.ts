@@ -18,7 +18,7 @@ import {
 import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import { DEFAULT_SMS_WAIT, LONG_SMS_WAIT_MS } from './adapters/sms.js';
-import { BINARY_EVIDENCE, type Evidence, type RunEnding, type StepOutput } from './adapters/types.js';
+import { BINARY_EVIDENCE, type ElementFingerprint, type Evidence, type RunEnding, type StepOutput } from './adapters/types.js';
 import { RunContext } from './context.js';
 import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } from './errors.js';
 import { runExtract } from './extract.js';
@@ -41,6 +41,8 @@ export interface StepResult {
   assertions: AssertionResult[];
   extracted: Record<string, unknown>;
   evidence: Evidence[];
+  /** Fingerprints of the elements a passed web step used, when the run asked for them (ADR 0048). */
+  fingerprints?: ElementFingerprint[];
 }
 
 export interface RunResult {
@@ -84,6 +86,11 @@ export interface RunOptions {
   seed?: string;
   /** The data row (1-based) this run is for, which generated values depend on. Set by the dataset runner. */
   row?: number;
+  /**
+   * Record the fingerprint of each element a web action uses, on steps that pass (ADR 0048). The control plane sets
+   * it, to heal web steps later; `cw run` does not.
+   */
+  fingerprints?: boolean;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -285,6 +292,7 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
     startedAt: firstStarted,
     runStartedAt: Date.parse(state.startedAt),
     durable: options.durableRetries === true,
+    fingerprints: options.fingerprints === true,
     memory,
     ...(waiting?.waitUntil && !options.cancelled ? { waitUntil: Date.parse(waiting.waitUntil) } : {}),
   });
@@ -326,17 +334,27 @@ export async function endRun(state: RunState, adapters: AdapterRegistry, ending?
   return adapters.endRun(state.runId, ending);
 }
 
-/** Masks secrets everywhere except binary evidence (base64 screenshots), which masking would corrupt. */
+/** Masks secrets everywhere except binary data (base64 screenshots and element pictures), which masking would corrupt. */
 function maskResult(masker: Masker, result: StepResult): StepResult {
   const screenshots = new Map<number, Evidence>();
   result.evidence.forEach((e, i) => {
     if (BINARY_EVIDENCE.has(e.kind)) screenshots.set(i, e);
   });
-  const masked = masker.maskDeep({ ...result, evidence: result.evidence.map((e) => (BINARY_EVIDENCE.has(e.kind) ? { ...e, content: '' } : e)) });
+  const masked = masker.maskDeep({
+    ...result,
+    evidence: result.evidence.map((e) => (BINARY_EVIDENCE.has(e.kind) ? { ...e, content: '' } : e)),
+    ...(result.fingerprints ? { fingerprints: result.fingerprints.map(({ picture: _, ...f }) => f) } : {}),
+  });
   masked.evidence = masked.evidence.map((e, i) => {
     const shot = screenshots.get(i);
     return shot ? { ...e, content: shot.content } : e;
   });
+  if (masked.fingerprints && result.fingerprints) {
+    masked.fingerprints = masked.fingerprints.map((f, i) => {
+      const picture = result.fingerprints?.[i]?.picture;
+      return picture ? { ...f, picture } : f;
+    });
+  }
   return masked;
 }
 
@@ -367,6 +385,7 @@ async function runStep(
     startedAt: number;
     runStartedAt: number;
     durable: boolean;
+    fingerprints: boolean;
     memory: Record<string, Record<string, unknown>>;
     /** Continue attempt `previous + 1`'s long wait, which ends at this time. */
     waitUntil?: number;
@@ -399,6 +418,7 @@ async function runStep(
     const tried = await attemptStep(step, phase, ctx, adapter, defaultTimeoutMs, signal, {
       runStartedAt: progress.runStartedAt,
       durable: progress.durable,
+      fingerprints: progress.fingerprints,
       memory,
       ...(continuing !== undefined ? { waitUntil: continuing } : {}),
     });
@@ -430,7 +450,7 @@ async function attemptStep(
   adapter: NonNullable<ReturnType<AdapterRegistry['get']>>,
   defaultTimeoutMs: number,
   signal: AbortSignal | undefined,
-  run: { runStartedAt: number; durable: boolean; memory: Record<string, unknown>; waitUntil?: number },
+  run: { runStartedAt: number; durable: boolean; fingerprints: boolean; memory: Record<string, unknown>; waitUntil?: number },
 ): Promise<StepResult & { waitAgain?: WaitAgain }> {
   const result = baseResult(step, phase);
 
@@ -460,6 +480,7 @@ async function attemptStep(
         runStartedAt: run.runStartedAt,
         memory: run.memory,
         durable: run.durable,
+        ...(run.fingerprints ? { fingerprints: true } : {}),
         ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
         log: (m) => logs.push(m),
@@ -502,7 +523,8 @@ async function attemptStep(
   if (failures.length > 0) {
     return { ...result, status: 'failed', message: failures.map((f) => f.message).join('; ') };
   }
-  return { ...result, status: 'passed' };
+  // Only a passing step's elements are known to be the right ones, so only they are remembered (ADR 0048).
+  return { ...result, status: 'passed', ...(output.fingerprints?.length ? { fingerprints: output.fingerprints } : {}) };
 }
 
 /** Ids of flow steps whose values this step reads through ${...} (extract patterns excluded). */

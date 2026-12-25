@@ -179,6 +179,64 @@ steps:
     }
   });
 
+  it('records the fingerprint of each element a passing action used, only when the run asks (ADR 0048)', async () => {
+    const flow = flowFrom(`
+flow: Fingerprints
+id: test.web.fingerprints
+steps:${LOGIN_STEP}
+  - id: open
+    channel: web
+    actions:
+      - read: { name: status, target: { role: link, within: { role: row, name: TX9F2K } } }
+      - expect: { target: { testId: who }, contains: qa }
+  - id: wrong
+    channel: web
+    actions:
+      - click: { role: link, name: Pending }
+      - expect: { target: { role: heading }, text: Never shown }
+`);
+    const options = { adapters, env: { user: 'qa' }, secrets: { portal_password: 'pass1234' } };
+    const result = await runFlow(flow, { ...options, fingerprints: true });
+    const [login, open, wrong] = result.steps;
+    assert.equal(login?.status, 'passed', login?.message);
+
+    // goto and waitFor have no element to heal; the four other actions each have a fingerprint, in order.
+    const prints = login?.fingerprints ?? [];
+    assert.deepEqual(prints.map((f) => [f.action, f.type]), [[1, 'fill'], [2, 'fill'], [3, 'select'], [4, 'click']]);
+    const [user, password, , button] = prints;
+    assert.deepEqual(user?.target, { label: 'Username' });
+    assert.equal(user?.role, 'textbox');
+    assert.equal(user?.name, 'Username');
+    assert.equal(user?.tag, 'input');
+    assert.deepEqual(user?.attributes, { name: 'u' });
+    assert.deepEqual(user?.labels, ['Username', 'Sign in']);
+    assert.deepEqual(user?.ancestors, ['form']);
+    assert.deepEqual(user?.page, { path: '/login', title: 'Agent portal: sign in' });
+    assert.deepEqual(password?.attributes, { name: 'p', type: 'password' });
+    assert.equal(password?.index, 0, 'the first password field on the page');
+    assert.equal(button?.role, 'button');
+    assert.equal(button?.name, 'Log in');
+    assert.equal(button?.text, 'Log in');
+    assert.deepEqual(button?.attributes, { type: 'submit' });
+    assert.ok(button?.box && button.box.width > 0 && button.box.x >= 0 && button.box.x < 1, JSON.stringify(button?.box));
+    assert.ok(button?.picture?.startsWith('iVBOR'), 'the element picture is a PNG');
+    assert.ok(!JSON.stringify(result).includes('pass1234'), 'a typed value is never part of a fingerprint');
+
+    const status = open?.fingerprints?.[0];
+    assert.equal(open?.fingerprints?.length, 1, 'expect never gets a fingerprint');
+    assert.equal(status?.role, 'link');
+    assert.equal(status?.name, 'Completed');
+    assert.deepEqual(status?.attributes, { href: '/tx/TX9F2K' });
+    assert.deepEqual(status?.ancestors, ['table']);
+    assert.equal(status?.page.path, '/txns');
+
+    assert.equal(wrong?.status, 'failed');
+    assert.equal(wrong?.fingerprints, undefined, 'a step that did not pass keeps no fingerprints');
+
+    const plain = await runFlow(flow, options);
+    assert.ok(plain.steps.every((s) => s.fingerprints === undefined), 'nothing is recorded unless the run asks');
+  });
+
   it('marks a failed page check as failed, with a screenshot of the page', async () => {
     const flow = flowFrom(`
 flow: Wrong status

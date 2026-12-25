@@ -12,9 +12,10 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     services:
-      # Throwaway database for the Database-channel integration tests.
+      # Throwaway database for the Database-channel and control-plane integration tests. pgvector, as in Compose:
+      # the control plane's migrations enable it (element fingerprints, ADR 0048).
       postgres:
-        image: postgres:16-alpine
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_PASSWORD: ci-only-not-secret
         ports:

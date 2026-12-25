@@ -112,6 +112,31 @@ export interface PoolLeasesTable {
   expires_at: ColumnType<Date, Date | string, Date | string>;
 }
 
+/**
+ * The latest fingerprint of the element a web action used, from the last run in which its step passed (ADR 0048).
+ * One row per project, flow file, step and action.
+ */
+export interface ElementFingerprintsTable {
+  id: Generated<string>;
+  project_id: string;
+  flow_file: string;
+  step_id: string;
+  /** The action's place in the step's `actions`, counting from 0. */
+  action_index: number;
+  /** The engine's `ElementFingerprint` without its picture: masked text, never a field's value. */
+  fingerprint: JSONColumnType<Record<string, unknown>>;
+  /** A PNG of the element, base64: the "before" picture when a fix is reviewed. */
+  picture: string | null;
+  /** A pgvector value such as `[0.1,0.2]`, filled the first time a heal needs it. */
+  embedding: string | null;
+  /** The embedding model that made `embedding`; embeddings are compared only within one model. */
+  embedding_model: string | null;
+  /** The run that recorded it; null once that run is deleted. */
+  run_id: string | null;
+  environment: string | null;
+  captured_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface RunsTable {
   id: Generated<string>;
   project_id: string;
@@ -332,6 +357,7 @@ export interface Database {
   environments: EnvironmentsTable;
   data_sets: DataSetsTable;
   pool_leases: PoolLeasesTable;
+  element_fingerprints: ElementFingerprintsTable;
   runs: RunsTable;
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
@@ -349,6 +375,7 @@ export type ProjectUpdate = Updateable<ProjectsTable>;
 export type Environment = Selectable<EnvironmentsTable>;
 export type DataSet = Selectable<DataSetsTable>;
 export type PoolLease = Selectable<PoolLeasesTable>;
+export type ElementFingerprintRow = Selectable<ElementFingerprintsTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;

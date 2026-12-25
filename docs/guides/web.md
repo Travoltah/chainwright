@@ -142,6 +142,17 @@ Regex extraction reads the page's visible text: `extract: { ref: "regex:Ref (\\w
 - Every web step records a **transcript** of its actions with timings, and screenshots: one after the step and
   one at a failure (see `screenshots`). Save them as files with `cw run ... --evidence reports/evidence`.
 
+## What runs remember about elements
+
+Runs started from the studio, the API, a schedule or a pull request check remember each element a passing web step
+used: its role and name, text, label, a few attributes, where it sits on the page and a small picture of it (an
+**element fingerprint**, [ADR 0048](../adr/0048-self-healing-and-triage.md)). Self-healing (coming next) uses them
+to find a button or field again after the page changes. Only `click`, `fill`, `select`, `check`, `uncheck`, `press`
+and `read` are remembered: `expect` and `waitFor` are what a test checks, so they are never healed. Typed values,
+including secrets, are never part of a fingerprint, and other text is masked like the rest of the run. Each passing
+run replaces the previous fingerprints, which are kept with the project in the control-plane database. `cw run`
+does not record them.
+
 ## Videos and traces
 
 With `video:` or `trace:` set, each run (each flow, or each data row) records its browser session from its first

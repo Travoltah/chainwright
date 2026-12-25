@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.2
-- **Last completed:** 12.1 Self-healing and triage design (ADR 0048)
+- **Next slice:** 12.3
+- **Last completed:** 12.2 Fingerprints
 
 ### Waiting on you
 
@@ -457,7 +457,7 @@ an agent says what probably went wrong.
   The review queue and the Triage agent's categories (product bug, test needs updating, environment, flaky) are
   covered too.
   *Done when:* the ADR is accepted. ([ADR 0048](adr/0048-self-healing-and-triage.md))
-- [ ] **12.2 Fingerprints.** Passing web actions record their element's fingerprint (ADR 0048 section 1), masked.
+- [x] **12.2 Fingerprints.** Passing web actions record their element's fingerprint (ADR 0048 section 1), masked.
   The API stores the latest per project, flow file, step and action in `element_fingerprints`, with the passing
   step's screenshot. CI's Postgres moves to the `pgvector/pgvector:pg16` image and the migration enables `vector`.
   *Done when:* a passing web run stores one fingerprint per targeted action.

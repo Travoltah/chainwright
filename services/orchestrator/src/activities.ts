@@ -30,6 +30,7 @@ import {
   releaseLease,
   releaseRunLeases,
   renewLease,
+  saveFingerprints,
   stepRow,
   storeEvidence,
   type ArtifactStore,
@@ -267,6 +268,8 @@ export function createActivities(deps: ActivityDeps): Activities {
             cancelled: input.cancelled ?? false,
             // Waits between retry attempts are durable timers in the workflow, not sleeps in this worker.
             durableRetries: true,
+            // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
+            fingerprints: true,
           });
           if (next === null) throw invalidState(`Flow run ${input.runFlowId} has no step left to run.`);
           result = next.result;
@@ -348,6 +351,7 @@ export function createActivities(deps: ActivityDeps): Activities {
             }, evidence),
           )
           .execute();
+        if (result.status === 'passed') await saveFingerprints(trx, { runId: loaded.runId, file: loaded.file, stepId: result.id }, result.fingerprints);
         await trx
           .updateTable('run_flows')
           .set({ state: JSON.stringify(newState), updated_at: sql<Date>`now()` })
