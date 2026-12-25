@@ -2,6 +2,7 @@
  * The gateway's HTTP API (ADR 0021, ADR 0023):
  *   GET  /health        no token; `{ "status": "ok" }`
  *   POST /v1/complete   an LlmRequest in, an LlmResponse out, routed by its task
+ *   POST /v1/embed      an EmbedRequest in, an EmbedResponse out, from the `embed:` model (ADR 0048)
  * Errors are `{ "error": { "code", "message" } }`; provider errors keep their LlmError code.
  *
  * A call is for a project: the one its project token belongs to, or the one the shared token names in
@@ -15,7 +16,17 @@
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { EFFORTS, LlmError, type LlmErrorCode, type LlmRequest, type LlmResponse } from '@chainwright/llm';
+import {
+  EFFORTS,
+  LlmError,
+  MAX_EMBED_INPUT_CHARS,
+  MAX_EMBED_INPUTS,
+  type EmbedRequest,
+  type Embedder,
+  type LlmErrorCode,
+  type LlmRequest,
+  type LlmResponse,
+} from '@chainwright/llm';
 import { z } from 'zod';
 import { auditRequest, type AuditEntry, type AuditLog } from './audit.js';
 import { NO_PROJECT, type Budgets } from './budgets.js';
@@ -51,6 +62,13 @@ const RequestSchema = z
   })
   .strict();
 
+const EmbedSchema = z
+  .object({
+    task: z.enum(['author', 'heal', 'triage']),
+    inputs: z.array(z.string().max(MAX_EMBED_INPUT_CHARS)).min(1).max(MAX_EMBED_INPUTS),
+  })
+  .strict();
+
 /** Where an error leaves the caller. Rate limits and budgets keep 429 so callers know to wait. */
 const STATUS_OF: Record<LlmErrorCode, number> = {
   no_credentials: 502,
@@ -62,6 +80,7 @@ const STATUS_OF: Record<LlmErrorCode, number> = {
   connection: 502,
   provider: 502,
   budget_reached: 429,
+  not_configured: 404,
 };
 
 /** Credential problems are fixed on the gateway, not by the caller. */
@@ -103,6 +122,8 @@ export interface GatewayOptions {
   cache?: ResponseCache;
   /** Tokens and cost per day, project and model, for the dashboard. Without it usage is not reported. */
   ledger?: Ledger;
+  /** The embedding model for /v1/embed (the gateway file's `embed:`). Without it, embed calls get 404 embed_not_configured. */
+  embed?: { client: Embedder; price?: { input: number } };
   /** One entry per call; default prints a line. Prompts and answers are never logged. */
   log?: (entry: CallLog) => void;
   /** The clock (tests). */
@@ -214,6 +235,116 @@ export function createGateway(options: GatewayOptions): Server {
     return fail(res, 404, 'not_found', `No route ${req.method} ${path}.`);
   };
 
+  /** The project a call is for, or undefined after answering with why the call is refused. */
+  const caller = (req: IncomingMessage, res: ServerResponse): string | undefined => {
+    const header = req.headers.authorization ?? '';
+    const tokenProject = identify(header.startsWith('Bearer ') ? header.slice(7).trim() : '');
+    if (tokenProject === null) {
+      fail(res, 401, 'unauthorized', 'Missing or wrong gateway token. Send Authorization: Bearer <CW_GATEWAY_TOKEN> or your project token.');
+      return undefined;
+    }
+    const named = (req.headers[PROJECT_HEADER] as string | undefined)?.trim() || undefined;
+    if (named !== undefined && !PROJECT_PATTERN.test(named)) {
+      fail(res, 400, 'invalid_request', `"${named}" is not a project slug. Use letters, digits, ".", "_" and "-", up to 64 characters.`);
+      return undefined;
+    }
+    if (tokenProject !== undefined && named !== undefined && named !== tokenProject) {
+      fail(res, 403, 'wrong_project', `This token belongs to project ${tokenProject}, so it cannot make calls for ${named}. Use ${named}'s own token.`);
+      return undefined;
+    }
+    return tokenProject ?? named ?? NO_PROJECT;
+  };
+
+  /**
+   * POST /v1/embed (ADR 0048): the same order as a completion, without the cache. Redact, budget, provider, then
+   * count, audit and log. The vectors are not restored or logged.
+   */
+  const embed = async (req: IncomingMessage, res: ServerResponse, project: string): Promise<void> => {
+    const model = options.embed;
+    if (!model) {
+      return fail(
+        res,
+        404,
+        'embed_not_configured',
+        'This gateway has no embedding model. Add an embed: section to the gateway file (the baseUrl and model of an OpenAI-compatible /embeddings server) to turn on similarity.',
+      );
+    }
+    const id = randomUUID();
+    const started = Date.now();
+    let request: EmbedRequest;
+    try {
+      const parsed = EmbedSchema.safeParse(JSON.parse(await readBody(req)));
+      if (!parsed.success) {
+        const problems = parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message.replace(/\.$/, '')}`);
+        return fail(res, 400, 'invalid_request', `The request is not a valid embed request: ${problems.join('; ')}.`);
+      }
+      request = parsed.data as EmbedRequest;
+    } catch (e) {
+      if (e instanceof BodyTooLarge) return fail(res, 413, 'too_large', `The request is larger than ${MAX_BODY_BYTES / 1024 / 1024} MB.`);
+      return fail(res, 400, 'invalid_request', 'The request body is not JSON.');
+    }
+    // The redactor works on completion requests: each text goes through it as one message.
+    const asMessages: LlmRequest = { task: request.task, system: '', messages: request.inputs.map((content) => ({ role: 'user', content })) };
+    const redacted = options.redactor?.redact(asMessages);
+    const sentAs = redacted?.request ?? asMessages;
+    const sent: EmbedRequest = { task: request.task, inputs: sentAs.messages.map((m) => m.content) };
+    const counts = redacted?.counts ?? {};
+    const client = model.client;
+    const task = `${request.task}:embed`;
+    const headers = { 'x-request-id': id };
+
+    const finish = async (entry: { status: number; inputTokens?: number; model?: string; error?: string }): Promise<void> => {
+      const ok = entry.status === 200;
+      const cost = ok && model.price ? ((entry.inputTokens ?? 0) * model.price.input) / 1_000_000 : undefined;
+      const base = {
+        id,
+        project,
+        task,
+        provider: client.provider,
+        model: entry.model ?? client.model,
+        status: entry.status,
+        ms: Date.now() - started,
+        redacted: counts,
+        ...(ok ? { inputTokens: entry.inputTokens ?? 0, outputTokens: 0 } : {}),
+        ...(entry.error ? { error: entry.error } : {}),
+        ...(cost !== undefined ? { cost } : {}),
+      };
+      await options.ledger
+        ?.record({
+          time: now(),
+          project,
+          model: base.model,
+          ...(ok ? { inputTokens: entry.inputTokens ?? 0, outputTokens: 0 } : { failed: true }),
+          ...(cost !== undefined ? { cost } : {}),
+        })
+        .catch((e: Error) => console.error(`Could not save the usage ledger: ${e.message}`));
+      if (options.audit) {
+        await options.audit
+          .write({ time: now().toISOString(), ...base, request: { system: '', messages: sentAs.messages.map((m) => ({ role: m.role, content: m.content })) } })
+          .catch((e: Error) => console.error(`Could not write the audit log in ${options.audit?.dir}: ${e.message}`));
+      }
+      log(base);
+    };
+
+    const refusal = options.budgets?.check(project, now());
+    if (refusal) {
+      await finish({ status: 429, error: 'budget_reached' });
+      return fail(res, 429, 'budget_reached', refusal.message, { ...headers, 'retry-after': String(refusal.retryAfter) });
+    }
+    try {
+      const answer = await client.embed(sent);
+      await options.budgets?.record(project, answer.usage.inputTokens, now()).catch((e: Error) => console.error(`Could not save budget usage: ${e.message}`));
+      await finish({ status: 200, inputTokens: answer.usage.inputTokens, model: answer.model });
+      send(res, 200, answer, headers);
+    } catch (e) {
+      const code: LlmErrorCode = e instanceof LlmError ? e.code : 'provider';
+      const message = e instanceof Error ? e.message : String(e);
+      const status = STATUS_OF[code];
+      await finish({ status, error: code });
+      fail(res, status, code, GATEWAY_SIDE.includes(code) ? `${message} This is set on the LLM gateway, not on your machine.` : message, headers);
+    }
+  };
+
   return createServer(async (req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path === '/health') {
@@ -237,22 +368,13 @@ export function createGateway(options: GatewayOptions): Server {
       return res.end(dashboardHtml(nonce));
     }
     if (path?.startsWith('/v1/admin/')) return admin(req, res, path);
-    if (path !== '/v1/complete') return fail(res, 404, 'not_found', `No route ${req.method} ${path}. The gateway serves POST /v1/complete and GET /health.`);
-    if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed', 'Use POST /v1/complete.');
-
-    const header = req.headers.authorization ?? '';
-    const tokenProject = identify(header.startsWith('Bearer ') ? header.slice(7).trim() : '');
-    if (tokenProject === null) {
-      return fail(res, 401, 'unauthorized', 'Missing or wrong gateway token. Send Authorization: Bearer <CW_GATEWAY_TOKEN> or your project token.');
+    if (path !== '/v1/complete' && path !== '/v1/embed') {
+      return fail(res, 404, 'not_found', `No route ${req.method} ${path}. The gateway serves POST /v1/complete, POST /v1/embed and GET /health.`);
     }
-    const named = (req.headers[PROJECT_HEADER] as string | undefined)?.trim() || undefined;
-    if (named !== undefined && !PROJECT_PATTERN.test(named)) {
-      return fail(res, 400, 'invalid_request', `"${named}" is not a project slug. Use letters, digits, ".", "_" and "-", up to 64 characters.`);
-    }
-    if (tokenProject !== undefined && named !== undefined && named !== tokenProject) {
-      return fail(res, 403, 'wrong_project', `This token belongs to project ${tokenProject}, so it cannot make calls for ${named}. Use ${named}'s own token.`);
-    }
-    const project = tokenProject ?? named ?? NO_PROJECT;
+    if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed', `Use POST ${path}.`);
+    const project = caller(req, res);
+    if (project === undefined) return;
+    if (path === '/v1/embed') return embed(req, res, project);
 
     const id = randomUUID();
     const started = Date.now();

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.3b
-- **Last completed:** 12.3 Healing candidates by rules
+- **Next slice:** 12.3c
+- **Last completed:** 12.3b Embeddings in the gateway
 
 ### Waiting on you
 
@@ -466,7 +466,7 @@ an agent says what probably went wrong.
   score and evidence, and a unique people-style target. `heal: off | suggest` in the environment's `web:` section
   (`suggest` is the default; the step still errors). `expect` and `waitFor` never heal.
   *Done when:* a test page with a renamed button produces the right candidate, and an unrelated page produces none.
-- [ ] **12.3b Embeddings in the gateway.** `POST /v1/embed` (texts in, vectors out) and an `embed:` section in the
+- [x] **12.3b Embeddings in the gateway.** `POST /v1/embed` (texts in, vectors out) and an `embed:` section in the
   gateway file naming an OpenAI-compatible `/embeddings` provider (base URL, model, key variable, price), with the
   same token, project, redaction, budgets, usage and audit as `/v1/complete`. `GatewayClient.embed` in `packages/llm`.
   *Done when:* with a stand-in provider, an embed call returns its vectors with personal data redacted before it is

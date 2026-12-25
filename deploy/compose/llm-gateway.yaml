@@ -15,6 +15,9 @@
 # Add your own, or change a price (US dollars per million tokens), under models:
 # models:
 #   local-qwen: { provider: openai-compatible, baseUrl: "http://host.docker.internal:11434/v1", model: qwen3, price: { input: 0, output: 0 } }
+# Embeddings let self-healing compare elements by meaning (see the embeddings section of the guide), for example
+# with Ollama on the Docker host (ollama pull nomic-embed-text):
+# embed: { baseUrl: "http://host.docker.internal:11434/v1", model: nomic-embed-text }
 routes:
   default: nvidia-nemotron-3.5-super
   # A self-hosted model for the Author, for example Ollama running on the Docker host:

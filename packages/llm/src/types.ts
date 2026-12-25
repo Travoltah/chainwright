@@ -68,7 +68,9 @@ export type LlmErrorCode =
   | 'connection'
   | 'provider'
   /** The LLM gateway refused the call because the project has used its token budget. Do not retry. */
-  | 'budget_reached';
+  | 'budget_reached'
+  /** The LLM gateway has no embedding model set up (no `embed:` section). Do not retry. */
+  | 'not_configured';
 
 /** A problem talking to a model, explained in plain words. `code` lets callers decide whether to retry. */
 export class LlmError extends Error {
@@ -83,3 +85,29 @@ export class LlmError extends Error {
 }
 
 export const DEFAULT_MAX_TOKENS = 16000;
+
+/** Texts to turn into vectors, for similarity (ADR 0048). Routed and budgeted by task, like completions. */
+export interface EmbedRequest {
+  task: LlmTask;
+  /** At most MAX_EMBED_INPUTS texts of at most MAX_EMBED_INPUT_CHARS characters each. */
+  inputs: string[];
+}
+
+export interface EmbedResponse {
+  /** One vector per input, in the same order. */
+  vectors: number[][];
+  provider: string;
+  /** The embedding model; vectors are comparable only with vectors from the same model. */
+  model: string;
+  usage: { inputTokens: number };
+}
+
+export interface Embedder {
+  readonly provider: string;
+  readonly label: string;
+  readonly model: string;
+  embed(request: EmbedRequest): Promise<EmbedResponse>;
+}
+
+export const MAX_EMBED_INPUTS = 64;
+export const MAX_EMBED_INPUT_CHARS = 2000;

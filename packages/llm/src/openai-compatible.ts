@@ -2,7 +2,17 @@
  * Any server that speaks the OpenAI Chat Completions API: OpenAI itself, and self-hosted model servers such as
  * vLLM, Ollama or LM Studio. Plain fetch, so no extra dependency. Effort is not sent: few such servers support it.
  */
-import { DEFAULT_MAX_TOKENS, LlmError, type LlmClient, type LlmErrorCode, type LlmRequest, type LlmResponse } from './types.js';
+import {
+  DEFAULT_MAX_TOKENS,
+  LlmError,
+  type EmbedRequest,
+  type EmbedResponse,
+  type Embedder,
+  type LlmClient,
+  type LlmErrorCode,
+  type LlmRequest,
+  type LlmResponse,
+} from './types.js';
 
 export interface OpenAiCompatibleOptions {
   /** The API root, e.g. https://api.openai.com/v1 or http://localhost:11434/v1. */
@@ -154,5 +164,98 @@ function errorDetail(text: string): string | undefined {
     return typeof message === 'string' && message ? message.replace(/\.$/, '') : undefined;
   } catch {
     return text.trim().slice(0, 200) || undefined;
+  }
+}
+
+export interface OpenAiCompatibleEmbedderOptions {
+  /** The API root, e.g. https://api.openai.com/v1 or http://localhost:11434/v1. */
+  baseUrl: string;
+  /** The embedding model, e.g. text-embedding-3-small or nomic-embed-text. */
+  model: string;
+  apiKey?: string;
+  /** The environment variable the key came from, named in error messages. */
+  apiKeyName?: string;
+  /** Give up after this long. Default 60 seconds. */
+  timeoutMs?: number;
+  fetch?: typeof fetch;
+}
+
+interface EmbeddingList {
+  model?: string;
+  data?: { embedding?: unknown; index?: number }[];
+  usage?: { prompt_tokens?: number; total_tokens?: number };
+}
+
+/** Any server that speaks the OpenAI Embeddings API (`POST /embeddings`): OpenAI, Ollama, vLLM, LM Studio and others. */
+export class OpenAiCompatibleEmbedder implements Embedder {
+  readonly provider = 'openai-compatible';
+  readonly label: string;
+  readonly model: string;
+  private readonly url: string;
+  private readonly apiKey: string | undefined;
+  private readonly apiKeyName: string;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: OpenAiCompatibleEmbedderOptions) {
+    let base: URL | undefined;
+    try {
+      base = new URL(options.baseUrl);
+    } catch {
+      base = undefined;
+    }
+    if (!base || (base.protocol !== 'http:' && base.protocol !== 'https:')) {
+      throw new LlmError('bad_request', `"${options.baseUrl}" is not a URL. Give the API root, for example http://localhost:11434/v1.`, 'openai-compatible');
+    }
+    this.url = `${base.href.replace(/\/+$/, '')}/embeddings`;
+    this.label = `The embedding server at ${base.host}`;
+    this.model = options.model;
+    this.apiKey = options.apiKey;
+    this.apiKeyName = options.apiKeyName ?? 'the key variable';
+    this.timeoutMs = options.timeoutMs ?? 60_000;
+    this.fetchImpl = options.fetch ?? fetch;
+  }
+
+  async embed(request: EmbedRequest): Promise<EmbedResponse> {
+    let res: Response;
+    try {
+      res = await this.fetchImpl(this.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
+        body: JSON.stringify({ model: this.model, input: request.inputs }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (e) {
+      const timedOut = e instanceof Error && e.name === 'TimeoutError';
+      throw new LlmError('connection', timedOut ? `${this.label} did not answer within ${Math.round(this.timeoutMs / 1000)} s.` : `Could not reach ${this.url}. Check embed.baseUrl and that the server is running.`, this.provider);
+    }
+    const text = await res.text();
+    if (!res.ok) {
+      const detail = errorDetail(text);
+      const suffix = detail ? `: ${detail}` : '';
+      const fail = (code: LlmErrorCode, message: string): LlmError => new LlmError(code, message, this.provider);
+      if (res.status === 401) throw fail('auth', `${this.label} rejected the credentials${suffix}. Check ${this.apiKeyName}.`);
+      if (res.status === 403) throw fail('permission', `${this.label} refused the request${suffix}.`);
+      if (res.status === 404) throw fail('not_found', `${this.label} has no model "${this.model}" (or no /embeddings)${suffix}. Check embed.model and embed.baseUrl.`);
+      if (res.status === 429) throw fail('rate_limit', `${this.label} rate limit was reached. Wait a moment and try again.`);
+      if (res.status === 400 || res.status === 422) throw fail('bad_request', `${this.label} did not accept the request${suffix}`);
+      throw fail('provider', `${this.label} returned an error (${res.status})${suffix}`);
+    }
+    let data: EmbeddingList;
+    try {
+      data = JSON.parse(text) as EmbeddingList;
+    } catch {
+      throw new LlmError('provider', `${this.label} answered with something that is not JSON. Check that embed.baseUrl points at an OpenAI-compatible API (it usually ends in /v1).`, this.provider);
+    }
+    const items = [...(data.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    const vectors = items.map((d) => d.embedding);
+    const valid = vectors.length === request.inputs.length && vectors.every((v) => Array.isArray(v) && v.length > 0 && v.every((n) => typeof n === 'number' && Number.isFinite(n)));
+    if (!valid) throw new LlmError('provider', `${this.label} did not return one vector of numbers per text (${request.inputs.length} sent, ${vectors.length} returned).`, this.provider);
+    return {
+      vectors: vectors as number[][],
+      provider: this.provider,
+      model: data.model ?? this.model,
+      usage: { inputTokens: data.usage?.prompt_tokens ?? data.usage?.total_tokens ?? 0 },
+    };
   }
 }

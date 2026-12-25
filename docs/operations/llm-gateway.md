@@ -36,7 +36,7 @@ It prints its routes when it starts, and stops with a list of problems if a sett
 | `CW_GATEWAY_TOKEN` | Required. At least 24 random characters. Callers send it as `Authorization: Bearer <token>` |
 | `CW_GATEWAY_PORT` | Default `8090` |
 | `CW_GATEWAY_HOST` | Address to listen on. Default `127.0.0.1`; the container image uses `0.0.0.0` |
-| `CW_GATEWAY_CONFIG` | Optional gateway file: routes, redaction, budgets, project tokens, audit and cache (below). Without it every task goes to Claude, with all redaction on and no budgets |
+| `CW_GATEWAY_CONFIG` | Optional gateway file: routes, embeddings, redaction, budgets, project tokens, audit and cache (below). Without it every task goes to Claude, with all redaction on and no budgets |
 | `CW_GATEWAY_DATA_DIR` | Optional directory for budget usage (`usage.json`) and the audit log (`audit/`). Without it usage is kept in memory and there is no audit log. Compose sets `/data`, a volume |
 | `ANTHROPIC_API_KEY` | Key for routes to Claude. The gateway warns at startup when a Claude route has none |
 | `OPENAI_API_KEY` | Key for OpenAI-compatible models that do not name another variable |
@@ -258,6 +258,29 @@ cache:
 Send `Cache-Control: no-cache` to ask the provider again. Responses carry `X-Cw-Cache: hit` or `miss`. It is
 off by default because asking again after a poor answer would return the same answer.
 
+## Embeddings
+
+Self-healing ([ADR 0048](../adr/0048-self-healing-and-triage.md)) can compare a missing element with the page's
+elements by meaning as well as by rules, using an embedding model: it turns short texts into vectors, and similar
+texts get similar vectors. Claude has no embedding model, so this uses any server that speaks the OpenAI Embeddings
+API (`POST /embeddings`): OpenAI, Ollama, vLLM, LM Studio and others. Without an `embed:` section, embeddings are off
+and healing uses rules only.
+
+```yaml
+embed:
+  baseUrl: http://host.docker.internal:11434/v1   # Ollama on the Docker host; https://api.openai.com/v1 for OpenAI
+  model: nomic-embed-text                         # or text-embedding-3-small on OpenAI
+  apiKeyEnv: OPENAI_API_KEY                       # only if the server needs a key; never the key itself
+  label: Nomic embed (local)                      # optional, for the startup log
+  price: { input: 0.02 }                          # optional: US dollars per million tokens
+```
+
+`POST /v1/embed` takes `{ "task": "heal", "inputs": ["button \"Log in\"", ...] }` (1 to 64 texts of up to 2,000
+characters) and answers `{ vectors, provider, model, usage: { inputTokens } }`, one vector per text in order.
+Embed calls use the same tokens and project header as completions. Personal data is redacted first, and the call
+counts against the project's budget. It shows on the dashboard under the embedding model's name, and is audited
+with the task `heal:embed`. Embed calls are never cached. A self-hosted model keeps page text on your own machines.
+
 ## Dashboard
 
 Open `http://localhost:8090/dashboard` (Compose) and enter the shared `CW_GATEWAY_TOKEN`. The token stays in that
@@ -283,6 +306,7 @@ trusted network until per-user sign-in arrives with the web studio.
 |---|---|---|
 | `GET /health` | no | `{ "status": "ok" }` |
 | `POST /v1/complete` | yes | An `LlmRequest` in, an `LlmResponse` out (`packages/llm/src/types.ts`) |
+| `POST /v1/embed` | yes | An `EmbedRequest` (`task`, `inputs`) in, an `EmbedResponse` (`vectors`, `provider`, `model`, `usage`) out; see [Embeddings](#embeddings) |
 | `GET /dashboard` | no (the page asks for it) | The dashboard page |
 | `GET /v1/admin/models` | shared | `{ models: [{ name, label, provider, model, price, keyEnv, available }], routes }` |
 | `PUT /v1/admin/routes/<route>` | shared | `{ "model": "<name>" }`, or `{ "model": null }` to follow the default; answers `{ routes }` |
@@ -305,6 +329,7 @@ Errors are `{ "error": { "code", "message" } }`:
 | 401 | `unauthorized` | Missing or wrong gateway token |
 | 403 | `wrong_project` | A project token was used for another project |
 | 403 | `admin_only` | A project token was used on a dashboard endpoint |
+| 404 | `embed_not_configured` | `POST /v1/embed` on a gateway without an `embed:` section |
 | 413 | `too_large` | Body over 5 MB |
 | 429 | `rate_limit` | The provider's rate limit; wait and retry |
 | 429 | `budget_reached` | The project has used its budget; the message says when it resets and how to raise it |

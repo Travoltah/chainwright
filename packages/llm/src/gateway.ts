@@ -2,7 +2,7 @@
  * Calls the LLM gateway (services/llm-gateway, ADR 0021) instead of a provider. The gateway chooses the provider
  * and model for each task and holds the credentials; the caller holds only the gateway token.
  */
-import { LlmError, type LlmClient, type LlmErrorCode, type LlmRequest, type LlmResponse } from './types.js';
+import { LlmError, type EmbedRequest, type EmbedResponse, type LlmClient, type LlmErrorCode, type LlmRequest, type LlmResponse } from './types.js';
 
 export interface GatewayClientOptions {
   /** The gateway's address, e.g. http://localhost:8090. */
@@ -17,7 +17,7 @@ export interface GatewayClientOptions {
   fetch?: typeof fetch;
 }
 
-const CODES: LlmErrorCode[] = ['no_credentials', 'auth', 'permission', 'not_found', 'rate_limit', 'bad_request', 'connection', 'provider', 'budget_reached'];
+const CODES: LlmErrorCode[] = ['no_credentials', 'auth', 'permission', 'not_found', 'rate_limit', 'bad_request', 'connection', 'provider', 'budget_reached', 'not_configured'];
 
 export class GatewayClient implements LlmClient {
   readonly provider = 'gateway';
@@ -25,6 +25,7 @@ export class GatewayClient implements LlmClient {
   /** The gateway picks the model per task; responses name the model that answered. */
   readonly model: string;
   private readonly endpoint: string;
+  private readonly embedEndpoint: string;
   private readonly token: string | undefined;
   private readonly project: string | undefined;
   private readonly timeoutMs: number;
@@ -41,6 +42,7 @@ export class GatewayClient implements LlmClient {
       throw new LlmError('bad_request', `"${options.url}" is not a gateway address. Give its URL, for example http://localhost:8090.`, 'gateway');
     }
     this.endpoint = `${base.href.replace(/\/+$/, '')}/v1/complete`;
+    this.embedEndpoint = `${base.href.replace(/\/+$/, '')}/v1/embed`;
     this.label = `The LLM gateway at ${base.host}`;
     this.model = `the gateway at ${base.host}`;
     this.token = options.token;
@@ -50,9 +52,18 @@ export class GatewayClient implements LlmClient {
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
+    return this.post<LlmResponse>(this.endpoint, request);
+  }
+
+  /** Turns texts into vectors with the gateway's embedding model (`embed:`, ADR 0048). `not_configured` when it has none. */
+  async embed(request: EmbedRequest): Promise<EmbedResponse> {
+    return this.post<EmbedResponse>(this.embedEndpoint, request);
+  }
+
+  private async post<T>(endpoint: string, request: LlmRequest | EmbedRequest): Promise<T> {
     let res: Response;
     try {
-      res = await this.fetchImpl(this.endpoint, {
+      res = await this.fetchImpl(endpoint, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -68,7 +79,7 @@ export class GatewayClient implements LlmClient {
         'connection',
         timedOut
           ? `${this.label} did not answer within ${Math.round(this.timeoutMs / 1000)} s.`
-          : `Could not reach the LLM gateway at ${this.endpoint}. Check --gateway and that the gateway is running.`,
+          : `Could not reach the LLM gateway at ${endpoint}. Check --gateway and that the gateway is running.`,
         this.provider,
       );
     }
@@ -80,14 +91,15 @@ export class GatewayClient implements LlmClient {
     } catch {
       throw new LlmError('provider', `${this.label} answered with something that is not JSON (HTTP ${res.status}). Check that --gateway points at the LLM gateway.`, this.provider);
     }
-    if (res.ok) return body as LlmResponse;
+    if (res.ok) return body as T;
 
     const error = (body as { error?: { code?: unknown; message?: unknown } }).error;
     const message = typeof error?.message === 'string' ? error.message : `HTTP ${res.status}`;
     if (res.status === 401) {
       throw new LlmError('auth', `${this.label} rejected the gateway token. Set CW_GATEWAY_TOKEN to the token the gateway was started with.`, this.provider);
     }
-    const code = CODES.find((c) => c === error?.code) ?? (res.status === 400 || res.status === 413 ? 'bad_request' : res.status === 403 ? 'permission' : 'provider');
+    const named = error?.code === 'embed_not_configured' ? 'not_configured' : error?.code;
+    const code = CODES.find((c) => c === named) ?? (res.status === 400 || res.status === 413 ? 'bad_request' : res.status === 403 ? 'permission' : 'provider');
     throw new LlmError(code, message, this.provider);
   }
 }

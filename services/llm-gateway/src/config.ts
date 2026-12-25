@@ -118,9 +118,22 @@ const CacheSchema = z
   })
   .strict();
 
+/** The embedding model (ADR 0048): any OpenAI-compatible `/embeddings` server. */
+const EmbedSchema = z
+  .object({
+    baseUrl: z.string().min(1),
+    model: z.string().min(1),
+    apiKeyEnv: EnvName.optional(),
+    label: z.string().min(1).optional(),
+    /** US dollars per million input tokens. */
+    price: z.object({ input: z.number().min(0) }).strict().optional(),
+  })
+  .strict();
+
 const FileSchema = z
   .object({
     models: z.record(ModelName, ModelSchema).optional(),
+    embed: EmbedSchema.optional(),
     redaction: RedactionSchema.optional(),
     budget: BudgetSectionSchema.optional(),
     projectTokens: z.record(ProjectSlug, EnvName).optional(),
@@ -136,6 +149,7 @@ const FileSchema = z
 export type Price = z.infer<typeof PriceSchema>;
 export type ModelEntry = z.infer<typeof ModelSchema>;
 export type Route = z.infer<typeof RouteSchema>;
+export type EmbedEntry = z.infer<typeof EmbedSchema>;
 
 export interface GatewayFile {
   /** Models added to (or replacing) the built-in catalogue, by name. */
@@ -147,6 +161,8 @@ export interface GatewayFile {
   projectTokens: Record<string, string>;
   audit: AuditSettings;
   cache: CacheSettings;
+  /** The embedding model for `/v1/embed`; without it the gateway answers `embed_not_configured`. */
+  embed?: EmbedEntry;
 }
 
 const emptyFile = (): GatewayFile => ({ models: {}, routes: {}, redaction: {}, budget: {}, projectTokens: {}, audit: {}, cache: {} });
@@ -156,8 +172,9 @@ const HINTS: Record<string, string> = {
   budget: 'The budget section has default and projects; each budget has tokens and per (day or month).',
   audit: 'Audit has enabled, content and keepDays.',
   cache: 'Cache has enabled, ttlSeconds and maxEntries.',
+  embed: 'Embed has baseUrl, model, apiKeyEnv, label and price (input, US dollars per million tokens).',
   models: 'A model has provider, model, baseUrl, apiKeyEnv, jsonMode, label, group, note and price (input and output, US dollars per million tokens).',
-  'the top level': 'The file has models, routes, redaction, budget, projectTokens, audit and cache.',
+  'the top level': 'The file has models, routes, embed, redaction, budget, projectTokens, audit and cache.',
 };
 
 /**
@@ -213,6 +230,7 @@ export function parseGatewayFile(text: string | undefined, where = 'the gateway 
     projectTokens: d.projectTokens ?? {},
     audit: d.audit ?? {},
     cache: d.cache ?? {},
+    ...(d.embed ? { embed: d.embed } : {}),
   };
 }
 

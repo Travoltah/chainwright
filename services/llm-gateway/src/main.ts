@@ -9,6 +9,7 @@ import { fileLedger, memoryLedger, type Ledger } from './ledger.js';
 import { buildRouting, credentialWarnings, readySummary } from './models.js';
 import { createRedactor, redactionKey } from './redaction/redactor.js';
 import { createGateway } from './server.js';
+import { LlmError, OpenAiCompatibleEmbedder } from '@chainwright/llm';
 
 try {
   const config = loadConfig(process.env);
@@ -18,7 +19,7 @@ try {
       throw new GatewayConfigError([`CW_GATEWAY_CONFIG is "${config.configFile}", but that file cannot be read. Check the path, or unset it to send every task to Claude.`]);
     });
   }
-  const { models, routes, redaction, budget, projectTokens, audit: auditSettings, cache: cacheSettings } = parseGatewayFile(
+  const { models, routes, redaction, budget, projectTokens, audit: auditSettings, cache: cacheSettings, embed } = parseGatewayFile(
     text,
     config.configFile ?? 'the gateway file',
   );
@@ -48,6 +49,20 @@ try {
   };
   const routing = buildRouting(routes, process.env, { models, selected, onChange: saveChoices });
   for (const w of [...routing.warnings, ...credentialWarnings(routing)]) console.warn(w);
+
+  // The embedding model for similarity (ADR 0048), when the file has an embed: section.
+  let embedder: OpenAiCompatibleEmbedder | undefined;
+  if (embed) {
+    const key = embed.apiKeyEnv !== undefined ? process.env[embed.apiKeyEnv]?.trim() : undefined;
+    if (embed.apiKeyEnv !== undefined && !key) {
+      throw new GatewayConfigError([`embed.apiKeyEnv: ${embed.apiKeyEnv} is not set. Set it to the embedding server's key, or remove apiKeyEnv if it needs none.`]);
+    }
+    try {
+      embedder = new OpenAiCompatibleEmbedder({ baseUrl: embed.baseUrl, model: embed.model, ...(key ? { apiKey: key, apiKeyName: embed.apiKeyEnv } : {}) });
+    } catch (e) {
+      throw new GatewayConfigError([`embed.baseUrl: ${e instanceof LlmError ? e.message : String(e)}`]);
+    }
+  }
 
   const redactor = createRedactor(redactionKey(config.token), redaction);
   const tokens = resolveProjectTokens(projectTokens, process.env, config.token);
@@ -83,6 +98,7 @@ try {
     ...(budgets ? { budgets } : {}),
     ...(audit ? { audit } : {}),
     ...(cache ? { cache } : {}),
+    ...(embedder ? { embed: { client: embedder, ...(embed?.price ? { price: embed.price } : {}) } } : {}),
   });
   server.requestTimeout = 0; // model calls can take minutes; providers time out themselves
   await new Promise<void>((resolve, reject) => {
@@ -96,6 +112,11 @@ try {
   console.log(`Chainwright LLM gateway listening on ${config.host}:${config.port}. Routes:`);
   for (const line of routing.describe()) console.log(`  ${line}`);
   console.log(readySummary(routing));
+  console.log(
+    embedder
+      ? `Embeddings (POST /v1/embed): ${embed?.label ?? embed?.model} at ${embedder.label.replace('The embedding server at ', '')}`
+      : 'Embeddings: off (add an embed: section to the gateway file to let healing compare elements by meaning).',
+  );
   const allowed = redaction.allow?.length ? ` (${redaction.allow.length} allowed value(s))` : '';
   console.log(
     redactor.kinds.length > 0

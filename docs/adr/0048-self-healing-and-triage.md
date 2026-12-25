@@ -108,6 +108,10 @@ one that reads fingerprints and calls the gateway.
    `{ testId }`, `{ placeholder }`, `{ text }`, `{ title }`/`{ alt }`. Any `within` of the old target is kept when the
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
+*As built (12.3b):* the embedding model is a separate `embed:` section of the gateway file rather than a route,
+because the dashboard's routes and catalogue are chat models. `POST /v1/embed` answers `embed_not_configured` without
+it.
+
 *As built (12.3):*
 - **Weights:** test id 0.3, `id` 0.15, `name` attribute 0.15, accessible name 0.3, text 0.1 (when it differs from the
   name), labels 0.15, containers 0.15, other attributes 0.1, place 0.05, index 0.05. The score is the weighted share of
