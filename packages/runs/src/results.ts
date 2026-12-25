@@ -61,7 +61,7 @@ export function stepRow(result: StepResult, place: StepPlace, evidence: Record<s
     started_at: place.startedAt,
     duration_ms: Math.round(result.durationMs),
     message: result.message ?? null,
-    outputs: JSON.stringify({ assertions: result.assertions, extracted: result.extracted }),
+    outputs: JSON.stringify({ assertions: result.assertions, extracted: result.extracted, ...(result.heal ? { heal: result.heal } : {}) }),
     evidence: JSON.stringify(evidence),
     run_flow_id: place.runFlowId ?? null,
     flow_step: place.flowStep ?? null,

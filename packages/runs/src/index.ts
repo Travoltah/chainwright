@@ -13,7 +13,7 @@ export {
   type StoredEvidence,
 } from './artifacts.js';
 export { prepareRun, projectFolder, RunSelectionError, type PreparedRun, type RunRequest, type RunSelection } from './selection.js';
-export { saveFingerprints, type FingerprintPlace } from './fingerprints.js';
+export { saveFingerprints, StoredFingerprints, type FingerprintPlace } from './fingerprints.js';
 export { needsDataSets, resolveDataSets, withDataSets, type ResolvedDataSets } from './data-sets.js';
 export {
   failPoolWait,

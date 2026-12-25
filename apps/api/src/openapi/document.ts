@@ -545,6 +545,7 @@ const NAMED: [string, z.ZodType][] = [
   ['FlowList', S.FlowList],
   ['Run', S.Run],
   ['Evidence', S.Evidence],
+  ['HealResult', S.HealResult],
   ['Step', S.Step],
   ['Recording', S.Recording],
   ['RunDetail', S.RunDetail],

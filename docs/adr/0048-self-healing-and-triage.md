@@ -108,6 +108,15 @@ one that reads fingerprints and calls the gateway.
    `{ testId }`, `{ placeholder }`, `{ text }`, `{ title }`/`{ alt }`. Any `within` of the old target is kept when the
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
+*As built (12.3):*
+- **Weights:** test id 0.3, `id` 0.15, `name` attribute 0.15, accessible name 0.3, text 0.1 (when it differs from the
+  name), labels 0.15, containers 0.15, other attributes 0.1, place 0.05, index 0.05. The score is the weighted share of
+  the features the fingerprint has.
+- **Collection:** the page's role and name for candidates are worked out by the in-page script, close to Playwright's
+  for common elements.
+- **Result:** the outcome is kept on the step (`heal` in the run detail) until the review queue (12.4) stores proposals.
+  The run option `heal` arrives with `use` in 12.3c; until then only the environment's `web.heal` chooses.
+
 No generative model takes part in this version. The `heal` route stays reserved for a later choice between close
 candidates.
 

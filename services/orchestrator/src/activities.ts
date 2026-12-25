@@ -31,6 +31,7 @@ import {
   releaseRunLeases,
   renewLease,
   saveFingerprints,
+  StoredFingerprints,
   stepRow,
   storeEvidence,
   type ArtifactStore,
@@ -80,6 +81,7 @@ function invalidState(message: string): ApplicationFailure {
 
 interface LoadedFlowRun {
   runId: string;
+  projectId: string;
   flow: Flow;
   state: RunState;
   environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
@@ -106,12 +108,14 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
       'run_flows.pool',
       'runs.environment_config',
       'runs.secret_names',
+      'runs.project_id',
     ])
     .where('run_flows.id', '=', runFlowId)
     .executeTakeFirst();
   if (!row) throw invalidState(`No flow run with id ${runFlowId} exists. It may have been deleted with its project.`);
   return {
     runId: row.run_id,
+    projectId: row.project_id,
     flow: row.flow as unknown as Flow,
     state: row.state as unknown as RunState,
     environment: (row.environment_config ?? {}) as LoadedFlowRun['environment'],
@@ -270,6 +274,9 @@ export function createActivities(deps: ActivityDeps): Activities {
             durableRetries: true,
             // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
             fingerprints: true,
+            // A web action whose element is missing names the element it most likely is now (web.heal, ADR 0048).
+            healer: new StoredFingerprints(db, loaded.projectId),
+            file: loaded.file,
           });
           if (next === null) throw invalidState(`Flow run ${input.runFlowId} has no step left to run.`);
           result = next.result;

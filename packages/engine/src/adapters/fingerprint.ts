@@ -156,3 +156,194 @@ export async function fingerprintOf(loc: Locator, action: number, type: WebActio
     ...(picture ? { picture } : {}),
   };
 }
+
+/** What the page gives for each element that might be the moved one, plus the text of its field label. */
+export interface PageElement {
+  tag: string;
+  role?: string;
+  name?: string;
+  text?: string;
+  attributes: Record<string, string>;
+  labels: string[];
+  ancestors: string[];
+  box?: { x: number; y: number; width: number; height: number };
+  index: number;
+  page: { path: string; title: string };
+  /** The text of the element's own `<label>`, without the control's text: for a `{ label }` target. */
+  labelText?: string;
+}
+
+/** The most elements one heal compares (ADR 0048). */
+export const MAX_CANDIDATES = 500;
+
+/**
+ * Runs inside the page (self-contained, like describeInPage): lists the visible, enabled elements a web action could
+ * use, with the same parts as a fingerprint. Role and accessible name are worked out here, close to how Playwright
+ * does for common elements. The elements are kept in `window.__cwHeal`, in the same order, so a proposed target can
+ * be checked to find exactly the chosen one.
+ */
+function describePageInPage(_body: Element, opts: { limit: number; max: number; anyText: boolean }): PageElement[] {
+  const clean = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, opts.limit);
+  const controls = 'a[href],button,input:not([type=hidden]),select,textarea,summary,option,[role],[onclick],[tabindex]:not([tabindex="-1"]),[contenteditable=true]';
+  const readable = 'h1,h2,h3,h4,h5,h6,p,span,td,th,li,dd,dt,label,strong,em,b,div,output';
+  const seen = new Set<Element>();
+  const elements: Element[] = [];
+  for (const el of Array.from(document.querySelectorAll(opts.anyText ? `${controls},${readable}` : controls))) {
+    if (elements.length >= opts.max) break;
+    if (seen.has(el)) continue;
+    seen.add(el);
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    if (style.display === 'none' || style.visibility === 'hidden' || rect.width === 0 || rect.height === 0) continue;
+    if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    // For reading, only elements with text of their own, not every wrapper around it.
+    if (opts.anyText && !el.matches(controls) && !Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && clean(n.textContent))) continue;
+    elements.push(el);
+  }
+  (window as unknown as { __cwHeal: Element[] }).__cwHeal = elements;
+
+  const implicitRole = (el: Element): string | undefined => {
+    const explicit = el.getAttribute('role');
+    if (explicit) return explicit.split(/\s+/)[0];
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') ?? 'text').toLowerCase();
+    if (tag === 'a' && el.hasAttribute('href')) return 'link';
+    if (tag === 'button') return 'button';
+    if (tag === 'input') {
+      if (['button', 'submit', 'reset', 'image'].includes(type)) return 'button';
+      if (type === 'checkbox') return 'checkbox';
+      if (type === 'radio') return 'radio';
+      if (type === 'range') return 'slider';
+      if (type === 'number') return 'spinbutton';
+      if (type === 'search') return 'searchbox';
+      return 'textbox';
+    }
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'select') return (el as HTMLSelectElement).multiple || (el as HTMLSelectElement).size > 1 ? 'listbox' : 'combobox';
+    if (tag === 'option') return 'option';
+    if (/^h[1-6]$/.test(tag)) return 'heading';
+    if (tag === 'img' && el.getAttribute('alt')) return 'img';
+    return undefined;
+  };
+  const ownLabelText = (el: Element): string => {
+    const labels = (el as HTMLInputElement).labels;
+    if (!labels || labels.length === 0) return '';
+    return Array.from(labels)
+      .map((l) => {
+        const copy = l.cloneNode(true) as Element;
+        for (const c of Array.from(copy.querySelectorAll('input,select,textarea,button'))) c.remove();
+        return clean(copy.textContent);
+      })
+      .filter(Boolean)
+      .join(' ');
+  };
+  const accessibleName = (el: Element): string => {
+    const by = el.getAttribute('aria-labelledby');
+    if (by) {
+      const text = clean(by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' '));
+      if (text) return text;
+    }
+    const label = clean(el.getAttribute('aria-label'));
+    if (label) return label;
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') ?? '').toLowerCase();
+    if (tag === 'input' && ['button', 'submit', 'reset'].includes(type)) return clean(el.getAttribute('value')) || (type === 'submit' ? 'Submit' : '');
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') {
+      return ownLabelText(el) || clean(el.getAttribute('title')) || clean(el.getAttribute('placeholder'));
+    }
+    if (tag === 'img') return clean(el.getAttribute('alt'));
+    return clean((el as HTMLElement).innerText ?? el.textContent) || clean(el.getAttribute('title'));
+  };
+
+  const allowed = ['id', 'name', 'type', 'data-testid', 'placeholder', 'aria-label', 'title', 'alt', 'href'];
+  const containers = 'form,dialog,[role=dialog],[role=alertdialog],table,nav,fieldset,section[aria-label],section[aria-labelledby],[role=region],[role=form]';
+  const headings = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]'));
+  const nameOf = (c: Element): string => {
+    const label = c.getAttribute('aria-label');
+    if (label) return clean(label);
+    const by = c.getAttribute('aria-labelledby');
+    if (by) {
+      const text = clean(by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' '));
+      if (text) return text;
+    }
+    return clean(c.querySelector(':scope > legend, :scope > caption, h1, h2, h3, h4, h5, h6')?.textContent);
+  };
+  const vw = window.innerWidth || 1;
+  const vh = window.innerHeight || 1;
+  const round = (n: number): number => Math.round(n * 1000) / 1000;
+  const kinds = new Map<string, Element[]>();
+  const sameKind = (el: Element): string => {
+    const tag = el.tagName.toLowerCase();
+    const type = el.getAttribute('type');
+    return tag === 'input' && type ? `input[type="${CSS.escape(type)}"]` : tag;
+  };
+
+  return elements.map((el) => {
+    const attributes: Record<string, string> = {};
+    for (const name of allowed) {
+      const raw = el.getAttribute(name);
+      if (raw === null || raw.trim() === '') continue;
+      if (name === 'href') {
+        try {
+          attributes.href = new URL(raw, document.baseURI).pathname;
+        } catch {
+          // Not a URL the page could open.
+        }
+        continue;
+      }
+      attributes[name] = clean(raw);
+    }
+    const labels: string[] = [];
+    const addLabel = (s: string | null | undefined): void => {
+      const c = clean(s);
+      if (c && !labels.includes(c) && labels.length < 3) labels.push(c);
+    };
+    const fieldLabels = (el as HTMLInputElement).labels;
+    if (fieldLabels) for (const l of Array.from(fieldLabels)) addLabel((l as HTMLElement).innerText || l.textContent);
+    addLabel(el.closest('fieldset')?.querySelector('legend')?.textContent);
+    let heading: Element | undefined;
+    for (const h of headings) {
+      const where = h.compareDocumentPosition(el);
+      if (where & Node.DOCUMENT_POSITION_FOLLOWING && !(where & Node.DOCUMENT_POSITION_CONTAINED_BY)) heading = h;
+    }
+    addLabel(heading?.textContent);
+    const ancestors: string[] = [];
+    for (let c = el.parentElement; c && ancestors.length < 3; c = c.parentElement) {
+      if (!c.matches(containers)) continue;
+      const kind = c.getAttribute('role') ?? c.tagName.toLowerCase();
+      const name = nameOf(c);
+      ancestors.push(name ? `${kind} "${name}"` : kind);
+    }
+    const kind = sameKind(el);
+    if (!kinds.has(kind)) kinds.set(kind, Array.from(document.querySelectorAll(kind)));
+    const rect = el.getBoundingClientRect();
+    const role = implicitRole(el);
+    const name = accessibleName(el);
+    const text = clean((el as HTMLElement).innerText ?? el.textContent);
+    const labelText = ownLabelText(el);
+    return {
+      tag: el.tagName.toLowerCase(),
+      ...(role ? { role } : {}),
+      ...(name ? { name } : {}),
+      ...(text ? { text } : {}),
+      attributes,
+      labels,
+      ancestors,
+      box: { x: round(rect.x / vw), y: round(rect.y / vh), width: round(rect.width / vw), height: round(rect.height / vh) },
+      index: Math.max(0, (kinds.get(kind) ?? []).indexOf(el)),
+      page: { path: location.pathname, title: clean(document.title) },
+      ...(labelText ? { labelText } : {}),
+    };
+  });
+}
+
+/** Lists the page's elements for a heal; `anyText` (for `read`) adds elements that only show text. */
+export async function describePage(page: import('playwright-core').Page, anyText: boolean): Promise<PageElement[]> {
+  return page.locator('body').evaluate(describePageInPage, { limit: FINGERPRINT_TEXT_LIMIT, max: MAX_CANDIDATES, anyText }, { timeout: 5_000 });
+}
+
+/** True when `loc` finds exactly one element, and it is element `index` of the last `describePage`. */
+export async function findsOnly(loc: Locator, index: number): Promise<boolean> {
+  if ((await loc.count()) !== 1) return false;
+  return loc.evaluate((el, i) => (window as unknown as { __cwHeal?: Element[] }).__cwHeal?.[i] === el, index, { timeout: 1_000 });
+}

@@ -445,6 +445,12 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   the run the same status, `summary` (counts, flows, rows, problems, not run) and JUnit report. The run, event
   and secrets tests run against both.
 - Results are masked by the engine before they are stored, and the summary and report are masked again.
+- **Healing candidates** (built in slice 12.3, [ADR 0048](../adr/0048-self-healing-and-triage.md)): runs in both
+  executors pass the engine a healer that reads the project's `element_fingerprints`. When a web action's element is
+  missing, the step's `heal` in `GET /v1/runs/:runId` says which element it most likely is now (`candidate`: a
+  `target` that finds only it, `description`, `score`, `evidence`), the `best` three elements, or a `reason` there is
+  none. It is `null` for steps that did not look. It is stored in `run_steps.outputs`. The environment's `web.heal: off`
+  turns it off.
 - **Evidence files** (built in slice 2.7, [ADR 0018](../adr/0018-evidence-storage.md)): screenshots and
   transcripts (except USSD sessions, `text/x-ussd-session`, which stay inline for the run page's conversation
   view; slice 8.4b) are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps

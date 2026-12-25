@@ -91,6 +91,11 @@ export interface AdapterContext {
   waitUntil?: number;
   /** Record the fingerprint of each element a web action uses (ADR 0048). */
   fingerprints?: boolean;
+  /**
+   * The fingerprint stored for action `action` (counting from 0) of this step, when the run can heal (ADR 0048):
+   * what its element looked like the last time the step passed.
+   */
+  fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>;
   env: Record<string, unknown>;
   log(message: string): void;
 }

@@ -24,6 +24,7 @@ import {
   PostgresPoolLeaser,
   recordingRow,
   saveFingerprints,
+  StoredFingerprints,
   releaseRunLeases,
   resolveQueryRows,
   stepRow,
@@ -233,6 +234,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         problems: job.problems,
         // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
         fingerprints: true,
+        // A web action whose element is missing names the element it most likely is now (web.heal, ADR 0048).
+        healer: new StoredFingerprints(this.db, job.projectId),
         // Pool rows are leased in Postgres, so other runs, API instances and workers never get the same row.
         leaser: new PostgresPoolLeaser(this.db, { projectId: job.projectId, runId: job.runId }),
         onFlow: (e) => {

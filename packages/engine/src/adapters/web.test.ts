@@ -14,7 +14,9 @@ import { chromium } from 'playwright-core';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow } from '../runner.js';
 import { runFlowForRows } from '../dataset-runner.js';
+import type { Healer } from '../heal.js';
 import { createDefaultAdapters, type AdapterRegistry } from './registry.js';
+import type { ElementFingerprint } from './types.js';
 import { parseWebConfig, WebAdapter } from './web.js';
 
 const browserInstalled = (() => {
@@ -25,7 +27,19 @@ const browserInstalled = (() => {
   }
 })();
 
+const signIn = (button: string, extra = ''): string => `<!doctype html><title>Agent portal</title>
+    <h1>Agent sign-in</h1>${extra}
+    <form aria-label="Agent login" onsubmit="event.preventDefault(); document.getElementById('done').textContent = 'Signed in'">
+      <label>Agent ID <input name="agent"></label>
+      <button type="submit">${button}</button>
+    </form>
+    <p id="done"></p>`;
+
 const PAGES: Record<string, string> = {
+  '/sign-in': signIn('Log in'),
+  '/sign-in-renamed': signIn('Sign in', '<button type="button">Help</button>'),
+  '/settings': `<!doctype html><title>Settings</title><h1>Settings</h1>
+    <form aria-label="Profile"><label>Display name <input name="display"></label><button type="button">Delete account</button></form>`,
   '/widgets': `<!doctype html><title>Widgets</title>
     <button disabled>Save</button> <a href="#one">One</a> <a href="#two">Two</a>`,
   '/login': `<!doctype html><title>Agent portal: sign in</title>
@@ -237,6 +251,64 @@ steps:${LOGIN_STEP}
     assert.ok(plain.steps.every((s) => s.fingerprints === undefined), 'nothing is recorded unless the run asks');
   });
 
+  it('names the element a missing target most likely is now, and nothing on an unrelated page (ADR 0048)', async () => {
+    const flow = flowFrom(`
+flow: Agent sign-in
+id: test.web.heal
+steps:
+  - id: sign_in
+    channel: web
+    actions:
+      - goto: \${env.page}
+      - fill: { target: { label: Agent ID }, value: "40211" }
+      - click: { role: button, name: Log in }
+`);
+    const quick = createDefaultAdapters({ web: parseWebConfig({ baseUrl, actionTimeout: '1s' }) });
+    try {
+      const first = await runFlow(flow, { adapters: quick, env: { page: '/sign-in' }, fingerprints: true });
+      assert.equal(first.status, 'passed', first.steps[0]?.message);
+      const stored = first.steps[0]?.fingerprints ?? [];
+      const asked: unknown[] = [];
+      const healer: Healer = {
+        fingerprint: async (place) => {
+          asked.push(place);
+          return stored.find((f: ElementFingerprint) => f.action === place.action);
+        },
+      };
+
+      const renamed = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-renamed' }, healer, file: 'sign-in.flow.yaml' });
+      const step = renamed.steps[0];
+      assert.equal(step?.status, 'error', 'suggest only proposes: the step still ends in error');
+      assert.deepEqual(asked, [{ file: 'sign-in.flow.yaml', stepId: 'sign_in', action: 2 }]);
+      assert.match(step?.message ?? '', /^Action 3 \(click button "Log in"\): Could not find button "Log in" within 1 s\. It is probably button "Sign in" now \(match 0\.\d+\); the proposed fix is kept with this run$/);
+      const heal = step?.heal;
+      assert.deepEqual(heal?.from, { role: 'button', name: 'Log in' });
+      assert.deepEqual(heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+      assert.ok((heal?.candidate?.score ?? 0) >= 0.8, JSON.stringify(heal));
+      assert.ok(heal?.candidate?.evidence.includes('inside the same form "Agent login"'), heal?.candidate?.evidence.join('; '));
+      assert.equal(heal?.best[0]?.description, 'button "Sign in"');
+      assert.equal(heal?.best[1]?.description, 'button "Help"', 'the other button was compared and scored lower');
+      assert.ok(step?.evidence.some((e) => e.kind === 'screenshot' && e.label === 'Likely fix outlined'));
+
+      const unrelated = await runFlow(flow, { adapters: quick, env: { page: '/settings' }, healer, file: 'sign-in.flow.yaml' });
+      const other = unrelated.steps[0];
+      assert.equal(other?.status, 'error');
+      assert.match(other?.message ?? '', /Could not find label "Agent ID" within 1 s$/, 'no likely fix is named');
+      assert.equal(other?.heal?.candidate, undefined);
+      assert.match(other?.heal?.reason ?? '', /^Nothing on the page is close enough to textbox "Agent ID"/);
+
+      const off = createDefaultAdapters({ web: parseWebConfig({ baseUrl, actionTimeout: '1s', heal: 'off' }) });
+      try {
+        const plain = await runFlow(flow, { adapters: off, env: { page: '/sign-in-renamed' }, healer, file: 'sign-in.flow.yaml' });
+        assert.equal(plain.steps[0]?.heal, undefined, 'web.heal: off does not look');
+      } finally {
+        await off.close();
+      }
+    } finally {
+      await quick.close();
+    }
+  });
+
   it('marks a failed page check as failed, with a screenshot of the page', async () => {
     const flow = flowFrom(`
 flow: Wrong status
@@ -373,8 +445,10 @@ describe('web settings', () => {
       screenshots: 'every-step',
       video: 'off',
       trace: 'off',
+      heal: 'suggest',
     });
     assert.throws(() => parseWebConfig({ video: 'always' }), /web\.video:/);
+    assert.throws(() => parseWebConfig({ heal: 'use' }), /web\.heal:/);
     assert.throws(() => parseWebConfig({ browser: 'safari' }), /^Error: web\.browser:|web\.browser:/);
     assert.throws(() => parseWebConfig({ baseUrl: 'portal' }), /web\.baseUrl: baseUrl must be a full URL/);
     assert.throws(() => parseWebConfig({ headles: true }), /web: .*headles/);

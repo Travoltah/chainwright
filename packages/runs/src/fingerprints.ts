@@ -3,7 +3,7 @@
  * the ones stored for the same project, flow file, step and action, so the table always holds the latest picture of
  * every element the project's web steps use. Healing (12.3) reads them.
  */
-import type { ElementFingerprint } from '@chainwright/engine';
+import type { ElementFingerprint, Healer } from '@chainwright/engine';
 import type { Db } from '@chainwright/store';
 import { sql } from 'kysely';
 
@@ -52,4 +52,24 @@ export async function saveFingerprints(db: Db, place: FingerprintPlace, fingerpr
     )
     .execute();
   return rows.length;
+}
+
+/** The healer of a project's runs (ADR 0048): it reads the fingerprints its earlier passing runs stored. */
+export class StoredFingerprints implements Healer {
+  constructor(
+    private readonly db: Db,
+    private readonly projectId: string,
+  ) {}
+
+  async fingerprint(place: { file: string; stepId: string; action: number }): Promise<ElementFingerprint | undefined> {
+    const row = await this.db
+      .selectFrom('element_fingerprints')
+      .select('fingerprint')
+      .where('project_id', '=', this.projectId)
+      .where('flow_file', '=', place.file)
+      .where('step_id', '=', place.stepId)
+      .where('action_index', '=', place.action)
+      .executeTakeFirst();
+    return row ? (row.fingerprint as unknown as ElementFingerprint) : undefined;
+  }
 }

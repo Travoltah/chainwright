@@ -19,7 +19,8 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import { fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
+import { rankElements, targetsFor, type HealResult } from '../heal.js';
+import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
 import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepOutput } from './types.js';
 
 export const WebConfigSchema = z.strictObject({
@@ -47,7 +48,15 @@ export const WebConfigSchema = z.strictObject({
   video: z.enum(['off', 'on-failure', 'on']).default('off'),
   /** A Playwright trace of each run's browser session, opened with `npx playwright-core show-trace`. */
   trace: z.enum(['off', 'on-failure', 'on']).default('off'),
+  /**
+   * When an action's element is missing in a run that keeps fingerprints (ADR 0048): `suggest` names the element it
+   * most likely is now, for review, and the step still ends in error; `off` does not look.
+   */
+  heal: z.enum(['off', 'suggest']).default('suggest'),
 });
+
+/** The longest a heal attempt may take; the step then ends as it would have without one. */
+const HEAL_BUDGET_MS = 10_000;
 
 export type WebConfig = z.output<typeof WebConfigSchema>;
 
@@ -239,9 +248,15 @@ export class WebAdapter implements ChannelAdapter {
           const message = e instanceof CheckFailed ? e.message : explain(e, a, a.type === 'goto' ? navigationTimeout : actionTimeout);
           log.push(`✗ ${i + 1}. ${describeAction(a)}: ${message}`);
           const shots = this.config.screenshots === 'off' || ctx.signal.aborted ? [] : await this.screenshot(page, 'At failure');
-          throw new StepError(`Action ${i + 1} (${describeAction(a)}): ${message}`, {
+          const missing = !(e instanceof CheckFailed) && message.startsWith('Could not find ');
+          const healed = missing ? await this.heal(page, a, i, ctx) : {};
+          const hint = healed.result?.candidate
+            ? `. It is probably ${healed.result.candidate.description} now (match ${healed.result.candidate.score}); the proposed fix is kept with this run`
+            : '';
+          throw new StepError(`Action ${i + 1} (${describeAction(a)}): ${message}${hint}`, {
             failed: e instanceof CheckFailed,
-            evidence: [transcript(), ...evidence, ...shots],
+            evidence: [transcript(), ...evidence, ...shots, ...(healed.evidence ?? [])],
+            ...(healed.result ? { heal: healed.result } : {}),
           });
         }
       }
@@ -301,6 +316,80 @@ export class WebAdapter implements ChannelAdapter {
         return;
       case 'expect':
         return this.expect(page, a, timeoutMs);
+    }
+  }
+
+  /**
+   * Looks for the element a missing target most likely means now (ADR 0048): the page's elements are ranked against
+   * the fingerprint from the last passing run, and a clear winner gets a readable target that finds only it. Best
+   * effort: anything that goes wrong, or takes longer than HEAL_BUDGET_MS, gives no result.
+   */
+  private async heal(page: Page, a: WebAction, action: number, ctx: AdapterContext): Promise<{ result?: HealResult; evidence?: Evidence[] }> {
+    if (this.config.heal === 'off' || !ctx.fingerprintFor || ctx.signal.aborted) return {};
+    if (!HEALABLE_ACTIONS.has(a.type) || !('target' in a) || a.target === undefined) return {};
+    const from = a.target;
+    const lookFor = ctx.fingerprintFor;
+    const attempt = async (): Promise<{ result?: HealResult; evidence?: Evidence[] }> => {
+      const fp = await lookFor(action);
+      if (!fp) return {};
+      const elements = await describePage(page, a.type === 'read');
+      const { ranked, winner, reason } = rankElements(fp, elements);
+      const best = ranked.slice(0, 3).map(({ description, score }) => ({ description, score }));
+      if (!winner) return { result: { action, from, best, ...(reason ? { reason } : {}) } };
+      const element = elements[winner.index];
+      if (!element) return {};
+      // Keep the old target's `within` when the new one still resolves inside it.
+      const within = typeof from === 'object' && from.within ? from.within : undefined;
+      const tries = targetsFor(element, element.labelText).flatMap((t) => (within && typeof t === 'object' ? [{ ...t, within }, t] : [t]));
+      let target: (typeof tries)[number] | undefined;
+      for (const t of tries) {
+        if (await findsOnly(locate(page, t), winner.index).catch(() => false)) {
+          target = t;
+          break;
+        }
+      }
+      if (!target) return { result: { action, from, best, reason: `${winner.description} matches, but no readable target finds only it` } };
+      const evidence = this.config.screenshots === 'off' ? [] : await this.outlined(page, winner.index);
+      return {
+        result: { action, from, candidate: { target, description: winner.description, score: winner.score, evidence: winner.evidence }, best },
+        evidence,
+      };
+    };
+    let timer: NodeJS.Timeout | undefined;
+    const budget = new Promise<{ result?: HealResult; evidence?: Evidence[] }>((resolve) => {
+      timer = setTimeout(() => resolve({}), HEAL_BUDGET_MS);
+    });
+    try {
+      return await Promise.race([attempt().catch(() => ({})), budget]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** A screenshot of the page with element `index` of the last heal outlined, for the review of a proposed fix. */
+  private async outlined(page: Page, index: number): Promise<Evidence[]> {
+    const mark = (on: boolean): Promise<void> =>
+      page.evaluate(
+        ({ i, on }) => {
+          const el = (window as unknown as { __cwHeal?: HTMLElement[] }).__cwHeal?.[i];
+          if (!el) return;
+          if (on) {
+            el.dataset.cwOutline = el.style.outline;
+            el.style.outline = '3px solid #e5484d';
+          } else {
+            el.style.outline = el.dataset.cwOutline ?? '';
+            delete el.dataset.cwOutline;
+          }
+        },
+        { i: index, on },
+      );
+    try {
+      await mark(true);
+      return await this.screenshot(page, 'Likely fix outlined');
+    } catch {
+      return [];
+    } finally {
+      await mark(false).catch(() => undefined);
     }
   }
 

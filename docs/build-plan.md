@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.3
-- **Last completed:** 12.2 Fingerprints
+- **Next slice:** 12.3b
+- **Last completed:** 12.3 Healing candidates by rules
 
 ### Waiting on you
 
@@ -461,9 +461,9 @@ an agent says what probably went wrong.
   The API stores the latest per project, flow file, step and action in `element_fingerprints`, with the passing
   step's screenshot. CI's Postgres moves to the `pgvector/pgvector:pg16` image and the migration enables `vector`.
   *Done when:* a passing web run stores one fingerprint per targeted action.
-- [ ] **12.3 Healing candidates by rules.** When an action's element is missing, the engine asks an optional healer;
-  the API's healer ranks the page's elements against the fingerprint by rules and records the best candidate with
-  its score and evidence, and a unique people-style target. `heal: off | suggest` in `web:` and as a run option
+- [x] **12.3 Healing candidates by rules.** When an action's element is missing, the engine asks an optional healer
+  for the stored fingerprint, ranks the page's elements against it by rules and records the best candidate with its
+  score and evidence, and a unique people-style target. `heal: off | suggest` in the environment's `web:` section
   (`suggest` is the default; the step still errors). `expect` and `waitFor` never heal.
   *Done when:* a test page with a renamed button produces the right candidate, and an unrelated page produces none.
 - [ ] **12.3b Embeddings through the gateway.** `POST /v1/embed` and an `embed` route to OpenAI-compatible
@@ -471,7 +471,8 @@ an agent says what probably went wrong.
   candidates when the route exists and stores the fingerprint's embedding.
   *Done when:* with a stand-in embedding provider, a candidate that rules alone miss is found, and without an
   `embed` route the result is the same as 12.3.
-- [ ] **12.3c Healing within a run.** `heal: use` retries the action with the candidate, marks the step healed,
+- [ ] **12.3c Healing within a run.** `heal: use` (in `web:` and as a run option `heal` for the API, CLI and
+  schedules, moved here from 12.3) retries the action with the candidate, marks the step healed,
   and uses the new target for the rest of the run's steps on the old target in that flow file. The run summary,
   JSON report, JUnit and run page show healed steps.
   *Done when:* a run on the renamed-button page passes with one healed step, and the next run fails again.

@@ -81,6 +81,8 @@ export interface StepView {
   assertions: unknown[];
   extracted: Record<string, unknown>;
   evidence: unknown[];
+  /** What healing found when a web action's element was missing (ADR 0048); null when it did not look. */
+  heal: unknown;
 }
 
 /** The browser videos and Playwright traces of one flow run or data row (ADR 0038). */
@@ -125,7 +127,7 @@ export function runView(r: RunRow, slug: string): RunView {
 }
 
 function stepView(s: RunStep): StepView {
-  const outputs = s.outputs as { assertions?: unknown[]; extracted?: Record<string, unknown> };
+  const outputs = s.outputs as { assertions?: unknown[]; extracted?: Record<string, unknown>; heal?: unknown };
   return {
     position: s.position,
     file: s.flow_file,
@@ -144,6 +146,7 @@ function stepView(s: RunStep): StepView {
     assertions: outputs.assertions ?? [],
     extracted: outputs.extracted ?? {},
     evidence: s.evidence,
+    heal: outputs.heal ?? null,
   };
 }
 

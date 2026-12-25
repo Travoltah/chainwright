@@ -16,6 +16,7 @@ Last reviewed: 2026-12-14, in build plan slice 7.3 (see [Review log](#review-log
 | Chainwright API tokens and studio sessions | Hashes in Postgres; an encrypted httpOnly cookie in the browser | They start runs, edit tests and read evidence |
 | AI provider keys | The LLM gateway's settings only | They cost money and carry the organisation's account |
 | Evidence (responses, screenshots, videos, traces) | S3-compatible storage, run rows in Postgres | They can hold personal data from test systems |
+| Element fingerprints (ADR 0048) | `element_fingerprints` in Postgres; heal results in run steps | Page text near the elements tests use, and small pictures of them; masked like results, never a typed value |
 | Test definitions | Flow files in a folder or a linked Git repository | Changing them changes what is checked, and what is sent where |
 | GitHub App key, Jira tokens | Secret files read by the API | They write to repositories and issue trackers |
 

@@ -276,6 +276,28 @@ export const Evidence = z
   })
   .describe('One piece of evidence: a request, response, query, transcript, log, screenshot, browser video or Playwright trace');
 
+const Target = z
+  .union([z.string(), z.record(z.string(), z.unknown())])
+  .describe('A web target as written in flows, such as { role: button, name: Log in }');
+
+export const HealResult = z
+  .strictObject({
+    action: z.number().int().describe("The action's place in the step's actions, counting from 0"),
+    from: Target.describe('The target that found nothing'),
+    candidate: z
+      .strictObject({
+        target: Target.describe('A target that finds only the likely element'),
+        description: z.string(),
+        score: z.number().min(0).max(1),
+        evidence: z.array(z.string()).describe('What matched and what did not'),
+      })
+      .optional()
+      .describe('The element the step most likely means now, when one is a clear winner'),
+    best: z.array(z.strictObject({ description: z.string(), score: z.number() })).describe('The best three elements compared'),
+    reason: z.string().optional().describe('Why there is no candidate'),
+  })
+  .describe('What healing found when a web action could not find its element (ADR 0048)');
+
 export const Step = z
   .strictObject({
     position: z.number().int(),
@@ -295,6 +317,7 @@ export const Step = z
     assertions: z.array(z.unknown()),
     extracted: z.record(z.string(), z.unknown()),
     evidence: z.array(Evidence).describe('Requests, responses, queries, transcripts and screenshots; secret values masked'),
+    heal: HealResult.nullable().describe('What healing found when a web action could not find its element (ADR 0048); null when it did not look'),
   });
 
 export const RunDefect = z.strictObject({

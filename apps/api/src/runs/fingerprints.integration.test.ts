@@ -1,7 +1,8 @@
 /**
  * Element fingerprints (build plan 12.2, ADR 0048): a passing web run through the API stores one fingerprint per
  * targeted action, per project, flow file, step and action, replaced by later runs. Failing steps and checks store
- * none. In both executor modes. Needs Postgres with pgvector (CW_TEST_PG_HOST) and Playwright's Chromium.
+ * none. Healing candidates (12.3): when the button is renamed, the run names it from the stored fingerprint. In both
+ * executor modes. Needs Postgres with pgvector (CW_TEST_PG_HOST) and Playwright's Chromium.
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -13,7 +14,7 @@ import { after, before, describe, it } from 'node:test';
 import { chromiumInstalled } from '@chainwright/engine';
 import { sql } from 'kysely';
 import { pgEnabled, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
-import type { RunView } from './runs.controller.js';
+import type { RunDetail, RunView } from './runs.controller.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
 
@@ -25,7 +26,7 @@ steps:
     actions:
       - goto: /page
       - fill: { target: { label: Your name }, value: Ada Lovelace }
-      - click: { role: button, name: Press }
+      - click: { role: button, name: Log in }
   - id: check
     channel: web
     actions: [{ expect: { target: { text: Clicked }, visible: true } }]
@@ -38,7 +39,7 @@ steps:
     channel: web
     actions:
       - goto: /page
-      - click: { role: button, name: Press }
+      - click: { role: button, name: Log in }
       - expect: { target: { text: Never shown }, visible: true }
     timeout: 4s
 `;
@@ -63,6 +64,7 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
   let server: Server;
   let root: string;
   let heading = 'Welcome';
+  let button = 'Log in';
 
   before(async () => {
     server = createServer((_req, res) => {
@@ -70,7 +72,7 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
       res.end(
         `<!doctype html><title>Page</title><h1>${heading}</h1><p id="state">Waiting</p>` +
           '<form aria-label="Greeting"><label>Your name <input name="who"></label>' +
-          '<button type="button" onclick="document.getElementById(\'state\').textContent=\'Clicked\'">Press</button></form>',
+          `<button type="button" onclick="document.getElementById('state').textContent='Clicked'">${button}</button></form>`,
       );
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -82,7 +84,7 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     await writeFile(join(root, 'flows', 'failing.flow.yaml'), failing);
     api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root });
     await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'prints', name: 'Prints', flowsPath: 'flows' } });
-    await api.call('PUT', '/v1/projects/prints/environments/local', { token: OWNER, body: { web: { baseUrl, screenshots: 'off' } } });
+    await api.call('PUT', '/v1/projects/prints/environments/local', { token: OWNER, body: { web: { baseUrl, screenshots: 'off', actionTimeout: '2s' } } });
   });
 
   after(async () => {
@@ -118,8 +120,8 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     assert.equal(field.fingerprint.role, 'textbox');
     assert.equal(field.fingerprint.name, 'Your name');
     assert.deepEqual(field.fingerprint.attributes, { name: 'who' });
-    assert.equal(button.fingerprint.name, 'Press');
-    assert.deepEqual(button.fingerprint.target, { role: 'button', name: 'Press' });
+    assert.equal(button.fingerprint.name, 'Log in');
+    assert.deepEqual(button.fingerprint.target, { role: 'button', name: 'Log in' });
     assert.deepEqual(button.fingerprint.ancestors, ['form "Greeting"']);
     assert.deepEqual(button.fingerprint.labels, ['Welcome']);
     assert.ok(button.picture?.startsWith('iVBOR'), 'the element picture is kept beside the fingerprint');
@@ -154,5 +156,27 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     rows = await stored();
     assert.deepEqual(rows.map((r) => r.fingerprint.labels), [['Your name', 'Hello again'], ['Hello again']]);
     assert.ok(rows.every((r) => r.embedding === null && r.embedding_model === null), 'a changed element drops its old embedding');
+  });
+
+  it('names the element a renamed button most likely is now, from the stored fingerprint (12.3)', async () => {
+    // Fingerprints of the page as it is now (the last test changed its heading), then the button is renamed.
+    assert.equal((await run('press.flow.yaml')).status, 'passed');
+    button = 'Sign in';
+    let result: RunView;
+    try {
+      result = await run('press.flow.yaml');
+    } finally {
+      button = 'Log in';
+    }
+    assert.equal(result.status, 'failed', 'suggest only proposes the fix');
+    const detail = (await api.call('GET', `/v1/runs/${result.id}`, { token: OWNER })).body as RunDetail;
+    const open = detail.steps.find((s) => s.stepId === 'open');
+    assert.equal(open?.status, 'error');
+    assert.match(open?.message ?? '', /Could not find button "Log in" within 2 s\. It is probably button "Sign in" now \(match 0\.\d+\)/);
+    const heal = open?.heal as { from: unknown; candidate?: { target: unknown; score: number }; best: unknown[] } | null;
+    assert.deepEqual(heal?.from, { role: 'button', name: 'Log in' });
+    assert.deepEqual(heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+    assert.ok((heal?.candidate?.score ?? 0) >= 0.8);
+    assert.equal(detail.steps.find((s) => s.stepId === 'check')?.heal, null, 'steps that did not heal say null');
   });
 });

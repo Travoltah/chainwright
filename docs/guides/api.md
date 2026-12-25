@@ -126,6 +126,8 @@ curl -s $API/v1/runs/$RUN -H "$AUTH" | jq '{status, steps: [.steps[] | {stepId, 
 ```
 
 Each step has its assertions, extracted values and evidence (requests and responses), with secret values masked.
+A web step whose element was missing also has `heal`: the element it most likely is now, if one is a clear winner
+([Web guide](web.md#when-the-page-changes-self-healing)).
 Screenshots of web steps are kept in the evidence service; each has `download.url`, a link that opens the image
 without a token for 15 minutes. Read the run again for a fresh link. When the environment sets `web.video` or
 `web.trace`, the run's `recordings` list the browser videos and Playwright traces of each test (and data row) the

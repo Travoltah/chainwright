@@ -102,7 +102,7 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
     const entry = entries[index] as SuiteEntry;
     const ref: FlowRef = { index, file: entry.file, flowId: entry.flow.id };
     onFlow?.({ type: 'flow:start', index, total: entries.length, entry });
-    const shared = { ...runOptions, adapters, seed };
+    const shared = { ...runOptions, adapters, seed, file: entry.file };
     const result = entry.rows
       ? await runFlowForRows(entry.flow, entry.rows, {
           ...shared,

@@ -24,6 +24,7 @@ import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } fro
 import { runExtract } from './extract.js';
 import { newSeed, ValueGenerator } from './generate.js';
 import { Masker } from './mask.js';
+import type { Healer, HealResult } from './heal.js';
 
 export type StepStatus = 'passed' | 'failed' | 'error' | 'skipped' | 'not_compiled';
 export type RunStatus = 'passed' | 'failed' | 'incomplete';
@@ -43,6 +44,8 @@ export interface StepResult {
   evidence: Evidence[];
   /** Fingerprints of the elements a passed web step used, when the run asked for them (ADR 0048). */
   fingerprints?: ElementFingerprint[];
+  /** What healing found when a web action's element was missing (ADR 0048): the likely element, or why none. */
+  heal?: HealResult;
 }
 
 export interface RunResult {
@@ -91,6 +94,13 @@ export interface RunOptions {
    * it, to heal web steps later; `cw run` does not.
    */
   fingerprints?: boolean;
+  /**
+   * Finds stored fingerprints, so a web action whose element is missing can name the element it most likely moved to
+   * (ADR 0048). Used only with `file`.
+   */
+  healer?: Healer;
+  /** The flow's file, as the healer knows it. `runSuite` sets it from each entry. */
+  file?: string;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -293,6 +303,7 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
     runStartedAt: Date.parse(state.startedAt),
     durable: options.durableRetries === true,
     fingerprints: options.fingerprints === true,
+    ...(options.healer && options.file !== undefined ? { healer: options.healer, file: options.file } : {}),
     memory,
     ...(waiting?.waitUntil && !options.cancelled ? { waitUntil: Date.parse(waiting.waitUntil) } : {}),
   });
@@ -386,6 +397,8 @@ async function runStep(
     runStartedAt: number;
     durable: boolean;
     fingerprints: boolean;
+    healer?: Healer;
+    file?: string;
     memory: Record<string, Record<string, unknown>>;
     /** Continue attempt `previous + 1`'s long wait, which ends at this time. */
     waitUntil?: number;
@@ -419,6 +432,9 @@ async function runStep(
       runStartedAt: progress.runStartedAt,
       durable: progress.durable,
       fingerprints: progress.fingerprints,
+      ...(progress.healer && progress.file !== undefined
+        ? { fingerprintFor: lookupFor(progress.healer, progress.file, step.id) }
+        : {}),
       memory,
       ...(continuing !== undefined ? { waitUntil: continuing } : {}),
     });
@@ -450,7 +466,14 @@ async function attemptStep(
   adapter: NonNullable<ReturnType<AdapterRegistry['get']>>,
   defaultTimeoutMs: number,
   signal: AbortSignal | undefined,
-  run: { runStartedAt: number; durable: boolean; fingerprints: boolean; memory: Record<string, unknown>; waitUntil?: number },
+  run: {
+    runStartedAt: number;
+    durable: boolean;
+    fingerprints: boolean;
+    fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>;
+    memory: Record<string, unknown>;
+    waitUntil?: number;
+  },
 ): Promise<StepResult & { waitAgain?: WaitAgain }> {
   const result = baseResult(step, phase);
 
@@ -481,6 +504,7 @@ async function attemptStep(
         memory: run.memory,
         durable: run.durable,
         ...(run.fingerprints ? { fingerprints: true } : {}),
+        ...(run.fingerprintFor ? { fingerprintFor: run.fingerprintFor } : {}),
         ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
         log: (m) => logs.push(m),
@@ -494,7 +518,8 @@ async function attemptStep(
     const reason = controller.signal.aborted ? controller.signal.reason : e;
     const evidence = [...(e instanceof StepError ? e.evidence : []), ...logEvidence(logs)];
     const status = e instanceof StepError && e.failed && !controller.signal.aborted ? 'failed' : 'error';
-    return { ...result, status, message: errorMessage(reason), evidence };
+    const heal = e instanceof StepError && e.heal && !controller.signal.aborted ? { heal: e.heal } : {};
+    return { ...result, status, message: errorMessage(reason), evidence, ...heal };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
@@ -525,6 +550,11 @@ async function attemptStep(
   }
   // Only a passing step's elements are known to be the right ones, so only they are remembered (ADR 0048).
   return { ...result, status: 'passed', ...(output.fingerprints?.length ? { fingerprints: output.fingerprints } : {}) };
+}
+
+/** A step's fingerprint lookup. A healer that fails gives nothing: healing never changes how a step ends. */
+function lookupFor(healer: Healer, file: string, stepId: string): (action: number) => Promise<ElementFingerprint | undefined> {
+  return (action) => healer.fingerprint({ file, stepId, action }).catch(() => undefined);
 }
 
 /** Ids of flow steps whose values this step reads through ${...} (extract patterns excluded). */

@@ -73,6 +73,20 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   usual message. Only a step that passes keeps them, as `StepResult.fingerprints`; they are masked like the rest of
   the result, except the picture. The control plane stores them with `saveFingerprints` (`packages/runs`), one row
   per project, flow file, step and action in `element_fingerprints`, replaced by later passing runs.
+- **Healing candidates** (ADR 0048, slice 12.3). With a `healer` (it finds a stored fingerprint by flow file, step
+  and action) and the flow's `file` in the options (`runSuite` sets `file` from each entry), the web adapter gets
+  `ctx.fingerprintFor(action)`. When a healable action's element is missing ("Could not find ..."), and `web.heal` is
+  not `off`, it lists the page's visible, enabled elements in one in-page script (up to 500, with an approximate role
+  and accessible name; for `read`, elements with their own text too). `rankElements` (`packages/engine/src/heal.ts`)
+  scores the elements of the same family against the fingerprint by weighted rules: test id, `id` and `name`
+  attributes, name, text, labels, containers, other attributes, place on the page and index. The winner needs at
+  least 0.80 and a lead of 0.10. `targetsFor` lists readable targets for it (role and name, label, test id,
+  placeholder, text, title, alt; the old `within` kept when it still applies), and the first that finds only that
+  element becomes the candidate. The step still ends in `error`. The `StepError` carries a `HealResult` (`action`,
+  `from`, `candidate` with `target`, `description`, `score` and `evidence`, the `best` three, or a `reason`), kept as
+  `StepResult.heal`, with a screenshot "Likely fix outlined". It is best effort, at most 10 seconds, and a healer
+  that fails gives nothing. The control plane's healer is `StoredFingerprints` (`packages/runs`), and the result is
+  stored in `run_steps.outputs.heal`.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.
@@ -429,6 +443,7 @@ interface AdapterContext {
   durable?: boolean;               // orchestrated run: a long wait may throw WaitAgain to continue later
   waitUntil?: number;              // continuing a wait handed back with WaitAgain: its deadline (ms)
   fingerprints?: boolean;          // record ElementFingerprints of the elements web actions use (ADR 0048)
+  fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>; // this step's stored fingerprint, to heal
   env: Record<string, unknown>;
   log(message: string): void;
 }

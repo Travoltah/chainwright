@@ -48,6 +48,7 @@ web:
   screenshots: every-step    # every-step (default), on-failure or off
   video: off                 # off (default), on-failure or on: a video of each run's browser
   trace: off                 # off (default), on-failure or on: a Playwright trace of each run's browser
+  heal: suggest              # suggest (default) or off: name the likely element when one is missing (runs through the API)
 ```
 
 Every setting is optional. Unknown settings are rejected, so typos are caught.
@@ -142,16 +143,43 @@ Regex extraction reads the page's visible text: `extract: { ref: "regex:Ref (\\w
 - Every web step records a **transcript** of its actions with timings, and screenshots: one after the step and
   one at a failure (see `screenshots`). Save them as files with `cw run ... --evidence reports/evidence`.
 
-## What runs remember about elements
+## When the page changes: self-healing
 
 Runs started from the studio, the API, a schedule or a pull request check remember each element a passing web step
 used: its role and name, text, label, a few attributes, where it sits on the page and a small picture of it (an
-**element fingerprint**, [ADR 0048](../adr/0048-self-healing-and-triage.md)). Self-healing (coming next) uses them
-to find a button or field again after the page changes. Only `click`, `fill`, `select`, `check`, `uncheck`, `press`
-and `read` are remembered: `expect` and `waitFor` are what a test checks, so they are never healed. Typed values,
-including secrets, are never part of a fingerprint, and other text is masked like the rest of the run. Each passing
-run replaces the previous fingerprints, which are kept with the project in the control-plane database. `cw run`
-does not record them.
+**element fingerprint**, [ADR 0048](../adr/0048-self-healing-and-triage.md)).
+
+When a later run cannot find that element (say the button "Log in" became "Sign in"), it compares every button,
+link or field on the page with the fingerprint, and names a clear winner in the step's message:
+
+```text
+Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It is probably button "Sign in" now
+(match 0.84); the proposed fix is kept with this run
+```
+
+- Only a clear winner is named: a match of at least 0.80 that is at least 0.10 ahead of the next element. A field
+  never stands in for a button. The proposed target is a readable one, such as `{ role: button, name: Sign in }`,
+  that finds only that element on the page, never CSS.
+- The step still ends in error and the run fails: with `heal: suggest` (the default) nothing is changed, and the flow
+  file stays as it is. The run keeps the proposed fix, what matched (same form, same place, a similar name), the three
+  best matches, and a screenshot with the element outlined. `GET /v1/runs/:runId` returns them as the step's `heal`.
+- Matching uses rules only: names, text, labels, containers, attributes and position. A small rename ("Log in" to
+  "Sign in") in the same form is found; a button whose name changed completely ("Log in" to "Continue") usually is
+  not, unless it keeps its test id, `id` or `name` attribute. `heal: off` in the environment's `web:` section turns
+  this off.
+- The review queue, which turns a proposed fix into a change to the flow file, and `heal: use`, which keeps a run
+  going with the fix, are coming next.
+- A run that kept no fingerprint for the step (`cw run`, or a step that has never passed) does not look.
+
+### What a fingerprint holds
+
+The element's role and accessible name, tag, visible text, a few attributes (`id`, `name`, `type`, `data-testid`,
+`placeholder`, `aria-label`, `title`, `alt`, the path of a link), its field label and the nearest heading, the form,
+table or dialog it is in, where it is on the page, and a small picture. Only `click`, `fill`, `select`, `check`,
+`uncheck`, `press` and `read` are remembered: `expect` and `waitFor` are what a test checks, so they are never
+healed. Typed values, including secrets, are never part of a fingerprint, and other text is masked like the rest of
+the run. Each passing run replaces the previous fingerprints, which are kept with the project in the control-plane
+database. `cw run` does not record them.
 
 ## Videos and traces
 
