@@ -96,6 +96,11 @@ export interface AdapterContext {
    * what its element looked like the last time the step passed.
    */
   fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>;
+  /**
+   * How alike in meaning the fingerprint's name is to each of `names`, from 0 to 1, when the run's healer has an
+   * embedding model (build plan 12.3c); undefined otherwise, and on any error.
+   */
+  similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
   env: Record<string, unknown>;
   log(message: string): void;
 }

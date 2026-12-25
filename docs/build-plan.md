@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.3c
-- **Last completed:** 12.3b Embeddings in the gateway
+- **Next slice:** 12.3d
+- **Last completed:** 12.3c Similarity in healing
 
 ### Waiting on you
 
@@ -472,9 +472,10 @@ an agent says what probably went wrong.
   *Done when:* with a stand-in provider, an embed call returns its vectors with personal data redacted before it is
   sent, counts against the project's budget and is audited; without an `embed:` section the gateway answers
   `embed_not_configured`.
-- [ ] **12.3c Similarity in healing.** The API and the orchestrator (which gains `CW_GATEWAY_URL`) give the healer
-  the gateway's embeddings: it adds cosine similarity for the 20 best candidates by rules (0.6 × rules + 0.4 ×
-  similarity), and stores the fingerprint's embedding with its model.
+- [x] **12.3c Similarity in healing.** The API and the orchestrator (which gains `CW_GATEWAY_URL`) give the healer
+  the gateway's embeddings: for the 20 best candidates by rules, names are also compared by cosine similarity (the
+  better of spelling and meaning; the planned 0.6 × rules + 0.4 × similarity could not lift a renamed button to
+  0.80, see ADR 0048), and the fingerprint's embedding is stored with its model.
   *Done when:* with a stand-in embedding provider, a candidate that rules alone miss is found, and without an
   `embed:` section the result is the same as 12.3.
 - [ ] **12.3d Healing within a run.** `heal: use` (in `web:` and as a run option `heal` for the API, CLI and

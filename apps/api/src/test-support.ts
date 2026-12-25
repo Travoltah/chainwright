@@ -13,6 +13,7 @@ import type { SecretProvider } from '@chainwright/engine';
 import type { Client } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { FolderSecretProvider } from '@chainwright/engine';
+import { GatewayClient } from '@chainwright/llm';
 import { createWorkers, type RunningWorkers } from '@chainwright/orchestrator';
 import { S3ArtifactStore, type ArtifactStore } from '@chainwright/runs';
 import { createApp } from './app.js';
@@ -88,6 +89,8 @@ export async function startTestApi(
     executor?: RunMode;
     /** Evidence storage, shared by the API and (in temporal mode) the workers. */
     artifacts?: ArtifactStore;
+    /** CW_GATEWAY_URL, for example a stand-in gateway's; both executors use it for healing by meaning. */
+    gatewayUrl?: string;
   } = {},
 ): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
@@ -112,6 +115,7 @@ export async function startTestApi(
   if (options.github !== undefined) config.github = options.github;
   if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
+  if (options.gatewayUrl !== undefined) config.gatewayUrl = options.gatewayUrl;
   config.checksPollMs = options.checksPollMs ?? 200;
 
   // Temporal mode: a local Temporal server and orchestrator workers in this process, sharing the database
@@ -127,6 +131,9 @@ export async function startTestApi(
       reposDir: config.reposDir,
       ...(secrets ? { secrets } : {}),
       ...(options.artifacts ? { artifacts: options.artifacts } : {}),
+      ...(options.gatewayUrl !== undefined
+        ? { embedderFor: (project: string) => new GatewayClient({ url: options.gatewayUrl as string, token: process.env['CW_GATEWAY_TOKEN'] ?? '', project, timeoutMs: 8_000 }) }
+        : {}),
     });
     temporal = { env, workers, running: workers.run() };
   }

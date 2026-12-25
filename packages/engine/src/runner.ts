@@ -432,9 +432,7 @@ async function runStep(
       runStartedAt: progress.runStartedAt,
       durable: progress.durable,
       fingerprints: progress.fingerprints,
-      ...(progress.healer && progress.file !== undefined
-        ? { fingerprintFor: lookupFor(progress.healer, progress.file, step.id) }
-        : {}),
+      ...(progress.healer && progress.file !== undefined ? lookupFor(progress.healer, progress.file, step.id) : {}),
       memory,
       ...(continuing !== undefined ? { waitUntil: continuing } : {}),
     });
@@ -471,6 +469,7 @@ async function attemptStep(
     durable: boolean;
     fingerprints: boolean;
     fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>;
+    similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
     memory: Record<string, unknown>;
     waitUntil?: number;
   },
@@ -505,6 +504,7 @@ async function attemptStep(
         durable: run.durable,
         ...(run.fingerprints ? { fingerprints: true } : {}),
         ...(run.fingerprintFor ? { fingerprintFor: run.fingerprintFor } : {}),
+        ...(run.similarityFor ? { similarityFor: run.similarityFor } : {}),
         ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
         log: (m) => logs.push(m),
@@ -552,9 +552,20 @@ async function attemptStep(
   return { ...result, status: 'passed', ...(output.fingerprints?.length ? { fingerprints: output.fingerprints } : {}) };
 }
 
-/** A step's fingerprint lookup. A healer that fails gives nothing: healing never changes how a step ends. */
-function lookupFor(healer: Healer, file: string, stepId: string): (action: number) => Promise<ElementFingerprint | undefined> {
-  return (action) => healer.fingerprint({ file, stepId, action }).catch(() => undefined);
+/** A step's fingerprint and meaning lookups. A healer that fails gives nothing: healing never changes how a step ends. */
+function lookupFor(
+  healer: Healer,
+  file: string,
+  stepId: string,
+): {
+  fingerprintFor: (action: number) => Promise<ElementFingerprint | undefined>;
+  similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
+} {
+  const similar = healer.similarity?.bind(healer);
+  return {
+    fingerprintFor: (action) => healer.fingerprint({ file, stepId, action }).catch(() => undefined),
+    ...(similar ? { similarityFor: (action, fingerprint, names) => similar({ file, stepId, action }, fingerprint, names).catch(() => undefined) } : {}),
+  };
 }
 
 /** Ids of flow steps whose values this step reads through ${...} (extract patterns excluded). */

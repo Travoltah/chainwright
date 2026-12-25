@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ElementFingerprint } from './adapters/types.js';
-import { describeElement, familyOf, MIN_SCORE, rankElements, scoreElement, similarity, targetsFor, type ElementDescription } from './heal.js';
+import { cosine, describeElement, familyOf, MEANING_POOL, meaningPool, MIN_SCORE, rankElements, scoreElement, similarity, targetsFor, type ElementDescription } from './heal.js';
 
 const page = { path: '/login', title: 'Sign in' };
 
@@ -119,5 +119,55 @@ describe('healing by rules', () => {
     assert.equal(describeElement({ role: 'button', name: 'Log in', tag: 'button' }), 'button "Log in"');
     assert.equal(describeElement({ tag: 'td', text: 'Completed' }), 'td "Completed"');
     assert.equal(describeElement({ tag: 'div' }), 'div');
+  });
+});
+
+describe('healing by meaning (build plan 12.3c)', () => {
+  // "Log in" became "Continue": no letters or words in common, so rules alone cannot tell it from "Cancel".
+  const reworded = element({ ...renamed, name: 'Continue', text: 'Continue' });
+  const cancel = element({ ...renamed, name: 'Cancel', text: 'Cancel', attributes: { type: 'submit' }, index: 1, box: { x: 0.2, y: 0.3, width: 0.08, height: 0.04 } });
+  const pageNow = [cancel, reworded];
+
+  it('finds a reworded button that rules alone miss, when its name means the same', () => {
+    const byRules = rankElements(logIn, pageNow);
+    assert.equal(byRules.winner, undefined, JSON.stringify(byRules.ranked));
+    const pool = meaningPool(logIn, pageNow, byRules.ranked);
+    assert.deepEqual([...pool].sort(), [0, 1]);
+    const byMeaning = rankElements(logIn, pageNow, new Map([[1, 0.92], [0, 0.18]]));
+    assert.equal(byMeaning.winner?.description, 'button "Continue"');
+    assert.ok((byMeaning.winner?.score ?? 0) >= MIN_SCORE);
+    assert.ok(byMeaning.winner?.evidence.includes('name "Continue" vs "Log in": 0.92 by meaning'), byMeaning.winner?.evidence.join('; '));
+  });
+
+  it('keeps the spelling score when it is higher, and gives the same result without meanings', () => {
+    const withLow = scoreElement(logIn, renamed, 0, 0.1);
+    assert.deepEqual(withLow, scoreElement(logIn, renamed, 0));
+    assert.deepEqual(rankElements(logIn, [renamed, help], new Map()), rankElements(logIn, [renamed, help]));
+  });
+
+  it('does not let meaning rescue an element whose structure is wrong', () => {
+    const elsewhere = element({ role: 'button', name: 'Continue', tag: 'button', attributes: { type: 'button' }, index: 4 });
+    const ranked = rankElements(logIn, [elsewhere], new Map([[0, 1]]));
+    assert.equal(ranked.winner, undefined);
+    assert.match(ranked.reason ?? '', /^Nothing on the page is close enough/);
+  });
+
+  it('compares only named elements, and at most MEANING_POOL of them', () => {
+    const many = Array.from({ length: 30 }, (_, i) => element({ role: 'button', name: `Button ${i}`, tag: 'button', index: i }));
+    const unnamed = element({ role: 'button', tag: 'button' });
+    const all = [unnamed, ...many];
+    const pool = meaningPool(logIn, all, rankElements(logIn, all).ranked);
+    assert.equal(pool.length, MEANING_POOL);
+    assert.ok(!pool.includes(0), 'the button without a name is not sent');
+    assert.deepEqual(meaningPool({ ...logIn, name: undefined } as unknown as typeof logIn, all, rankElements(logIn, all).ranked), []);
+  });
+
+  it('measures vectors by cosine', () => {
+    assert.equal(cosine([1, 0], [1, 0]), 1);
+    assert.equal(cosine([1, 0], [0, 1]), 0);
+    assert.ok(Math.abs(cosine([1, 1], [1, 0]) - Math.SQRT1_2) < 1e-9);
+    assert.equal(cosine([], []), 0);
+    assert.equal(cosine([0, 0], [1, 0]), 0);
+    assert.equal(cosine([1], [1, 0]), 0);
   });
 });

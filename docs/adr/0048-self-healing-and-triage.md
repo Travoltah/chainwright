@@ -108,6 +108,17 @@ one that reads fingerprints and calls the gateway.
    `{ testId }`, `{ placeholder }`, `{ text }`, `{ title }`/`{ alt }`. Any `within` of the old target is kept when the
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
+*As built (12.3c):* meaning is compared for names, not mixed into the score. For the 20 best elements by rules
+that have an accessible name, the name is embedded (and the fingerprint's name, stored on its row with the model
+name and reused while the fingerprint and the model stay the same), and the name feature becomes the better of the
+spelling score and the cosine similarity. The planned 0.6 × rules + 0.4 × similarity could not find a renamed
+button: the name is nearly half of a plain button's rules score, so a perfect match in meaning still left it below
+0.80. Comparing names by meaning finds "Log in" reworded to "Continue" when the form, labels and attributes still
+agree, and cannot rescue an element in the wrong place. A healer without an embedding model, a gateway without an
+`embed:` section, or a failing embedding call gives the rules result. The API and the orchestrator (new
+`CW_GATEWAY_URL` and `CW_GATEWAY_TOKEN`) call the gateway with the project's slug, and an embedding call gives up
+after 8 seconds, within healing's 10-second budget.
+
 *As built (12.3b):* the embedding model is a separate `embed:` section of the gateway file rather than a route,
 because the dashboard's routes and catalogue are chat models. `POST /v1/embed` answers `embed_not_configured` without
 it.

@@ -19,7 +19,7 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import { rankElements, targetsFor, type HealResult } from '../heal.js';
+import { meaningPool, rankElements, targetsFor, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
 import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepOutput } from './types.js';
 
@@ -333,7 +333,15 @@ export class WebAdapter implements ChannelAdapter {
       const fp = await lookFor(action);
       if (!fp) return {};
       const elements = await describePage(page, a.type === 'read');
-      const { ranked, winner, reason } = rankElements(fp, elements);
+      let { ranked, winner, reason } = rankElements(fp, elements);
+      // With an embedding model, the best elements by rules also have their names compared by meaning (12.3c).
+      const pool = ctx.similarityFor ? meaningPool(fp, elements, ranked) : [];
+      if (ctx.similarityFor && pool.length > 0) {
+        const scores = await ctx.similarityFor(action, fp, pool.map((i) => elements[i]?.name ?? ''));
+        if (scores && scores.length === pool.length) {
+          ({ ranked, winner, reason } = rankElements(fp, elements, new Map(pool.map((i, n) => [i, scores[n] as number]))));
+        }
+      }
       const best = ranked.slice(0, 3).map(({ description, score }) => ({ description, score }));
       if (!winner) return { result: { action, from, best, ...(reason ? { reason } : {}) } };
       const element = elements[winner.index];

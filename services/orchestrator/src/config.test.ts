@@ -14,6 +14,18 @@ describe('orchestrator settings', () => {
     assert.equal(loadConfig(base).reposDir, undefined);
   });
 
+  it('reads the LLM gateway for healing by meaning, and needs its token (build plan 12.3c)', () => {
+    assert.deepEqual(loadConfig({ ...base, CW_GATEWAY_URL: 'http://llm-gateway:8090/', CW_GATEWAY_TOKEN: 'a'.repeat(24) }).gateway, {
+      url: 'http://llm-gateway:8090',
+      token: 'a'.repeat(24),
+    });
+    assert.equal(loadConfig(base).gateway, undefined);
+    assert.throws(
+      () => loadConfig({ ...base, CW_GATEWAY_URL: 'llm-gateway' }),
+      (e: unknown) => e instanceof OrchestratorConfigError && /CW_GATEWAY_URL is "llm-gateway"/.test(e.message) && /CW_GATEWAY_TOKEN is not/.test(e.message),
+    );
+  });
+
   it('lists every problem at once', () => {
     assert.throws(
       () => loadConfig({ CW_WORKER_QUEUES: 'flows,nope' }),

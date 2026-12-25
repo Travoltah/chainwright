@@ -4,7 +4,7 @@ import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { NativeConnection, Worker } from '@temporalio/worker';
 import type { SecretProvider } from '@chainwright/engine';
-import type { ArtifactStore } from '@chainwright/runs';
+import type { ArtifactStore, TextEmbedder } from '@chainwright/runs';
 import type { Db } from '@chainwright/store';
 import { createActivities } from './activities.js';
 import { AdapterPool } from './pool.js';
@@ -25,6 +25,8 @@ export interface WorkersOptions {
   reposDir?: string;
   /** Queues to serve. Default: all of them. */
   queues?: QueueName[];
+  /** The embedding model healing uses for a project, by its slug (the LLM gateway). Without it, rules alone. */
+  embedderFor?: (project: string) => TextEmbedder;
   /** A name for this worker, used in its own queue. Default: host name, process id and random letters. */
   workerId?: string;
 }
@@ -51,6 +53,7 @@ export async function createWorkers(options: WorkersOptions): Promise<RunningWor
     ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     ...(options.flowsRoot !== undefined ? { flowsRoot: options.flowsRoot } : {}),
     ...(options.reposDir !== undefined ? { reposDir: options.reposDir } : {}),
+    ...(options.embedderFor ? { embedderFor: options.embedderFor } : {}),
     ...(workerQueue !== undefined ? { workerQueue } : {}),
   });
 

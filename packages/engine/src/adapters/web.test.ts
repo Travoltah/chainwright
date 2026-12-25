@@ -38,6 +38,8 @@ const signIn = (button: string, extra = ''): string => `<!doctype html><title>Ag
 const PAGES: Record<string, string> = {
   '/sign-in': signIn('Log in'),
   '/sign-in-renamed': signIn('Sign in', '<button type="button">Help</button>'),
+  // "Log in" reworded to "Continue", next to a new "Cancel": rules alone cannot tell which one it became.
+  '/sign-in-reworded': signIn('Cancel</button><button type="submit">Continue'),
   '/settings': `<!doctype html><title>Settings</title><h1>Settings</h1>
     <form aria-label="Profile"><label>Display name <input name="display"></label><button type="button">Delete account</button></form>`,
   '/widgets': `<!doctype html><title>Widgets</title>
@@ -296,6 +298,30 @@ steps:
       assert.match(other?.message ?? '', /Could not find label "Agent ID" within 1 s$/, 'no likely fix is named');
       assert.equal(other?.heal?.candidate, undefined);
       assert.match(other?.heal?.reason ?? '', /^Nothing on the page is close enough to textbox "Agent ID"/);
+
+      // Reworded: rules alone find no candidate; comparing names by meaning (12.3c) finds "Continue".
+      const byRules = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-reworded' }, healer, file: 'sign-in.flow.yaml' });
+      assert.equal(byRules.steps[0]?.heal?.candidate, undefined, JSON.stringify(byRules.steps[0]?.heal));
+      const compared: string[][] = [];
+      const meaning: Healer = {
+        ...healer,
+        similarity: async (place, fp, names) => {
+          assert.deepEqual(place, { file: 'sign-in.flow.yaml', stepId: 'sign_in', action: 2 });
+          assert.equal(fp.name, 'Log in');
+          compared.push([...names]);
+          return names.map((n) => (n === 'Continue' ? 0.9 : 0.2));
+        },
+      };
+      const reworded = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-reworded' }, healer: meaning, file: 'sign-in.flow.yaml' });
+      const found = reworded.steps[0]?.heal;
+      assert.deepEqual(found?.candidate?.target, { role: 'button', name: 'Continue' }, JSON.stringify(found));
+      assert.ok(found?.candidate?.evidence.includes('name "Continue" vs "Log in": 0.9 by meaning'), found?.candidate?.evidence.join('; '));
+      assert.deepEqual(compared.map((names) => [...names].sort()), [['Cancel', 'Continue']]);
+      // A healer without an embedding model (no embed: section) gives the same result as rules alone.
+      const noModel = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-reworded' }, healer: { ...healer, similarity: async () => undefined }, file: 'sign-in.flow.yaml' });
+      assert.deepEqual(noModel.steps[0]?.heal, byRules.steps[0]?.heal);
+      const failing = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-reworded' }, healer: { ...healer, similarity: () => Promise.reject(new Error('gateway down')) }, file: 'sign-in.flow.yaml' });
+      assert.deepEqual(failing.steps[0]?.heal, byRules.steps[0]?.heal, 'a failing embedding call changes nothing');
 
       const off = createDefaultAdapters({ web: parseWebConfig({ baseUrl, actionTimeout: '1s', heal: 'off' }) });
       try {

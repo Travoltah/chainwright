@@ -61,6 +61,7 @@ COPY --from=build /repo/packages/flow-schema/dist packages/flow-schema/dist
 COPY --from=build /repo/packages/engine/dist packages/engine/dist
 COPY --from=build /repo/packages/store/dist packages/store/dist
 COPY --from=build /repo/packages/runs/dist packages/runs/dist
+COPY --from=build /repo/packages/llm/dist packages/llm/dist
 COPY --from=build /repo/services/orchestrator/dist services/orchestrator/dist
 # Checkouts of linked repositories, shared with the API (ADR 0030); owned by node whichever service mounts it first.
 ENV CW_REPOS_DIR=/repos

@@ -183,6 +183,9 @@ services:
       CW_ARTIFACTS_PUBLIC_ENDPOINT: ${CW_ARTIFACTS_PUBLIC_ENDPOINT:-http://127.0.0.1:8333}
       CW_ARTIFACTS_ACCESS_KEY: ${EVIDENCE_ACCESS_KEY}
       CW_ARTIFACTS_SECRET_KEY: ${EVIDENCE_SECRET_KEY}
+      # Healing compares names by meaning through the gateway's embedding model, when it has an embed: section.
+      CW_GATEWAY_URL: http://llm-gateway:8090
+      CW_GATEWAY_TOKEN: ${CW_GATEWAY_TOKEN}
     volumes:
       - ${CW_FLOWS_DIR:-../../examples}:/flows:ro
       - ./secrets:/run/chainwright/secrets:ro

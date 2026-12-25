@@ -1,5 +1,6 @@
 /** The orchestrator worker process: `node dist/main.js` (ADR 0017). */
 import { FolderSecretProvider } from '@chainwright/engine';
+import { GatewayClient } from '@chainwright/llm';
 import { S3ArtifactStore } from '@chainwright/runs';
 import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from '@chainwright/store';
 import { loadConfig, OrchestratorConfigError } from './config.js';
@@ -21,6 +22,9 @@ try {
     if (config.flowsRoot === undefined) console.warn('CW_FLOWS_ROOT is not set, so runs started by schedules end in error.');
     else console.log(`Reading flows for scheduled runs from ${config.flowsRoot}`);
   }
+  const gateway = config.gateway;
+  if (gateway === undefined) console.log('CW_GATEWAY_URL is not set, so healing compares elements by rules alone.');
+  else console.log(`Healing compares names by meaning through the LLM gateway at ${gateway.url}, when it has an embedding model`);
 
   const workers = await createWorkers({
     connection,
@@ -31,6 +35,8 @@ try {
     ...(config.artifacts !== undefined ? { artifacts: new S3ArtifactStore(config.artifacts) } : {}),
     ...(config.flowsRoot !== undefined ? { flowsRoot: config.flowsRoot } : {}),
     ...(config.reposDir !== undefined ? { reposDir: config.reposDir } : {}),
+    // Healing must stay within its budget of a few seconds, so an embedding call gives up sooner than an Author call.
+    ...(gateway !== undefined ? { embedderFor: (project: string) => new GatewayClient({ url: gateway.url, token: gateway.token, project, timeoutMs: 8_000 }) } : {}),
   });
   const served = config.queues.map((q) => QUEUES[q]).join(', ');
   console.log(

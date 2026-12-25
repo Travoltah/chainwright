@@ -176,7 +176,7 @@ chainwright/
 │        ├─ pool.ts           AdapterPool: keeps a run's browser between web steps
 │        ├─ worker.ts         createWorkers() (one per queue + this worker's own), connectToTemporal()
 │        ├─ client.ts         startFlowRun()
-│        ├─ config.ts         CW_TEMPORAL_*, CW_WORKER_QUEUES, CW_DB_*, CW_SECRETS_DIR, CW_FLOWS_ROOT
+│        ├─ config.ts         CW_TEMPORAL_*, CW_WORKER_QUEUES, CW_DB_*, CW_SECRETS_DIR, CW_FLOWS_ROOT, CW_GATEWAY_*
 │        └─ main.ts           Worker process
 ├─ examples/
 │  ├─ flows/                  Example flows (validated in CI)

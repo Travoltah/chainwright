@@ -281,6 +281,11 @@ Embed calls use the same tokens and project header as completions. Personal data
 counts against the project's budget. It shows on the dashboard under the embedding model's name, and is audited
 with the task `heal:embed`. Embed calls are never cached. A self-hosted model keeps page text on your own machines.
 
+Healing sends the accessible names of up to 20 elements per heal (and, once per element, the name the element had
+when its step last passed). The API and the orchestrator call the gateway when they have `CW_GATEWAY_URL` and
+`CW_GATEWAY_TOKEN`, naming the run's project, and give up after 8 seconds. See
+[the web guide](../guides/web.md#when-the-page-changes-self-healing).
+
 ## Dashboard
 
 Open `http://localhost:8090/dashboard` (Compose) and enter the shared `CW_GATEWAY_TOKEN`. The token stays in that

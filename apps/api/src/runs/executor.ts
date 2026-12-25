@@ -2,7 +2,8 @@
  * Runs flows for the API (ADR 0016, decision 8). The in-process executor runs the engine inside the API
  * process; M2 adds a Temporal executor behind the same interface.
  */
-import { Inject, Injectable, Logger, type BeforeApplicationShutdown } from '@nestjs/common';
+import { GatewayClient } from '@chainwright/llm';
+import { Inject, Injectable, Logger, Optional, type BeforeApplicationShutdown } from '@nestjs/common';
 import {
   createDefaultAdapters,
   Masker,
@@ -34,8 +35,9 @@ import {
 } from '@chainwright/runs';
 import { dataSecretNames } from '@chainwright/flow-schema';
 import { sql } from 'kysely';
+import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
-import { DATABASE } from '../injection.js';
+import { API_CONFIG, DATABASE } from '../injection.js';
 import { finishedEvent, queuedEvent, RunEventHub, startedEvent, stepEndEvent, stepStartEvent, type StepPlace } from './events.js';
 
 /** Everything needed to run one stored run. */
@@ -96,6 +98,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     @Inject(SECRET_PROVIDER) private readonly secrets: SecretProvider,
     private readonly hub: RunEventHub,
     @Inject(ARTIFACT_STORE) private readonly artifacts: ArtifactStore | null,
+    @Optional() @Inject(API_CONFIG) private readonly config?: ApiConfig,
   ) {}
 
   start(job: RunJob): Promise<void> {
@@ -115,6 +118,23 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
     if (!controller) return false;
     controller.abort();
     return true;
+  }
+
+  /**
+   * The healer of a project's runs. With CW_GATEWAY_URL set, names are also compared by meaning through the
+   * gateway's embedding model, when it has one (build plan 12.3c); the gateway's budgets and audit log see the
+   * project by its slug. An embedding call gives up after 8 seconds, within healing's own budget.
+   */
+  private async healerFor(projectId: string): Promise<StoredFingerprints> {
+    const url = this.config?.gatewayUrl;
+    if (!url) return new StoredFingerprints(this.db, projectId);
+    const project = await this.db.selectFrom('projects').select('slug').where('id', '=', projectId).executeTakeFirst();
+    const token = process.env['CW_GATEWAY_TOKEN'];
+    return new StoredFingerprints(
+      this.db,
+      projectId,
+      new GatewayClient({ url, ...(token ? { token } : {}), ...(project ? { project: project.slug } : {}), timeoutMs: 8_000 }),
+    );
   }
 
   /** Lets running flows finish and store their results before the database pool closes. */
@@ -235,7 +255,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
         fingerprints: true,
         // A web action whose element is missing names the element it most likely is now (web.heal, ADR 0048).
-        healer: new StoredFingerprints(this.db, job.projectId),
+        healer: await this.healerFor(job.projectId),
         // Pool rows are leased in Postgres, so other runs, API instances and workers never get the same row.
         leaser: new PostgresPoolLeaser(this.db, { projectId: job.projectId, runId: job.runId }),
         onFlow: (e) => {

@@ -39,7 +39,15 @@ export interface HealResult {
 export interface Healer {
   /** The fingerprint of an action's element from the last run in which its step passed, if any. */
   fingerprint(place: { file: string; stepId: string; action: number }): Promise<ElementFingerprint | undefined>;
+  /**
+   * How alike in meaning, from 0 to 1, the fingerprint's name is to each of `names` (build plan 12.3c), when the
+   * healer has an embedding model; undefined when it has none. One number per name, in order.
+   */
+  similarity?(place: { file: string; stepId: string; action: number }, fingerprint: ElementFingerprint, names: readonly string[]): Promise<number[] | undefined>;
 }
+
+/** How many of the best elements by rules also have their names compared by meaning, when a model is set up. */
+export const MEANING_POOL = 20;
 
 /** A candidate needs at least this score, */
 export const MIN_SCORE = 0.8;
@@ -122,7 +130,7 @@ const OTHER_ATTRIBUTES = ['type', 'placeholder', 'aria-label', 'title', 'alt', '
  * Scores one element against the fingerprint. Each feature the fingerprint has adds its weight; the score is the
  * weighted share that matched, so a fingerprint without a test id is not marked down for it.
  */
-export function scoreElement(fp: ElementFingerprint, e: ElementDescription, index: number): ScoredElement {
+export function scoreElement(fp: ElementFingerprint, e: ElementDescription, index: number, meaning?: number): ScoredElement {
   const parts: { weight: number; value: number; note: string }[] = [];
   const add = (weight: number, value: number, note: string): void => {
     parts.push({ weight, value, note });
@@ -138,8 +146,13 @@ export function scoreElement(fp: ElementFingerprint, e: ElementDescription, inde
     add(weight, got === want ? 1 : 0, got === want ? `same ${label} ${quote(want)}` : `${label} ${quote(want)} is ${got === undefined ? 'gone' : quote(got)}`);
   }
   if (fp.name) {
-    const s = similarity(fp.name, e.name);
-    add(0.3, s, s === 1 ? `same name ${quote(fp.name)}` : `name ${quote(e.name ?? '')} vs ${quote(fp.name)}: ${round(s)}`);
+    // Names are compared by spelling and shared words, and by meaning when an embedding model is set up (12.3c):
+    // "Send money" and "Submit" share no letters worth counting, but mean the same on a payment form.
+    const bySpelling = similarity(fp.name, e.name);
+    const byMeaning = e.name ? Math.min(1, Math.max(0, meaning ?? 0)) : 0;
+    const s = Math.max(bySpelling, byMeaning);
+    const how = byMeaning > bySpelling ? ' by meaning' : '';
+    add(0.3, s, s === 1 && !how ? `same name ${quote(fp.name)}` : `name ${quote(e.name ?? '')} vs ${quote(fp.name)}: ${round(s)}${how}`);
   }
   if (fp.text && fp.text !== fp.name) {
     const s = similarity(fp.text, e.text);
@@ -174,16 +187,49 @@ export function scoreElement(fp: ElementFingerprint, e: ElementDescription, inde
 }
 
 /**
+ * The elements whose names are worth comparing by meaning: the MEANING_POOL best by rules that have a name, as
+ * indexes into the page. Empty when the fingerprint has no name to compare.
+ */
+export function meaningPool(fp: ElementFingerprint, page: readonly ElementDescription[], ranked: readonly ScoredElement[]): number[] {
+  if (!fp.name) return [];
+  return ranked
+    .filter((r) => page[r.index]?.name)
+    .slice(0, MEANING_POOL)
+    .map((r) => r.index);
+}
+
+/** Cosine similarity of two vectors of the same length, from -1 to 1; 0 when either is empty or all zeros. */
+export function cosine(a: readonly number[], b: readonly number[]): number {
+  if (a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as number;
+    const y = b[i] as number;
+    dot += x * y;
+    na += x * x;
+    nb += y * y;
+  }
+  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
+}
+
+/**
  * Ranks the page's elements against the fingerprint. Elements of another family (a field for a button) are left
- * out, except for `read`, which may read any element. Returns the scored elements, best first, and the winner when
+ * out, except for `read`, which may read any element. `meanings` holds, by page index, how alike in meaning an
+ * element's name is to the fingerprint's (see meaningPool). Returns the scored elements, best first, and the winner when
  * it is clear: at least MIN_SCORE and MIN_MARGIN ahead of the next.
  */
-export function rankElements(fp: ElementFingerprint, page: readonly ElementDescription[]): { ranked: ScoredElement[]; winner?: ScoredElement; reason?: string } {
+export function rankElements(
+  fp: ElementFingerprint,
+  page: readonly ElementDescription[],
+  meanings?: ReadonlyMap<number, number>,
+): { ranked: ScoredElement[]; winner?: ScoredElement; reason?: string } {
   const family = familyOf(fp);
   const ranked = page
     .map((e, i) => ({ e, i }))
     .filter(({ e }) => fp.type === 'read' || familyOf(e) === family)
-    .map(({ e, i }) => scoreElement(fp, e, i))
+    .map(({ e, i }) => scoreElement(fp, e, i, meanings?.get(i)))
     .sort((a, b) => b.score - a.score || a.index - b.index);
   const [first, second] = ranked;
   if (!first) return { ranked, reason: `Nothing on the page is like ${describeElement(fp)}` };

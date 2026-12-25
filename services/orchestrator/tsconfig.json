@@ -19,6 +19,9 @@
     },
     {
       "path": "../../packages/runs"
+    },
+    {
+      "path": "../../packages/llm"
     }
   ]
 }

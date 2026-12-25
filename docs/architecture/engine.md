@@ -87,6 +87,14 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   `StepResult.heal`, with a screenshot "Likely fix outlined". It is best effort, at most 10 seconds, and a healer
   that fails gives nothing. The control plane's healer is `StoredFingerprints` (`packages/runs`), and the result is
   stored in `run_steps.outputs.heal`.
+- **Healing by meaning** (slice 12.3c). A healer may also have `similarity(place, fingerprint, names)`, which says
+  how alike in meaning, from 0 to 1, the fingerprint's name is to each name; the web adapter gets it as
+  `ctx.similarityFor`. After ranking by rules, `meaningPool` picks the 20 best elements that have a name, and
+  `rankElements` ranks again with those numbers: an element's name feature is the better of its spelling score and
+  its meaning. A healer that returns nothing or fails leaves the rules result. `StoredFingerprints` does it with a
+  `TextEmbedder` (the LLM gateway's `POST /v1/embed`): it embeds the page's names, plus the fingerprint's name the
+  first time, stores that vector and its model on the fingerprint's row, and stops asking for the rest of the run
+  when the gateway has no embedding model.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.
@@ -228,6 +236,7 @@ built in milestone M2. The engine's part is the step API above; everything else 
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME`, `CW_DB_USER`, `CW_DB_PASSWORD` | The control-plane Postgres, as for the API. The worker applies pending migrations at start, like the API |
 | `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |
 | `CW_FLOWS_ROOT` | The flows folder the API reads (`/flows` in Compose). Workers serving `flows` read it when a schedule fires; without it, scheduled runs end in `error` with a message saying to set it |
+| `CW_GATEWAY_URL`, `CW_GATEWAY_TOKEN` | Optional. The LLM gateway (`http://llm-gateway:8090` in Compose) and its token. Healing compares names by meaning through its embedding model, when it has an `embed:` section; without them, rules alone. A URL without a token stops the worker with a message saying to set it |
 
 ## One step, in detail
 
@@ -444,6 +453,7 @@ interface AdapterContext {
   waitUntil?: number;              // continuing a wait handed back with WaitAgain: its deadline (ms)
   fingerprints?: boolean;          // record ElementFingerprints of the elements web actions use (ADR 0048)
   fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>; // this step's stored fingerprint, to heal
+  similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>; // names compared by meaning (12.3c)
   env: Record<string, unknown>;
   log(message: string): void;
 }

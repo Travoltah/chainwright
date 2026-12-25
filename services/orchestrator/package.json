@@ -16,6 +16,7 @@
   "dependencies": {
     "@chainwright/engine": "0.1.0",
     "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/llm": "0.1.0",
     "@chainwright/runs": "0.1.0",
     "@chainwright/store": "0.1.0",
     "@temporalio/activity": "1.26.0",

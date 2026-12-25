@@ -18,6 +18,11 @@ export interface OrchestratorConfig {
   flowsRoot?: string;
   /** The repositories folder (CW_REPOS_DIR), the same one the API syncs linked repositories into (ADR 0030). */
   reposDir?: string;
+  /**
+   * The LLM gateway (CW_GATEWAY_URL and CW_GATEWAY_TOKEN). Healing compares names by meaning through its embedding
+   * model when it has one (build plan 12.3c); without it, healing uses rules alone.
+   */
+  gateway?: { url: string; token: string };
 }
 
 /** Thrown when settings are missing or invalid; lists every problem at once. */
@@ -53,6 +58,12 @@ export function loadConfig(env: Env): OrchestratorConfig {
   if (password === undefined || password === '') problems.push("CW_DB_PASSWORD is not set. Set it to that user's password.");
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);
+  const gatewayUrl = read(env, 'CW_GATEWAY_URL');
+  const gatewayToken = read(env, 'CW_GATEWAY_TOKEN');
+  if (gatewayUrl !== undefined) {
+    if (!/^https?:\/\/[^\s/]+/.test(gatewayUrl)) problems.push(`CW_GATEWAY_URL is "${gatewayUrl}"; set it to the LLM gateway's address, such as http://llm-gateway:8090.`);
+    if (gatewayToken === undefined) problems.push('CW_GATEWAY_URL is set, but CW_GATEWAY_TOKEN is not. Set it to the gateway token, so healing can use its embedding model.');
+  }
   if (problems.length > 0) throw new OrchestratorConfigError(problems);
 
   const config: OrchestratorConfig = {
@@ -74,5 +85,6 @@ export function loadConfig(env: Env): OrchestratorConfig {
   if (flowsRoot !== undefined) config.flowsRoot = resolve(flowsRoot);
   const reposDir = read(env, 'CW_REPOS_DIR');
   if (reposDir !== undefined) config.reposDir = resolve(reposDir);
+  if (gatewayUrl !== undefined && gatewayToken !== undefined) config.gateway = { url: gatewayUrl.replace(/\/+$/, ''), token: gatewayToken };
   return config;
 }

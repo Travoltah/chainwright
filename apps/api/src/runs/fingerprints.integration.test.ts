@@ -1,7 +1,8 @@
 /**
  * Element fingerprints (build plan 12.2, ADR 0048): a passing web run through the API stores one fingerprint per
  * targeted action, per project, flow file, step and action, replaced by later runs. Failing steps and checks store
- * none. Healing candidates (12.3): when the button is renamed, the run names it from the stored fingerprint. In both
+ * none. Healing candidates (12.3): when the button is renamed, the run names it from the stored fingerprint. Healing
+ * by meaning (12.3c): through a stand-in gateway, a reworded button that rules alone miss is found. In both
  * executor modes. Needs Postgres with pgvector (CW_TEST_PG_HOST) and Playwright's Chromium.
  */
 import assert from 'node:assert/strict';
@@ -17,6 +18,11 @@ import { pgEnabled, RUN_MODES, startTestApi, type TestApi } from '../test-suppor
 import type { RunDetail, RunView } from './runs.controller.js';
 
 const OWNER = 'bootstrap-for-tests-only-0123456789abcdef';
+const GATEWAY_TOKEN = 'gateway-token-for-tests-only-0123';
+process.env['CW_GATEWAY_TOKEN'] = GATEWAY_TOKEN;
+
+/** The stand-in embedding model: "Log in" and "Continue" mean the same, everything else means something else. */
+const MEANINGS: Record<string, number[]> = { 'Log in': [1, 0, 0], Continue: [0.96, 0.28, 0], Cancel: [0, 1, 0] };
 
 const passing = `flow: Press the button
 id: test.fingerprints
@@ -65,24 +71,48 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
   let root: string;
   let heading = 'Welcome';
   let button = 'Log in';
+  let extra = '';
+  let gateway: Server;
+  /** Whether the stand-in gateway has an embedding model (an embed: section). */
+  let embedOn = false;
+  const embedCalls: { project: string | undefined; inputs: string[] }[] = [];
 
   before(async () => {
     server = createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(
         `<!doctype html><title>Page</title><h1>${heading}</h1><p id="state">Waiting</p>` +
-          '<form aria-label="Greeting"><label>Your name <input name="who"></label>' +
+          `<form aria-label="Greeting"><label>Your name <input name="who"></label>${extra}` +
           `<button type="button" onclick="document.getElementById('state').textContent='Clicked'">${button}</button></form>`,
       );
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    // A stand-in LLM gateway with POST /v1/embed, the way the real one answers (12.3b).
+    gateway = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c: Buffer) => (body += c.toString()));
+      req.on('end', () => {
+        const answer = (status: number, value: unknown): void => {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(value));
+        };
+        if (req.url !== '/v1/embed' || req.headers.authorization !== `Bearer ${GATEWAY_TOKEN}`) return answer(401, { error: { code: 'auth', message: 'no' } });
+        if (!embedOn) return answer(404, { error: { code: 'embed_not_configured', message: 'This gateway has no embedding model.' } });
+        const { task, inputs } = JSON.parse(body) as { task: string; inputs: string[] };
+        assert.equal(task, 'heal');
+        embedCalls.push({ project: req.headers['x-chainwright-project'] as string | undefined, inputs });
+        answer(200, { vectors: inputs.map((i) => MEANINGS[i] ?? [0, 0, 1]), provider: 'stand-in', model: 'stand-in-embed', usage: { inputTokens: inputs.length } });
+      });
+    });
+    await new Promise<void>((r) => gateway.listen(0, '127.0.0.1', r));
+    const gatewayUrl = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`;
 
     root = await mkdtemp(join(tmpdir(), 'cw-api-fingerprints-'));
     await mkdir(join(root, 'flows'));
     await writeFile(join(root, 'flows', 'press.flow.yaml'), passing);
     await writeFile(join(root, 'flows', 'failing.flow.yaml'), failing);
-    api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root });
+    api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root, gatewayUrl });
     await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'prints', name: 'Prints', flowsPath: 'flows' } });
     await api.call('PUT', '/v1/projects/prints/environments/local', { token: OWNER, body: { web: { baseUrl, screenshots: 'off', actionTimeout: '2s' } } });
   });
@@ -91,6 +121,8 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     await api?.close();
     server?.closeAllConnections();
     await new Promise((r) => server?.close(r));
+    gateway?.closeAllConnections();
+    await new Promise((r) => gateway?.close(r));
     if (root) await rm(root, { recursive: true, force: true });
   });
 
@@ -178,5 +210,53 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     assert.deepEqual(heal?.candidate?.target, { role: 'button', name: 'Sign in' });
     assert.ok((heal?.candidate?.score ?? 0) >= 0.8);
     assert.equal(detail.steps.find((s) => s.stepId === 'check')?.heal, null, 'steps that did not heal say null');
+  });
+
+  it('finds a reworded button that rules alone miss by comparing names through the gateway (12.3c)', async () => {
+    assert.equal((await run('press.flow.yaml')).status, 'passed');
+    const reworded = async (): Promise<RunDetail['steps'][number] | undefined> => {
+      extra = '<button type="button">Cancel</button>';
+      button = 'Continue';
+      try {
+        const result = await run('press.flow.yaml');
+        assert.equal(result.status, 'failed');
+        return ((await api.call('GET', `/v1/runs/${result.id}`, { token: OWNER })).body as RunDetail).steps.find((s) => s.stepId === 'open');
+      } finally {
+        extra = '';
+        button = 'Log in';
+      }
+    };
+    type Heal = { candidate?: { target: unknown; evidence: string[] }; reason?: string } | null;
+
+    // Without an embedding model (no embed: section), rules alone: no candidate, as in 12.3.
+    const byRules = await reworded();
+    assert.equal((byRules?.heal as Heal)?.candidate, undefined, JSON.stringify(byRules?.heal));
+    assert.equal(embedCalls.length, 0);
+
+    embedOn = true;
+    const first = await reworded();
+    assert.match(first?.message ?? '', /It is probably button "Continue" now \(match 0\.\d+\)/);
+    const heal = first?.heal as Heal;
+    assert.deepEqual(heal?.candidate?.target, { role: 'button', name: 'Continue' });
+    assert.ok(heal?.candidate?.evidence.some((e) => /^name "Continue" vs "Log in": 0\.96 by meaning$/.test(e)), heal?.candidate?.evidence.join('; '));
+    assert.equal(embedCalls.length, 1);
+    assert.equal(embedCalls[0]?.project, 'prints', 'the gateway sees the project, for its budgets and audit log');
+    assert.deepEqual([...(embedCalls[0]?.inputs ?? [])].sort(), ['Cancel', 'Continue', 'Log in']);
+    const row = (await stored()).find((r) => r.step_id === 'open' && r.action_index === 2);
+    assert.equal(row?.embedding, '[1,0,0]', "the fingerprint's vector is stored");
+    assert.equal(row?.embedding_model, 'stand-in-embed');
+
+    // The next heal of the same element embeds only the page's names.
+    await reworded();
+    assert.equal(embedCalls.length, 2);
+    assert.deepEqual([...(embedCalls[1]?.inputs ?? [])].sort(), ['Cancel', 'Continue']);
+
+    // A vector from another model cannot be compared with this one's, so it is made again.
+    await api.db.updateTable('element_fingerprints').set({ embedding_model: 'older-model' }).where('step_id', '=', 'open').where('action_index', '=', 2).execute();
+    const again = await reworded();
+    assert.deepEqual((again?.heal as Heal)?.candidate?.target, { role: 'button', name: 'Continue' });
+    assert.deepEqual(embedCalls.slice(2).map((c) => [...c.inputs].sort()), [['Cancel', 'Continue'], ['Log in']]);
+    assert.equal((await stored()).find((r) => r.step_id === 'open' && r.action_index === 2)?.embedding_model, 'stand-in-embed');
+    embedOn = false;
   });
 });

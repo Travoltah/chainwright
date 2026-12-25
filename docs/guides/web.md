@@ -163,10 +163,14 @@ Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It
 - The step still ends in error and the run fails: with `heal: suggest` (the default) nothing is changed, and the flow
   file stays as it is. The run keeps the proposed fix, what matched (same form, same place, a similar name), the three
   best matches, and a screenshot with the element outlined. `GET /v1/runs/:runId` returns them as the step's `heal`.
-- Matching uses rules only: names, text, labels, containers, attributes and position. A small rename ("Log in" to
-  "Sign in") in the same form is found; a button whose name changed completely ("Log in" to "Continue") usually is
-  not, unless it keeps its test id, `id` or `name` attribute. `heal: off` in the environment's `web:` section turns
-  this off.
+- Matching uses rules: names, text, labels, containers, attributes and position. A small rename ("Log in" to
+  "Sign in") in the same form is found. A button whose name changed completely ("Log in" to "Continue") is found
+  only if it keeps its test id, `id` or `name` attribute, or if the LLM gateway has an embedding model: then the
+  names of the 20 best matches are also compared by meaning, so "Continue" in the same form counts as a close name.
+  Meaning never rescues an element in another form or of another kind. To turn it on, add an `embed:` section to
+  the gateway file ([Embeddings](../operations/llm-gateway.md#embeddings)) and give the API and the orchestrator
+  `CW_GATEWAY_URL` and `CW_GATEWAY_TOKEN` (Compose does). The names go through the gateway's redaction, budgets and
+  audit log. `heal: off` in the environment's `web:` section turns healing off.
 - The review queue, which turns a proposed fix into a change to the flow file, and `heal: use`, which keeps a run
   going with the fix, are coming next.
 - A run that kept no fingerprint for the step (`cw run`, or a step that has never passed) does not look.

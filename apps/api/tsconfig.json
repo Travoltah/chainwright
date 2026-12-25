@@ -36,6 +36,9 @@
     },
     {
       "path": "../../connectors/github"
+    },
+    {
+      "path": "../../packages/llm"
     }
   ]
 }

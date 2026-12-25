@@ -32,6 +32,7 @@ import {
   renewLease,
   saveFingerprints,
   StoredFingerprints,
+  type TextEmbedder,
   stepRow,
   storeEvidence,
   type ArtifactStore,
@@ -56,6 +57,8 @@ export interface ActivityDeps {
   flowsRoot?: string;
   /** Checkouts of linked repositories (CW_REPOS_DIR), the same folder the API syncs into (ADR 0030). */
   reposDir?: string;
+  /** The embedding model healing uses for a project, by its slug (build plan 12.3c). Without it, rules alone. */
+  embedderFor?: (project: string) => TextEmbedder;
 }
 
 /** Used when CW_SECRETS_DIR is not set: no secret values, and a message saying how to add them. */
@@ -82,6 +85,7 @@ function invalidState(message: string): ApplicationFailure {
 interface LoadedFlowRun {
   runId: string;
   projectId: string;
+  projectSlug: string;
   flow: Flow;
   state: RunState;
   environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
@@ -97,7 +101,9 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
   const row = await db
     .selectFrom('run_flows')
     .innerJoin('runs', 'runs.id', 'run_flows.run_id')
+    .innerJoin('projects', 'projects.id', 'runs.project_id')
     .select([
+      'projects.slug as project_slug',
       'run_flows.run_id',
       'run_flows.flow',
       'run_flows.state',
@@ -116,6 +122,7 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
   return {
     runId: row.run_id,
     projectId: row.project_id,
+    projectSlug: row.project_slug,
     flow: row.flow as unknown as Flow,
     state: row.state as unknown as RunState,
     environment: (row.environment_config ?? {}) as LoadedFlowRun['environment'],
@@ -275,7 +282,8 @@ export function createActivities(deps: ActivityDeps): Activities {
             // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
             fingerprints: true,
             // A web action whose element is missing names the element it most likely is now (web.heal, ADR 0048).
-            healer: new StoredFingerprints(db, loaded.projectId),
+            // With the gateway's embedding model, names are compared by meaning too (build plan 12.3c).
+            healer: new StoredFingerprints(db, loaded.projectId, deps.embedderFor?.(loaded.projectSlug)),
             file: loaded.file,
           });
           if (next === null) throw invalidState(`Flow run ${input.runFlowId} has no step left to run.`);
