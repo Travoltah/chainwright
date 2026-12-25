@@ -108,6 +108,10 @@ one that reads fingerprints and calls the gateway.
    `{ testId }`, `{ placeholder }`, `{ text }`, `{ title }`/`{ alt }`. Any `within` of the old target is kept when the
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
+*As built (12.3e):* schedules store `heal` in their selection, so every run they start has it; the MCP server's
+`start_run` takes it and reports healed steps; the studio's run form has **If an element is missing**, and the run
+page marks healed steps and counts them. The CLI has no `--heal`.
+
 *As built (12.3d):* the run option is `heal` on `POST /v1/projects/:project/runs`, stored in the run's selection
 and read by both executors. Healed targets live in the web adapter's run memory, which is per flow run: later steps
 and retries reuse them, while each data row heals on its own (the same result, found again). A healed or carried

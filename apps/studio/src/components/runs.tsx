@@ -8,7 +8,10 @@ import { count } from '../lib/format';
 import { channelName } from '../lib/flows';
 import {
   applyEvent,
+  describeHeal,
   describeParallelFlows,
+  HEAL_CHOICES,
+  healedLine,
   describeSelection,
   firstToShow,
   formatDuration,
@@ -88,6 +91,16 @@ export function RunForm({ project, environments, paths = [], tags = [], label, b
           </label>
         </>
       ) : null}
+      <label htmlFor="run-heal" className="fieldlbl">
+        If an element is missing
+      </label>
+      <select id="run-heal" name="heal" defaultValue="" title="What the run does when a button, link or field it uses has changed on the page.">
+        {HEAL_CHOICES.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
       <Submit busy="Starting…">{label}</Submit>
       {envError ? <span className="err">{envError}</span> : null}
       {pflowsError ? <span className="err">{pflowsError}</span> : null}
@@ -196,6 +209,11 @@ function StepDetail({ step, recordings }: { step: RunStep; recordings: Evidence[
       {step.message ? (
         <p className={step.status === 'passed' ? 'notice' : 'problem'} role={step.status === 'passed' ? undefined : 'alert'}>
           {step.message}
+        </p>
+      ) : null}
+      {healedLine(step) ? (
+        <p className="notice" data-testid="healed">
+          <strong>Healed.</strong> {healedLine(step)} The flow file is unchanged; the next run uses its target again until the fix is made.
         </p>
       ) : null}
       {step.assertions.length > 0 ? (
@@ -369,6 +387,11 @@ export function RunView({ start, project, canCancel, canRerun = false }: { start
                             </span>
                             <span className={`ch ${s.channel}`}>{channelName(s.channel)}</span>
                             <span className="t">{s.label ?? s.stepId}</span>
+                            {s.status === 'passed' && s.heal?.used ? (
+                              <span className="pill warn" title={healedLine(s)}>
+                                Healed
+                              </span>
+                            ) : null}
                             <span className="d">{s.status === 'running' ? '…' : formatDuration(s.durationMs)}</span>
                           </button>
                         </li>
@@ -398,6 +421,7 @@ export function RunView({ start, project, canCancel, canRerun = false }: { start
             <dt>Steps</dt>
             <dd>
               {counts.passed} passed{counts.failed ? `, ${counts.failed} failed` : ''}
+              {counts.healed ? ` (${counts.healed} healed)` : ''}
               {counts.skipped ? `, ${counts.skipped} skipped` : ''}
               {counts.running ? `, ${counts.running} running` : ''}
             </dd>
@@ -410,6 +434,7 @@ export function RunView({ start, project, canCancel, canRerun = false }: { start
             <dt>Tests</dt>
             <dd className="wrap-any">{describeSelection(run.selection)}</dd>
             {describeParallelFlows(run.selection) ? <dd className="hint">{describeParallelFlows(run.selection)}</dd> : null}
+            {describeHeal(run.selection) ? <dd className="hint">{describeHeal(run.selection)}</dd> : null}
           </div>
           <div>
             <dt>Started by</dt>

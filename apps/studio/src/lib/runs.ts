@@ -44,10 +44,31 @@ export interface RunStep {
   assertions: Assertion[];
   extracted: Record<string, unknown>;
   evidence: Evidence[];
+  /** What healing found or used when a web element was missing (ADR 0048); null or missing when it did not look. */
+  heal?: StepHeal | null;
 }
 
+/** A web target as the API returns it: a CSS string or one of the people-style forms. */
+export type WebTarget = string | Record<string, unknown>;
+
+export interface StepHeal {
+  action: number;
+  from: WebTarget;
+  candidate?: { target: WebTarget; description: string; score: number; evidence: string[] };
+  best: { description: string; score: number }[];
+  reason?: string;
+  /** heal: use. The step went on with the candidate. */
+  used?: boolean;
+  /** heal: use. An earlier step of the flow run found it. */
+  carried?: boolean;
+}
+
+/** What a run does when a web element is missing (ADR 0048). */
+export const HEAL_MODES = ['off', 'suggest', 'use'] as const;
+export type HealMode = (typeof HEAL_MODES)[number];
+
 export interface RunSummary {
-  steps?: { total: number; passed: number; failed: number; error: number; skipped: number; notCompiled: number };
+  steps?: { total: number; passed: number; failed: number; error: number; skipped: number; notCompiled: number; healed?: number };
   flows?: { file: string; flowId: string; flowName: string; status: string; durationMs: number }[];
   problems?: { file: string; message: string }[];
   notRun?: { file: string; reason?: string }[];
@@ -68,6 +89,8 @@ export interface Run {
     parallelFlows?: number | null;
     /** The seed of the run's generated values (ADR 0047); runs from before 11.2 have none. */
     seed?: string | null;
+    /** The run option heal (ADR 0048), when the run was started with one. */
+    heal?: HealMode | null;
   };
   trigger: string;
   scheduleId: string | null;
@@ -266,7 +289,7 @@ export function mergeRun(server: RunDetail, live: RunDetail): RunDetail {
 }
 
 /** Counts for the summary: from the finished summary, else from the steps so far. */
-export function stepCounts(run: RunDetail): { total: number; passed: number; failed: number; skipped: number; running: number } {
+export function stepCounts(run: RunDetail): { total: number; passed: number; failed: number; skipped: number; running: number; healed: number } {
   const steps = run.steps;
   return {
     total: run.summary?.steps?.total ?? steps.length,
@@ -274,6 +297,7 @@ export function stepCounts(run: RunDetail): { total: number; passed: number; fai
     failed: steps.filter((s) => s.status === 'failed' || s.status === 'error').length,
     skipped: steps.filter((s) => s.status === 'skipped' || s.status === 'not_compiled').length,
     running: steps.filter((s) => s.status === 'running').length,
+    healed: steps.filter((s) => s.status === 'passed' && s.heal?.used).length,
   };
 }
 
@@ -430,8 +454,49 @@ export function describeParallelFlows(sel: Pick<Run['selection'], 'parallelFlows
   return n > 1 ? `Up to ${n} tests at the same time` : undefined;
 }
 
+/** A web target in words, the way step messages name it: `button "Sign in"`, `label "Agent ID"`, `css "#go"`. */
+export function targetWords(t: WebTarget): string {
+  if (typeof t === 'string') return `css "${t}"`;
+  const q = (v: unknown): string => `"${String(v)}"`;
+  if (typeof t['role'] === 'string') return t['name'] !== undefined ? `${t['role']} ${q(t['name'])}` : String(t['role']);
+  for (const [key, words] of [
+    ['label', 'label'],
+    ['testId', 'test id'],
+    ['placeholder', 'placeholder'],
+    ['text', 'text'],
+    ['title', 'title'],
+    ['alt', 'alt text'],
+    ['css', 'css'],
+  ] as const) {
+    if (t[key] !== undefined) return `${words} ${q(t[key])}`;
+  }
+  return JSON.stringify(t);
+}
+
+/** How a step healed (heal: use), in one line, or undefined when it did not. */
+export function healedLine(step: Pick<RunStep, 'heal'>): string | undefined {
+  const heal = step.heal;
+  if (!heal?.used || !heal.candidate) return undefined;
+  const how = heal.carried ? 'found earlier in this run' : `match ${heal.candidate.score}`;
+  return `Action ${heal.action + 1}: ${targetWords(heal.from)} was missing, so the run used ${heal.candidate.description} instead (${how}).`;
+}
+
+/** The run form's choices for missing elements, with the empty value meaning "as the environment says". */
+export const HEAL_CHOICES: { value: '' | HealMode; label: string }[] = [
+  { value: '', label: 'As the environment says' },
+  { value: 'suggest', label: 'Suggest a fix, and fail the step' },
+  { value: 'use', label: 'Use the likely element, and mark the step healed' },
+  { value: 'off', label: 'Do not look' },
+];
+
+/** What a run did about missing elements, in words, or undefined when it followed each environment. */
+export function describeHeal(sel: Pick<Run['selection'], 'heal'>): string | undefined {
+  const choice = HEAL_CHOICES.find((c) => c.value !== '' && c.value === sel.heal);
+  return choice ? `Missing elements: ${choice.label.charAt(0).toLowerCase()}${choice.label.slice(1)}` : undefined;
+}
+
 /** The body of POST /v1/projects/:p/runs from the run form, or the problem and the field it is about. */
-export function startRunBody(input: { environment: string; paths?: string[]; tags?: string[]; failFast?: boolean; parallelFlows?: string }): {
+export function startRunBody(input: { environment: string; paths?: string[]; tags?: string[]; failFast?: boolean; parallelFlows?: string; heal?: string }): {
   body?: Record<string, unknown>;
   problem?: string;
   field?: 'environment' | 'parallelFlows';
@@ -444,6 +509,7 @@ export function startRunBody(input: { environment: string; paths?: string[]; tag
   if (input.tags && input.tags.length > 0) body['tags'] = input.tags;
   if (input.failFast) body['failFast'] = true;
   if (parallelFlows > 1) body['parallelFlows'] = parallelFlows;
+  if ((HEAL_MODES as readonly string[]).includes(input.heal ?? '')) body['heal'] = input.heal;
   return { body };
 }
 
@@ -462,5 +528,6 @@ export function rerunBody(run: Pick<Run, 'environment' | 'selection'>): Record<s
   if (sel.failFast) body['failFast'] = true;
   if (typeof sel.parallelFlows === 'number' && sel.parallelFlows > 1) body['parallelFlows'] = sel.parallelFlows;
   if (sel.seed) body['seed'] = sel.seed;
+  if (sel.heal) body['heal'] = sel.heal;
   return body;
 }

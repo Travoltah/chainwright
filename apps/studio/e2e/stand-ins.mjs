@@ -62,7 +62,8 @@ export async function startStandIns({ gatewayToken }) {
   const transactions = new Map();
   const ids = {};
   // Agent sign-ins are held until the test calls letGo(), so a test can look at a run while it holds a pool row.
-  const state = { authorCalls: 0, failNext: false, held: [], echoed: [], letGo: () => state.held.splice(0).forEach((answer) => answer()) };
+  // signInButton: the label of the sign-in page's button; a test renames it to see a run heal (build plan 12.3e).
+  const state = { authorCalls: 0, failNext: false, held: [], echoed: [], signInButton: 'Log in', letGo: () => state.held.splice(0).forEach((answer) => answer()) };
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -107,6 +108,14 @@ export async function startStandIns({ gatewayToken }) {
       if (tx) {
         const found = transactions.get(tx[1]);
         return found ? json(200, found) : json(404, { error: 'No such transaction' });
+      }
+      if (url.pathname === '/sign-in') {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return res.end(
+          `<!doctype html><title>Agent portal</title><h1>Agent sign-in</h1>` +
+            `<form aria-label="Agent login" onsubmit="event.preventDefault(); document.getElementById('done').textContent = 'Signed in'">` +
+            `<label>Agent ID <input name="agent"></label><button type="submit">${state.signInButton}</button></form><p id="done"></p>`,
+        );
       }
       if (url.pathname === '/portal') {
         const found = transactions.get(url.searchParams.get('tx') ?? '');

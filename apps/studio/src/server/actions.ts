@@ -230,6 +230,7 @@ export async function startRun(_prev: FormState, data: FormData): Promise<FormSt
     tags: data.getAll('tag').map(String),
     failFast: data.get('failFast') === 'on',
     parallelFlows: text(data, 'parallelFlows'),
+    heal: text(data, 'heal'),
   });
   if (!built.body) {
     const errors = noErrors();

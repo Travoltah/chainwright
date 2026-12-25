@@ -204,11 +204,15 @@ Runners, Authors, Admins and Owners start runs from the studio:
   share accounts or other test data ([Suites and tags](suites-and-tags.md#running-flows-at-the-same-time)). Broken
   tests are left out until they are fixed.
 - On a test's page, **Run this test**.
+- Either way, **If an element is missing** chooses what web steps do when a button, link or field they use has
+  changed: **As the environment says** (the default), **Suggest a fix, and fail the step**, **Use the likely
+  element, and mark the step healed**, or **Do not look** ([Self-healing](web.md#keeping-a-run-going-heal-use)).
 
 Starting a run opens it. The run page updates live while the run goes on, with no need to reload:
 
 - **Steps**: every step in the order it runs, grouped by test and data row, each with its channel, a mark for passed,
-  failed, skipped or running, and how long it took. **Live** shows while updates are coming in.
+  failed, skipped or running, and how long it took. A step that passed only by using the likely element is marked
+  **Healed**, and the chosen step says which target was missing and which element the run used instead. **Live** shows while updates are coming in.
 - **The chosen step** (the first failure opens by itself): its message, each check with what was expected and what
   came back, the values it saved for later steps, and its evidence: requests and responses (JSON laid out to
   read), queries, transcripts, logs and screenshots. Screenshots and transcripts come from evidence storage
@@ -217,7 +221,8 @@ Starting a run opens it. The run page updates live while the run goes on, with n
   with replies from secrets shown as `••••`. When the environment records web runs
   (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
   **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
-- **The summary**: the result, counts, environment, what ran, who started it, the seed of its generated values and
+- **The summary**: the result, counts (with how many steps healed), environment, what ran (and the run's choice
+  for missing elements, when it made one), who started it, the seed of its generated values and
   how long it took. While the run goes on, Runners and above can **Cancel run** (the running step stops, cleanup
   steps still run, the rest are skipped). When it has finished, **Download JUnit report**, and **Run again with the
   same values**: a new run of the same tests in the same environment, with the same options and seed, so values

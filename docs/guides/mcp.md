@@ -27,7 +27,7 @@ on this page as written and calls its tools (`scripts/check-mcp-guide.mjs`).
 | `list_flows` | Lists a project's flows with tags, channels, step and row counts and validation issues. Takes tag filters like `cw list` |
 | `read_flow` | Reads one flow: its YAML, an outline of its steps with line numbers, and its issues |
 | `validate_flow` | Checks flow YAML without saving it, as if it were a file in the project, and lists every error and warning with its line |
-| `start_run` | Runs tests: files or folders (`paths`), `tags` and `excludeTags`, or every flow, in an `environment`, optionally one dataset `row`, with `failFast`, or with an earlier run's `seed` to repeat its generated values. Waits up to `waitSeconds` (default 60, at most 300) and answers the result like `get_run`; a run still going is answered with its id |
+| `start_run` | Runs tests: files or folders (`paths`), `tags` and `excludeTags`, or every flow, in an `environment`, optionally one dataset `row`, with `failFast`, or with an earlier run's `seed` to repeat its generated values, and with `heal` (`off`, `suggest` or `use`) for missing web elements. Waits up to `waitSeconds` (default 60, at most 300) and answers the result like `get_run`; a run still going is answered with its id |
 | `list_runs` | Lists a project's latest runs, newest first: status, how each was started, its environment, what it ran and its step counts |
 | `get_run` | Reads one run: status, step counts, each flow's result, and each step that failed with its message, the checks that failed (expected and actual) and its evidence as short-lived download links. `steps: "all"` lists every step; `outputs: true` adds every check, extracted values and evidence text |
 

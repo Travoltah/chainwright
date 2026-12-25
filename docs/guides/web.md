@@ -176,8 +176,9 @@ Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It
 
 ### Keeping a run going: `heal: use`
 
-With `heal: use` (in the environment's `web:` section, or `"heal": "use"` when starting a run through the API, which
-wins over the environment), a run does not stop at a clear winner: it tries the action on that element, and if that
+With `heal: use` (in the environment's `web:` section, or as the run option: `"heal": "use"` when starting a run or
+saving a schedule through the API, `heal` in the MCP server's `start_run`, or **Use the likely element** in the
+studio's run form; the run option wins over the environment), a run does not stop at a clear winner: it tries the action on that element, and if that
 works the step **passes, marked healed**.
 
 - The rest of that flow run uses the new target wherever a step names the old one, in later steps and retries,

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.3e
-- **Last completed:** 12.3d Healing within a run
+- **Next slice:** 12.4
+- **Last completed:** 12.3e The heal option everywhere
 
 ### Waiting on you
 
@@ -484,7 +484,7 @@ an agent says what probably went wrong.
   run summary counts, the JSON report and JUnit (a `healed` property and a `system-out` line) show healed steps.
   *Done when:* a run through the API on the renamed-button page passes with one healed step, and the next run
   without the option fails again.
-- [ ] **12.3e The heal option everywhere.** Schedules (a `heal` field), the MCP server's run tool and the studio's
+- [x] **12.3e The heal option everywhere.** Schedules (a `heal` field), the MCP server's run tool and the studio's
   run form take the run option `heal`, and the studio's run page marks healed steps with their old and new target.
   The CLI gets no `--heal`: `cw run` keeps no fingerprints, so it has nothing to heal from.
   *Done when:* a schedule with `heal: use` runs with it, and the studio e2e test shows a healed step.

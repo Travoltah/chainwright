@@ -179,9 +179,10 @@ describe('MCP run tools, prompts and resource', () => {
 
   it('starts without waiting when asked', async () => {
     reply = () => ({ status: 202, body: run() });
-    const r = await client.callTool({ name: 'start_run', arguments: { project: 'examples', wait: false, seed: '3f9a1c0b7e2d4a65' } });
+    const r = await client.callTool({ name: 'start_run', arguments: { project: 'examples', wait: false, seed: '3f9a1c0b7e2d4a65', heal: 'use' } });
     assert.equal((r.structuredContent as { status: string }).status, 'queued');
     assert.equal((JSON.parse(seen[0]?.body ?? '{}') as { seed?: string }).seed, '3f9a1c0b7e2d4a65', 'repeats an earlier run\'s generated values');
+    assert.equal((JSON.parse(seen[0]?.body ?? '{}') as { heal?: string }).heal, 'use', 'passes the heal option on');
     assert.equal(seen.length, 1, 'no reads');
   });
 
@@ -190,6 +191,21 @@ describe('MCP run tools, prompts and resource', () => {
     const r = await client.callTool({ name: 'start_run', arguments: { project: 'examples' } });
     assert.equal(r.isError, true);
     assert.match(text(r), /needs the runner role or higher/);
+  });
+
+  it('says which steps passed only through a heal (heal: use)', async () => {
+    const healedRun = {
+      ...finished,
+      status: 'passed',
+      summary: { ...finished.summary, steps: { total: 1, passed: 1, failed: 0, error: 0, skipped: 0, notCompiled: 0, healed: 1 } },
+      steps: [step({ channel: 'web', heal: { action: 2, from: { role: 'button', name: 'Log in' }, candidate: { target: { role: 'button', name: 'Sign in' }, description: 'button "Sign in"', score: 0.84, evidence: [] }, best: [], used: true } })],
+    };
+    reply = () => ({ status: 200, body: { ...run(healedRun), ...healedRun } });
+    const r = await client.callTool({ name: 'get_run', arguments: { runId: RUN_ID, steps: 'all' } });
+    assert.match(text(r), /^Run [0-9a-f-]+ passed: 1 of 1 step passed \(1 through a heal\)\./);
+    const data = r.structuredContent as { counts: { healed?: number }; steps: { healed: string | null }[] };
+    assert.equal(data.counts.healed, 1);
+    assert.equal(data.steps[0]?.healed, 'Action 3: the flow\'s target was missing, so it used button "Sign in" (match 0.84)');
   });
 
   it('reads a run with every step, checks, extracted values and cut evidence text', async () => {

@@ -3,7 +3,8 @@
  * creates an agent cash-out test in plain English, has the AI Author write its steps (answering its question),
  * runs it, reads the run and its evidence, and finds it on the dashboard, all without touching YAML. Then (build plan
  * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds, and (11.5b) runs a test
- * with generated values again with the same seed.
+ * with generated values again with the same seed, and (12.3e) runs a test whose button was renamed with "Use the
+ * likely element", seeing the step marked healed.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -360,6 +361,54 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     assert.equal(standIns.state.echoed[1], standIns.state.echoed[0], 'the rerun sent the same generated value');
     await t.locator('.notice a').click();
     await t.waitForURL(first);
+    await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('runs a test whose button was renamed with "Use the likely element" and sees the step healed (build plan 12.3e)', async () => {
+    writeFileSync(
+      join(root, 'flows', 'agent-sign-in.flow.yaml'),
+      [
+        'flow: Agent sign-in',
+        'id: payments.agent-sign-in',
+        'steps:',
+        '  - id: sign_in',
+        '    channel: web',
+        '    actions:',
+        '      - goto: /sign-in',
+        '      - fill: { target: { label: Agent ID }, value: "40211" }',
+        '      - click: { role: button, name: Log in }',
+        '      - expect: { target: { text: Signed in }, visible: true }',
+        '',
+      ].join('\n'),
+    );
+    const { ctx, page: t } = await signIn('author');
+    const runIt = async (heal) => {
+      await t.goto(`${STUDIO}/projects/payments/tests/agent-sign-in.flow.yaml`);
+      await t.waitForSelector('.outline');
+      await t.selectOption('#run-env', 'staging');
+      await t.selectOption('#run-heal', heal);
+      await t.click('.runform button:has-text("Run this test")');
+      await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+    };
+    // A passing run remembers the button.
+    await runIt('');
+    await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+
+    standIns.state.signInButton = 'Sign in';
+    try {
+      await runIt('use');
+      await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+      assert.match(await t.textContent('.summary'), /1 passed \(1 healed\)/);
+      assert.match(await t.textContent('.summary'), /Missing elements: use the likely element/);
+      await t.waitForSelector('.tl .pill:has-text("Healed")');
+      await t.click('.tl button:has-text("sign_in")');
+      const healed = await t.textContent('[data-testid="healed"]');
+      assert.match(healed, /Action 3: button "Log in" was missing, so the run used button "Sign in" instead \(match 0\.\d+\)/);
+      await shot(t, '7-healed-step');
+    } finally {
+      standIns.state.signInButton = 'Log in';
+    }
     await ctx.close();
     assert.deepEqual(pageErrors, []);
   });

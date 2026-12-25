@@ -570,6 +570,7 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/schedules -H "Authorization: Be
 | `timezone` | IANA time zone the cron expression is read in (default `UTC`) |
 | `environment` | Environment name, looked up when the schedule fires |
 | `paths`, `tags`, `excludeTags`, `failFast`, `parallelFlows` | What to run, as for `POST /runs` (no `row`). The schedule's `selection` always shows `parallelFlows` (1 for schedules saved before it existed) |
+| `heal` | `off`, `suggest` or `use`, as for `POST /runs` ([ADR 0048](../adr/0048-self-healing-and-triage.md)); each run the schedule starts has it in its `selection`. The schedule's `selection` shows `heal: null` when it is not set, and `PATCH` with `null` clears it |
 | `paused` | `true`: it fires only when triggered |
 
 - **Saved in two places.** The row in `schedules` and a Temporal schedule with the same id are created,

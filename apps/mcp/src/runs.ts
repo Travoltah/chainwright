@@ -27,7 +27,7 @@ interface ApiRun {
 }
 interface ApiSummary {
   durationMs?: number;
-  steps?: { total: number; passed: number; failed: number; error: number; skipped: number; notCompiled: number };
+  steps?: { total: number; passed: number; failed: number; error: number; skipped: number; notCompiled: number; healed?: number };
   flows?: { file: string | null; flowId: string; flowName: string; status: string; durationMs: number; rows?: { row: number; label: string; status: string }[] }[];
   problems?: { file: string; message: string }[];
   notRun?: { file: string; reason?: string }[];
@@ -63,6 +63,8 @@ interface ApiStep {
   assertions: ApiAssertion[];
   extracted: Record<string, unknown>;
   evidence: ApiEvidence[];
+  /** What healing found or used (ADR 0048); null when it did not look. */
+  heal?: { action: number; candidate?: { description: string; score: number }; used?: boolean; carried?: boolean } | null;
 }
 interface ApiRunDetail extends ApiRun {
   steps: ApiStep[];
@@ -72,7 +74,15 @@ interface ApiRunDetail extends ApiRun {
 
 // ---- What the tools answer ----
 
-const Counts = z.object({ total: z.number().int(), passed: z.number().int(), failed: z.number().int(), error: z.number().int(), skipped: z.number().int(), notCompiled: z.number().int() });
+const Counts = z.object({
+  total: z.number().int(),
+  passed: z.number().int(),
+  failed: z.number().int(),
+  error: z.number().int(),
+  skipped: z.number().int(),
+  notCompiled: z.number().int(),
+  healed: z.number().int().optional().describe('Passed steps that went on with a healed target (heal: use); they count as passed too'),
+});
 const Evidence = z.object({
   kind: z.string().describe('request, response, transcript, query, message, log, screenshot, video or trace'),
   label: z.string(),
@@ -95,6 +105,7 @@ const Step = z.object({
   attempts: z.number().int(),
   durationMs: z.number(),
   message: z.string().nullable().describe('What went wrong, from the run'),
+  healed: z.string().nullable().describe('How the step healed when its element was missing (heal: use), or null'),
   failedChecks: z.array(Check).describe('Each assertion that failed: what the flow expected and what it got'),
   checks: z.array(Check.extend({ pass: z.boolean() })).optional().describe('Every assertion (with outputs: true)'),
   extracted: z.record(z.string(), z.string()).optional().describe('Values the step extracted (with outputs: true)'),
@@ -164,6 +175,14 @@ function evidenceOf(e: ApiEvidence, outputs: boolean): z.infer<typeof Evidence> 
   return item;
 }
 
+/** How a step healed (`heal: use`), in a few words, or null. */
+function healedOf(s: ApiStep): string | null {
+  const heal = s.heal;
+  if (!heal?.used || !heal.candidate) return null;
+  const how = heal.carried ? 'healed earlier in this run' : `match ${heal.candidate.score}`;
+  return cut(`Action ${heal.action + 1}: the flow's target was missing, so it used ${heal.candidate.description} (${how})`, 500);
+}
+
 function stepOf(s: ApiStep, outputs: boolean): z.infer<typeof Step> {
   const check = (a: ApiAssertion) => ({ path: cut(a.path, 500), expected: shown(a.expected), actual: shown(a.actual), message: cut(a.message) });
   const step: z.infer<typeof Step> = {
@@ -179,6 +198,7 @@ function stepOf(s: ApiStep, outputs: boolean): z.infer<typeof Step> {
     attempts: s.attempts,
     durationMs: s.durationMs,
     message: s.message === null ? null : cut(s.message),
+    healed: healedOf(s),
     failedChecks: s.assertions.filter((a) => !a.pass).map(check),
     evidence: s.evidence.map((e) => evidenceOf(e, outputs)),
   };
@@ -233,7 +253,7 @@ export function headline(r: RunReport): string {
   }
   if (r.status === 'error') return `Run ${r.runId} ended in error before its steps finished. See message.`;
   const c = r.counts;
-  const total = c ? `${c.passed} of ${count(c.total, 'step')} passed` : 'no step counts';
+  const total = c ? `${c.passed} of ${count(c.total, 'step')} passed${c.healed ? ` (${c.healed} through a heal)` : ''}` : 'no step counts';
   const bad = r.steps.filter((s) => FAILED.has(s.status));
   const where = bad.length
     ? `; first failure: step ${cut(bad[0]?.stepId ?? '', 100)}${bad[0]?.file ? ` in ${bad[0].file}` : ''}${bad.length > 1 ? ` (and ${bad.length - 1} more)` : ''}`
@@ -278,6 +298,10 @@ export function registerRunTools(server: McpServer, api: ApiClient, options: Run
         row: z.number().int().min(1).optional().describe('Run only this dataset row (1-based); needs exactly one flow with a dataset'),
         failFast: z.boolean().optional().describe('Stop at the first failing flow'),
         seed: z.string().trim().max(64).optional().describe('Repeat the generated values (gen.*) of an earlier run: its seed, from get_run'),
+        heal: z
+          .enum(['off', 'suggest', 'use'])
+          .optional()
+          .describe("When a web element is missing: suggest names the likely one (the step still fails), use goes on with it (the step passes, marked healed), off does not look. Default: the environment's setting"),
         wait: z.boolean().optional().describe('Wait for the result (default true)'),
         waitSeconds: z.number().int().min(1).max(MAX_WAIT_SECONDS).optional().describe(`How long to wait, 1 to ${MAX_WAIT_SECONDS} seconds (default 60)`),
         steps: StepsArg,
@@ -296,6 +320,7 @@ export function registerRunTools(server: McpServer, api: ApiClient, options: Run
           row: args.row,
           failFast: args.failFast,
           seed: args.seed,
+          heal: args.heal,
         };
         // Never the API's own wait: true, which holds the call for as long as the run takes (ADR 0046).
         const started = await api.post<ApiRun>(`/projects/${seg(args.project)}/runs`, body);

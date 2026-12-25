@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, describeHeal, healedLine, targetWords, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -92,7 +92,7 @@ describe('live run timeline (done when)', () => {
     assert.equal(firstToShow(run({ steps: [step(0), step(1, { status: 'running' })] })), 1);
     assert.equal(firstToShow(run({ steps: [step(0), step(1)] })), 1);
     assert.equal(firstToShow(run()), null);
-    assert.deepEqual(stepCounts(run({ steps: [step(0), step(1, { status: 'failed' }), step(2, { status: 'skipped' }), step(3, { status: 'running' })] })), { total: 4, passed: 1, failed: 1, skipped: 1, running: 1 });
+    assert.deepEqual(stepCounts(run({ steps: [step(0), step(1, { status: 'failed' }), step(2, { status: 'skipped' }), step(3, { status: 'running' })] })), { total: 4, passed: 1, failed: 1, skipped: 1, running: 1, healed: 0 });
   });
 });
 
@@ -242,5 +242,37 @@ describe('run again with the same values (build plan 11.5b)', () => {
 
   it('leaves out what the run did not set, including the seed of runs from before seeds', () => {
     assert.deepEqual(rerunBody({ environment: null, selection: { paths: [], tags: [], excludeTags: [], row: null, failFast: false, parallelFlows: 1 } }), {});
+  });
+});
+
+describe('healed steps (build plan 12.3e)', () => {
+  const healed = step(1, {
+    channel: 'web',
+    heal: { action: 2, from: { role: 'button', name: 'Log in' }, candidate: { target: { role: 'button', name: 'Sign in' }, description: 'button "Sign in"', score: 0.84, evidence: [] }, best: [], used: true },
+  });
+
+  it('says how a step healed, and nothing for a step that only got a suggestion', () => {
+    assert.equal(healedLine(healed), 'Action 3: button "Log in" was missing, so the run used button "Sign in" instead (match 0.84).');
+    assert.equal(healedLine({ heal: { ...healed.heal!, carried: true } }), 'Action 3: button "Log in" was missing, so the run used button "Sign in" instead (found earlier in this run).');
+    assert.equal(healedLine({ heal: { ...healed.heal!, used: undefined } }), undefined);
+    assert.equal(healedLine(step(2)), undefined);
+  });
+
+  it('names targets the way step messages do', () => {
+    assert.equal(targetWords({ role: 'button', name: 'Sign in' }), 'button "Sign in"');
+    assert.equal(targetWords({ label: 'Agent ID' }), 'label "Agent ID"');
+    assert.equal(targetWords({ testId: 'go' }), 'test id "go"');
+    assert.equal(targetWords('#go'), 'css "#go"');
+  });
+
+  it('sends the heal choice, keeps it for a rerun, and counts healed steps', () => {
+    assert.deepEqual(startRunBody({ environment: 'staging', heal: 'use' }).body, { environment: 'staging', heal: 'use' });
+    assert.deepEqual(startRunBody({ environment: 'staging', heal: '' }).body, { environment: 'staging' }, 'empty: as the environment says');
+    assert.deepEqual(startRunBody({ environment: 'staging', heal: 'always' }).body, { environment: 'staging' });
+    assert.deepEqual(rerunBody({ environment: 'staging', selection: { heal: 'use' } }), { environment: 'staging', heal: 'use' });
+    assert.equal(describeHeal({ heal: 'use' }), 'Missing elements: use the likely element, and mark the step healed');
+    assert.equal(describeHeal({ heal: null }), undefined);
+    const run = { steps: [healed, step(2)], summary: null } as unknown as RunDetail;
+    assert.equal(stepCounts(run).healed, 1);
   });
 });

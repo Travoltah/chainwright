@@ -136,13 +136,13 @@ describe('schedules (integration, temporal)', { skip: temporalSkip }, () => {
   it('creates a Temporal schedule that fires on the cron expression in its time zone', async () => {
     const res = await api.call('POST', '/v1/projects/team/schedules', {
       token: OWNER,
-      body: { name: 'nightly', cron: '0 6 * * *', timezone: 'Africa/Nairobi', environment: 'local', tags: ['smoke'] },
+      body: { name: 'nightly', cron: '0 6 * * *', timezone: 'Africa/Nairobi', environment: 'local', tags: ['smoke'], heal: 'use' },
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     const view = res.body as ScheduleView;
     assert.equal(view.name, 'nightly');
     assert.equal(view.environment, 'local');
-    assert.deepEqual(view.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], failFast: false, parallelFlows: 1 });
+    assert.deepEqual(view.selection, { paths: ['.'], tags: ['smoke'], excludeTags: [], failFast: false, parallelFlows: 1, heal: 'use' });
     assert.equal(view.paused, false);
     assert.equal(view.lastRun, null);
     // 06:00 in Nairobi (UTC+3, no daylight saving) is 03:00 UTC, once a day.
@@ -178,6 +178,7 @@ describe('schedules (integration, temporal)', { skip: temporalSkip }, () => {
     assert.equal(run.scheduleId, schedule.id);
     assert.equal(run.createdBy, 'schedule:nightly');
     assert.equal(run.environment, 'local');
+    assert.equal(run.selection.heal, 'use', 'the run has the schedule\'s heal option (12.3e)');
     assert.deepEqual(run.steps.map((s) => `${s.flowId}:${s.stepId}:${s.status}`), ['t.smoke:ping:passed']);
 
     const listed = (await api.call('GET', '/v1/projects/team/runs', { token: OWNER })).body as { runs: { id: string; trigger: string }[] };
@@ -196,13 +197,14 @@ describe('schedules (integration, temporal)', { skip: temporalSkip }, () => {
 
     const changed = await api.call('PATCH', `/v1/projects/team/schedules/${id}`, {
       token: OWNER,
-      body: { paused: false, cron: '30 22 * * 1-5', timezone: 'UTC', environment: null, paths: ['slow.flow.yaml'], tags: [] },
+      body: { paused: false, cron: '30 22 * * 1-5', timezone: 'UTC', environment: null, paths: ['slow.flow.yaml'], tags: [], heal: null },
     });
     assert.equal(changed.status, 200, JSON.stringify(changed.body));
     const view = changed.body as ScheduleView;
     assert.equal(view.cron, '30 22 * * 1-5');
     assert.equal(view.environment, null);
     assert.deepEqual(view.selection.paths, ['slow.flow.yaml']);
+    assert.equal(view.selection.heal, null, 'null clears the heal option');
     assert.equal((await temporal().schedule.getHandle(id).describe()).state.paused, false);
     for (const next of view.nextRuns ?? []) {
       const at = new Date(next);
