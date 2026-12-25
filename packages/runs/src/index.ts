@@ -14,6 +14,7 @@ export {
 } from './artifacts.js';
 export { prepareRun, projectFolder, RunSelectionError, type PreparedRun, type RunRequest, type RunSelection } from './selection.js';
 export { saveFingerprints, StoredFingerprints, type FingerprintPlace, type TextEmbedder } from './fingerprints.js';
+export { AFTER_LABEL, rejectedFixes, saveHealProposal, type ProposalPlace } from './proposals.js';
 export { needsDataSets, resolveDataSets, withDataSets, type ResolvedDataSets } from './data-sets.js';
 export {
   failPoolWait,

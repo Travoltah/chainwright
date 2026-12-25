@@ -54,6 +54,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/schedules`, `POST` | List and create schedules (built) | Viewer / Admin | 2.8 |
 | `GET /projects/:projectId/schedules/:scheduleId`, `PATCH`, `DELETE` | Read (with next times and last run), change or pause, delete a schedule (built) | Viewer / Admin / Admin | 2.8 |
 | `POST /projects/:projectId/schedules/:scheduleId/trigger` | Start a schedule's run now (built) | Runner | 2.8 |
+| `GET /projects/:projectId/heal-proposals` | Proposed fixes from self-healing, newest first; `?status=` proposed (default), accepted, rejected, stale or all (built) | Viewer | 12.4 |
+| `POST /projects/:projectId/heal-proposals/:proposalId/reject` | Reject a proposed fix: not proposed again, not used by `heal: use`; audited as `heal.reject` (built) | Author | 12.4 |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
@@ -120,7 +122,7 @@ expiry; anything else is treated as an API token, as before.
 | `projects.create`, `projects.update` | admin | `POST /v1/projects`, `PATCH /v1/projects/:projectId` |
 | `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
 | `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
-| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source` |
+| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source`, `POST .../heal-proposals/:proposalId/reject` |
 | `dataSets.write` | author | `PUT` and `DELETE /v1/projects/:projectId/data-sets/:name`, `DELETE .../leases/:leaseId` |
 | `flows.author` | author | `POST /v1/projects/:projectId/flows/author` |
 | `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |
@@ -607,6 +609,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0011_run_recordings` (slice 6.7b) adds `run_recordings` ([ADR 0038](../adr/0038-stored-run-recordings.md)).
 `0015_element_fingerprints` (slice 12.2) enables the pgvector extension and adds `element_fingerprints`
 ([ADR 0048](../adr/0048-self-healing-and-triage.md)), so the database must have pgvector (below).
+`0016_heal_proposals` (slice 12.4) adds `heal_proposals`.
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -619,6 +622,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `data_sets` | `id`, `project_id`, `name` (unique per project), `rows` (jsonb), `columns` (text[]), `row_count`, `content_hash`, `secret_names` (text[]), timestamps | Rows for `data: { set }` (migration `0012_data_sets`); no secret values, only `secret:<name>` references |
 | `pool_leases` | `id`, `project_id`, `pool`, `row_key` (unique with project and pool), `row_label`, `run_id`, `flow_file`, `leased_at`, `expires_at` | Pool rows held by a flow run (migration `0013_pool_leases`); deleted after teardown, taken over once expired |
 | `element_fingerprints` | `id`, `project_id`, `flow_file`, `step_id`, `action_index` (unique together), `fingerprint` (jsonb), `picture` (base64 PNG), `embedding` (pgvector, no fixed size), `embedding_model`, `run_id`, `environment`, `captured_at` | The element each web action used in the last run where its step passed (ADR 0048), written by runs in either executor; masked text, never a field's value. A later passing run replaces the row and keeps `embedding` only if the fingerprint is unchanged. `embedding` is the vector of the fingerprint's name, made the first time a heal compares names by meaning (12.3c), with the model that made it in `embedding_model`. `run_id` becomes null when that run is deleted; deleted with the project |
+| `heal_proposals` | `id`, `project_id`, `flow_file`, `step_id`, `action_index`, `to_key` (unique together), `from_target`, `to_target` (jsonb), `description`, `score`, `evidence`, `best` (jsonb), `before_picture` (base64 PNG), `after_screenshot` (stored evidence), `status` (`proposed`, `accepted`, `rejected`, `stale`), `seen`, `first_run_id`, `last_run_id`, `decided_by`, `decided_at`, `created_at`, `updated_at` | Fixes self-healing proposed (ADR 0048 section 5), written by runs in either executor for each heal candidate except carried ones. The same fix found again updates its row: an open one counts the run in `seen`, an accepted or stale one opens again, a rejected one stays rejected. `before_picture` is the element from its fingerprint; `after_screenshot` is the step's "Likely fix outlined" screenshot. Deleted with the project |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |

@@ -19,7 +19,7 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import { meaningPool, rankElements, targetsFor, type HealMode, type HealResult } from '../heal.js';
+import { meaningPool, rankElements, targetKey, targetsFor, type HealMode, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
 import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepOutput } from './types.js';
 
@@ -392,6 +392,10 @@ export class WebAdapter implements ChannelAdapter {
         }
       }
       if (!target) return { result: { action, from, best, reason: `${winner.description} matches, but no readable target finds only it` } };
+      // A fix a person rejected for this action is neither proposed again nor used (build plan 12.4).
+      if (ctx.rejectedFor && (await ctx.rejectedFor(action)).includes(targetKey(target))) {
+        return { result: { action, from, best, reason: `${winner.description} is the likely element, but a person rejected it as the fix for this step` } };
+      }
       const evidence = this.config.screenshots === 'off' ? [] : await this.outlined(page, winner.index);
       return {
         result: { action, from, candidate: { target, description: winner.description, score: winner.score, evidence: winner.evidence }, best },

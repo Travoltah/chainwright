@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
 import { DataSetBody } from '../data-sets/content.js';
+import { ListProposalsQuery } from '../heal/proposals.controller.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody, ValidateFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
@@ -520,6 +521,26 @@ export const ROUTES: RouteDoc[] = [
     role: 'runner',
     responses: { 202: ok('The run is starting', S.Schedule), 409: ok('This API does not run through Temporal', S.ErrorResponse) },
   },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/heal-proposals',
+    tag: 'Healing',
+    summary: 'List proposed fixes',
+    description:
+      'Fixes self-healing proposed when a web element was missing (ADR 0048), newest first: the target the flow has, the one proposed, the score and what matched, and the before and after pictures. status chooses proposed (default), accepted, rejected, stale or all.',
+    role: 'viewer',
+    query: ListProposalsQuery,
+    responses: { 200: ok('Proposed fixes', S.HealProposalList) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/heal-proposals/:proposalId/reject',
+    tag: 'Healing',
+    summary: 'Reject a proposed fix',
+    description: 'Remembered for that step and target: the fix is not proposed again, and heal: use does not use it. Audited as heal.reject.',
+    role: 'author',
+    responses: { 200: ok('Rejected', S.HealProposal), 404: ok('No such proposal', S.ErrorResponse), 409: ok('Already accepted', S.ErrorResponse) },
+  },
 ];
 
 const PARAMS: Record<string, string> = {
@@ -528,6 +549,7 @@ const PARAMS: Record<string, string> = {
   name: 'Environment name, for example staging.',
   runId: 'Run id.',
   scheduleId: 'Schedule name or id.',
+  proposalId: 'Proposed fix id.',
 };
 
 /** Named schemas published under components.schemas. */
@@ -552,6 +574,8 @@ const NAMED: [string, z.ZodType][] = [
   ['RunList', S.RunList],
   ['Schedule', S.Schedule],
   ['ScheduleList', S.ScheduleList],
+  ['HealProposal', S.HealProposal],
+  ['HealProposalList', S.HealProposalList],
 ];
 const REQUESTS: [string, z.ZodType][] = [
   ['CreateTokenRequest', CreateTokenBody],
@@ -666,7 +690,7 @@ export function buildOpenApiDocument(version: string): Json {
         'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
     },
     security: [{ bearer: [] }],
-    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Webhooks'].map((name) => ({ name })),
+    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Healing', 'Webhooks'].map((name) => ({ name })),
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...), the bootstrap token, or a Keycloak access token when CW_OIDC_ISSUER is set' } },

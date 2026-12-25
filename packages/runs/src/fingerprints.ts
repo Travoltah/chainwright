@@ -6,6 +6,7 @@
  */
 import { cosine, type ElementFingerprint, type Healer } from '@chainwright/engine';
 import type { Db } from '@chainwright/store';
+import { rejectedFixes } from './proposals.js';
 import { sql } from 'kysely';
 
 /** Names longer than this are cut before they are embedded (the gateway takes at most 2,000 characters a text). */
@@ -126,6 +127,11 @@ export class StoredFingerprints implements Healer {
     }
     const vector = mine;
     return theirs.map((v) => Math.max(0, cosine(vector, v)));
+  }
+
+  /** The fixes people rejected for this action (build plan 12.4): they are neither proposed again nor used. */
+  rejected(place: { file: string; stepId: string; action: number }): Promise<string[]> {
+    return rejectedFixes(this.db, this.projectId, place);
   }
 
   async fingerprint(place: { file: string; stepId: string; action: number }): Promise<ElementFingerprint | undefined> {

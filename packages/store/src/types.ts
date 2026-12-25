@@ -137,6 +137,43 @@ export interface ElementFingerprintsTable {
   captured_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+/** A proposed fix from self-healing (build plan 12.4, ADR 0048 section 5). */
+export interface HealProposalsTable {
+  id: Generated<string>;
+  project_id: string;
+  flow_file: string;
+  step_id: string;
+  /** The action's place in the step's `actions`, counting from 0. */
+  action_index: number;
+  /** The target the flow file has, which found nothing. */
+  from_target: ColumnType<unknown, string, string>;
+  /** The proposed target, which found only the likely element. */
+  to_target: ColumnType<unknown, string, string>;
+  /** `to_target` as canonical JSON, so the same fix found again updates this row. */
+  to_key: string;
+  /** The likely element in words, such as `button "Sign in"`. */
+  description: string;
+  score: number;
+  /** What matched and what did not. */
+  evidence: JSONColumnType<string[]>;
+  /** The best three elements compared. */
+  best: JSONColumnType<{ description: string; score: number }[]>;
+  /** A PNG of the element from its last passing run, base64: "before". */
+  before_picture: string | null;
+  /** The failing page with the candidate outlined, as stored step evidence: "after". */
+  after_screenshot: JSONColumnType<Record<string, unknown>> | null;
+  status: ColumnType<'proposed' | 'accepted' | 'rejected' | 'stale', 'proposed' | 'accepted' | 'rejected' | 'stale' | undefined>;
+  /** How many runs found it while it was open. */
+  seen: Generated<number>;
+  first_run_id: string | null;
+  last_run_id: string | null;
+  /** Who accepted or rejected it, as `user:<name>` or `token:<name>`. */
+  decided_by: string | null;
+  decided_at: Date | null;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface RunsTable {
   id: Generated<string>;
   project_id: string;
@@ -358,6 +395,7 @@ export interface Database {
   data_sets: DataSetsTable;
   pool_leases: PoolLeasesTable;
   element_fingerprints: ElementFingerprintsTable;
+  heal_proposals: HealProposalsTable;
   runs: RunsTable;
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
@@ -376,6 +414,7 @@ export type Environment = Selectable<EnvironmentsTable>;
 export type DataSet = Selectable<DataSetsTable>;
 export type PoolLease = Selectable<PoolLeasesTable>;
 export type ElementFingerprintRow = Selectable<ElementFingerprintsTable>;
+export type HealProposalRow = Selectable<HealProposalsTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;

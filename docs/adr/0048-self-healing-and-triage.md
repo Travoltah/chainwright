@@ -108,6 +108,13 @@ one that reads fingerprints and calls the gateway.
    `{ testId }`, `{ placeholder }`, `{ text }`, `{ title }`/`{ alt }`. Any `within` of the old target is kept when the
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
+*As built (12.4):* proposals are stored as section 5 says, keyed by `to_key` (the new target as JSON), so the same fix
+found again updates one row; accepted or stale rows open again when found again, rejected rows never do. The routes
+are `GET /v1/projects/:project/heal-proposals` (`?status=`) and `POST .../heal-proposals/:id/reject`. The "before"
+picture is the element picture from its fingerprint, copied when the proposal is stored; "after" is the step's
+"Likely fix outlined" screenshot as stored evidence. A rejected fix makes the heal give no candidate, with the reason
+that a person rejected it. Accepting comes in 12.4b, the studio's queue in 12.4c.
+
 *As built (12.3e):* schedules store `heal` in their selection, so every run they start has it; the MCP server's
 `start_run` takes it and reports healed steps; the studio's run form has **If an element is missing**, and the run
 page marks healed steps and counts them. The CLI has no `--heal`.

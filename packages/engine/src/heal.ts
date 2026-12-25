@@ -55,6 +55,16 @@ export interface Healer {
    * healer has an embedding model; undefined when it has none. One number per name, in order.
    */
   similarity?(place: { file: string; stepId: string; action: number }, fingerprint: ElementFingerprint, names: readonly string[]): Promise<number[] | undefined>;
+  /**
+   * The targets a person rejected as the fix for this action (build plan 12.4), as `targetKey` gives them: such a
+   * candidate is neither proposed again nor used.
+   */
+  rejected?(place: { file: string; stepId: string; action: number }): Promise<string[]>;
+}
+
+/** A target as one string, the same for the same target: how proposals and rejections are matched. */
+export function targetKey(target: Target): string {
+  return JSON.stringify(target);
 }
 
 /** How many of the best elements by rules also have their names compared by meaning, when a model is set up. */

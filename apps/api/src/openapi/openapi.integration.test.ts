@@ -156,6 +156,29 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('POST', '/v1/projects/demo/schedules/nightly/trigger');
     await call('DELETE', '/v1/projects/demo/schedules/nightly');
 
+    // A proposed fix as a run would store it (build plan 12.4).
+    const demo = await api.db.selectFrom('projects').select('id').where('slug', '=', 'demo').executeTakeFirstOrThrow();
+    const proposal = await api.db
+      .insertInto('heal_proposals')
+      .values({
+        project_id: demo.id,
+        flow_file: 'ping.flow.yaml',
+        step_id: 'open',
+        action_index: 2,
+        from_target: JSON.stringify({ role: 'button', name: 'Log in' }),
+        to_target: JSON.stringify({ role: 'button', name: 'Sign in' }),
+        to_key: JSON.stringify({ role: 'button', name: 'Sign in' }),
+        description: 'button "Sign in"',
+        score: 0.84,
+        evidence: JSON.stringify(['inside the same form "Agent login"']),
+        best: JSON.stringify([{ description: 'button "Sign in"', score: 0.84 }]),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    assert.equal(((await call('GET', '/v1/projects/demo/heal-proposals')).body as { proposals: unknown[] }).proposals.length, 1);
+    assert.equal((await call('POST', `/v1/projects/demo/heal-proposals/${proposal.id}/reject`)).status, 200);
+    assert.equal((await call('POST', '/v1/projects/demo/heal-proposals/00000000-0000-4000-8000-000000000000/reject')).status, 404);
+
     await call('POST', '/v1/projects', { slug: 'linked', name: 'Linked', flowsPath: 'flows' });
     assert.equal((await call('GET', '/v1/projects/linked/repository')).status, 404);
     assert.equal((await call('PUT', '/v1/projects/linked/repository', { owner: 'acme', repo: 'missing' })).status, 409);

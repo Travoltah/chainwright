@@ -418,3 +418,30 @@ export const Schedule = z
     lastRun: z.strictObject({ id: Id, status: z.enum(RUN_STATUSES), queuedAt: Timestamp }).nullable().describe('The newest run it started'),
   });
 export const ScheduleList = z.strictObject({ schedules: z.array(Schedule) });
+
+export const HealProposal = z
+  .strictObject({
+    id: Id,
+    file: z.string().describe('The flow file, relative to the project'),
+    stepId: z.string(),
+    action: z.number().int().describe("The action's place in the step's actions, counting from 0"),
+    from: Target.describe('The target the flow file has, which found nothing'),
+    to: Target.describe('The proposed target, which found only the likely element'),
+    description: z.string().describe('The likely element in words, such as button "Sign in"'),
+    score: z.number().min(0).max(1),
+    evidence: z.array(z.string()).describe('What matched and what did not'),
+    best: z.array(z.strictObject({ description: z.string(), score: z.number() })).describe('The best three elements compared'),
+    status: z.enum(['proposed', 'accepted', 'rejected', 'stale']),
+    seen: z.number().int().describe('How many runs found it while it was open'),
+    firstRunId: Id.nullable(),
+    lastRunId: Id.nullable(),
+    beforePicture: z.string().nullable().describe('A PNG of the element from its last passing run, base64'),
+    after: Evidence.nullable().describe('The failing page with the likely element outlined, with a download link when stored'),
+    decidedBy: z.string().nullable(),
+    decidedAt: Timestamp.nullable(),
+    createdAt: Timestamp,
+    updatedAt: Timestamp,
+  })
+  .describe('A fix self-healing proposed for one action of a step (ADR 0048)');
+
+export const HealProposalList = z.strictObject({ proposals: z.array(HealProposal) });

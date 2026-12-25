@@ -292,4 +292,61 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     assert.equal((await stored()).find((r) => r.step_id === 'open' && r.action_index === 2)?.embedding_model, 'stand-in-embed');
     embedOn = false;
   });
+
+  it('stores a heal candidate as one proposed fix, and a rejected fix is neither proposed nor used again (12.4)', async () => {
+    await api.db.deleteFrom('heal_proposals').execute();
+    assert.equal((await run('press.flow.yaml')).status, 'passed');
+    type Proposal = { id: string; file: string; stepId: string; action: number; from: unknown; to: unknown; status: string; seen: number; firstRunId: string; lastRunId: string; beforePicture: string | null; decidedBy: string | null; description: string };
+    const list = async (status = 'proposed'): Promise<Proposal[]> =>
+      ((await api.call('GET', `/v1/projects/prints/heal-proposals?status=${status}`, { token: OWNER })).body as { proposals: Proposal[] }).proposals;
+
+    button = 'Sign in';
+    let first: RunView;
+    let second: RunView;
+    let afterReject: RunView;
+    let used: RunView;
+    let proposal: Proposal | undefined;
+    try {
+      first = await run('press.flow.yaml');
+      second = await run('press.flow.yaml');
+      const open = await list();
+      assert.equal(open.length, 1, JSON.stringify(open));
+      proposal = open[0];
+      assert.equal(proposal?.file, 'press.flow.yaml');
+      assert.equal(proposal?.stepId, 'open');
+      assert.equal(proposal?.action, 2);
+      assert.deepEqual(proposal?.from, { role: 'button', name: 'Log in' });
+      assert.deepEqual(proposal?.to, { role: 'button', name: 'Sign in' });
+      assert.equal(proposal?.description, 'button "Sign in"');
+      assert.equal(proposal?.seen, 2, 'the second run found the same fix');
+      assert.equal(proposal?.firstRunId, first.id);
+      assert.equal(proposal?.lastRunId, second.id);
+      assert.ok(proposal?.beforePicture?.startsWith('iVBOR'), 'the element as it was, from its last passing run');
+
+      const unknown = await api.call('POST', '/v1/projects/prints/heal-proposals/00000000-0000-4000-8000-000000000000/reject', { token: OWNER });
+      assert.equal(unknown.status, 404);
+      const rejected = await api.call('POST', `/v1/projects/prints/heal-proposals/${proposal?.id}/reject`, { token: OWNER });
+      assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
+      assert.equal((rejected.body as Proposal).status, 'rejected');
+      assert.ok((rejected.body as Proposal).decidedBy);
+      assert.deepEqual(await list(), []);
+      const audit = await api.db.selectFrom('audit_log').select(['action', 'target_id']).where('action', '=', 'heal.reject').execute();
+      assert.deepEqual(audit, [{ action: 'heal.reject', target_id: proposal?.id ?? '' }]);
+
+      afterReject = await run('press.flow.yaml');
+      used = (await api.call('POST', '/v1/projects/prints/runs', { token: OWNER, body: { environment: 'local', paths: ['press.flow.yaml'], wait: true, heal: 'use' } })).body as RunView;
+    } finally {
+      button = 'Log in';
+    }
+    // Nothing is proposed again: the step says why, and the rejected proposal is the only one.
+    const detail = (await api.call('GET', `/v1/runs/${afterReject.id}`, { token: OWNER })).body as RunDetail;
+    const heal = detail.steps.find((s) => s.stepId === 'open')?.heal as { candidate?: unknown; reason?: string } | null;
+    assert.equal(heal?.candidate, undefined);
+    assert.match(heal?.reason ?? '', /^button "Sign in" is the likely element, but a person rejected it as the fix for this step$/);
+    const all = await list('all');
+    assert.deepEqual(all.map((p) => [p.status, p.seen]), [['rejected', 2]]);
+    // heal: use does not use a rejected fix.
+    assert.equal(used.status, 'failed');
+  });
 });
+

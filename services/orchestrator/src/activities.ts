@@ -32,6 +32,7 @@ import {
   releaseRunLeases,
   renewLease,
   saveFingerprints,
+  saveHealProposal,
   StoredFingerprints,
   type TextEmbedder,
   stepRow,
@@ -373,6 +374,8 @@ export function createActivities(deps: ActivityDeps): Activities {
           )
           .execute();
         if (result.status === 'passed') await saveFingerprints(trx, { runId: loaded.runId, file: loaded.file, stepId: result.id }, result.fingerprints);
+        // A heal candidate becomes a proposed fix for review (build plan 12.4).
+        await saveHealProposal(trx, { runId: loaded.runId, file: loaded.file, stepId: result.id }, result.heal, evidence);
         await trx
           .updateTable('run_flows')
           .set({ state: JSON.stringify(newState), updated_at: sql<Date>`now()` })

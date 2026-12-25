@@ -478,6 +478,7 @@ async function attemptStep(
     fingerprints: boolean;
     fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>;
     similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
+    rejectedFor?: (action: number) => Promise<string[]>;
     heal?: HealMode;
     memory: Record<string, unknown>;
     waitUntil?: number;
@@ -514,6 +515,7 @@ async function attemptStep(
         ...(run.fingerprints ? { fingerprints: true } : {}),
         ...(run.fingerprintFor ? { fingerprintFor: run.fingerprintFor } : {}),
         ...(run.similarityFor ? { similarityFor: run.similarityFor } : {}),
+        ...(run.rejectedFor ? { rejectedFor: run.rejectedFor } : {}),
         ...(run.heal ? { heal: run.heal } : {}),
         ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
@@ -572,10 +574,13 @@ function lookupFor(
 ): {
   fingerprintFor: (action: number) => Promise<ElementFingerprint | undefined>;
   similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
+  rejectedFor?: (action: number) => Promise<string[]>;
 } {
   const similar = healer.similarity?.bind(healer);
+  const rejected = healer.rejected?.bind(healer);
   return {
     fingerprintFor: (action) => healer.fingerprint({ file, stepId, action }).catch(() => undefined),
+    ...(rejected ? { rejectedFor: (action: number) => rejected({ file, stepId, action }).catch(() => []) } : {}),
     ...(similar ? { similarityFor: (action, fingerprint, names) => similar({ file, stepId, action }, fingerprint, names).catch(() => undefined) } : {}),
   };
 }

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.4
-- **Last completed:** 12.3e The heal option everywhere
+- **Next slice:** 12.4b
+- **Last completed:** 12.4 Proposed fixes, stored and listed
 
 ### Waiting on you
 
@@ -488,7 +488,7 @@ an agent says what probably went wrong.
   run form take the run option `heal`, and the studio's run page marks healed steps with their old and new target.
   The CLI gets no `--heal`: `cw run` keeps no fingerprints, so it has nothing to heal from.
   *Done when:* a schedule with `heal: use` runs with it, and the studio e2e test shows a healed step.
-- [ ] **12.4 Proposed fixes, stored and listed.** A `heal_proposals` table (ADR 0048 section 5). Runs in both
+- [x] **12.4 Proposed fixes, stored and listed.** A `heal_proposals` table (ADR 0048 section 5). Runs in both
   executors store each heal candidate as a proposal, or update the open one for the same step, action and new
   target (a count and the latest run), with the "before" element picture and the "after" screenshot. The API lists
   a project's proposals and rejects one (`heal.reject`, audited); a rejected candidate is not proposed again for

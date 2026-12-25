@@ -95,6 +95,10 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   use the new one at once (`used` and `carried`). Healed and carried actions record no fingerprint. The runner copies
   `output.heal` onto the step result, so a passed step with `heal.used` is healed; JUnit (`healedLine`) adds a
   `healed` property and a `system-out` line to its test case. If the retry fails, the step errors with the reason.
+- **Rejected fixes** (slice 12.4). A healer may also have `rejected(place)`, the `targetKey` of each fix a person
+  rejected for that action; the web adapter gets it as `ctx.rejectedFor`. When the candidate's target is one of them,
+  the heal has no candidate and its reason says a person rejected it, so it is neither proposed nor used.
+  `StoredFingerprints` reads them from `heal_proposals`; `saveHealProposal` (`packages/runs`) stores each candidate.
 - **Healing by meaning** (slice 12.3c). A healer may also have `similarity(place, fingerprint, names)`, which says
   how alike in meaning, from 0 to 1, the fingerprint's name is to each name; the web adapter gets it as
   `ctx.similarityFor`. After ranking by rules, `meaningPool` picks the 20 best elements that have a name, and
@@ -463,6 +467,7 @@ interface AdapterContext {
   fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>; // this step's stored fingerprint, to heal
   similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>; // names compared by meaning (12.3c)
   heal?: HealMode;                 // the run option heal: off, suggest or use (12.3d); wins over the adapter's own setting
+  rejectedFor?: (action: number) => Promise<string[]>; // fixes people rejected for this action, as targetKey gives them (12.4)
   env: Record<string, unknown>;
   log(message: string): void;
 }

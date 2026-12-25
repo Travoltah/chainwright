@@ -171,7 +171,12 @@ Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It
   the gateway file ([Embeddings](../operations/llm-gateway.md#embeddings)) and give the API and the orchestrator
   `CW_GATEWAY_URL` and `CW_GATEWAY_TOKEN` (Compose does). The names go through the gateway's redaction, budgets and
   audit log. `heal: off` in the environment's `web:` section turns healing off.
-- The review queue, which turns a proposed fix into a change to the flow file, is coming next.
+- Each fix a run finds is also kept with the project as a **proposed fix**, one per step, action and new target:
+  later runs that find it again count it (`seen`) instead of adding another. `GET /v1/projects/:project/heal-proposals`
+  lists them with the old and new target, the score, what matched, and the element as it was. Rejecting one
+  (`POST .../heal-proposals/:id/reject`, Authors and up) is remembered: that fix is not proposed again for that step,
+  and `heal: use` does not use it. Accepting a fix into the flow file, and reviewing them in the studio, are coming
+  next.
 - A run that kept no fingerprint for the step (`cw run`, or a step that has never passed) does not look.
 
 ### Keeping a run going: `heal: use`

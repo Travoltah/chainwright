@@ -26,6 +26,7 @@ import {
   PostgresPoolLeaser,
   recordingRow,
   saveFingerprints,
+  saveHealProposal,
   StoredFingerprints,
   releaseRunLeases,
   resolveQueryRows,
@@ -311,6 +312,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
             const evidence = await storeEvidence(r.evidence, this.artifacts ?? undefined, `runs/${job.runId}/step-${place.position + 1}`);
             await this.db.insertInto('run_steps').values(stepRow(r, place, evidence)).execute();
             if (r.status === 'passed') await saveFingerprints(this.db, { runId: job.runId, file: flow.file, stepId: r.id }, r.fingerprints);
+            // A heal candidate becomes a proposed fix for review (build plan 12.4).
+            await saveHealProposal(this.db, { runId: job.runId, file: flow.file, stepId: r.id }, r.heal, evidence);
           });
         },
       });
