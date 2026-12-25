@@ -14,6 +14,7 @@ import {
   runSuite,
   secretNamesIn,
   toJUnitXml,
+  type HealMode,
   type SecretProvider,
   type SuiteEntry,
   type SuiteFlowResult,
@@ -54,6 +55,8 @@ export interface RunJob {
   parallelFlows: number;
   /** The seed of generated values (ADR 0047). */
   seed: string;
+  /** The run option `heal` (ADR 0048), when the request set it. */
+  heal?: HealMode;
   /** The environment's stored sections; empty when the run has no environment. */
   environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
   secretNames: string[];
@@ -251,6 +254,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         failFast: job.failFast,
         parallelFlows: flowsAtOnce,
         seed: job.seed,
+        ...(job.heal ? { heal: job.heal } : {}),
         problems: job.problems,
         // Passing web steps remember their elements, so a later run can heal them (ADR 0048).
         fingerprints: true,

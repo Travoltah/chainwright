@@ -48,7 +48,7 @@ web:
   screenshots: every-step    # every-step (default), on-failure or off
   video: off                 # off (default), on-failure or on: a video of each run's browser
   trace: off                 # off (default), on-failure or on: a Playwright trace of each run's browser
-  heal: suggest              # suggest (default) or off: name the likely element when one is missing (runs through the API)
+  heal: suggest              # suggest (default), use or off: what a run does when an element is missing (runs through the API)
 ```
 
 Every setting is optional. Unknown settings are rejected, so typos are caught.
@@ -171,10 +171,26 @@ Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It
   the gateway file ([Embeddings](../operations/llm-gateway.md#embeddings)) and give the API and the orchestrator
   `CW_GATEWAY_URL` and `CW_GATEWAY_TOKEN` (Compose does). The names go through the gateway's redaction, budgets and
   audit log. `heal: off` in the environment's `web:` section turns healing off.
-- The review queue, which turns a proposed fix into a change to the flow file, and `heal: use`, which keeps a run
-  going with the fix, are coming next.
+- The review queue, which turns a proposed fix into a change to the flow file, is coming next.
 - A run that kept no fingerprint for the step (`cw run`, or a step that has never passed) does not look.
 
+### Keeping a run going: `heal: use`
+
+With `heal: use` (in the environment's `web:` section, or `"heal": "use"` when starting a run through the API, which
+wins over the environment), a run does not stop at a clear winner: it tries the action on that element, and if that
+works the step **passes, marked healed**.
+
+- The rest of that flow run uses the new target wherever a step names the old one, in later steps and retries,
+  without looking again. Each data row is its own flow run and heals on its own.
+- A healed step counts as passed for the run's status. The run's `summary.steps.healed` counts healed steps, each
+  step's `heal` has `used: true` (and `carried: true` on later steps that reused the target), its browser actions
+  say `(healed from button "Log in", match 0.84)`, and the JUnit report gives the test case a `healed` property and
+  a line in `system-out`, so CI shows that it passed only through a heal.
+- Nothing carries over to the next run, and the flow file does not change: the next run without `use` fails again
+  until the fix is made. The healed element does not replace the stored fingerprint either, because nobody has
+  reviewed it yet.
+- If trying the action on the likely element fails too, the step ends in error, saying so.
+- `"heal": "off"` or `"suggest"` when starting a run overrides an environment that says `use`.
 ### What a fingerprint holds
 
 The element's role and accessible name, tag, visible text, a few attributes (`id`, `name`, `type`, `data-testid`,

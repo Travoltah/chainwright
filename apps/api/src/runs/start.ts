@@ -73,6 +73,7 @@ export async function startRun(db: Db, executor: RunExecutor, input: StartRun): 
     failFast: prepared.selection.failFast,
     parallelFlows: prepared.selection.parallelFlows,
     seed: prepared.selection.seed,
+    ...(prepared.selection.heal ? { heal: prepared.selection.heal } : {}),
     environment: environment?.config ?? {},
     secretNames: environment?.secret_names ?? [],
   };

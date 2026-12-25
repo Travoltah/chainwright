@@ -16,6 +16,7 @@ import {
   stepsInOrder,
   stepTimeBudget,
   type AdapterRegistry,
+  type HealMode,
   type RunState,
   type SecretProvider,
   type StepResult,
@@ -86,6 +87,8 @@ interface LoadedFlowRun {
   runId: string;
   projectId: string;
   projectSlug: string;
+  /** The run option `heal` (ADR 0048), from the run's stored selection. */
+  heal: HealMode | undefined;
   flow: Flow;
   state: RunState;
   environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
@@ -115,6 +118,7 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
       'runs.environment_config',
       'runs.secret_names',
       'runs.project_id',
+      'runs.selection',
     ])
     .where('run_flows.id', '=', runFlowId)
     .executeTakeFirst();
@@ -123,6 +127,7 @@ async function loadFlowRun(db: Db, runFlowId: string): Promise<LoadedFlowRun> {
     runId: row.run_id,
     projectId: row.project_id,
     projectSlug: row.project_slug,
+    heal: (row.selection as { heal?: HealMode }).heal,
     flow: row.flow as unknown as Flow,
     state: row.state as unknown as RunState,
     environment: (row.environment_config ?? {}) as LoadedFlowRun['environment'],
@@ -285,6 +290,7 @@ export function createActivities(deps: ActivityDeps): Activities {
             // With the gateway's embedding model, names are compared by meaning too (build plan 12.3c).
             healer: new StoredFingerprints(db, loaded.projectId, deps.embedderFor?.(loaded.projectSlug)),
             file: loaded.file,
+            ...(loaded.heal ? { heal: loaded.heal } : {}),
           });
           if (next === null) throw invalidState(`Flow run ${input.runFlowId} has no step left to run.`);
           result = next.result;

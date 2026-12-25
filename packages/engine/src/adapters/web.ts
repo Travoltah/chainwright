@@ -19,7 +19,7 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import { meaningPool, rankElements, targetsFor, type HealResult } from '../heal.js';
+import { meaningPool, rankElements, targetsFor, type HealMode, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
 import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepOutput } from './types.js';
 
@@ -50,10 +50,16 @@ export const WebConfigSchema = z.strictObject({
   trace: z.enum(['off', 'on-failure', 'on']).default('off'),
   /**
    * When an action's element is missing in a run that keeps fingerprints (ADR 0048): `suggest` names the element it
-   * most likely is now, for review, and the step still ends in error; `off` does not look.
+   * most likely is now, for review, and the step still ends in error; `use` also tries the action on it, and the step
+   * passes, healed, with the new target kept for the rest of the flow run; `off` does not look. The run option `heal`
+   * wins over it.
    */
-  heal: z.enum(['off', 'suggest']).default('suggest'),
+  heal: z.enum(['off', 'suggest', 'use']).default('suggest'),
 });
+
+/** Where the web adapter's run memory keeps healed targets (`heal: use`), by the old target written as JSON. */
+const HEALED_TARGETS = 'healedTargets';
+type Candidate = NonNullable<HealResult['candidate']>;
 
 /** The longest a heal attempt may take; the step then ends as it would have without one. */
 const HEAL_BUDGET_MS = 10_000;
@@ -232,26 +238,54 @@ export class WebAdapter implements ChannelAdapter {
     const evidence: Evidence[] = [];
     const fingerprints: ElementFingerprint[] = [];
     const transcript = (): Evidence => ({ kind: 'transcript', label: 'Browser actions', content: log.join('\n') });
+    const mode: HealMode = ctx.heal ?? this.config.heal;
+    // Targets healed earlier in this flow run (`heal: use`), kept in the run's memory so later steps, retries and
+    // orchestrator activities use them too. A new run starts without them.
+    const healedTargets = (ctx.memory?.[HEALED_TARGETS] ?? {}) as Record<string, Candidate>;
+    /** The first heal this step went on with. */
+    let stepHeal: HealResult | undefined;
 
     try {
       for (let i = 0; i < actions.length; i++) {
-        const a = actions[i] as WebAction;
+        const written = actions[i] as WebAction;
+        const carried = mode === 'use' && 'target' in written && written.target !== undefined ? healedTargets[JSON.stringify(written.target)] : undefined;
+        const a = carried ? ({ ...written, target: carried.target } as WebAction) : written;
+        if (carried) stepHeal ??= { action: i, from: (written as { target: Target }).target, candidate: carried, best: [], used: true, carried: true };
         const started = performance.now();
         try {
           // The element's fingerprint is read before the action, which may change the page or remove the element.
-          if (ctx.fingerprints && HEALABLE_ACTIONS.has(a.type) && 'target' in a && a.target !== undefined) {
+          // A healed target is not reviewed yet, so its element does not replace the one the flow file names.
+          if (ctx.fingerprints && !carried && HEALABLE_ACTIONS.has(a.type) && 'target' in a && a.target !== undefined) {
             fingerprints.push(await fingerprintOf(locate(page, a.target), i, a.type, a.target));
           }
           const note = await this.perform(page, a, values, evidence, actionTimeout);
-          log.push(`✓ ${i + 1}. ${describeAction(a)}${note ? ` (${note})` : ''} ${Math.round(performance.now() - started)} ms`);
+          const was = carried ? `healed earlier from ${describeTarget((written as { target: Target }).target)}` : '';
+          log.push(`✓ ${i + 1}. ${describeAction(a)}${note || was ? ` (${[note, was].filter(Boolean).join('; ')})` : ''} ${Math.round(performance.now() - started)} ms`);
         } catch (e) {
           const message = e instanceof CheckFailed ? e.message : explain(e, a, a.type === 'goto' ? navigationTimeout : actionTimeout);
           log.push(`✗ ${i + 1}. ${describeAction(a)}: ${message}`);
           const shots = this.config.screenshots === 'off' || ctx.signal.aborted ? [] : await this.screenshot(page, 'At failure');
           const missing = !(e instanceof CheckFailed) && message.startsWith('Could not find ');
-          const healed = missing ? await this.heal(page, a, i, ctx) : {};
-          const hint = healed.result?.candidate
-            ? `. It is probably ${healed.result.candidate.description} now (match ${healed.result.candidate.score}); the proposed fix is kept with this run`
+          const healed = missing && mode !== 'off' ? await this.heal(page, written, i, ctx) : {};
+          const candidate = healed.result?.candidate;
+          let tried = '';
+          if (mode === 'use' && candidate && healed.result && !ctx.signal.aborted) {
+            const retry = { ...a, target: candidate.target } as WebAction;
+            const again = performance.now();
+            try {
+              const note = await this.perform(page, retry, values, evidence, actionTimeout);
+              log.push(`✓ ${i + 1}. ${describeAction(retry)} (healed from ${describeTarget((written as { target: Target }).target)}, match ${candidate.score}${note ? `; ${note}` : ''}) ${Math.round(performance.now() - again)} ms`);
+              healedTargets[JSON.stringify((written as { target: Target }).target)] = candidate;
+              if (ctx.memory) ctx.memory[HEALED_TARGETS] = healedTargets;
+              evidence.push(...shots, ...(healed.evidence ?? []));
+              stepHeal ??= { ...healed.result, used: true };
+              continue;
+            } catch (retryError) {
+              tried = `, but trying it failed: ${retryError instanceof CheckFailed ? retryError.message : explain(retryError, retry, actionTimeout)}`;
+            }
+          }
+          const hint = candidate
+            ? `. It is probably ${candidate.description} now (match ${candidate.score})${tried}; the proposed fix is kept with this run`
             : '';
           throw new StepError(`Action ${i + 1} (${describeAction(a)}): ${message}${hint}`, {
             failed: e instanceof CheckFailed,
@@ -267,6 +301,7 @@ export class WebAdapter implements ChannelAdapter {
         text: await page.locator('body').innerText({ timeout: 2_000 }).catch(() => ''),
         evidence: [transcript(), ...evidence, ...shots],
         ...(fingerprints.length > 0 ? { fingerprints } : {}),
+        ...(stepHeal ? { heal: stepHeal } : {}),
       };
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);
@@ -325,7 +360,7 @@ export class WebAdapter implements ChannelAdapter {
    * effort: anything that goes wrong, or takes longer than HEAL_BUDGET_MS, gives no result.
    */
   private async heal(page: Page, a: WebAction, action: number, ctx: AdapterContext): Promise<{ result?: HealResult; evidence?: Evidence[] }> {
-    if (this.config.heal === 'off' || !ctx.fingerprintFor || ctx.signal.aborted) return {};
+    if (!ctx.fingerprintFor || ctx.signal.aborted) return {};
     if (!HEALABLE_ACTIONS.has(a.type) || !('target' in a) || a.target === undefined) return {};
     const from = a.target;
     const lookFor = ctx.fingerprintFor;

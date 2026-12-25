@@ -87,6 +87,14 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   `StepResult.heal`, with a screenshot "Likely fix outlined". It is best effort, at most 10 seconds, and a healer
   that fails gives nothing. The control plane's healer is `StoredFingerprints` (`packages/runs`), and the result is
   stored in `run_steps.outputs.heal`.
+- **Healing within a run** (slice 12.3d). `RunOptions.heal` (`off`, `suggest` or `use`; `HealMode`) reaches the
+  adapter as `ctx.heal` and wins over `web.heal`. In `use` mode, when a heal finds a candidate, the web adapter runs
+  the action again on its target. If that works the action counts as done, the old target's JSON and the candidate
+  go into the web adapter's run memory (`healedTargets`, kept in the run state across steps, retries and
+  activities), and the step's output carries the first heal with `used: true`. Later actions on the same old target
+  use the new one at once (`used` and `carried`). Healed and carried actions record no fingerprint. The runner copies
+  `output.heal` onto the step result, so a passed step with `heal.used` is healed; JUnit (`healedLine`) adds a
+  `healed` property and a `system-out` line to its test case. If the retry fails, the step errors with the reason.
 - **Healing by meaning** (slice 12.3c). A healer may also have `similarity(place, fingerprint, names)`, which says
   how alike in meaning, from 0 to 1, the fingerprint's name is to each name; the web adapter gets it as
   `ctx.similarityFor`. After ranking by rules, `meaningPool` picks the 20 best elements that have a name, and
@@ -454,6 +462,7 @@ interface AdapterContext {
   fingerprints?: boolean;          // record ElementFingerprints of the elements web actions use (ADR 0048)
   fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>; // this step's stored fingerprint, to heal
   similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>; // names compared by meaning (12.3c)
+  heal?: HealMode;                 // the run option heal: off, suggest or use (12.3d); wins over the adapter's own setting
   env: Record<string, unknown>;
   log(message: string): void;
 }

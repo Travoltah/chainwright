@@ -14,6 +14,7 @@ import { chromium } from 'playwright-core';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow } from '../runner.js';
 import { runFlowForRows } from '../dataset-runner.js';
+import { toJUnitXml } from '../report/junit.js';
 import type { Healer } from '../heal.js';
 import { createDefaultAdapters, type AdapterRegistry } from './registry.js';
 import type { ElementFingerprint } from './types.js';
@@ -335,6 +336,75 @@ steps:
     }
   });
 
+  it('with heal: use, goes on with the likely element, marks the step healed and keeps the new target for the flow run (ADR 0048)', async () => {
+    const flow = flowFrom(`
+flow: Agent sign-in twice
+id: test.web.heal-use
+steps:
+  - id: sign_in
+    channel: web
+    actions:
+      - goto: \${env.page}
+      - fill: { target: { label: Agent ID }, value: "40211" }
+      - click: { role: button, name: Log in }
+      - expect: { target: { text: Signed in }, visible: true }
+  - id: again
+    channel: web
+    actions:
+      - click: { role: button, name: Log in }
+`);
+    const quick = createDefaultAdapters({ web: parseWebConfig({ baseUrl, actionTimeout: '1s' }) });
+    try {
+      const first = await runFlow(flow, { adapters: quick, env: { page: '/sign-in' }, fingerprints: true });
+      assert.equal(first.status, 'passed', first.steps[0]?.message);
+      const stored = [...(first.steps[0]?.fingerprints ?? []), ...(first.steps[1]?.fingerprints ?? [])];
+      const healer: Healer = { fingerprint: async (place) => (place.stepId === 'sign_in' ? stored.find((f) => f.action === place.action) : undefined) };
+
+      // The run option wins over the environment's web.heal (suggest here).
+      const healed = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-renamed' }, healer, file: 'sign-in.flow.yaml', heal: 'use', fingerprints: true });
+      assert.equal(healed.status, 'passed', healed.steps.map((s) => s.message).join(' | '));
+      const [step, again] = healed.steps;
+      assert.equal(step?.status, 'passed');
+      assert.equal(step?.heal?.used, true);
+      assert.equal(step?.heal?.carried, undefined);
+      assert.deepEqual(step?.heal?.from, { role: 'button', name: 'Log in' });
+      assert.deepEqual(step?.heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+      const actions = step?.evidence.find((e) => e.kind === 'transcript')?.content ?? '';
+      assert.match(actions, /✓ 3\. click button "Sign in" \(healed from button "Log in", match 0\.\d+\)/);
+      assert.ok(step?.evidence.some((e) => e.kind === 'screenshot' && e.label === 'Likely fix outlined'));
+      assert.deepEqual(step?.fingerprints?.map((f) => f.action), [1], 'the healed element does not replace the stored one');
+      // The second step names the old target too, and uses the new one without looking again.
+      assert.equal(again?.status, 'passed', again?.message);
+      assert.equal(again?.heal?.carried, true);
+      assert.deepEqual(again?.heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+      assert.match(again?.evidence.find((e) => e.kind === 'transcript')?.content ?? '', /healed earlier from button "Log in"/);
+
+      const xml = toJUnitXml(healed);
+      assert.match(xml, /<property name="healed" value="Action 3: button &quot;Log in&quot; was missing; used button &quot;Sign in&quot; instead \(match 0\.\d+\)"\/>/);
+      assert.match(xml, /<system-out>Healed\. Action 1: button &quot;Log in&quot; was missing; used button &quot;Sign in&quot; instead \(healed earlier in this run\)<\/system-out>/);
+
+      // A heal never carries over to the next run: without the option, the same page fails again.
+      const next = await runFlow(flow, { adapters: quick, env: { page: '/sign-in-renamed' }, healer, file: 'sign-in.flow.yaml' });
+      assert.equal(next.status, 'failed');
+      assert.equal(next.steps[0]?.status, 'error');
+      assert.equal(next.steps[0]?.heal?.used, undefined);
+
+      // heal: off as the run option does not look, even where the environment says use.
+      const useEnv = createDefaultAdapters({ web: parseWebConfig({ baseUrl, actionTimeout: '1s', heal: 'use' }) });
+      try {
+        const byEnv = await runFlow(flow, { adapters: useEnv, env: { page: '/sign-in-renamed' }, healer, file: 'sign-in.flow.yaml' });
+        assert.equal(byEnv.status, 'passed', 'web.heal: use in the environment heals too');
+        const off = await runFlow(flow, { adapters: useEnv, env: { page: '/sign-in-renamed' }, healer, file: 'sign-in.flow.yaml', heal: 'off' });
+        assert.equal(off.status, 'failed');
+        assert.equal(off.steps[0]?.heal, undefined);
+      } finally {
+        await useEnv.close();
+      }
+    } finally {
+      await quick.close();
+    }
+  });
+
   it('marks a failed page check as failed, with a screenshot of the page', async () => {
     const flow = flowFrom(`
 flow: Wrong status
@@ -474,7 +544,8 @@ describe('web settings', () => {
       heal: 'suggest',
     });
     assert.throws(() => parseWebConfig({ video: 'always' }), /web\.video:/);
-    assert.throws(() => parseWebConfig({ heal: 'use' }), /web\.heal:/);
+    assert.equal(parseWebConfig({ heal: 'use' }).heal, 'use');
+    assert.throws(() => parseWebConfig({ heal: 'always' }), /web\.heal:/);
     assert.throws(() => parseWebConfig({ browser: 'safari' }), /^Error: web\.browser:|web\.browser:/);
     assert.throws(() => parseWebConfig({ baseUrl: 'portal' }), /web\.baseUrl: baseUrl must be a full URL/);
     assert.throws(() => parseWebConfig({ headles: true }), /web: .*headles/);

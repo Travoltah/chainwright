@@ -62,6 +62,8 @@ export interface StepOutput {
   evidence?: Evidence[];
   /** Fingerprints of the elements the step's actions used, when `AdapterContext.fingerprints` asked for them. */
   fingerprints?: ElementFingerprint[];
+  /** The step went on with a healed target (`heal: use`, ADR 0048): the first heal it used. */
+  heal?: import('../heal.js').HealResult;
 }
 
 export interface AdapterContext {
@@ -101,6 +103,8 @@ export interface AdapterContext {
    * embedding model (build plan 12.3c); undefined otherwise, and on any error.
    */
   similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
+  /** The run option `heal`, which wins over the adapter's own setting (ADR 0048 section 4). */
+  heal?: import('../heal.js').HealMode;
   env: Record<string, unknown>;
   log(message: string): void;
 }

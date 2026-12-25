@@ -108,6 +108,13 @@ one that reads fingerprints and calls the gateway.
    `{ testId }`, `{ placeholder }`, `{ text }`, `{ title }`/`{ alt }`. Any `within` of the old target is kept when the
    new one still resolves inside it. A CSS selector is never proposed. If no form is unique, there is no candidate.
 
+*As built (12.3d):* the run option is `heal` on `POST /v1/projects/:project/runs`, stored in the run's selection
+and read by both executors. Healed targets live in the web adapter's run memory, which is per flow run: later steps
+and retries reuse them, while each data row heals on its own (the same result, found again). A healed or carried
+action records no fingerprint, so an unreviewed element never replaces the stored one. A step keeps the first heal
+it used in `heal` (`used`, and `carried` when an earlier step found it). Schedules, the MCP server and the studio
+take the option in 12.3e; the CLI does not, because `cw run` has no fingerprints.
+
 *As built (12.3c):* meaning is compared for names, not mixed into the score. For the 20 best elements by rules
 that have an accessible name, the name is embedded (and the fingerprint's name, stored on its row with the model
 name and reused while the fingerprint and the model stay the same), and the name feature becomes the better of the

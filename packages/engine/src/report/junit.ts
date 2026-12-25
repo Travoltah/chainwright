@@ -1,3 +1,4 @@
+import { describeTarget } from '@chainwright/flow-schema';
 import type { DatasetRunResult } from '../dataset-runner.js';
 import type { RunResult, StepResult } from '../runner.js';
 import type { SuiteRunResult } from '../suite-runner.js';
@@ -34,23 +35,35 @@ function attrs(c: Counts, ms: number): string {
   return `tests="${c.tests}" failures="${c.failures}" errors="${c.errors}" skipped="${c.skipped}" time="${seconds(ms)}"`;
 }
 
+/** How a step healed (`heal: use`, ADR 0048), in one line, or undefined when it did not. */
+export function healedLine(s: StepResult): string | undefined {
+  const heal = s.heal;
+  if (!heal?.used || !heal.candidate) return undefined;
+  const how = heal.carried ? 'healed earlier in this run' : `match ${heal.candidate.score}`;
+  return `Action ${heal.action + 1}: ${describeTarget(heal.from)} was missing; used ${heal.candidate.description} instead (${how})`;
+}
+
 function testcase(classPrefix: string, s: StepResult): string {
   const name = s.label ? `${s.id}: ${s.label}` : s.id;
-  const open = `    <testcase classname="${xml(`${classPrefix}.${s.phase}`)}" name="${xml(name)}" time="${seconds(s.durationMs)}">`;
+  const healed = healedLine(s);
+  // CI shows that a test passed only through a heal: a `healed` property and a line in system-out.
+  const props = healed ? `\n      <properties><property name="healed" value="${xml(healed)}"/></properties>` : '';
+  const out = healed ? `\n      <system-out>${xml(`Healed. ${healed}`)}</system-out>` : '';
+  const open = `    <testcase classname="${xml(`${classPrefix}.${s.phase}`)}" name="${xml(name)}" time="${seconds(s.durationMs)}">${props}`;
   const msg = xml(s.message ?? '');
   const details = xml(
     [s.message ?? '', ...s.assertions.filter((a) => !a.pass).map((a) => `- ${a.message}`)].filter(Boolean).join('\n'),
   );
   switch (s.status) {
     case 'passed':
-      return `${open}</testcase>`;
+      return healed ? `${open}${out}\n    </testcase>` : `${open}</testcase>`;
     case 'failed':
-      return `${open}\n      <failure message="${msg}">${details}</failure>\n    </testcase>`;
+      return `${open}\n      <failure message="${msg}">${details}</failure>${out}\n    </testcase>`;
     case 'error':
-      return `${open}\n      <error message="${msg}">${details}</error>\n    </testcase>`;
+      return `${open}\n      <error message="${msg}">${details}</error>${out}\n    </testcase>`;
     case 'skipped':
     case 'not_compiled':
-      return `${open}\n      <skipped message="${msg}"/>\n    </testcase>`;
+      return `${open}\n      <skipped message="${msg}"/>${out}\n    </testcase>`;
   }
 }
 

@@ -2,7 +2,7 @@
  * The run request body. Choosing the flows (paths, tags, rows) lives in @chainwright/runs, shared with the
  * orchestrator, which prepares runs started by schedules the same way.
  */
-import { MAX_PARALLEL_FLOWS } from '@chainwright/engine';
+import { HEAL_MODES, MAX_PARALLEL_FLOWS, type HealMode } from '@chainwright/engine';
 import { z } from 'zod';
 
 export { prepareRun, type PreparedRun, type RunSelection } from '@chainwright/runs';
@@ -32,5 +32,10 @@ export const StartRunBody = z.strictObject({
   wait: z.boolean().optional(),
   /** The seed for generated values (ADR 0047), for example from an earlier run's result. Default: a new one. */
   seed: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'seed is 1 to 64 letters, digits, "-" and "_", such as the seed in an earlier run\'s result').optional(),
+  /**
+   * What a web action does when its element is missing (ADR 0048): off, suggest (name the likely element; the step
+   * still errors) or use (try it; the step passes, healed). Wins over each environment's web.heal.
+   */
+  heal: z.enum(HEAL_MODES as [HealMode, ...HealMode[]]).optional(),
 });
 export type StartRunBody = z.infer<typeof StartRunBody>;

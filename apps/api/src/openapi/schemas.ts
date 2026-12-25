@@ -295,6 +295,8 @@ export const HealResult = z
       .describe('The element the step most likely means now, when one is a clear winner'),
     best: z.array(z.strictObject({ description: z.string(), score: z.number() })).describe('The best three elements compared'),
     reason: z.string().optional().describe('Why there is no candidate'),
+    used: z.boolean().optional().describe('heal: use. The action was tried on the candidate and worked; a passed step with it is healed'),
+    carried: z.boolean().optional().describe('heal: use. An earlier step of this flow run healed the same target, and this action used its new target'),
   })
   .describe('What healing found when a web action could not find its element (ADR 0048)');
 

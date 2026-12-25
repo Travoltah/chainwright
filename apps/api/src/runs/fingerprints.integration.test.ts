@@ -212,6 +212,39 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
     assert.equal(detail.steps.find((s) => s.stepId === 'check')?.heal, null, 'steps that did not heal say null');
   });
 
+  it('with the run option heal: use, passes on the renamed page with one healed step, and the next run fails (12.3d)', async () => {
+    assert.equal((await run('press.flow.yaml')).status, 'passed');
+    const bad = await api.call('POST', '/v1/projects/prints/runs', { token: OWNER, body: { environment: 'local', paths: ['press.flow.yaml'], heal: 'always' } });
+    assert.equal(bad.status, 400);
+    button = 'Sign in';
+    let healed: RunView;
+    let next: RunView;
+    try {
+      healed = (await api.call('POST', '/v1/projects/prints/runs', { token: OWNER, body: { environment: 'local', paths: ['press.flow.yaml'], wait: true, heal: 'use' } })).body as RunView;
+      next = await run('press.flow.yaml');
+    } finally {
+      button = 'Log in';
+    }
+    assert.equal(healed.status, 'passed', JSON.stringify(healed.summary));
+    assert.equal(healed.selection.heal, 'use', 'the run keeps the option it ran with');
+    assert.equal((healed.summary as { steps: { healed: number; passed: number } }).steps.healed, 1);
+    assert.equal((healed.summary as { steps: { healed: number; passed: number } }).steps.passed, 2, 'a healed step counts as passed');
+    const detail = (await api.call('GET', `/v1/runs/${healed.id}`, { token: OWNER })).body as RunDetail;
+    const open = detail.steps.find((s) => s.stepId === 'open');
+    assert.equal(open?.status, 'passed');
+    const heal = open?.heal as { used?: boolean; from: unknown; candidate?: { target: unknown } } | null;
+    assert.equal(heal?.used, true);
+    assert.deepEqual(heal?.from, { role: 'button', name: 'Log in' });
+    assert.deepEqual(heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+    const junit = (await api.call('GET', `/v1/runs/${healed.id}/junit`, { token: OWNER })).body as string;
+    assert.match(junit, /<property name="healed" value="Action 3: button &quot;Log in&quot; was missing; used button &quot;Sign in&quot; instead \(match 0\.\d+\)"\/>/);
+    const button2 = (await stored()).find((r) => r.step_id === 'open' && r.action_index === 2);
+    assert.equal(button2?.fingerprint.name, 'Log in', 'the healed element does not replace the stored fingerprint');
+
+    // A heal never carries over: the next run, without the option, fails on the same page.
+    assert.equal(next.status, 'failed');
+  });
+
   it('finds a reworded button that rules alone miss by comparing names through the gateway (12.3c)', async () => {
     assert.equal((await run('press.flow.yaml')).status, 'passed');
     const reworded = async (): Promise<RunDetail['steps'][number] | undefined> => {

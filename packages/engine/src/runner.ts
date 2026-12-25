@@ -24,7 +24,7 @@ import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } fro
 import { runExtract } from './extract.js';
 import { newSeed, ValueGenerator } from './generate.js';
 import { Masker } from './mask.js';
-import type { Healer, HealResult } from './heal.js';
+import type { Healer, HealMode, HealResult } from './heal.js';
 
 export type StepStatus = 'passed' | 'failed' | 'error' | 'skipped' | 'not_compiled';
 export type RunStatus = 'passed' | 'failed' | 'incomplete';
@@ -101,6 +101,11 @@ export interface RunOptions {
   healer?: Healer;
   /** The flow's file, as the healer knows it. `runSuite` sets it from each entry. */
   file?: string;
+  /**
+   * What a web action does when its element is missing, over the environment's `web.heal` (ADR 0048): `use` tries
+   * the likely element and the step passes, healed; the new target is kept for the rest of the flow run.
+   */
+  heal?: HealMode;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -304,6 +309,7 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
     durable: options.durableRetries === true,
     fingerprints: options.fingerprints === true,
     ...(options.healer && options.file !== undefined ? { healer: options.healer, file: options.file } : {}),
+    ...(options.heal ? { heal: options.heal } : {}),
     memory,
     ...(waiting?.waitUntil && !options.cancelled ? { waitUntil: Date.parse(waiting.waitUntil) } : {}),
   });
@@ -399,6 +405,7 @@ async function runStep(
     fingerprints: boolean;
     healer?: Healer;
     file?: string;
+    heal?: HealMode;
     memory: Record<string, Record<string, unknown>>;
     /** Continue attempt `previous + 1`'s long wait, which ends at this time. */
     waitUntil?: number;
@@ -433,6 +440,7 @@ async function runStep(
       durable: progress.durable,
       fingerprints: progress.fingerprints,
       ...(progress.healer && progress.file !== undefined ? lookupFor(progress.healer, progress.file, step.id) : {}),
+      ...(progress.heal ? { heal: progress.heal } : {}),
       memory,
       ...(continuing !== undefined ? { waitUntil: continuing } : {}),
     });
@@ -470,6 +478,7 @@ async function attemptStep(
     fingerprints: boolean;
     fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>;
     similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
+    heal?: HealMode;
     memory: Record<string, unknown>;
     waitUntil?: number;
   },
@@ -505,6 +514,7 @@ async function attemptStep(
         ...(run.fingerprints ? { fingerprints: true } : {}),
         ...(run.fingerprintFor ? { fingerprintFor: run.fingerprintFor } : {}),
         ...(run.similarityFor ? { similarityFor: run.similarityFor } : {}),
+        ...(run.heal ? { heal: run.heal } : {}),
         ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
         log: (m) => logs.push(m),
@@ -526,6 +536,8 @@ async function attemptStep(
   }
 
   result.evidence = [...(output.evidence ?? []), ...logEvidence(logs)];
+  // A step that went on with a healed target says so whatever its checks find (ADR 0048).
+  if (output.heal) result.heal = output.heal;
 
   for (const [name, spec] of Object.entries(step.extract ?? {})) {
     try {

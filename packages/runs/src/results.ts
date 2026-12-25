@@ -105,7 +105,16 @@ export function summarise(suite: SuiteRunResult): Record<string, unknown> {
     status: suite.status,
     startedAt: suite.startedAt,
     durationMs: suite.durationMs,
-    steps: { total: steps.length, passed: count('passed'), failed: count('failed'), error: count('error'), skipped: count('skipped'), notCompiled: count('not_compiled') },
+    steps: {
+      total: steps.length,
+      passed: count('passed'),
+      failed: count('failed'),
+      error: count('error'),
+      skipped: count('skipped'),
+      notCompiled: count('not_compiled'),
+      // Passed steps that went on with a healed target (`heal: use`, ADR 0048); they count as passed too.
+      healed: steps.filter((x) => x.status === 'passed' && x.heal?.used).length,
+    },
     flows: suite.flows.map((f) => ({
       file: f.file,
       flowId: f.flowId,
@@ -132,7 +141,7 @@ export function summarise(suite: SuiteRunResult): Record<string, unknown> {
 }
 
 function storedStep(s: RunStep): StepResult {
-  const outputs = s.outputs as { assertions?: StepResult['assertions']; extracted?: Record<string, unknown> };
+  const outputs = s.outputs as { assertions?: StepResult['assertions']; extracted?: Record<string, unknown>; heal?: StepResult['heal'] };
   const result: StepResult = {
     id: s.step_id,
     phase: s.phase,
@@ -146,6 +155,7 @@ function storedStep(s: RunStep): StepResult {
   };
   if (s.label !== null) result.label = s.label;
   if (s.message !== null) result.message = s.message;
+  if (outputs.heal) result.heal = outputs.heal;
   return result;
 }
 

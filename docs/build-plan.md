@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.3d
-- **Last completed:** 12.3c Similarity in healing
+- **Next slice:** 12.3e
+- **Last completed:** 12.3d Healing within a run
 
 ### Waiting on you
 
@@ -478,7 +478,7 @@ an agent says what probably went wrong.
   0.80, see ADR 0048), and the fingerprint's embedding is stored with its model.
   *Done when:* with a stand-in embedding provider, a candidate that rules alone miss is found, and without an
   `embed:` section the result is the same as 12.3.
-- [ ] **12.3d Healing within a run.** `heal: use` (in the environment's `web:` and as the run option `heal` on
+- [x] **12.3d Healing within a run.** `heal: use` (in the environment's `web:` and as the run option `heal` on
   `POST /v1/projects/:project/runs`, in both executors) retries the action with the candidate, marks the step
   healed, and uses the new target for the rest of that flow run's steps on the old target. The run detail, the
   run summary counts, the JSON report and JUnit (a `healed` property and a `system-out` line) show healed steps.

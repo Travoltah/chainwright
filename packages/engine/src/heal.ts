@@ -21,6 +21,13 @@ export interface ScoredElement {
   evidence: string[];
 }
 
+/**
+ * What a run does when a web action's element is missing (ADR 0048 section 4): `off` does not look, `suggest` names
+ * the likely element and the step still errors, `use` also tries the action on it and the step passes, healed.
+ */
+export type HealMode = 'off' | 'suggest' | 'use';
+export const HEAL_MODES: readonly HealMode[] = ['off', 'suggest', 'use'];
+
 /** The outcome of a heal attempt, kept on the step (ADR 0048). */
 export interface HealResult {
   /** The action's place in the step's actions, counting from 0. */
@@ -33,6 +40,10 @@ export interface HealResult {
   best: { description: string; score: number }[];
   /** Why there is no candidate, in plain words. */
   reason?: string;
+  /** `heal: use`: the action was tried on the candidate and worked, so the step went on. A passed step with it is healed. */
+  used?: boolean;
+  /** `heal: use`: an earlier step of this flow run healed the same target, and this action used its new target. */
+  carried?: boolean;
 }
 
 /** Where a run finds the fingerprints stored for its steps (the control plane's `element_fingerprints`). */

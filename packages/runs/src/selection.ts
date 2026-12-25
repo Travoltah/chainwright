@@ -5,7 +5,7 @@
  */
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { FlowSourceError, MAX_PARALLEL_FLOWS, SEED_RULE, findFlowFiles, isInside, isValidSeed, loadFlowFile, newSeed, summariseErrors, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
+import { FlowSourceError, MAX_PARALLEL_FLOWS, SEED_RULE, findFlowFiles, isInside, isValidSeed, loadFlowFile, newSeed, summariseErrors, type HealMode, type SuiteEntry, type SuiteProblem } from '@chainwright/engine';
 import { describeTagFilter, isDataPool, isDataQuery, isDataSetRef, isEmptyTagFilter, matchesTags, parseTagFilter, type Flow } from '@chainwright/flow-schema';
 
 /** What to run, as `POST /v1/projects/:projectId/runs` and schedules take it. */
@@ -21,6 +21,8 @@ export interface RunRequest {
   parallelFlows?: number;
   /** The seed for generated values (ADR 0047). Default: a new one, so schedules and checks get fresh values. */
   seed?: string;
+  /** What web actions do when their element is missing, over the environment's `web.heal` (ADR 0048). */
+  heal?: HealMode;
 }
 
 /** What is stored in `runs.selection`. */
@@ -34,6 +36,8 @@ export interface RunSelection {
   parallelFlows: number;
   /** The seed of the run's generated values (ADR 0047); rerun with it to get the same values. */
   seed: string;
+  /** The run option `heal` (ADR 0048), when the request set it; otherwise each environment's `web.heal` applies. */
+  heal?: HealMode;
   /**
    * The stored data sets the run read, by name, with the sha256 of their rows when it started (ADR 0047). Set by
    * resolveDataSets; absent when the run uses none.
@@ -100,6 +104,7 @@ export async function prepareRun(request: RunRequest, folder: string, flowsRoot:
     failFast: request.failFast ?? false,
     parallelFlows: request.parallelFlows ?? 1,
     seed: request.seed ?? newSeed(),
+    ...(request.heal !== undefined ? { heal: request.heal } : {}),
   };
   if (!isValidSeed(selection.seed)) throw new RunSelectionError(400, 'invalid_request', `seed: ${SEED_RULE}; got "${selection.seed}".`);
   if (!Number.isInteger(selection.parallelFlows) || selection.parallelFlows < 1 || selection.parallelFlows > MAX_PARALLEL_FLOWS) {
