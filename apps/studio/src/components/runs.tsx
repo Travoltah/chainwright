@@ -32,6 +32,7 @@ import {
   startedBy,
   defectText,
 } from '../lib/runs';
+import { likelyFixLine, proposalForStep, proposalHref, type HealProposal } from '../lib/heal';
 import { cancelRun, rerunRun, startRun } from '../server/actions';
 
 const initial: FormState = {};
@@ -186,8 +187,15 @@ function EvidenceFigure({ evidence }: { evidence: Evidence }) {
   );
 }
 
-function StepDetail({ step, recordings }: { step: RunStep; recordings: Evidence[] }) {
+function StepDetail({ step, recordings, project, proposals }: { step: RunStep; recordings: Evidence[]; project: string; proposals: readonly HealProposal[] }) {
   const status = stepStatus(step.status);
+  const proposal = proposalForStep(step, proposals);
+  const review = proposal ? (
+    <>
+      {' '}
+      <a href={proposalHref(project, proposal.id)}>Review the proposed fix</a>
+    </>
+  ) : null;
   const values = Object.entries(step.extracted);
   return (
     <div className="stack wide">
@@ -214,6 +222,13 @@ function StepDetail({ step, recordings }: { step: RunStep; recordings: Evidence[
       {healedLine(step) ? (
         <p className="notice" data-testid="healed">
           <strong>Healed.</strong> {healedLine(step)} The flow file is unchanged; the next run uses its target again until the fix is made.
+          {review}
+        </p>
+      ) : null}
+      {likelyFixLine(step) ? (
+        <p className="notice" data-testid="likely-fix">
+          <strong>Likely fix.</strong> {likelyFixLine(step)}
+          {review}
         </p>
       ) : null}
       {step.assertions.length > 0 ? (
@@ -289,7 +304,20 @@ function StepDetail({ step, recordings }: { step: RunStep; recordings: Evidence[
 }
 
 /** The run page: a timeline that updates live, the chosen step, and a summary. */
-export function RunView({ start, project, canCancel, canRerun = false }: { start: RunDetail; project: string; canCancel: boolean; canRerun?: boolean }) {
+export function RunView({
+  start,
+  project,
+  canCancel,
+  canRerun = false,
+  proposals = [],
+}: {
+  start: RunDetail;
+  project: string;
+  canCancel: boolean;
+  canRerun?: boolean;
+  /** The project's proposed fixes, so a step links to the one its heal candidate became (12.4c). */
+  proposals?: readonly HealProposal[];
+}) {
   const router = useRouter();
   const [run, setRun] = useState(start);
   const [chosen, setChosen] = useState<number | null>(() => firstToShow(start));
@@ -406,7 +434,7 @@ export function RunView({ start, project, canCancel, canRerun = false }: { start
       </section>
 
       <section className="card" aria-label="Step details">
-        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} /> : <p className="hint">Choose a step to see what happened.</p>}
+        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} project={project} proposals={proposals} /> : <p className="hint">Choose a step to see what happened.</p>}
       </section>
 
       <aside className="card summary" aria-label="Run summary">

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.4c
-- **Last completed:** 12.4b Accepting a fix
+- **Next slice:** 12.5
+- **Last completed:** 12.4c The review queue in the studio
 
 ### Waiting on you
 
@@ -501,7 +501,7 @@ an agent says what probably went wrong.
   proposal `stale` and writes nothing.
   *Done when:* accepting through the API makes the next run pass, a linked project gets a pull request from the
   stand-in GitHub, and a changed file gives `stale`.
-- [ ] **12.4c The review queue in the studio.** A page lists open proposals with before and after screenshots, the
+- [x] **12.4c The review queue in the studio.** A page lists open proposals with before and after screenshots, the
   score and what matched; Authors accept or reject them. The run page links a proposed fix to its proposal.
   *Done when:* accepting a fix in the studio e2e test makes the next run pass.
 - [ ] **12.5 Triage agent.** For each failed run, it classifies the failure from the step, the message, the

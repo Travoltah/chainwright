@@ -3,6 +3,7 @@ import { Shell } from '../../../../../components/Shell';
 import { RunView } from '../../../../../components/runs';
 import { can } from '../../../../../lib/access';
 import { formatDate } from '../../../../../lib/format';
+import type { HealProposal } from '../../../../../lib/heal';
 import { runTitle, type RunDetail } from '../../../../../lib/runs';
 import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
 
@@ -42,6 +43,10 @@ export default async function RunPage({ params, searchParams }: { params: Promis
     );
   }
   const run = res.body as RunDetail;
+  // A step whose heal candidate became a proposed fix links to it (12.4c); only web steps that looked have one.
+  const looked = run.steps.some((s) => s.heal?.candidate);
+  const fixes = looked ? await callApi<{ proposals: HealProposal[] }>(`/v1/projects/${encodeURIComponent(project.slug)}/heal-proposals?status=all`, here) : undefined;
+  const proposals = fixes?.status === 200 ? fixes.body.proposals : [];
 
   return (
     <Shell me={me} project={project} current="runs">
@@ -67,7 +72,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
           <p>Queued {formatDate(run.queuedAt)}.</p>
         </div>
       </div>
-      <RunView start={run} project={project.slug} canCancel={can(me, 'runs.cancel')} canRerun={can(me, 'runs.start')} />
+      <RunView start={run} project={project.slug} canCancel={can(me, 'runs.cancel')} canRerun={can(me, 'runs.start')} proposals={proposals} />
     </Shell>
   );
 }

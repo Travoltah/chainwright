@@ -4,7 +4,7 @@
  * runs it, reads the run and its evidence, and finds it on the dashboard, all without touching YAML. Then (build plan
  * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds, and (11.5b) runs a test
  * with generated values again with the same seed, and (12.3e) runs a test whose button was renamed with "Use the
- * likely element", seeing the step marked healed.
+ * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -408,6 +408,48 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       await shot(t, '7-healed-step');
     } finally {
       standIns.state.signInButton = 'Log in';
+    }
+    await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('accepts a proposed fix from the review queue, and the next run passes (build plan 12.4c)', async () => {
+    const file = join(root, 'flows', 'agent-sign-in.flow.yaml');
+    const original = readFileSync(file, 'utf8');
+    const { ctx, page: t } = await signIn('author');
+    const runIt = async () => {
+      await t.goto(`${STUDIO}/projects/payments/tests/agent-sign-in.flow.yaml`);
+      await t.waitForSelector('.outline');
+      await t.selectOption('#run-env', 'staging');
+      await t.click('.runform button:has-text("Run this test")');
+      await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+    };
+    standIns.state.signInButton = 'Sign in';
+    try {
+      // Without heal: use, the run fails and suggests the fix; the step links to it in the queue.
+      await runIt();
+      await t.waitForSelector('.summary .pill:has-text("Failed"), .summary .pill:has-text("Could not finish")', { timeout: 90_000 });
+      await t.click('.tl button:has-text("sign_in")');
+      assert.match(await t.textContent('[data-testid="likely-fix"]'), /Action 3: button "Log in" was missing; it is most likely button "Sign in" now \(match \d+%\)/);
+      await t.click('[data-testid="likely-fix"] a:has-text("Review the proposed fix")');
+      await t.waitForURL(/\/projects\/payments\/fixes\?status=all#fix-[0-9a-f-]{36}$/);
+      const card = t.locator('[data-testid="proposal"]', { hasText: 'Action 3 of sign_in: button "Log in" becomes button "Sign in".' });
+      await card.waitFor();
+      assert.match(await card.textContent(), /Waiting for review/);
+      assert.match(await card.textContent(), /Before/);
+      await shot(t, '8-proposed-fix');
+
+      await card.locator('button:has-text("Accept fix")').click();
+      await t.waitForURL(/\/fixes\?accepted=/);
+      assert.match(await t.textContent('.notice[role="status"]'), /Accepted: agent-sign-in\.flow\.yaml now uses button "Sign in"\. The next run uses it\./);
+      assert.equal(readFileSync(file, 'utf8'), original.replace('{ role: button, name: Log in }', '{ role: button, name: Sign in }'), 'only that target changed');
+
+      await runIt();
+      await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+      assert.doesNotMatch(await t.textContent('.summary'), /healed/);
+    } finally {
+      standIns.state.signInButton = 'Log in';
+      writeFileSync(file, original);
     }
     await ctx.close();
     assert.deepEqual(pageErrors, []);

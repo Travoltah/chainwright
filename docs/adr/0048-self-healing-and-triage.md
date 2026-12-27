@@ -127,6 +127,13 @@ studio's save path (ADR 0031). When the old target is gone, the proposal becomes
 answer is 409 `proposal_stale` with the reason. Accepting also marks other open proposals for the same action stale.
 Audited as `heal.accept` with the pull request when there is one.
 
+*As built (12.4c):* the studio's **Proposed fixes** page loads every proposal (`?status=all`) and filters by status
+itself, so each filter shows its count. "Before" is the fingerprint's element picture inline; "after" is the stored
+screenshot through its signed link. Accepting redirects back with the proposal id (and a linked project's pull
+request number) in the query string, and the page words the outcome from the proposal it loads, so no text from the
+address is shown. The run page loads proposals only when a step has a heal candidate, and links that step to the
+proposal with the same file, step, action and target (compared without regard to key order).
+
 *As built (12.3e):* schedules store `heal` in their selection, so every run they start has it; the MCP server's
 `start_run` takes it and reports healed steps; the studio's run form has **If an element is missing**, and the run
 page marks healed steps and counts them. The CLI has no `--heal`.

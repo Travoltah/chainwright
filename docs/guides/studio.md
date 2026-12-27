@@ -212,7 +212,9 @@ Starting a run opens it. The run page updates live while the run goes on, with n
 
 - **Steps**: every step in the order it runs, grouped by test and data row, each with its channel, a mark for passed,
   failed, skipped or running, and how long it took. A step that passed only by using the likely element is marked
-  **Healed**, and the chosen step says which target was missing and which element the run used instead. **Live** shows while updates are coming in.
+  **Healed**, and the chosen step says which target was missing and which element the run used instead. A step that
+  failed because an element was missing says which element it most likely is now (**Likely fix**). Either way,
+  **Review the proposed fix** opens that fix in the review queue. **Live** shows while updates are coming in.
 - **The chosen step** (the first failure opens by itself): its message, each check with what was expected and what
   came back, the values it saved for later steps, and its evidence: requests and responses (JSON laid out to
   read), queries, transcripts, logs and screenshots. Screenshots and transcripts come from evidence storage
@@ -235,6 +237,27 @@ not see **Run**, **Cancel run** or **Run again with the same values**; the API r
 The live updates come from the API's event stream (`GET /v1/runs/:runId/events`). The browser never holds the
 sign-in token: it follows `/stream/runs/<runId>` on the studio, which passes the stream through with the
 signed-in person's token and renews the token when it has expired.
+
+## Proposed fixes
+
+**Proposed fixes** in the sidebar is the review queue for self-healing
+([When the page changes](web.md#when-the-page-changes-self-healing)). Each time a run finds the element a missing
+target most likely is now, the fix waits here, one card per step, action and new target:
+
+- the change in one line, for example `Action 3 of sign_in: button "Log in" becomes button "Sign in".`, with the
+  test file and step;
+- the match as a percentage, how many runs found it, and a link to the latest of them;
+- **Before**: the element as it was in its last passing run; **After**: the page now, with the likely element
+  outlined;
+- **What matched**: each feature that agreed or differed.
+
+Authors and above **Accept fix** or **Reject** each one. Accepting changes only that target in the test, keeping
+your comments and layout, and the next run uses it. A project linked to GitHub shows **Accept as a pull request**:
+the change becomes a commit on your branch and a pull request, as a save from the editor does. Rejecting means the
+fix is not proposed again for that step, and runs that use the likely element do not use it. If someone changed
+that action since the run, accepting says so, nothing is written, and the fix shows as **Stale**: run the test
+again for a fix that fits it as it is now. The filters show the fixes waiting for review (the default), accepted,
+rejected, stale, or all, with their counts.
 
 ## Test data
 
@@ -261,7 +284,7 @@ admin console (http://localhost:8080, user `admin`): Users, the user, Role mappi
 |---|---|
 | Viewer | See projects, environments, flows and runs |
 | Runner | Also start, cancel and trigger runs |
-| Author | Also write and change tests (plain-English editor, visual builder) and test data, and release leases |
+| Author | Also write and change tests (plain-English editor, visual builder) and test data, release leases, and accept or reject proposed fixes |
 | Admin | Also create and change projects, environments, schedules and API tokens |
 | Owner | Also delete projects |
 

@@ -3,6 +3,7 @@
  * Form actions for projects and environments (build plan slice 4.2). Each calls the API as the signed-in person;
  * the API checks their role again. Problems go back to the form, next to the field they are about.
  */
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type FormState } from '../lib/forms';
 import { checksBody, checksErrors, repositoryBody, repositoryErrors, type ChecksForm, type PullRequestRef } from '../lib/repository';
@@ -10,6 +11,7 @@ import { authorBody, type AuthorRequest } from '../lib/editor';
 import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
 import { rerunBody, startRunBody, type RunDetail } from '../lib/runs';
 import { dataSetBody } from '../lib/data-sets';
+import { acceptedQuery, type AcceptedFix } from '../lib/heal';
 import { callApi } from './studio';
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -328,4 +330,32 @@ export async function saveFlow(input: { project: string; file: string; content: 
     ...(res.body.error?.details?.issues ? { issues: res.body.error.details.issues } : {}),
     ...(res.body.error?.code === 'flow_changed' || res.body.error?.code === 'flow_exists' ? { conflict: true } : {}),
   };
+}
+
+/**
+ * Accepts a proposed fix (build plan 12.4c): the API changes that target in the flow file, or opens a pull request
+ * for a linked project. A fix that no longer fits the file comes back as a problem, and the queue shows it stale.
+ */
+export async function acceptFix(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/fixes`;
+  const res = await callApi<AcceptedFix>(`/v1/projects/${enc(project)}/heal-proposals/${enc(text(data, 'proposal'))}/accept`, here, { method: 'POST' });
+  if (res.status !== 200) {
+    revalidatePath(here);
+    return { errors: errorsFromApi(res.status, res.body) };
+  }
+  redirect(`${here}?${acceptedQuery(res.body)}`);
+}
+
+/** Rejects a proposed fix: it is not proposed again, and heal: use does not use it. */
+export async function rejectFix(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/fixes`;
+  const id = text(data, 'proposal');
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/heal-proposals/${enc(id)}/reject`, here, { method: 'POST' });
+  if (res.status !== 200) {
+    revalidatePath(here);
+    return { errors: errorsFromApi(res.status, res.body) };
+  }
+  redirect(`${here}?rejected=${enc(id)}`);
 }

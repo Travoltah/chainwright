@@ -178,7 +178,8 @@ Action 3 (click button "Log in"): Could not find button "Log in" within 10 s. It
   and `heal: use` does not use it. Accepting one (`POST .../heal-proposals/:id/accept`, Authors and up) changes only
   that target in the flow file, keeping your comments and layout; a project linked to GitHub gets the change as a
   pull request instead. If someone changed that action since the run, the fix is marked stale and nothing is
-  written: run the flow again for a fix that fits the file as it is now. Reviewing fixes in the studio is coming next.
+  written: run the flow again for a fix that fits the file as it is now. In the studio, **Proposed fixes** shows each
+  one with its before and after pictures, to accept or reject ([Proposed fixes](studio.md#proposed-fixes)).
 - A run that kept no fingerprint for the step (`cw run`, or a step that has never passed) does not look.
 
 ### Keeping a run going: `heal: use`
