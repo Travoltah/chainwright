@@ -504,11 +504,25 @@ an agent says what probably went wrong.
 - [x] **12.4c The review queue in the studio.** A page lists open proposals with before and after screenshots, the
   score and what matched; Authors accept or reject them. The run page links a proposed fix to its proposal.
   *Done when:* accepting a fix in the studio e2e test makes the next run pass.
-- [ ] **12.5 Triage agent.** For each failed run, it classifies the failure from the step, the message, the
-  evidence and recent history: rules first, then the gateway's `triage` route with redaction. The result shows on
-  the run page and goes into Jira issues.
-  *Done when:* the demo's fault is classified as a product bug and a renamed button as "test needs updating", in
-  tests with a recorded model answer.
+- [ ] **12.5 Triage by rules, stored with the run.** After a run with failed or errored tests finishes, both
+  executors triage each failing test (ADR 0048 section 6): its first failing step, the masked message, the evidence
+  as text, the heal result, the environment and the test's last 20 results there. The rules classify what needs no
+  model (`environment`, `test_needs_update` when a heal candidate was found, `flaky`), with confidence 0.9 and the
+  rule as the reason; anything else is "Not classified". Results are stored per run and test and returned with the
+  run (`triage`). Triage never changes a status or exit code.
+  *Done when:* a renamed button gives `test_needs_update`, an unreachable system `environment`, and a test that
+  passed and failed in recent runs `flaky`, in both executor modes.
+- [ ] **12.5b Triage by model.** Failures no rule fits go to the gateway's `triage` route with a JSON Schema answer
+  (category, confidence, summary, evidence, next step), redacted and budgeted like every gateway call; rule hints go
+  along. Failures with the same step and message in one run share one call, at most 10 calls per run. Without a
+  gateway they stay "Not classified".
+  *Done when:* the demo's fault is classified as a product bug from a recorded model answer, and a run with twelve
+  different failures makes ten calls.
+- [ ] **12.5c Triage on the run page and in Jira.** The run page shows each failing test's category, confidence,
+  summary and evidence. Jira issues (ADR 0033) include the triage; the outbox item waits for triage to finish, or
+  60 seconds.
+  *Done when:* the studio e2e test shows "Test needs updating" on the renamed-button run, and the stand-in Jira's
+  issue carries the triage.
 
 ### M13 Process template library
 
