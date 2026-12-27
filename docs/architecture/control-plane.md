@@ -387,8 +387,14 @@ in the same project and environment, and applies the rules in order:
 | `heal_candidate` | `test_needs_update` | Healing found the element a missing target most likely is now |
 | `flaky_history` | `flaky` | The test failed at the same step in an earlier result and passed in a later one |
 
-A rule's answer has confidence 0.9. A failure no rule fits is stored as not classified (`category` null, `source`
-`none`) until the model looks at it (slice 12.5b). One `run_triage` row is written per failing test, and the run gets
+A rule's answer has confidence 0.9. A failure no rule fits goes to the model (slice 12.5b) when the API has
+`CW_GATEWAY_URL`: a call to the gateway's `triage` task for the run's project, so its route, redaction, budgets and
+audit log apply. It sends the step (channel, status, message, failed checks, the heal result), its evidence as text
+excerpts (no screenshots), the test's last 20 results with their messages, and hints from them, and asks for JSON
+matching `TRIAGE_SCHEMA` (category, confidence, summary, up to five evidence points, next step). Failures with the
+same step and message share one call, at most 10 calls per run, each given 60 seconds. A failure the model is not
+asked about, or cannot answer (the gateway is down, the budget is used up, the answer does not fit), is stored as
+not classified (`category` null, `source` `none`) with a summary saying why. One `run_triage` row is written per failing test, and the run gets
 `triaged_at`, also when nothing failed. `GET /v1/runs/:runId` answers `triage`: null until then, else per failing test
 `test`, `stepId`, `category`, `confidence`, `summary`, `evidence`, `nextStep`, `source` and `rule`. Triage never
 changes a run's status, summary or exit code.

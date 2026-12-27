@@ -134,7 +134,8 @@ element instead: the step then passes with `heal.used: true`, and `summary.steps
 proposed or used again, or accept one with `POST .../heal-proposals/<id>/accept`, which changes that target in the flow
 file (or opens a pull request for a project linked to GitHub).
 A failed run is also triaged a few seconds after it finishes: `triage` lists each failing test with what its failure
-most likely is (`environment`, `test_needs_update`, `flaky`, or not classified yet), a one-line `summary`, the
+most likely is (`product_bug`, `test_needs_update`, `environment` or `flaky`, from a rule or, with the LLM gateway
+set up, the model; or not classified, with why), a one-line `summary`, the
 `evidence` and a `nextStep`. It is null until triage has looked at the run, and never changes the run's result.
 Screenshots of web steps are kept in the evidence service; each has `download.url`, a link that opens the image
 without a token for 15 minutes. Read the run again for a fresh link. When the environment sets `web.video` or

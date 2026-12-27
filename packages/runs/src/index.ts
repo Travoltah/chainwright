@@ -31,4 +31,24 @@ export {
 } from './pool-leases.js';
 export { needsQueryRows, resolveQueryRows, type QueryRowsEnvironment, type ResolvedEntries } from './query-rows.js';
 export { commitFolder, mirrorFolder, projectFlows, type FlowLocations, type ProjectFlows, type ProjectSource } from './sources.js';
-export { failingSteps, HISTORY_RUNS, notClassified, RULE_CONFIDENCE, testHistory, triageByRules, triageRun, type Triage, type TriageHistory, type TriageStep } from './triage.js';
+export {
+  failingSteps,
+  HISTORY_RUNS,
+  MAX_TRIAGE_CALLS,
+  notClassified,
+  readTriageAnswer,
+  RULE_CONFIDENCE,
+  testHistory,
+  TRIAGE_SCHEMA,
+  TRIAGE_SYSTEM,
+  triageByRules,
+  triageHints,
+  triageInput,
+  triageRun,
+  triageWithModel,
+  type Triage,
+  type TriageHistory,
+  type TriageModel,
+  type TriageOptions,
+  type TriageStep,
+} from './triage.js';

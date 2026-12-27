@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.5b
-- **Last completed:** 12.5 Triage by rules, stored with the run
+- **Next slice:** 12.5c
+- **Last completed:** 12.5b Triage by model
 
 ### Waiting on you
 
@@ -512,7 +512,7 @@ an agent says what probably went wrong.
   run (`triage`). Triage never changes a status or exit code.
   *Done when:* a renamed button gives `test_needs_update`, an unreachable system `environment`, and a test that
   passed and failed in recent runs `flaky`, in both executor modes.
-- [ ] **12.5b Triage by model.** Failures no rule fits go to the gateway's `triage` route with a JSON Schema answer
+- [x] **12.5b Triage by model.** Failures no rule fits go to the gateway's `triage` route with a JSON Schema answer
   (category, confidence, summary, evidence, next step), redacted and budgeted like every gateway call; rule hints go
   along. Failures with the same step and message in one run share one call, at most 10 calls per run. Without a
   gateway they stay "Not classified".

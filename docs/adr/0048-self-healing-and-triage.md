@@ -263,6 +263,14 @@ from one that started and stayed. Network failures now keep their cause in step 
 ECONNREFUSED ...`), which the `unreachable` rule reads. Until 12.5b, failures no rule fits are stored as not
 classified.
 
+*As built (12.5b):* `triageRun` takes a model for the run's project; the API passes a `GatewayClient` for the
+project's slug when it has `CW_GATEWAY_URL`, with 60 seconds per call. The runs package needs only a small
+`TriageModel` interface, so it does not depend on `@chainwright/llm`. The rule hints are facts from the history (how
+often the test passed, how the result before this one ended) and from a heal that found no clear match (the closest
+elements). The model's answer is checked (a known category, a summary); confidence is kept between 0 and 1 and the
+evidence to five points. A refusal, a cut-off answer, an answer that does not fit, or a gateway error leaves the
+failure not classified, with the reason in its summary, and the run is still marked triaged.
+
 ## Consequences
 
 - **What gets easier:**

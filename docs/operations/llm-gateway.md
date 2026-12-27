@@ -48,8 +48,9 @@ It prints its routes when it starts, and stops with a list of problems if a sett
 
 ## Models and routes
 
-A route says which model answers a task. Tasks: `author` (the AI Author), `heal` and `triage` (coming with the
-healing and triage agents). A task without a route uses `default`; with no `default`, `claude-opus-5-5`.
+A route says which model answers a task. Tasks: `author` (the AI Author), `heal` (healing's embeddings, through
+`embed:`) and `triage` (the Triage agent, which classifies failed tests the rules leave open; a small, fast model is
+enough). The API calls `triage` when it has `CW_GATEWAY_URL`, at most ten times per run. A task without a route uses `default`; with no `default`, `claude-opus-5-5`.
 Choose routes on the [dashboard](#dashboard), or in the gateway file:
 
 ```yaml
