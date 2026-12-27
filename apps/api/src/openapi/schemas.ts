@@ -341,10 +341,27 @@ export const Recording = z
   })
   .describe('What a flow run (or one data row) recorded in the browser, when its environment sets web.video or web.trace (ADR 0038)');
 
+/** The triage of one failing test (build plan 12.5, ADR 0048 section 6). */
+export const Triage = z.strictObject({
+  test: z.string().describe('The flow file, or the flow id when the flow has no file'),
+  stepId: z.string().describe('The first failing step'),
+  category: z.enum(['product_bug', 'test_needs_update', 'environment', 'flaky']).nullable().describe('Null when nothing classified the failure'),
+  confidence: z.number().nullable().describe('From 0 to 1; 0.9 for a rule'),
+  summary: z.string().describe('One plain sentence'),
+  evidence: z.array(z.string()),
+  nextStep: z.string().nullable().describe('What to do next'),
+  source: z.enum(['rule', 'model', 'none']),
+  rule: z.string().nullable().describe('The rule that classified it: unreachable, gateway_status, heal_candidate or flaky_history'),
+});
+
 export const RunDetail = Run.extend({
   steps: z.array(Step),
   recordings: z.array(Recording).describe('Browser videos and traces, one entry per flow run or data row that kept some'),
   defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)'),
+  triage: z
+    .array(Triage)
+    .nullable()
+    .describe('What each failing test\'s failure most likely is (ADR 0048 section 6); null until the run has been triaged, empty when nothing failed'),
 });
 
 export const Jira = z.strictObject({

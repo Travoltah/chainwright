@@ -388,4 +388,26 @@ for (const mode of RUN_MODES) describe(`element fingerprints (integration, ${mod
       await writeFile(file, passing);
     }
   });
+
+  it('triages a renamed button as a test that needs updating (12.5)', async () => {
+    button = 'Sign in';
+    let failed: RunView;
+    try {
+      failed = await run('press.flow.yaml');
+    } finally {
+      button = 'Log in';
+    }
+    assert.equal(failed.status, 'failed');
+    const until = Date.now() + 30_000;
+    let detail = (await api.call('GET', `/v1/runs/${failed.id}`, { token: OWNER })).body as RunDetail;
+    while (detail.triage === null && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 100));
+      detail = (await api.call('GET', `/v1/runs/${failed.id}`, { token: OWNER })).body as RunDetail;
+    }
+    assert.deepEqual(
+      detail.triage?.map((t) => [t.test, t.stepId, t.category, t.rule]),
+      [['press.flow.yaml', 'open', 'test_needs_update', 'heal_candidate']],
+    );
+    assert.match(detail.triage?.[0]?.summary ?? '', /^button "Log in" is no longer on the page; it is most likely button "Sign in" now \(match \d+%\)\.$/);
+  });
 });

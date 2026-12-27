@@ -211,6 +211,32 @@ export interface RunsTable {
   reported_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** When the failed run's Jira defects were handed to the outbox (slice 5.5); null until then, or when none apply. */
   defects_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** When the run's failing tests were triaged (build plan 12.5); null until then. Runs that did not fail get it too. */
+  triaged_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+}
+
+export const TRIAGE_CATEGORIES = ['product_bug', 'test_needs_update', 'environment', 'flaky'] as const;
+export type TriageCategory = (typeof TRIAGE_CATEGORIES)[number];
+
+/** The triage of one failing test of a run (build plan 12.5, ADR 0048 section 6). */
+export interface RunTriageTable {
+  id: Generated<string>;
+  run_id: string;
+  /** The test: its flow file, or its flow id when it has none. */
+  test: string;
+  /** Its first failing step. */
+  step_id: string;
+  /** Null when nothing classified it. */
+  category: TriageCategory | null;
+  confidence: number | null;
+  summary: string;
+  evidence: JSONColumnType<string[]>;
+  next_step: string | null;
+  /** `rule`, `model`, or `none` when nothing classified it. */
+  source: 'rule' | 'model' | 'none';
+  /** The rule that classified it. */
+  rule: string | null;
+  created_at: CreatedAt;
 }
 
 /** A run that starts on a cron schedule (slice 2.8, ADR 0019). The Temporal schedule has the same id. */
@@ -396,6 +422,7 @@ export interface Database {
   pool_leases: PoolLeasesTable;
   element_fingerprints: ElementFingerprintsTable;
   heal_proposals: HealProposalsTable;
+  run_triage: RunTriageTable;
   runs: RunsTable;
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
@@ -415,6 +442,7 @@ export type DataSet = Selectable<DataSetsTable>;
 export type PoolLease = Selectable<PoolLeasesTable>;
 export type ElementFingerprintRow = Selectable<ElementFingerprintsTable>;
 export type HealProposalRow = Selectable<HealProposalsTable>;
+export type RunTriageRow = Selectable<RunTriageTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;

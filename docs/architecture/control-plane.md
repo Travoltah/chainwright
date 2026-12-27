@@ -373,6 +373,26 @@ A project can file its failing tests as Jira issues ([ADR 0033](../adr/0033-jira
 - `GET /v1/runs/:runId` answers `defects`: `test`, `state` (`filing`, `filed` or `failed`), `issueKey`, `url`,
   `commented` (added to an open issue) and `error` (why it is not filed yet).
 
+### Triage of failed runs (built in slice 12.5, [ADR 0048](../adr/0048-self-healing-and-triage.md))
+
+`RunTriager` in the API looks for finished runs with no `triaged_at`, whichever executor ran them, every poll
+interval (`checksPollMs`, 2 seconds by default). For each failing test of a failed run (its first failing step,
+as for Jira defects) it reads the step's message, checks, evidence and heal result, and the test's last 20 results
+in the same project and environment, and applies the rules in order:
+
+| Rule | Category | When |
+|---|---|---|
+| `unreachable` | `environment` | The message shows the connection failed: refused, reset, timed out, DNS, TLS or certificate errors (`ECONNREFUSED`, `ENOTFOUND`, `net::ERR_CONNECTION_REFUSED`, ...) |
+| `gateway_status` | `environment` | The system answered 502, 503 or 504 (a `status` check or the response evidence) |
+| `heal_candidate` | `test_needs_update` | Healing found the element a missing target most likely is now |
+| `flaky_history` | `flaky` | The test failed at the same step in an earlier result and passed in a later one |
+
+A rule's answer has confidence 0.9. A failure no rule fits is stored as not classified (`category` null, `source`
+`none`) until the model looks at it (slice 12.5b). One `run_triage` row is written per failing test, and the run gets
+`triaged_at`, also when nothing failed. `GET /v1/runs/:runId` answers `triage`: null until then, else per failing test
+`test`, `stepId`, `category`, `confidence`, `summary`, `evidence`, `nextStep`, `source` and `rule`. Triage never
+changes a run's status, summary or exit code.
+
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 
 `PUT /v1/projects/:projectId/flows/source` (Author role) saves a flow file from the studio's editor. Body: `file`
@@ -611,6 +631,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0015_element_fingerprints` (slice 12.2) enables the pgvector extension and adds `element_fingerprints`
 ([ADR 0048](../adr/0048-self-healing-and-triage.md)), so the database must have pgvector (below).
 `0016_heal_proposals` (slice 12.4) adds `heal_proposals`.
+`0017_run_triage` (slice 12.5) adds `run_triage` and `runs.triaged_at`; runs that finished before it count as triaged.
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -624,6 +645,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `pool_leases` | `id`, `project_id`, `pool`, `row_key` (unique with project and pool), `row_label`, `run_id`, `flow_file`, `leased_at`, `expires_at` | Pool rows held by a flow run (migration `0013_pool_leases`); deleted after teardown, taken over once expired |
 | `element_fingerprints` | `id`, `project_id`, `flow_file`, `step_id`, `action_index` (unique together), `fingerprint` (jsonb), `picture` (base64 PNG), `embedding` (pgvector, no fixed size), `embedding_model`, `run_id`, `environment`, `captured_at` | The element each web action used in the last run where its step passed (ADR 0048), written by runs in either executor; masked text, never a field's value. A later passing run replaces the row and keeps `embedding` only if the fingerprint is unchanged. `embedding` is the vector of the fingerprint's name, made the first time a heal compares names by meaning (12.3c), with the model that made it in `embedding_model`. `run_id` becomes null when that run is deleted; deleted with the project |
 | `heal_proposals` | `id`, `project_id`, `flow_file`, `step_id`, `action_index`, `to_key` (unique together), `from_target`, `to_target` (jsonb), `description`, `score`, `evidence`, `best` (jsonb), `before_picture` (base64 PNG), `after_screenshot` (stored evidence), `status` (`proposed`, `accepted`, `rejected`, `stale`), `seen`, `first_run_id`, `last_run_id`, `decided_by`, `decided_at`, `created_at`, `updated_at` | Fixes self-healing proposed (ADR 0048 section 5), written by runs in either executor for each heal candidate except carried ones. The same fix found again updates its row: an open one counts the run in `seen`, an accepted or stale one opens again, a rejected one stays rejected. `before_picture` is the element from its fingerprint; `after_screenshot` is the step's "Likely fix outlined" screenshot. Deleted with the project |
+| `run_triage` | `id`, `run_id`, `test` (unique together), `step_id`, `category` (`product_bug`, `test_needs_update`, `environment`, `flaky`, or null), `confidence`, `summary`, `evidence` (jsonb), `next_step`, `source` (`rule`, `model`, `none`), `rule`, `created_at` | What each failing test of a run most likely failed for (ADR 0048 section 6), written once by `RunTriager`. Deleted with the run |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |

@@ -277,6 +277,9 @@ flowchart TD
 - **Timeouts.** Each attempt gets the step's `timeout`, else 30 seconds. SMS steps without a `timeout` get
   their wait (`waitFor.timeout`, default 30 seconds) plus 5 seconds. On timeout the adapter's abort signal fires and
   the step is an `error` with `Timed out after N ms`.
+- **Why a step could not run.** An adapter's error becomes the step's message. A network failure keeps its cause
+  (`fetch failed: connect ECONNREFUSED 127.0.0.1:8081`, `fetch failed: getaddrinfo ENOTFOUND core.example`), so the
+  message says why the system was not reached, and triage can tell an environment problem (slice 12.5).
 - **Saving values.** After the adapter returns, the step's output data plus its extracted values are
   saved under the step id. They are saved even if a check then fails, so cleanup can still use them.
 - **Checks.** `assert` values are interpolated, then compared with the output (see the

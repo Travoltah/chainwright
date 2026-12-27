@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.5
-- **Last completed:** 12.4c The review queue in the studio
+- **Next slice:** 12.5b
+- **Last completed:** 12.5 Triage by rules, stored with the run
 
 ### Waiting on you
 
@@ -504,7 +504,7 @@ an agent says what probably went wrong.
 - [x] **12.4c The review queue in the studio.** A page lists open proposals with before and after screenshots, the
   score and what matched; Authors accept or reject them. The run page links a proposed fix to its proposal.
   *Done when:* accepting a fix in the studio e2e test makes the next run pass.
-- [ ] **12.5 Triage by rules, stored with the run.** After a run with failed or errored tests finishes, both
+- [x] **12.5 Triage by rules, stored with the run.** After a run with failed or errored tests finishes, both
   executors triage each failing test (ADR 0048 section 6): its first failing step, the masked message, the evidence
   as text, the heal result, the environment and the test's last 20 results there. The rules classify what needs no
   model (`environment`, `test_needs_update` when a heal candidate was found, `flaky`), with confidence 0.9 and the

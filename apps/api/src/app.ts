@@ -29,6 +29,7 @@ import { ProjectsController } from './projects/projects.controller.js';
 import { ConnectorOutbox } from './connectors.js';
 import { GitHubWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
 import { DefectReporter, JiraController } from './projects/jira.js';
+import { RunTriager } from './runs/triage.js';
 import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
@@ -108,6 +109,7 @@ class AppModule {
         ConnectorOutbox,
         PullRequestChecks,
         DefectReporter,
+        RunTriager,
         ...(temporal !== undefined
           ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]
           : [InProcessRunExecutor, { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor }]),

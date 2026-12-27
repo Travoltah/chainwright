@@ -31,3 +31,4 @@ export {
 } from './pool-leases.js';
 export { needsQueryRows, resolveQueryRows, type QueryRowsEnvironment, type ResolvedEntries } from './query-rows.js';
 export { commitFolder, mirrorFolder, projectFlows, type FlowLocations, type ProjectFlows, type ProjectSource } from './sources.js';
+export { failingSteps, HISTORY_RUNS, notClassified, RULE_CONFIDENCE, testHistory, triageByRules, triageRun, type Triage, type TriageHistory, type TriageStep } from './triage.js';

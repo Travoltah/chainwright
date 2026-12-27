@@ -48,7 +48,19 @@ export class WaitAgain extends EngineError {
   }
 }
 
+/**
+ * An error in words. A network failure's cause is added ("fetch failed: connect ECONNREFUSED 127.0.0.1:1"), so the
+ * message says why the system could not be reached and triage can tell an environment problem (ADR 0048).
+ */
 export function errorMessage(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  return String(e);
+  if (!(e instanceof Error)) return String(e);
+  const cause = causeText(e.cause);
+  return cause && !e.message.includes(cause) ? `${e.message}: ${cause}` : e.message;
+}
+
+function causeText(cause: unknown): string | undefined {
+  // Connecting to a name with several addresses fails with every attempt; the first says enough.
+  if (cause instanceof AggregateError && cause.errors.length > 0) return causeText(cause.errors[0]);
+  if (cause instanceof Error) return cause.message || (cause as { code?: string }).code || undefined;
+  return undefined;
 }

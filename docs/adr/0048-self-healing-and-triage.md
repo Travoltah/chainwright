@@ -252,6 +252,17 @@ After a run that has failed or errored tests finishes, the control plane triages
 - **Runs in Temporal** triage in an activity after `finishRun`. Runs in the API process triage in the background
   after the run finishes.
 
+*As built (12.5):* one background sweep in the API (`RunTriager`, every poll interval) triages runs from both
+executors, like the Jira defect reporter, instead of an activity in the orchestrator: the API already reads the
+database the orchestrator writes, and the model call (12.5b) can use the API's gateway settings. `runs.triaged_at`
+marks a run done; runs that finished before migration `0017_run_triage` count as triaged. A failing test is its
+first failing step, as for Jira. "The same test passed and failed with the same code" is read as: in its last 20
+results in that project and environment, the test failed at the same step and then passed in a later result. Code
+versions are not compared, because folder projects have none; the order is what tells a failure that comes and goes
+from one that started and stayed. Network failures now keep their cause in step messages (`fetch failed: connect
+ECONNREFUSED ...`), which the `unreachable` rule reads. Until 12.5b, failures no rule fits are stored as not
+classified.
+
 ## Consequences
 
 - **What gets easier:**
