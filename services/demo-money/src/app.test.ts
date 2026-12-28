@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { DemoMoney, feeFor } from './app.js';
+import { DemoMoney, feeFor, transferFeeFor } from './app.js';
 import { MemoryStore } from './store.js';
 
 const TOKEN = 'test-api-token';
@@ -90,6 +90,53 @@ describe('Demo Money', () => {
     const health = (await (await fetch(`${base}/health`)).json()) as { fault: string };
     assert.equal(health.fault, 'double-fee');
     assert.deepEqual((await api('POST', '/api/admin/reversals', { ref: paid.body.ref })).body.refunded, 520);
+  });
+
+  const transfer = (over: Record<string, unknown> = {}) => api('POST', '/api/transfers', { msisdn: '254700000001', to: '254700000002', amount: 300, pin: '1357', ...over });
+  const airtime = (over: Record<string, unknown> = {}) => api('POST', '/api/airtime', { msisdn: '254700000001', amount: 100, pin: '1357', ...over });
+
+  it('sends money to another wallet with the transfer fee, and a reversal moves it back (13.2)', async () => {
+    assert.equal(transferFeeFor(1000), 5);
+    assert.equal(transferFeeFor(1001), 15);
+    const sent = await transfer();
+    assert.equal(sent.status, 201, JSON.stringify(sent.body));
+    assert.equal(sent.body.fee, 5);
+    assert.equal(sent.body.message, `Ref ${sent.body.ref as string}: 300 sent to 254700000002.`);
+    assert.equal((await store.wallet('254700000001'))?.balance, 5000 - 305);
+    assert.equal((await store.wallet('254700000002'))?.balance, 2500 + 300);
+    const shown = await api('GET', `/api/transactions/${sent.body.ref as string}`);
+    assert.equal(shown.body.kind, 'TRANSFER');
+    assert.equal(shown.body.counterparty, '254700000002');
+    assert.equal(shown.body.agent, null);
+
+    assert.deepEqual((await api('POST', '/api/admin/reversals', { ref: sent.body.ref })).body, { ref: sent.body.ref, state: 'REVERSED', refunded: 305 });
+    assert.equal((await store.wallet('254700000001'))?.balance, 5000);
+    assert.equal((await store.wallet('254700000002'))?.balance, 2500);
+  });
+
+  it('refuses a transfer to no wallet, to the same wallet, outside the limits or with a wrong PIN', async () => {
+    const unknown = await transfer({ to: '254799999999' });
+    assert.equal(unknown.status, 404);
+    assert.match(JSON.stringify(unknown.body), /254799999999 has no Demo Money wallet/);
+    assert.equal((await transfer({ to: '254700000001' })).status, 400);
+    assert.equal((await transfer({ amount: 5 })).status, 400);
+    assert.equal((await transfer({ pin: '0000' })).status, 403);
+    assert.equal((await transfer({ msisdn: '254700000003', pin: '9753' })).status, 409);
+    assert.equal((await store.wallet('254700000002'))?.balance, 2500, 'nothing arrived');
+  });
+
+  it('buys airtime for the customer or another number, with no fee, and reverses it', async () => {
+    const own = await airtime();
+    assert.equal(own.status, 201, JSON.stringify(own.body));
+    assert.deepEqual([own.body.fee, own.body.phone], [0, '254700000001']);
+    const other = await airtime({ phone: '254711222333', amount: 50 });
+    assert.equal(other.body.phone, '254711222333');
+    assert.equal((await store.wallet('254700000001'))?.balance, 5000 - 150);
+    const shown = await api('GET', `/api/transactions/${other.body.ref as string}`);
+    assert.deepEqual([shown.body.kind, shown.body.counterparty], ['AIRTIME', '254711222333']);
+    assert.equal((await api('POST', '/api/admin/reversals', { ref: other.body.ref })).body.refunded, 50);
+    assert.equal((await airtime({ phone: '0711222333' })).status, 400);
+    assert.equal((await airtime({ amount: 20000 })).status, 400);
   });
 
   it('lets an agent log in to the portal and see their transactions', async () => {

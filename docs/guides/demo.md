@@ -15,16 +15,19 @@ Its data is made up.
 | Part | Where | What it does |
 |---|---|---|
 | Cash-out API | `POST /api/cash-outs` | Pays out cash for a customer at an agent: `msisdn`, `agent`, `amount` (50 to 70,000) and the customer's `pin`. Answers `201` with `ref`, `state: COMPLETED`, `amount` and `fee` |
-| Transactions API | `GET /api/transactions/<ref>` | One transaction: `state` (`COMPLETED` or `REVERSED`), `amount`, `fee`, customer, agent |
-| Reversals | `POST /api/admin/reversals` | Gives back what a cash-out took (`{ "ref": ... }`); used by the flow's cleanup |
+| Transfer API | `POST /api/transfers` | Sends money to another wallet: `msisdn`, `to`, `amount` (10 to 70,000) and the sender's `pin`. Answers `201` with `ref`, `state: COMPLETED`, `amount`, `fee` and `to`; the money arrives in the other wallet at once |
+| Airtime API | `POST /api/airtime` | Buys airtime: `msisdn`, `amount` (10 to 10,000), `pin`, and `phone` when it is for another number (any `2547XXXXXXXX`). Answers `201` with `ref`, `state: COMPLETED`, `amount`, `fee: 0` and `phone` |
+| Transactions API | `GET /api/transactions/<ref>` | One transaction: `kind` (`CASH_OUT`, `TRANSFER` or `AIRTIME`), `state` (`COMPLETED` or `REVERSED`), `amount`, `fee`, the customer (`msisdn`), the `agent` for a cash-out, and the `counterparty`: the wallet sent to, or the number given airtime |
+| Reversals | `POST /api/admin/reversals` | Gives back what a payment took (`{ "ref": ... }`), and takes a transfer back from the wallet it went to; used by flows' cleanup |
 | Fault switch | `GET` / `PUT /api/admin/fault` | `none`, or `double-fee`: cash-outs take the fee twice but still report the normal fee |
 | Reset | `POST /api/admin/reset` | Puts the wallets back to their starting balances and removes all transactions |
-| USSD menu | `POST /ussd` (`*123#`) | The customer's menu over the CON/END callback ([USSD steps](ussd.md)): **1** balance (PIN), **2** withdraw cash (agent number, amount, a confirmation with the fee, PIN), **3** mini statement (PIN, last three transactions). Cash-outs here take the same fault |
-| Receipt SMS | SMPP to [Telco Sim](telco-sim.md) | After each cash-out, Demo Money sends the customer a receipt from `DemoMoney`: *Confirmed. TX...: KES 500 withdrawn at agent 40211 (...). Fee KES 10. New balance KES 4,490.* Set by `DEMO_MONEY_SMPP_HOST` and its neighbours ([Docker Compose](../operations/docker-compose.md)); without a host, no SMS is sent |
+| USSD menu | `POST /ussd` (`*123#`) | The customer's menu over the CON/END callback ([USSD steps](ussd.md)): **1** balance (PIN), **2** withdraw cash (agent number, amount, a confirmation with the fee, PIN), **3** mini statement (PIN, last three transactions), **4** send money (the recipient's number, amount, a confirmation with their name and the fee, PIN), **5** buy airtime (**1** my number or **2** another number, amount, PIN). Cash-outs here take the same fault |
+| Receipt SMS | SMPP to [Telco Sim](telco-sim.md) | After each payment, Demo Money sends the customer a receipt from `DemoMoney`: *Confirmed. TX...: KES 500 withdrawn at agent 40211 (...). Fee KES 10. New balance KES 4,490.*, *... KES 300 sent to Brian Mwangi (254700000002). Fee KES 5. New balance ...* or *... KES 100 airtime bought for 2547.... New balance ...*. The recipient of a transfer gets *... You have received KES 300 from Amina Otieno (254700000001). New balance ...* Set by `DEMO_MONEY_SMPP_HOST` and its neighbours ([Docker Compose](../operations/docker-compose.md)); without a host, no SMS is sent |
 | Agent portal | `/portal/login` | An agent logs in with their agent number and the portal password, then opens **Transaction history** |
-| Wallets database | `demo_money` on the stack's Postgres | Tables `wallets`, `agents` and `transactions`; flows read them through the read-only login `demo_money_reader` |
+| Wallets database | `demo_money` on the stack's Postgres | Tables `wallets`, `agents` and `transactions` (with `kind` and `counterparty`); flows read them through the read-only login `demo_money_reader` |
 
-Every `/api/` call needs `Authorization: Bearer <token>`. The fee is 10 up to 1,000 and 25 above. The customers are
+Every `/api/` call needs `Authorization: Bearer <token>`. The cash-out fee is 10 up to 1,000 and 25 above; sending
+money costs 5 up to 1,000 and 15 above; airtime has no fee. The customers are
 254700000001 (balance 5,000, PIN 1357), 254700000002 (2,500, PIN 2468) and 254700000003 (120, PIN 9753); the agent is
 40211, Riverside Shop.
 

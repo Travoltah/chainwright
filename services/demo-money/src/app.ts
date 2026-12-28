@@ -1,20 +1,20 @@
 /**
- * Demo Money's HTTP service (build plan slice 7.1a): a cash-out API, admin switches for the demo, and an agent
- * portal. It is a system for Chainwright to test, not part of Chainwright.
+ * Demo Money's HTTP service (build plan slices 7.1a and 13.2): cash-out, transfer and airtime APIs, admin switches
+ * for the demo, and an agent portal. It is a system for Chainwright to test, not part of Chainwright.
  *
  * - `/api/*` needs `Authorization: Bearer <api token>`.
  * - `/portal/*` is a small web site: an agent logs in with their agent number and the portal password.
  * - `/ussd` is the USSD menu (`*123#`), answered over the CON/END HTTP callback (build plan slice 8.3).
  * - The `double-fee` fault makes cash-outs take the fee twice while still reporting the normal fee, so the demo
  *   flow's balance check fails.
- * - After each cash-out the customer gets a receipt by SMS, when `sms` is set (build plan 9.5); it shows the real new
- *   balance, so the fault shows there too.
+ * - After each payment the customer gets a receipt by SMS, when `sms` is set (build plan 9.5), and the recipient of
+ *   a transfer is told; receipts show the real new balance, so the fault shows there too.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { DemoStore, Transaction } from './store.js';
-import { cashOutReceipt, type SmsSender } from './sms.js';
-import { ussdAnswer, type CashOutResult } from './ussd.js';
+import type { DemoStore, NewTransaction, Transaction } from './store.js';
+import { airtimeReceipt, cashOutReceipt, transferReceipt, transferReceived, type SmsSender } from './sms.js';
+import { LIMITS, PHONE, ussdAnswer, type PaymentFailure, type PaymentResult } from './ussd.js';
 
 export const FAULTS = ['none', 'double-fee'] as const;
 export type Fault = (typeof FAULTS)[number];
@@ -30,10 +30,30 @@ export interface DemoOptions {
   log?: (message: string) => void;
 }
 
-/** The fee table: 10 up to 1,000, then 25. */
+/** The cash-out fee table: 10 up to 1,000, then 25. */
 export function feeFor(amount: number): number {
   return amount <= 1000 ? 10 : 25;
 }
+
+/** The fee for sending money: 5 up to 1,000, then 15. Airtime has no fee. */
+export function transferFeeFor(amount: number): number {
+  return amount <= 1000 ? 5 : 15;
+}
+
+const inLimits = (amount: number, limits: { min: number; max: number }): boolean =>
+  Number.isInteger(amount) && amount >= limits.min && amount <= limits.max;
+
+/** The HTTP status for each reason a payment is refused. */
+const FAILURE_STATUS: Record<PaymentFailure, number> = {
+  bad_amount: 400,
+  unknown_wallet: 404,
+  unknown_agent: 404,
+  unknown_recipient: 404,
+  same_wallet: 400,
+  bad_phone: 400,
+  wrong_pin: 403,
+  insufficient_funds: 409,
+};
 
 const MAX_BODY = 64 * 1024;
 const SESSION_COOKIE = 'dm_session';
@@ -133,6 +153,24 @@ function requireText(body: Record<string, unknown>, field: string): string {
   return v.trim();
 }
 
+/** The API's answer when a payment is refused, in plain words. */
+function refused(
+  result: Extract<PaymentResult, { ok: false }>,
+  c: { msisdn: string; limits: { min: number; max: number }; agent?: string; to?: string; phone?: string },
+): HttpError {
+  const message: Record<PaymentFailure, string> = {
+    bad_amount: `amount is a whole number from ${money(c.limits.min)} to ${money(c.limits.max)}.`,
+    unknown_wallet: `No wallet for ${c.msisdn}.`,
+    unknown_agent: `No agent ${c.agent ?? ''}.`,
+    unknown_recipient: `${c.to ?? ''} has no Demo Money wallet.`,
+    same_wallet: 'to is the sending wallet; send money to another number.',
+    bad_phone: `phone is a number in the form 2547XXXXXXXX (got ${c.phone ?? ''}).`,
+    wrong_pin: 'The PIN is wrong.',
+    insufficient_funds: `The wallet does not hold ${money(result.needed ?? 0)}.`,
+  };
+  return new HttpError(FAILURE_STATUS[result.code], result.code, message[result.code]);
+}
+
 export class DemoMoney {
   private fault: Fault;
   private readonly sessions = new Map<string, string>();
@@ -165,7 +203,15 @@ export class DemoMoney {
       const form = new URLSearchParams(await readBody(req));
       const answer = await ussdAnswer(
         { msisdn: form.get('phoneNumber') ?? '', text: form.get('text') ?? '' },
-        { store: this.options.store, cashOut: (m, a, amount, pin) => this.cashOut(m, a, amount, pin), checkPin: sameSecret, feeFor },
+        {
+          store: this.options.store,
+          cashOut: (m, a, amount, pin) => this.cashOut(m, a, amount, pin),
+          transfer: (m, to, amount, pin) => this.transfer(m, to, amount, pin),
+          airtime: (m, phone, amount, pin) => this.airtime(m, phone, amount, pin),
+          checkPin: sameSecret,
+          feeFor,
+          transferFeeFor,
+        },
       );
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(answer);
       return;
@@ -193,19 +239,27 @@ export class DemoMoney {
       const agentCode = requireText(body, 'agent');
       const pin = requireText(body, 'pin');
       const result = await this.cashOut(msisdn, agentCode, Number(body.amount), pin);
-      if (!result.ok) {
-        const status = { bad_amount: 400, unknown_wallet: 404, unknown_agent: 404, wrong_pin: 403, insufficient_funds: 409 }[result.code];
-        const message = {
-          bad_amount: 'amount is a whole number from 50 to 70,000.',
-          unknown_wallet: `No wallet for ${msisdn}.`,
-          unknown_agent: `No agent ${agentCode}.`,
-          wrong_pin: 'The PIN is wrong.',
-          insufficient_funds: `The wallet does not hold ${money(result.needed ?? 0)}.`,
-        }[result.code];
-        throw new HttpError(status, result.code, message);
-      }
+      if (!result.ok) throw refused(result, { msisdn, limits: LIMITS.CASH_OUT, agent: agentCode });
       const { ref, amount, fee } = result;
       return sendJson(res, 201, { ref, state: 'COMPLETED', amount, fee, message: `Ref ${ref}: ${money(amount)} paid out by agent ${agentCode}.` });
+    }
+    if (path === '/api/transfers' && method === 'POST') {
+      const body = await readJson(req);
+      const msisdn = requireText(body, 'msisdn');
+      const to = requireText(body, 'to');
+      const result = await this.transfer(msisdn, to, Number(body.amount), requireText(body, 'pin'));
+      if (!result.ok) throw refused(result, { msisdn, limits: LIMITS.TRANSFER, to });
+      const { ref, amount, fee } = result;
+      return sendJson(res, 201, { ref, state: 'COMPLETED', amount, fee, to, message: `Ref ${ref}: ${money(amount)} sent to ${to}.` });
+    }
+    if (path === '/api/airtime' && method === 'POST') {
+      const body = await readJson(req);
+      const msisdn = requireText(body, 'msisdn');
+      const phone = body.phone === undefined ? msisdn : requireText(body, 'phone');
+      const result = await this.airtime(msisdn, phone, Number(body.amount), requireText(body, 'pin'));
+      if (!result.ok) throw refused(result, { msisdn, limits: LIMITS.AIRTIME, phone });
+      const { ref, amount, fee } = result;
+      return sendJson(res, 201, { ref, state: 'COMPLETED', amount, fee, phone, message: `Ref ${ref}: ${money(amount)} airtime for ${phone}.` });
     }
     const txn = /^\/api\/transactions\/([A-Za-z0-9]+)$/.exec(path);
     if (txn && method === 'GET') {
@@ -239,37 +293,78 @@ export class DemoMoney {
   }
 
   /** A cash-out, shared by the API and the USSD menu. The `double-fee` fault applies to both. */
-  private async cashOut(msisdn: string, agentCode: string, amount: number, pin: string): Promise<CashOutResult> {
+  private async cashOut(msisdn: string, agentCode: string, amount: number, pin: string): Promise<PaymentResult> {
     const { store } = this.options;
-    if (!Number.isInteger(amount) || amount < 50 || amount > 70000) return { ok: false, code: 'bad_amount' };
+    if (!inLimits(amount, LIMITS.CASH_OUT)) return { ok: false, code: 'bad_amount' };
     const wallet = await store.wallet(msisdn);
     if (!wallet) return { ok: false, code: 'unknown_wallet' };
-    if (!(await store.agent(agentCode))) return { ok: false, code: 'unknown_agent' };
+    const agent = await store.agent(agentCode);
+    if (!agent) return { ok: false, code: 'unknown_agent' };
     if (!sameSecret(pin, wallet.pin)) return { ok: false, code: 'wrong_pin' };
     const fee = feeFor(amount);
     // The demo's bug: the fee is taken twice, but the customer is told the normal fee.
     const debit = amount + (this.fault === 'double-fee' ? fee * 2 : fee);
+    return this.settle({ kind: 'CASH_OUT', msisdn, agent: agentCode, counterparty: null, amount, fee, debit }, async (ref, sms) => {
+      const now = await store.wallet(msisdn);
+      await sms(msisdn, cashOutReceipt({ ref, amount, fee, agent: agentCode, agentName: agent.name, balance: now?.balance ?? 0 }));
+    });
+  }
+
+  /** Sends money from one wallet to another, shared by the API and the USSD menu. */
+  private async transfer(msisdn: string, to: string, amount: number, pin: string): Promise<PaymentResult> {
+    const { store } = this.options;
+    if (!inLimits(amount, LIMITS.TRANSFER)) return { ok: false, code: 'bad_amount' };
+    const wallet = await store.wallet(msisdn);
+    if (!wallet) return { ok: false, code: 'unknown_wallet' };
+    const recipient = PHONE.test(to) ? await store.wallet(to) : undefined;
+    if (!recipient) return { ok: false, code: 'unknown_recipient' };
+    if (recipient.msisdn === wallet.msisdn) return { ok: false, code: 'same_wallet' };
+    if (!sameSecret(pin, wallet.pin)) return { ok: false, code: 'wrong_pin' };
+    const fee = transferFeeFor(amount);
+    return this.settle({ kind: 'TRANSFER', msisdn, agent: null, counterparty: to, amount, fee, debit: amount + fee }, async (ref, sms) => {
+      const [from, got] = await Promise.all([store.wallet(msisdn), store.wallet(to)]);
+      await sms(msisdn, transferReceipt({ ref, amount, fee, to, toName: recipient.name, balance: from?.balance ?? 0 }));
+      await sms(to, transferReceived({ ref, amount, from: msisdn, fromName: wallet.name, balance: got?.balance ?? 0 }));
+    });
+  }
+
+  /** Buys airtime for a phone number (the customer's own or another), shared by the API and the USSD menu. */
+  private async airtime(msisdn: string, phone: string, amount: number, pin: string): Promise<PaymentResult> {
+    const { store } = this.options;
+    if (!inLimits(amount, LIMITS.AIRTIME)) return { ok: false, code: 'bad_amount' };
+    const wallet = await store.wallet(msisdn);
+    if (!wallet) return { ok: false, code: 'unknown_wallet' };
+    if (!PHONE.test(phone)) return { ok: false, code: 'bad_phone' };
+    if (!sameSecret(pin, wallet.pin)) return { ok: false, code: 'wrong_pin' };
+    return this.settle({ kind: 'AIRTIME', msisdn, agent: null, counterparty: phone, amount, fee: 0, debit: amount }, async (ref, sms) => {
+      const now = await store.wallet(msisdn);
+      await sms(msisdn, airtimeReceipt({ ref, amount, phone, balance: now?.balance ?? 0 }));
+    });
+  }
+
+  /** Records a payment and starts its receipts; `insufficient_funds` when the wallet cannot cover what it is told. */
+  private async settle(
+    t: Omit<NewTransaction, 'ref'>,
+    receipts: (ref: string, sms: (to: string, text: string) => Promise<void>) => Promise<void>,
+  ): Promise<PaymentResult> {
     const ref = newRef();
-    if ((await store.cashOut({ ref, msisdn, agent: agentCode, amount, fee, debit })) === 'insufficient') {
-      return { ok: false, code: 'insufficient_funds', needed: amount + fee };
+    if ((await this.options.store.pay({ ref, ...t })) === 'insufficient') {
+      return { ok: false, code: 'insufficient_funds', needed: t.amount + t.fee };
     }
-    this.sendReceipt(msisdn, { ref, amount, fee, agent: agentCode });
-    return { ok: true, ref, amount, fee };
+    this.sendReceipts(ref, receipts);
+    return { ok: true, ref, amount: t.amount, fee: t.fee };
   }
 
   /** Pending receipt SMS, so tests can wait for them. */
   private readonly sending = new Set<Promise<void>>();
 
-  /** Sends the receipt in the background, as a real system would; a failure is logged, never shown to the customer. */
-  private sendReceipt(msisdn: string, r: { ref: string; amount: number; fee: number; agent: string }): void {
-    const { sms, store } = this.options;
+  /** Sends receipts in the background, as a real system would; a failure is logged, never shown to the customer. */
+  private sendReceipts(ref: string, receipts: (ref: string, sms: (to: string, text: string) => Promise<void>) => Promise<void>): void {
+    const { sms } = this.options;
     if (!sms) return;
     const log = this.options.log ?? ((m: string) => console.error(m));
-    const job = (async () => {
-      const [wallet, agent] = await Promise.all([store.wallet(msisdn), store.agent(r.agent)]);
-      await sms({ to: msisdn, text: cashOutReceipt({ ...r, agentName: agent?.name ?? '', balance: wallet?.balance ?? 0 }) });
-    })()
-      .catch((e: unknown) => log(`Could not send the receipt SMS for ${r.ref}: ${(e as Error).message}`))
+    const job = receipts(ref, (to, text) => sms({ to, text }))
+      .catch((e: unknown) => log(`Could not send the receipt SMS for ${ref}: ${(e as Error).message}`))
       .finally(() => this.sending.delete(job));
     this.sending.add(job);
   }

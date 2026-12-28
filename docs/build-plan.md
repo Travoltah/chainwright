@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M13 Process template library (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 13.2
-- **Last completed:** 13.1 Template format and `cw new`
+- **Next slice:** 13.2b
+- **Last completed:** 13.2 P2P and airtime in Demo Money
 
 ### Waiting on you
 
@@ -531,7 +531,7 @@ an agent says what probably went wrong.
   *Done when:* `cw new --template cash-out` writes a flow that validates.
   *As built (ADR 0049):* `<name>.template.yaml` files in `templates/`, checked and filled by flow-schema's
   `parseTemplate` and `renderTemplate`; `--templates <folder>` adds a team's own. Guide: `docs/guides/templates.md`.
-- [ ] **13.2 P2P and airtime in Demo Money.** Demo Money sends money to another wallet and buys airtime, over
+- [x] **13.2 P2P and airtime in Demo Money.** Demo Money sends money to another wallet and buys airtime, over
   USSD and its API, with a receipt SMS for each and reversals; transactions record their kind and counterparty,
   and its database shows them.
   *Done when:* Demo Money's tests cover both, and the cash-out demo flow still passes against it.

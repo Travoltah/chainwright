@@ -32,8 +32,24 @@ export function smppSender(options: SmppSenderOptions): SmsSender {
   };
 }
 
+const kes = (n: number): string => n.toLocaleString('en-US');
+
+/** The receipt the sender gets after sending money. */
+export function transferReceipt(r: { ref: string; amount: number; fee: number; to: string; toName: string; balance: number }): string {
+  return `Confirmed. ${r.ref}: KES ${kes(r.amount)} sent to ${r.toName} (${r.to}). Fee KES ${kes(r.fee)}. New balance KES ${kes(r.balance)}.`;
+}
+
+/** The message the recipient gets when money arrives. */
+export function transferReceived(r: { ref: string; amount: number; from: string; fromName: string; balance: number }): string {
+  return `Confirmed. ${r.ref}: You have received KES ${kes(r.amount)} from ${r.fromName} (${r.from}). New balance KES ${kes(r.balance)}.`;
+}
+
+/** The receipt a customer gets after buying airtime. */
+export function airtimeReceipt(r: { ref: string; amount: number; phone: string; balance: number }): string {
+  return `Confirmed. ${r.ref}: KES ${kes(r.amount)} airtime bought for ${r.phone}. New balance KES ${kes(r.balance)}.`;
+}
+
 /** The receipt a customer gets after a cash-out. */
 export function cashOutReceipt(r: { ref: string; amount: number; fee: number; agent: string; agentName: string; balance: number }): string {
-  const kes = (n: number): string => n.toLocaleString('en-US');
   return `Confirmed. ${r.ref}: KES ${kes(r.amount)} withdrawn at agent ${r.agent} (${r.agentName}). Fee KES ${kes(r.fee)}. New balance KES ${kes(r.balance)}.`;
 }

@@ -22,8 +22,10 @@ const DATABASE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
 interface TransactionRow {
   ref: string;
+  kind: Transaction['kind'];
   msisdn: string;
-  agent: string;
+  agent: string | null;
+  counterparty: string | null;
   amount: number;
   fee: number;
   debit: number;
@@ -33,8 +35,10 @@ interface TransactionRow {
 
 const toTransaction = (r: TransactionRow): Transaction => ({
   ref: r.ref,
+  kind: r.kind,
   msisdn: r.msisdn,
   agent: r.agent,
+  counterparty: r.counterparty,
   amount: r.amount,
   fee: r.fee,
   debit: r.debit,
@@ -80,7 +84,11 @@ export class PgStore implements DemoStore {
         ref text PRIMARY KEY, msisdn text NOT NULL REFERENCES wallets, agent text NOT NULL REFERENCES agents,
         amount integer NOT NULL, fee integer NOT NULL, debit integer NOT NULL, state text NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now()
-      );`);
+      );
+      -- Transfers and airtime (build plan 13.2); a database made before them holds only cash-outs.
+      ALTER TABLE transactions ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'CASH_OUT';
+      ALTER TABLE transactions ADD COLUMN IF NOT EXISTS counterparty text;
+      ALTER TABLE transactions ALTER COLUMN agent DROP NOT NULL;`);
     if (readerPassword) {
       await this.db.query(`GRANT CONNECT ON DATABASE ${database} TO ${READER_ROLE}; GRANT USAGE ON SCHEMA public TO ${READER_ROLE};
         GRANT SELECT ON wallets, agents, transactions TO ${READER_ROLE};`);
@@ -111,7 +119,7 @@ export class PgStore implements DemoStore {
     return r.rows[0];
   }
 
-  async cashOut(t: NewTransaction): Promise<'ok' | 'insufficient'> {
+  async pay(t: NewTransaction): Promise<'ok' | 'insufficient'> {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
@@ -120,9 +128,13 @@ export class PgStore implements DemoStore {
         await client.query('ROLLBACK');
         return 'insufficient';
       }
+      if (t.kind === 'TRANSFER' && t.counterparty) {
+        await client.query('UPDATE wallets SET balance = balance + $2 WHERE msisdn = $1', [t.counterparty, t.amount]);
+      }
       await client.query(
-        `INSERT INTO transactions (ref, msisdn, agent, amount, fee, debit, state) VALUES ($1, $2, $3, $4, $5, $6, 'COMPLETED')`,
-        [t.ref, t.msisdn, t.agent, t.amount, t.fee, t.debit],
+        `INSERT INTO transactions (ref, kind, msisdn, agent, counterparty, amount, fee, debit, state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'COMPLETED')`,
+        [t.ref, t.kind, t.msisdn, t.agent, t.counterparty, t.amount, t.fee, t.debit],
       );
       await client.query('COMMIT');
       return 'ok';
@@ -151,6 +163,9 @@ export class PgStore implements DemoStore {
       }
       await client.query(`UPDATE transactions SET state = 'REVERSED' WHERE ref = $1`, [ref]);
       await client.query('UPDATE wallets SET balance = balance + $2 WHERE msisdn = $1', [row.msisdn, row.debit]);
+      if (row.kind === 'TRANSFER' && row.counterparty) {
+        await client.query('UPDATE wallets SET balance = balance - $2 WHERE msisdn = $1', [row.counterparty, row.amount]);
+      }
       await client.query('COMMIT');
       return toTransaction({ ...row, state: 'REVERSED' });
     } catch (e) {
