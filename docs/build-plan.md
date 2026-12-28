@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M13 Process template library (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 13.1
-- **Last completed:** 12.5c Triage on the run page and in Jira
+- **Next slice:** 13.2
+- **Last completed:** 13.1 Template format and `cw new`
 
 ### Waiting on you
 
@@ -526,9 +526,11 @@ an agent says what probably went wrong.
 
 ### M13 Process template library
 
-- [ ] **13.1 Template format and `cw new`.** A template is a flow with named parameters and a description.
+- [x] **13.1 Template format and `cw new`.** A template is a flow with named parameters and a description.
   `cw new --template <name>` asks for the parameters (or takes `--set`) and writes a flow.
   *Done when:* `cw new --template cash-out` writes a flow that validates.
+  *As built (ADR 0049):* `<name>.template.yaml` files in `templates/`, checked and filled by flow-schema's
+  `parseTemplate` and `renderTemplate`; `--templates <folder>` adds a team's own. Guide: `docs/guides/templates.md`.
 - [ ] **13.2 Templates.** Cash-out, P2P transfer, airtime top-up, loan disbursement, SIM swap check and KYC
   upgrade, each with a guide entry. Those Demo Money can serve run in the demo.
   *Done when:* every template writes a valid flow, and the cash-out, P2P and airtime flows pass against Demo Money.

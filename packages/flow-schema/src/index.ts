@@ -9,3 +9,4 @@ export * from './dataset.js';
 export * from './secret-names.js';
 export * from './tags.js';
 export * from './web.js';
+export * from './template.js';

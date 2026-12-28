@@ -12,8 +12,9 @@
 - [USSD steps](guides/ussd.md): dialling a USSD menu, replies and screens, the `ussd:` environment section
 - [SMS steps](guides/sms.md): waiting for a receipt or one-time PIN by SMS, the `sms:` environment section
 - [Telco Sim](guides/telco-sim.md): the stand-in SMS centre that systems under test send SMS to, over SMPP or HTTP
+- [Process templates](guides/templates.md): make a flow for a common process (such as cash-out) with `cw new`
 - [Test data](guides/test-data.md): run a flow once per row of a CSV, YAML or JSON dataset
-- [CLI guide](guides/cli.md): `cw validate`, `cw list` and `cw run`
+- [CLI guide](guides/cli.md): `cw validate`, `cw list`, `cw run`, `cw author` and `cw new`
 - [Suites and tags](guides/suites-and-tags.md): run many flows with one summary, report and exit code
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
 - [Tests from GitHub](guides/github.md): create the Chainwright GitHub App and link projects to repositories

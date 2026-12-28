@@ -30,6 +30,8 @@ export interface Io {
   env: Record<string, string | undefined>;
   cwd: string;
   color: boolean;
+  /** Asks a question in a terminal and returns the answer; missing when cw cannot ask (not a terminal, tests). */
+  ask?: (question: string) => Promise<string | undefined>;
   /** Creates the AI Author's model client. Tests inject a scripted one; the default is createCompiler (Claude unless --provider says otherwise). */
   makeCompiler?: (options: CompilerOptions) => StepCompiler;
 }

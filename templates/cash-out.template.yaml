@@ -1,0 +1,110 @@
+# Agent cash-out: a customer withdraws cash at an agent over USSD, and every channel that sees it is checked.
+# The environment names the system: env.coreApi (its API), a database connection named "core", a ussd: section,
+# an sms: section, web.baseUrl for the agent portal, and the secrets pin, core_api_token and agent_password.
+template:
+  name: cash-out
+  title: Agent cash-out
+  description: A customer dials the USSD menu and withdraws cash at an agent. Checks the USSD screens, the transactions API, the wallet balance, the receipt SMS and the agent portal, then reverses the withdrawal.
+  parameters:
+    - name: msisdn
+      description: The customer's phone number, in international form without +
+      example: "254700000001"
+    - name: agent
+      description: The agent number the customer withdraws at
+      example: "40211"
+    - name: amount
+      description: How much the customer withdraws
+      type: number
+      default: 500
+    - name: fee
+      description: The fee the system charges for that amount
+      type: number
+      default: 10
+    - name: currency
+      description: The currency the screens and SMS show amounts in
+      default: KES
+    - name: ussdCode
+      description: The USSD code the customer dials
+      default: "*123#"
+    - name: withdrawChoice
+      description: The menu choice for withdrawing cash
+      default: "2"
+    - name: successText
+      description: Text the last USSD screen shows when the withdrawal worked
+      default: Transaction successful
+
+flow: Agent cash-out at agent {{agent}}
+id: payments.cash-out
+description: The customer {{msisdn}} dials {{ussdCode}} and withdraws {{amount}} {{currency}} at agent {{agent}}. Checks the USSD screens, the transactions API, the wallet balance, the receipt SMS and the agent portal, then reverses the withdrawal.
+tags: [payments, cash-out]
+context:
+  msisdn: "{{msisdn}}"
+  agent: "{{agent}}"
+  amount: "{{amount}}"
+  fee: "{{fee}}"
+
+setup:
+  - id: before
+    name: Note the customer's wallet balance
+    channel: db
+    connection: core
+    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    params: { msisdn: "${msisdn}" }
+    extract: { balance: "rows[0].balance" }
+
+steps:
+  - id: dial
+    name: Dial {{ussdCode}} and withdraw {{amount}} at agent {{agent}}
+    channel: ussd
+    session: "{{ussdCode}}"
+    msisdn: "${msisdn}"
+    inputs: ["{{withdrawChoice}}", "${agent}", "${amount}", "${secrets.pin}"]
+    expect: { finalScreen: "contains:{{successText}}" }
+    extract: { txnRef: "regex:Ref[: ]+(\\w+)" }
+
+  - id: verify_api
+    name: Check the transactions API shows the withdrawal as completed
+    channel: api
+    request:
+      url: "${env.coreApi}/api/transactions/${dial.txnRef}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+    assert:
+      status: 200
+      body.state: COMPLETED
+      body.amount: "${amount}"
+
+  - id: verify_db
+    name: Check the wallet balance went down by the amount plus the fee
+    channel: db
+    connection: core
+    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    params: { msisdn: "${msisdn}" }
+    assert:
+      rows[0].balance: "${before.balance - amount - fee}"
+
+  - id: receipt
+    name: Check the customer gets the receipt by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", contains: "${dial.txnRef}", timeout: 30s }
+    assert:
+      text: "contains:{{currency}} ${amount}"
+
+  # Agent portals differ the most between systems, so this step is in plain English: the AI Author writes its
+  # browser actions against your portal (cw author, or the studio's editor).
+  - id: portal
+    channel: web
+    intent: >
+      Log in to the agent portal as agent ${agent} with the password ${secrets.agent_password}, open the
+      transaction history and check that ${dial.txnRef} shows as completed.
+
+teardown:
+  - id: reverse
+    name: Reverse the withdrawal to clean up
+    channel: api
+    request:
+      method: POST
+      url: "${env.coreApi}/api/admin/reversals"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+      body: { ref: "${dial.txnRef}" }
+    assert:
+      status: 200

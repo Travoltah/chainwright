@@ -161,6 +161,16 @@ default `OPENAI_API_KEY`, e.g. `NVIDIA_API_KEY`), `--model <id>` (default `claud
 `ANTHROPIC_API_KEY` or an `ant auth login` profile; an OpenAI-compatible server reads `OPENAI_API_KEY` when set. Exit codes: `0` compiled or nothing to do, `1` a step
 failed, `2` usage error, `3` a step needs information. Full guide: [AI Author](ai-author.md).
 
+## `cw new [--template <name>] [options]`
+
+Makes a flow from a process template. Without `--template` it lists the templates. Options: `--set <name=value>`
+(repeatable; in a terminal, `cw new` asks for the values not given and Enter keeps the default),
+`--out <file>` (default `<name>.flow.yaml`; must end in `.flow.yaml`), `--force` (replace the file if it
+exists), `--templates <folder>` (also look for `<name>.template.yaml` there, before Chainwright's own). It
+checks the flow it writes and lists any plain-English steps for `cw author`. Exit codes: `0` written (or
+listed), `1` the template or the flow it made has mistakes, `2` usage error, including a missing value when not
+in a terminal or a file that exists. Full guide: [Process templates](templates.md).
+
 ## Exit codes
 
 | Code | Meaning |
