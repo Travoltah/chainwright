@@ -531,9 +531,16 @@ an agent says what probably went wrong.
   *Done when:* `cw new --template cash-out` writes a flow that validates.
   *As built (ADR 0049):* `<name>.template.yaml` files in `templates/`, checked and filled by flow-schema's
   `parseTemplate` and `renderTemplate`; `--templates <folder>` adds a team's own. Guide: `docs/guides/templates.md`.
-- [ ] **13.2 Templates.** Cash-out, P2P transfer, airtime top-up, loan disbursement, SIM swap check and KYC
-  upgrade, each with a guide entry. Those Demo Money can serve run in the demo.
-  *Done when:* every template writes a valid flow, and the cash-out, P2P and airtime flows pass against Demo Money.
+- [ ] **13.2 P2P and airtime in Demo Money.** Demo Money sends money to another wallet and buys airtime, over
+  USSD and its API, with a receipt SMS for each and reversals; transactions record their kind and counterparty,
+  and its database shows them.
+  *Done when:* Demo Money's tests cover both, and the cash-out demo flow still passes against it.
+- [ ] **13.2b Cash-out, P2P and airtime templates.** The `p2p-transfer` and `airtime-top-up` templates, and the
+  cash-out template's defaults matched to Demo Money, each with a guide entry.
+  *Done when:* an integration test makes each flow with `cw new` and it passes against Demo Money.
+- [ ] **13.2c Loan, SIM swap and KYC templates.** The `loan-disbursement`, `sim-swap-check` and `kyc-upgrade`
+  templates, each with a guide entry (Demo Money does not serve these).
+  *Done when:* every template Chainwright ships writes a valid flow.
 - [ ] **13.3 Templates in the studio.** "New test from a template" with a form for the parameters.
   *Done when:* the studio e2e test creates a test from a template and runs it.
 
