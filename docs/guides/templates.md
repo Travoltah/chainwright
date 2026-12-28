@@ -33,10 +33,66 @@ them with `cw author <file> --write` before running.
 
 | Name | What it tests |
 |---|---|
-| `cash-out` | A customer withdraws cash at an agent over USSD: the USSD screens, the transactions API, the wallet balance, the receipt SMS and the agent portal, then reverses the withdrawal |
+| [`cash-out`](#cash-out) | A customer withdraws cash at an agent over USSD |
+| [`p2p-transfer`](#p2p-transfer) | A customer sends money to another customer over USSD |
+| [`airtime-top-up`](#airtime-top-up) | A customer buys airtime for another number over USSD |
 
-The environment a template's flow needs (API address, database connection, `ussd:`, `sms:`, secrets) is listed
-in the comment at the top of the template and of the flow it writes.
+Every template's defaults match [Demo Money](demo.md#what-demo-money-has), so the flows pass against it as they
+are. For your own system, give the values that differ with `--set`: the menu choices, the texts on the screens and
+in the SMS, the API paths and the balance query.
+
+All three use the same environment names: `env.coreApi` (the system's API), a database connection named `core`,
+the `ussd:` and `sms:` sections, `web.baseUrl` (cash-out's agent portal), and the secrets `pin` (the customer's
+PIN), `core_api_token` and `agent_password` (cash-out only). [`examples/demo/env/templates.yaml`](../../examples/demo/env/templates.yaml)
+sets them for Demo Money:
+
+```bash
+cw new --template p2p-transfer --set msisdn=254700000001 --set recipient=254700000002
+CW_SECRET_PIN=1357 CW_SECRET_CORE_API_TOKEN=... CW_SECRET_DEMO_MONEY_READER_PASSWORD=... CW_SECRET_TELCO_SIM_TOKEN=... \
+  cw run p2p-transfer.flow.yaml --env-file examples/demo/env/templates.yaml
+```
+
+The checks that compare amounts in an SMS look for the plain number (`KES 500`): for amounts of 1,000 and more,
+where a system writes `KES 1,500`, change the step's `contains:` text.
+
+### cash-out
+
+The customer dials the USSD code, withdraws at an agent and confirms with their PIN. The flow then checks:
+
+- the final USSD screen (`successText`) and the reference on it;
+- the transaction in the API (`transactionsPath` + the reference): `state: COMPLETED` and the amount;
+- the wallet balance (`balanceQuery`): down by the amount plus `fee`;
+- the receipt SMS: it carries the reference and the amount;
+- the agent portal: the agent logs in (`portalLogin`), opens `historyLink`, and the transaction shows `completedText`.
+
+Afterwards it reverses the withdrawal (`reversalsPath`). Give `msisdn` and `agent`; the defaults are `amount` 500,
+`fee` 10, `currency` KES, `ussdCode` `*123#` and `withdrawChoice` 2. Agent portals differ the most: when yours is
+not like Demo Money's, keep the portal step's intent, delete its actions, and let the [AI Author](ai-author.md)
+write them.
+
+### p2p-transfer
+
+The sender dials the USSD code, sends money to `recipient` and confirms with their PIN. The flow then checks:
+
+- the final USSD screen and the transaction in the API;
+- the sender's balance: down by the amount plus `fee`;
+- the recipient's balance: up by the amount;
+- the sender's receipt SMS, and the recipient's SMS (`receivedText`).
+
+Afterwards it reverses the transfer. Give `msisdn` and `recipient`; the defaults are `amount` 300, `fee` 5 and
+`sendChoice` 4.
+
+### airtime-top-up
+
+The customer dials the USSD code, chooses airtime (`airtimeChoice`) for another number (`otherNumberChoice`),
+gives `phone` and the amount, and confirms with their PIN. The flow then checks:
+
+- the final USSD screen and the transaction in the API;
+- the wallet balance: down by the amount plus `fee` (default 0);
+- the receipt SMS: it names `phone`.
+
+Afterwards it reverses the purchase. Give `msisdn` and `phone`; the defaults are `amount` 100, `airtimeChoice` 5 and
+`otherNumberChoice` 2.
 
 ## Writing your own
 

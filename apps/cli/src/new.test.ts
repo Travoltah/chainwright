@@ -44,7 +44,6 @@ describe('cw new (13.1)', () => {
     const code = await main(['new', '--template', 'cash-out', '--set', 'msisdn=254700000009', '--set', 'agent=40299', '--set', 'amount=750'], io);
     assert.equal(code, EXIT.ok, io.errors.join('\n'));
     assert.equal(io.lines[0], '✓ Wrote cash-out.flow.yaml from the cash-out template.');
-    assert.match(io.lines.join('\n'), /Step portal is in plain English\. .*cw author cash-out\.flow\.yaml --write/);
     const written = await readFile(join(dir, 'cash-out.flow.yaml'), 'utf8');
     const flow = parseFlow(written);
     assert.deepEqual(flow.issues.filter((i) => i.level === 'error'), []);
@@ -99,6 +98,13 @@ describe('cw new (13.1)', () => {
     const io = fakeIo(dir);
     assert.equal(await main(['new', '--templates', 'own', '--template', 'ping'], io), EXIT.ok, io.errors.join('\n'));
     assert.match(await readFile(join(dir, 'ping.flow.yaml'), 'utf8'), /url: "\$\{env\.base\}\/health"/);
+    assert.deepEqual(io.lines.slice(1), ['  Next: cw validate ping.flow.yaml, then cw run ping.flow.yaml --env-file <your environment>.']);
+
+    // A step with only an intent is named, with the command that writes it.
+    await writeFile(join(own, 'plain.template.yaml'), 'template:\n  name: plain\n  title: Plain\n  description: x\n  parameters:\n    - name: who\n      description: Who\n      default: me\n\nflow: Plain {{who}}\nid: p\nsteps:\n  - id: look\n    channel: web\n    intent: Open the home page\n');
+    const plain = fakeIo(dir);
+    assert.equal(await main(['new', '--templates', 'own', '--template', 'plain'], plain), EXIT.ok, plain.errors.join('\n'));
+    assert.match(plain.lines.join('\n'), /Step look is in plain English\. Before the run, have the AI Author write the details: cw author plain\.flow\.yaml --write/);
 
     const bad = fakeIo(dir);
     assert.equal(await main(['new', '--templates', 'own', '--template', 'broken'], bad), EXIT.failed);
@@ -106,6 +112,6 @@ describe('cw new (13.1)', () => {
 
     const none = fakeIo(dir);
     assert.equal(await main(['new', '--template', 'nope'], none), EXIT.usage);
-    assert.match(none.errors[0] ?? '', /^There is no template "nope"\. Templates: cash-out\./);
+    assert.match(none.errors[0] ?? '', /^There is no template "nope"\. Templates: airtime-top-up, cash-out, p2p-transfer\./);
   });
 });

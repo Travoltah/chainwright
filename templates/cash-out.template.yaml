@@ -1,6 +1,7 @@
 # Agent cash-out: a customer withdraws cash at an agent over USSD, and every channel that sees it is checked.
 # The environment names the system: env.coreApi (its API), a database connection named "core", a ussd: section,
-# an sms: section, web.baseUrl for the agent portal, and the secrets pin, core_api_token and agent_password.
+# an sms: section, web.baseUrl for the agent portal, and the secrets pin (the customer's PIN), core_api_token and
+# agent_password. The defaults match Demo Money (docs/guides/demo.md); change them with --set for your system.
 template:
   name: cash-out
   title: Agent cash-out
@@ -32,6 +33,24 @@ template:
     - name: successText
       description: Text the last USSD screen shows when the withdrawal worked
       default: Transaction successful
+    - name: transactionsPath
+      description: The API path that shows one transaction, followed by its reference
+      default: /api/transactions/
+    - name: reversalsPath
+      description: The API path that reverses a transaction (POST with the ref in the body)
+      default: /api/admin/reversals
+    - name: balanceQuery
+      description: The SQL that reads the customer's balance, with :msisdn for the number
+      default: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    - name: portalLogin
+      description: The agent portal's login page
+      default: /portal/login
+    - name: historyLink
+      description: The portal link to the agent's transaction history
+      default: Transaction history
+    - name: completedText
+      description: How the portal shows a completed transaction
+      default: Completed
 
 flow: Agent cash-out at agent {{agent}}
 id: payments.cash-out
@@ -48,7 +67,7 @@ setup:
     name: Note the customer's wallet balance
     channel: db
     connection: core
-    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    query: "{{balanceQuery}}"
     params: { msisdn: "${msisdn}" }
     extract: { balance: "rows[0].balance" }
 
@@ -66,7 +85,7 @@ steps:
     name: Check the transactions API shows the withdrawal as completed
     channel: api
     request:
-      url: "${env.coreApi}/api/transactions/${dial.txnRef}"
+      url: "${env.coreApi}{{transactionsPath}}${dial.txnRef}"
       headers: { Authorization: "Bearer ${secrets.core_api_token}" }
     assert:
       status: 200
@@ -77,7 +96,7 @@ steps:
     name: Check the wallet balance went down by the amount plus the fee
     channel: db
     connection: core
-    query: SELECT balance FROM wallets WHERE msisdn = :msisdn
+    query: "{{balanceQuery}}"
     params: { msisdn: "${msisdn}" }
     assert:
       rows[0].balance: "${before.balance - amount - fee}"
@@ -89,13 +108,21 @@ steps:
     assert:
       text: "contains:{{currency}} ${amount}"
 
-  # Agent portals differ the most between systems, so this step is in plain English: the AI Author writes its
-  # browser actions against your portal (cw author, or the studio's editor).
+  # Agent portals differ the most between systems. When yours is not like Demo Money's, keep the intent, delete the
+  # actions and let the AI Author write them against your portal (cw author, or the studio's editor).
   - id: portal
+    name: Check the agent portal lists the withdrawal as completed
     channel: web
     intent: >
-      Log in to the agent portal as agent ${agent} with the password ${secrets.agent_password}, open the
-      transaction history and check that ${dial.txnRef} shows as completed.
+      Log in to the agent portal as agent ${agent}, open the transaction history and check that ${dial.txnRef}
+      shows as completed.
+    actions:
+      - goto: "{{portalLogin}}"
+      - fill: { target: { label: Agent number }, value: "${agent}" }
+      - fill: { target: { label: Password }, value: "${secrets.agent_password}" }
+      - click: { role: button, name: Log in }
+      - click: { role: link, name: "{{historyLink}}" }
+      - expect: { target: { role: cell, name: "{{completedText}}", within: { role: row, name: "${dial.txnRef}" } }, visible: true }
 
 teardown:
   - id: reverse
@@ -103,7 +130,7 @@ teardown:
     channel: api
     request:
       method: POST
-      url: "${env.coreApi}/api/admin/reversals"
+      url: "${env.coreApi}{{reversalsPath}}"
       headers: { Authorization: "Bearer ${secrets.core_api_token}" }
       body: { ref: "${dial.txnRef}" }
     assert:

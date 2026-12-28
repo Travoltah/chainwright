@@ -1,0 +1,27 @@
+# Demo Money on this machine under the names Chainwright's process templates use (cw new; docs/guides/templates.md):
+# env.coreApi, the database connection "core", and the secrets pin, core_api_token and agent_password.
+#   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env --profile demo up -d demo-money telco-sim
+# Secrets come from CW_SECRET_PIN (the customer's PIN), CW_SECRET_CORE_API_TOKEN, CW_SECRET_AGENT_PASSWORD,
+# CW_SECRET_DEMO_MONEY_READER_PASSWORD and CW_SECRET_TELCO_SIM_TOKEN. Never write their values here.
+env:
+  coreApi: http://localhost:8070
+
+web:
+  baseUrl: http://localhost:8070
+
+ussd:
+  url: http://localhost:8070/ussd    # Demo Money's USSD callback (*123#)
+  serviceCode: "*123#"
+
+sms:
+  inbox: http://localhost:8072        # Telco Sim, where Demo Money sends its SMS
+  tokenSecret: telco_sim_token
+  pollInterval: 500ms
+
+databases:
+  core:
+    host: localhost
+    port: 5432             # POSTGRES_PORT from deploy/compose/.env, when you changed it
+    database: demo_money
+    user: demo_money_reader
+    passwordSecret: demo_money_reader_password

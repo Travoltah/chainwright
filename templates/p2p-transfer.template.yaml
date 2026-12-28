@@ -1,0 +1,139 @@
+# P2P transfer: a customer sends money to another customer over USSD, and both sides are checked.
+# The environment names the system: env.coreApi (its API), a database connection named "core", a ussd: section, an
+# sms: section, and the secrets pin (the sender's PIN) and core_api_token. The defaults match Demo Money
+# (docs/guides/demo.md); change them with --set for your system.
+template:
+  name: p2p-transfer
+  title: P2P transfer
+  description: A customer sends money to another customer over USSD. Checks the USSD screens, the transactions API, both wallet balances and both SMS, then reverses the transfer.
+  parameters:
+    - name: msisdn
+      description: The sender's phone number, in international form without +
+      example: "254700000001"
+    - name: recipient
+      description: The recipient's phone number, a customer of the same system
+      example: "254700000002"
+    - name: amount
+      description: How much the sender sends
+      type: number
+      default: 300
+    - name: fee
+      description: The fee the system charges the sender for that amount
+      type: number
+      default: 5
+    - name: currency
+      description: The currency the screens and SMS show amounts in
+      default: KES
+    - name: ussdCode
+      description: The USSD code the customer dials
+      default: "*123#"
+    - name: sendChoice
+      description: The menu choice for sending money
+      default: "4"
+    - name: successText
+      description: Text the last USSD screen shows when the transfer worked
+      default: Transaction successful
+    - name: receivedText
+      description: Text in the SMS the recipient gets
+      default: You have received
+    - name: transactionsPath
+      description: The API path that shows one transaction, followed by its reference
+      default: /api/transactions/
+    - name: reversalsPath
+      description: The API path that reverses a transaction (POST with the ref in the body)
+      default: /api/admin/reversals
+    - name: balanceQuery
+      description: The SQL that reads a customer's balance, with :msisdn for the number
+      default: SELECT balance FROM wallets WHERE msisdn = :msisdn
+
+flow: P2P transfer of {{amount}} to {{recipient}}
+id: payments.p2p-transfer
+description: The customer {{msisdn}} dials {{ussdCode}} and sends {{amount}} {{currency}} to {{recipient}}. Checks the USSD screens, the transactions API, both wallet balances and both SMS, then reverses the transfer.
+tags: [payments, p2p]
+context:
+  msisdn: "{{msisdn}}"
+  recipient: "{{recipient}}"
+  amount: "{{amount}}"
+  fee: "{{fee}}"
+
+setup:
+  - id: sender_before
+    name: Note the sender's wallet balance
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    extract: { balance: "rows[0].balance" }
+
+  - id: recipient_before
+    name: Note the recipient's wallet balance
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${recipient}" }
+    extract: { balance: "rows[0].balance" }
+
+steps:
+  - id: dial
+    name: Dial {{ussdCode}} and send {{amount}} to {{recipient}}
+    channel: ussd
+    session: "{{ussdCode}}"
+    msisdn: "${msisdn}"
+    inputs: ["{{sendChoice}}", "${recipient}", "${amount}", "${secrets.pin}"]
+    expect: { finalScreen: "contains:{{successText}}" }
+    extract: { txnRef: "regex:Ref[: ]+(\\w+)" }
+
+  - id: verify_api
+    name: Check the transactions API shows the transfer as completed
+    channel: api
+    request:
+      url: "${env.coreApi}{{transactionsPath}}${dial.txnRef}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+    assert:
+      status: 200
+      body.state: COMPLETED
+      body.amount: "${amount}"
+
+  - id: sender_after
+    name: Check the sender's balance went down by the amount plus the fee
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    assert:
+      rows[0].balance: "${sender_before.balance - amount - fee}"
+
+  - id: recipient_after
+    name: Check the recipient's balance went up by the amount
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${recipient}" }
+    assert:
+      rows[0].balance: "${recipient_before.balance + amount}"
+
+  - id: sender_sms
+    name: Check the sender gets the receipt by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", contains: "${dial.txnRef}", timeout: 30s }
+    assert:
+      text: "contains:{{currency}} ${amount}"
+
+  - id: recipient_sms
+    name: Check the recipient is told by SMS
+    channel: sms
+    waitFor: { to: "${recipient}", contains: "${dial.txnRef}", timeout: 30s }
+    assert:
+      text: "contains:{{receivedText}}"
+
+teardown:
+  - id: reverse
+    name: Reverse the transfer to clean up
+    channel: api
+    request:
+      method: POST
+      url: "${env.coreApi}{{reversalsPath}}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+      body: { ref: "${dial.txnRef}" }
+    assert:
+      status: 200

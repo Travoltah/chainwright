@@ -1,0 +1,115 @@
+# Airtime top-up: a customer buys airtime for another phone number over USSD, paid from their wallet.
+# The environment names the system: env.coreApi (its API), a database connection named "core", a ussd: section, an
+# sms: section, and the secrets pin (the customer's PIN) and core_api_token. The defaults match Demo Money
+# (docs/guides/demo.md); change them with --set for your system.
+template:
+  name: airtime-top-up
+  title: Airtime top-up
+  description: A customer buys airtime for another phone number over USSD. Checks the USSD screens, the transactions API, the wallet balance and the receipt SMS, then reverses the purchase.
+  parameters:
+    - name: msisdn
+      description: The customer's phone number, in international form without +
+      example: "254700000001"
+    - name: phone
+      description: The phone number that gets the airtime
+      example: "254711222333"
+    - name: amount
+      description: How much airtime the customer buys
+      type: number
+      default: 100
+    - name: fee
+      description: The fee the system charges for airtime
+      type: number
+      default: 0
+    - name: currency
+      description: The currency the screens and SMS show amounts in
+      default: KES
+    - name: ussdCode
+      description: The USSD code the customer dials
+      default: "*123#"
+    - name: airtimeChoice
+      description: The menu choice for buying airtime
+      default: "5"
+    - name: otherNumberChoice
+      description: The choice for airtime for another number
+      default: "2"
+    - name: successText
+      description: Text the last USSD screen shows when the purchase worked
+      default: Transaction successful
+    - name: transactionsPath
+      description: The API path that shows one transaction, followed by its reference
+      default: /api/transactions/
+    - name: reversalsPath
+      description: The API path that reverses a transaction (POST with the ref in the body)
+      default: /api/admin/reversals
+    - name: balanceQuery
+      description: The SQL that reads the customer's balance, with :msisdn for the number
+      default: SELECT balance FROM wallets WHERE msisdn = :msisdn
+
+flow: Airtime top-up of {{amount}} for {{phone}}
+id: payments.airtime-top-up
+description: The customer {{msisdn}} dials {{ussdCode}} and buys {{amount}} {{currency}} of airtime for {{phone}}. Checks the USSD screens, the transactions API, the wallet balance and the receipt SMS, then reverses the purchase.
+tags: [payments, airtime]
+context:
+  msisdn: "{{msisdn}}"
+  phone: "{{phone}}"
+  amount: "{{amount}}"
+  fee: "{{fee}}"
+
+setup:
+  - id: before
+    name: Note the customer's wallet balance
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    extract: { balance: "rows[0].balance" }
+
+steps:
+  - id: dial
+    name: Dial {{ussdCode}} and buy {{amount}} airtime for {{phone}}
+    channel: ussd
+    session: "{{ussdCode}}"
+    msisdn: "${msisdn}"
+    inputs: ["{{airtimeChoice}}", "{{otherNumberChoice}}", "${phone}", "${amount}", "${secrets.pin}"]
+    expect: { finalScreen: "contains:{{successText}}" }
+    extract: { txnRef: "regex:Ref[: ]+(\\w+)" }
+
+  - id: verify_api
+    name: Check the transactions API shows the purchase as completed
+    channel: api
+    request:
+      url: "${env.coreApi}{{transactionsPath}}${dial.txnRef}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+    assert:
+      status: 200
+      body.state: COMPLETED
+      body.amount: "${amount}"
+
+  - id: verify_db
+    name: Check the wallet balance went down by the amount plus any fee
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    assert:
+      rows[0].balance: "${before.balance - amount - fee}"
+
+  - id: receipt
+    name: Check the customer gets the receipt by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", contains: "${dial.txnRef}", timeout: 30s }
+    assert:
+      text: "contains:${phone}"
+
+teardown:
+  - id: reverse
+    name: Reverse the purchase to clean up
+    channel: api
+    request:
+      method: POST
+      url: "${env.coreApi}{{reversalsPath}}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+      body: { ref: "${dial.txnRef}" }
+    assert:
+      status: 200

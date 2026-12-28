@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 import { parseFlow } from './parse.js';
 import { parseTemplate, renderTemplate, templateValues, type Template } from './template.js';
@@ -90,10 +90,19 @@ describe('process templates (13.1)', () => {
     assert.match(problems(source.replace('id: airtime.top-up\n', ''))[0] ?? '', /^With the defaults and examples, the flow is not valid: /);
   });
 
-  it('checks every template Chainwright ships', async () => {
-    const text = await readFile(new URL('../../../templates/cash-out.template.yaml', import.meta.url), 'utf8');
-    const r = parseTemplate(text, 'cash-out');
-    assert.deepEqual(r.issues, []);
-    assert.equal(r.template?.title, 'Agent cash-out');
+  it('checks every template Chainwright ships, and each makes a valid flow', async () => {
+    const folder = new URL('../../../templates/', import.meta.url);
+    const names = (await readdir(folder)).filter((n) => n.endsWith('.template.yaml')).map((n) => n.slice(0, -'.template.yaml'.length));
+    assert.deepEqual(names.sort(), ['airtime-top-up', 'cash-out', 'p2p-transfer']);
+    for (const name of names) {
+      const text = await readFile(new URL(`${name}.template.yaml`, folder), 'utf8');
+      const r = parseTemplate(text, name);
+      assert.deepEqual(r.issues, [], name);
+      assert.ok(r.template);
+      const examples = Object.fromEntries(r.template.parameters.flatMap((p) => (p.default === undefined && p.example !== undefined ? [[p.name, String(p.example)]] : [])));
+      const made = renderTemplate(text, r.template, examples);
+      assert.ok('content' in made, name);
+      assert.deepEqual(parseFlow(made.content).issues, [], name);
+    }
   });
 });

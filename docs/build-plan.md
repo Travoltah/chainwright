@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M13 Process template library (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 13.2b
-- **Last completed:** 13.2 P2P and airtime in Demo Money
+- **Next slice:** 13.2c
+- **Last completed:** 13.2b Cash-out, P2P and airtime templates
 
 ### Waiting on you
 
@@ -535,7 +535,7 @@ an agent says what probably went wrong.
   USSD and its API, with a receipt SMS for each and reversals; transactions record their kind and counterparty,
   and its database shows them.
   *Done when:* Demo Money's tests cover both, and the cash-out demo flow still passes against it.
-- [ ] **13.2b Cash-out, P2P and airtime templates.** The `p2p-transfer` and `airtime-top-up` templates, and the
+- [x] **13.2b Cash-out, P2P and airtime templates.** The `p2p-transfer` and `airtime-top-up` templates, and the
   cash-out template's defaults matched to Demo Money, each with a guide entry.
   *Done when:* an integration test makes each flow with `cw new` and it passes against Demo Money.
 - [ ] **13.2c Loan, SIM swap and KYC templates.** The `loan-disbursement`, `sim-swap-check` and `kyc-upgrade`
