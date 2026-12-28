@@ -1,0 +1,119 @@
+# KYC upgrade: a back-office officer upgrades a customer's KYC level in the web portal, and the API, the database and
+# the customer's SMS all show it. The environment names the system: env.coreApi (its API), a database connection
+# named "core", an sms: section, web.baseUrl for the back office, and the secrets core_api_token and
+# officer_password. Demo Money does not have KYC levels: give your system's paths, labels and query with --set.
+template:
+  name: kyc-upgrade
+  title: KYC upgrade
+  description: An officer upgrades a customer's KYC level in the back office. Checks the customer in the API and the database and the SMS they get, then puts the old level back.
+  parameters:
+    - name: msisdn
+      description: The customer's phone number, in international form without +
+      example: "254700000001"
+    - name: level
+      description: The KYC level the customer is upgraded to
+      default: FULL
+    - name: officer
+      description: The back-office user who approves the upgrade
+      example: officer1
+    - name: portalLogin
+      description: The back office's login page
+      default: /backoffice/login
+    - name: searchLabel
+      description: The label of the back office's customer search box
+      default: Phone number
+    - name: levelLabel
+      description: The label of the drop-down that sets the KYC level
+      default: KYC level
+    - name: savedText
+      description: Text the back office shows once the change is saved
+      default: Saved
+    - name: customersPath
+      description: The API path that shows one customer, followed by their number
+      default: /api/customers/
+    - name: levelField
+      description: The field of the customer in the API that holds the KYC level
+      default: kycLevel
+    - name: kycPath
+      description: The API path that sets a customer's KYC level (POST with msisdn and level in the body)
+      default: /api/admin/kyc
+    - name: levelQuery
+      description: The SQL that reads the customer's KYC level as "level", with :msisdn for the number
+      default: SELECT kyc_level AS level FROM customers WHERE msisdn = :msisdn
+    - name: upgradedText
+      description: Text in the SMS that tells the customer about the upgrade
+      default: upgraded
+
+flow: KYC upgrade to {{level}}
+id: onboarding.kyc-upgrade
+description: An officer upgrades {{msisdn}} to KYC level {{level}} in the back office. Checks the customer in the API and the database and the SMS they get, then puts the old level back.
+tags: [onboarding, kyc]
+context:
+  msisdn: "{{msisdn}}"
+  level: "{{level}}"
+  officer: "{{officer}}"
+
+setup:
+  - id: before
+    name: Note the customer's KYC level
+    channel: db
+    connection: core
+    query: "{{levelQuery}}"
+    params: { msisdn: "${msisdn}" }
+    extract: { level: "rows[0].level" }
+
+steps:
+  # Back offices differ the most between systems. When yours is not like this one, keep the intent, delete the
+  # actions and let the AI Author write them against your back office (cw author, or the studio's editor).
+  - id: approve
+    name: Upgrade the customer to {{level}} in the back office
+    channel: web
+    intent: >
+      Log in to the back office as ${officer}, find the customer ${msisdn}, set their KYC level to ${level}, save,
+      and check the change is saved.
+    actions:
+      - goto: "{{portalLogin}}"
+      - fill: { target: { label: Username }, value: "${officer}" }
+      - fill: { target: { label: Password }, value: "${secrets.officer_password}" }
+      - click: { role: button, name: Log in }
+      - fill: { target: { label: "{{searchLabel}}" }, value: "${msisdn}" }
+      - click: { role: button, name: Search }
+      - select: { target: { label: "{{levelLabel}}" }, option: "${level}" }
+      - click: { role: button, name: Save }
+      - expect: { target: "text={{savedText}}", visible: true }
+
+  - id: verify_api
+    name: Check the API shows the new level
+    channel: api
+    request:
+      url: "${env.coreApi}{{customersPath}}${msisdn}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+    assert:
+      status: 200
+      body.{{levelField}}: "${level}"
+
+  - id: verify_db
+    name: Check the database holds the new level
+    channel: db
+    connection: core
+    query: "{{levelQuery}}"
+    params: { msisdn: "${msisdn}" }
+    assert:
+      rows[0].level: "${level}"
+
+  - id: notify
+    name: Check the customer is told by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", contains: "{{upgradedText}}", timeout: 30s }
+
+teardown:
+  - id: restore
+    name: Put the old KYC level back
+    channel: api
+    request:
+      method: POST
+      url: "${env.coreApi}{{kycPath}}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+      body: { msisdn: "${msisdn}", level: "${before.level}" }
+    assert:
+      ok: true

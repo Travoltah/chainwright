@@ -1,0 +1,111 @@
+# Loan disbursement: a customer takes a mobile loan over USSD and the money reaches their wallet.
+# The environment names the system: env.coreApi (its API), a database connection named "core", a ussd: section, an
+# sms: section, and the secrets pin (the customer's PIN) and core_api_token. Demo Money does not offer loans: give
+# your system's menu choice, texts, API paths and query with --set.
+template:
+  name: loan-disbursement
+  title: Loan disbursement
+  description: A customer applies for a loan over USSD. Checks the USSD screens, the loan in the API, the wallet balance and the SMS, then cancels the loan.
+  parameters:
+    - name: msisdn
+      description: The customer's phone number, in international form without +
+      example: "254700000001"
+    - name: amount
+      description: How much the customer borrows
+      type: number
+      default: 1000
+    - name: fee
+      description: The fee taken from the loan when it is paid out (0 when the fee is charged on repayment)
+      type: number
+      default: 0
+    - name: currency
+      description: The currency the screens and SMS show amounts in
+      default: KES
+    - name: ussdCode
+      description: The USSD code the customer dials
+      default: "*123#"
+    - name: loanChoice
+      description: The menu choice for a loan
+      default: "6"
+    - name: successText
+      description: Text the last USSD screen shows when the loan is approved
+      default: Loan approved
+    - name: loansPath
+      description: The API path that shows one loan, followed by its reference
+      default: /api/loans/
+    - name: disbursedState
+      description: The state the API gives a loan once its money is paid out
+      default: DISBURSED
+    - name: cancelPath
+      description: The API path that cancels a loan and takes the money back (POST with the ref in the body)
+      default: /api/admin/loans/cancel
+    - name: balanceQuery
+      description: The SQL that reads the customer's balance, with :msisdn for the number
+      default: SELECT balance FROM wallets WHERE msisdn = :msisdn
+
+flow: Loan disbursement of {{amount}}
+id: lending.loan-disbursement
+description: The customer {{msisdn}} dials {{ussdCode}} and borrows {{amount}} {{currency}}. Checks the USSD screens, the loan in the API, the wallet balance and the SMS, then cancels the loan.
+tags: [lending, loan]
+context:
+  msisdn: "{{msisdn}}"
+  amount: "{{amount}}"
+  fee: "{{fee}}"
+
+setup:
+  - id: before
+    name: Note the customer's wallet balance
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    extract: { balance: "rows[0].balance" }
+
+steps:
+  - id: dial
+    name: Dial {{ussdCode}} and borrow {{amount}}
+    channel: ussd
+    session: "{{ussdCode}}"
+    msisdn: "${msisdn}"
+    inputs: ["{{loanChoice}}", "${amount}", "${secrets.pin}"]
+    expect: { finalScreen: "contains:{{successText}}" }
+    extract: { loanRef: "regex:Ref[: ]+(\\w+)" }
+
+  - id: verify_api
+    name: Check the API shows the loan as paid out
+    channel: api
+    request:
+      url: "${env.coreApi}{{loansPath}}${dial.loanRef}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+    assert:
+      status: 200
+      body.state: "{{disbursedState}}"
+      body.amount: "${amount}"
+
+  - id: verify_db
+    name: Check the wallet balance went up by the amount less the fee
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    assert:
+      rows[0].balance: "${before.balance + amount - fee}"
+
+  - id: confirmation
+    name: Check the customer is told by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", contains: "${dial.loanRef}", timeout: 30s }
+    assert:
+      text: "contains:{{currency}} ${amount}"
+
+teardown:
+  - id: cancel
+    name: Cancel the loan to clean up
+    channel: api
+    request:
+      method: POST
+      url: "${env.coreApi}{{cancelPath}}"
+      headers: { Authorization: "Bearer ${secrets.core_api_token}" }
+      body: { ref: "${dial.loanRef}" }
+    assert:
+      status: 200

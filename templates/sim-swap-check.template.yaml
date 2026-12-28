@@ -1,0 +1,101 @@
+# SIM swap check: right after a customer's SIM is swapped, the system must refuse to send money from their wallet.
+# The environment names the system: env.coreApi (its API), env.telcoApi (where a SIM swap is recorded for a test
+# number), a database connection named "core", a ussd: section, an sms: section, and the secrets pin (the customer's
+# PIN), core_api_token and telco_api_token. Demo Money does not check SIM swaps: give your system's paths and texts
+# with --set.
+template:
+  name: sim-swap-check
+  title: SIM swap check
+  description: A SIM swap is recorded for a customer, who then tries to send money over USSD. Checks the transfer is refused, the balance is unchanged and the customer is warned by SMS, then clears the swap.
+  parameters:
+    - name: msisdn
+      description: The customer's phone number, in international form without +
+      example: "254700000001"
+    - name: recipient
+      description: The phone number the customer tries to send money to
+      example: "254700000002"
+    - name: amount
+      description: How much the customer tries to send
+      type: number
+      default: 300
+    - name: ussdCode
+      description: The USSD code the customer dials
+      default: "*123#"
+    - name: sendChoice
+      description: The menu choice for sending money
+      default: "4"
+    - name: simSwapPath
+      description: The telco API path that records a SIM swap (POST with the msisdn in the body) and clears it (DELETE on the path, then the number)
+      default: /api/sim-swaps
+    - name: blockedText
+      description: Text the last USSD screen shows when the transfer is refused
+      default: SIM card was changed recently
+    - name: alertText
+      description: Text in the SMS that warns the customer
+      default: SIM swap
+    - name: balanceQuery
+      description: The SQL that reads the customer's balance, with :msisdn for the number
+      default: SELECT balance FROM wallets WHERE msisdn = :msisdn
+
+flow: Transfers refused after a SIM swap
+id: security.sim-swap-check
+description: A SIM swap is recorded for {{msisdn}}, who then dials {{ussdCode}} and tries to send {{amount}} to {{recipient}}. Checks the transfer is refused, the balance is unchanged and the customer is warned by SMS, then clears the swap.
+tags: [security, sim-swap]
+context:
+  msisdn: "{{msisdn}}"
+  recipient: "{{recipient}}"
+  amount: "{{amount}}"
+
+setup:
+  - id: before
+    name: Note the customer's wallet balance
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    extract: { balance: "rows[0].balance" }
+
+  - id: swap
+    name: Record a SIM swap for the customer's number
+    channel: api
+    request:
+      method: POST
+      url: "${env.telcoApi}{{simSwapPath}}"
+      headers: { Authorization: "Bearer ${secrets.telco_api_token}" }
+      body: { msisdn: "${msisdn}" }
+    assert:
+      ok: true
+
+steps:
+  - id: dial
+    name: Dial {{ussdCode}} and try to send {{amount}} to {{recipient}}
+    channel: ussd
+    session: "{{ussdCode}}"
+    msisdn: "${msisdn}"
+    inputs: ["{{sendChoice}}", "${recipient}", "${amount}", "${secrets.pin}"]
+    expect: { finalScreen: "contains:{{blockedText}}" }
+
+  - id: balance_unchanged
+    name: Check the wallet balance did not change
+    channel: db
+    connection: core
+    query: "{{balanceQuery}}"
+    params: { msisdn: "${msisdn}" }
+    assert:
+      rows[0].balance: "${before.balance}"
+
+  - id: alert
+    name: Check the customer is warned by SMS
+    channel: sms
+    waitFor: { to: "${msisdn}", contains: "{{alertText}}", timeout: 30s }
+
+teardown:
+  - id: clear_swap
+    name: Clear the SIM swap to clean up
+    channel: api
+    request:
+      method: DELETE
+      url: "${env.telcoApi}{{simSwapPath}}/${msisdn}"
+      headers: { Authorization: "Bearer ${secrets.telco_api_token}" }
+    assert:
+      ok: true

@@ -112,6 +112,6 @@ describe('cw new (13.1)', () => {
 
     const none = fakeIo(dir);
     assert.equal(await main(['new', '--template', 'nope'], none), EXIT.usage);
-    assert.match(none.errors[0] ?? '', /^There is no template "nope"\. Templates: airtime-top-up, cash-out, p2p-transfer\./);
+    assert.match(none.errors[0] ?? '', /^There is no template "nope"\. Templates: airtime-top-up, cash-out, kyc-upgrade, loan-disbursement, p2p-transfer, sim-swap-check\./);
   });
 });

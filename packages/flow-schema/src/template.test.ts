@@ -93,7 +93,7 @@ describe('process templates (13.1)', () => {
   it('checks every template Chainwright ships, and each makes a valid flow', async () => {
     const folder = new URL('../../../templates/', import.meta.url);
     const names = (await readdir(folder)).filter((n) => n.endsWith('.template.yaml')).map((n) => n.slice(0, -'.template.yaml'.length));
-    assert.deepEqual(names.sort(), ['airtime-top-up', 'cash-out', 'p2p-transfer']);
+    assert.deepEqual(names.sort(), ['airtime-top-up', 'cash-out', 'kyc-upgrade', 'loan-disbursement', 'p2p-transfer', 'sim-swap-check']);
     for (const name of names) {
       const text = await readFile(new URL(`${name}.template.yaml`, folder), 'utf8');
       const r = parseTemplate(text, name);
