@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M12 Self-healing and the Triage agent (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 12.5c
-- **Last completed:** 12.5b Triage by model
+- **Milestone:** M13 Process template library (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 13.1
+- **Last completed:** 12.5c Triage on the run page and in Jira
 
 ### Waiting on you
 
@@ -518,7 +518,7 @@ an agent says what probably went wrong.
   gateway they stay "Not classified".
   *Done when:* the demo's fault is classified as a product bug from a recorded model answer, and a run with twelve
   different failures makes ten calls.
-- [ ] **12.5c Triage on the run page and in Jira.** The run page shows each failing test's category, confidence,
+- [x] **12.5c Triage on the run page and in Jira.** The run page shows each failing test's category, confidence,
   summary and evidence. Jira issues (ADR 0033) include the triage; the outbox item waits for triage to finish, or
   60 seconds.
   *Done when:* the studio e2e test shows "Test needs updating" on the renamed-button run, and the stand-in Jira's

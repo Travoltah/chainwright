@@ -1,7 +1,8 @@
 /**
  * Jira defects (build plan slice 5.5, ADR 0033), against a stand-in Jira and a real Postgres: linking checks the
  * account, project and issue type; a failed run files one issue per failing test through the outbox; the same test
- * failing again is a comment; the run lists its issues. Skipped unless CW_TEST_PG_HOST is set.
+ * failing again is a comment; the run lists its issues. Issues carry the run's triage (build plan 12.5c).
+ * Skipped unless CW_TEST_PG_HOST is set.
  */
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
@@ -56,6 +57,13 @@ describe('Jira defects (integration)', { skip: pgSkip }, () => {
     await writeFile(join(root, 'flows', 'smoke', 'cash-out.flow.yaml'), flow('cash-out', 'Agent cash-out', url, 200));
     await writeFile(join(root, 'flows', 'smoke', 'balance.flow.yaml'), flow('balance', 'Balance', url, 200));
     await writeFile(join(root, 'flows', 'smoke', 'broken.flow.yaml'), 'flow: Broken\nsteps: 3\n');
+    // A test of a system that is down: a port nothing listens on, opened and closed again.
+    const closed = createServer();
+    await new Promise<void>((r) => closed.listen(0, '127.0.0.1', r));
+    const downUrl = `http://127.0.0.1:${(closed.address() as { port: number }).port}`;
+    await new Promise((r) => closed.close(r));
+    await mkdir(join(root, 'flows', 'other'));
+    await writeFile(join(root, 'flows', 'other', 'down.flow.yaml'), flow('down', 'Core is down', downUrl, 200));
     await mkdir(join(root, 'secrets'));
     api = await startTestApi({ bootstrapToken: OWNER, flowsRoot: root, secretsDir: join(root, 'secrets'), studioUrl: 'https://studio.example' });
     assert.equal((await call('POST', '/v1/projects', { slug: 'payments', name: 'Payments', flowsPath: 'flows' })).status, 201);
@@ -138,6 +146,19 @@ describe('Jira defects (integration)', { skip: pgSkip }, () => {
     await new Promise((r) => setTimeout(r, 600));
     assert.deepEqual(((await call('GET', `/v1/runs/${passed.id}`)).body as RunDetail).defects, []);
     assert.equal(jira.issues().find((i) => i.key === 'PAY-1')?.comments.length, 1, 'each failure is filed once');
+  });
+
+  it("waits for the run's triage, and the issue says what the failure most likely is (12.5c)", async () => {
+    const down = await run(['other/down.flow.yaml']);
+    assert.equal(down.status, 'failed');
+    const [defect] = await defectsOf(down.id, 1);
+    const issue = jira.issues().find((i) => i.key === defect?.issueKey);
+    const text = adfText(issue?.description);
+    assert.match(text, /Triage: Environment problem \(90% sure, by a rule\): Step call could not reach the system under test: the connection failed before the product could answer\./);
+    assert.match(text, /Next step: Check that the system under test is up and reachable from where the tests run, then run them again\./);
+    // The defect was queued only after triage: the run has both.
+    const detail = (await call('GET', `/v1/runs/${down.id}`)).body as RunDetail;
+    assert.deepEqual(detail.triage?.map((t) => [t.test, t.category]), [['other/down.flow.yaml', 'environment']]);
   });
 
   it('keeps trying while Jira is down, and says why on the run', async () => {

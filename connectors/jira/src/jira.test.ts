@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { checkHealth, ConnectorRegistry, MemoryOutboxStore, Outbox } from '@chainwright/connector-sdk';
 import { isJiraSite, JiraClient, JiraError, jiraHttpHosts } from './client.js';
-import { defectFingerprint, issueSummary, jiraConnector, marker, type DefectPayload, type DefectReport } from './connector.js';
+import { defectFingerprint, issueDescription, issueSummary, jiraConnector, marker, triageLine, type DefectPayload, type DefectReport } from './connector.js';
 import { adfText, startFakeJira, type FakeJira } from './testing.js';
 
 const report = (over: Partial<DefectReport> = {}): DefectReport => ({
@@ -139,5 +139,21 @@ describe('Jira defects against a stand-in Jira', () => {
     assert.equal(isJiraSite('http://acme.atlassian.net', ['demo-jira']), false);
     assert.equal(issueSummary(report({ step: null })), 'Agent cash-out fails');
     assert.match(defectFingerprint('p', 'x'), /^chainwright-[0-9a-f]{12}$/);
+  });
+});
+
+describe('triage in Jira issues (12.5c)', () => {
+  const triage = { category: 'product_bug' as const, confidence: 0.86, summary: 'The fee was taken twice.', nextStep: 'Report a bug against cash-outs.', source: 'model' };
+
+  it('says what the failure most likely is, how sure, from where, and what to do next', () => {
+    assert.equal(triageLine(triage), 'Product bug (86% sure, by the model): The fee was taken twice.');
+    assert.equal(triageLine({ ...triage, category: 'test_needs_update', confidence: 0.9, source: 'rule' }), 'Test needs updating (90% sure, by a rule): The fee was taken twice.');
+    const text = adfText(issueDescription(report({ triage }), 'defect:r:t'));
+    assert.ok(text.includes('Triage: Product bug (86% sure, by the model): The fee was taken twice.'), text);
+    assert.ok(text.includes('Next step: Report a bug against cash-outs.'), text);
+  });
+
+  it('says nothing about triage when the failure was not classified', () => {
+    for (const r of [report(), report({ triage: null })]) assert.ok(!adfText(issueDescription(r, 'defect:r:t')).includes('Triage:'));
   });
 });

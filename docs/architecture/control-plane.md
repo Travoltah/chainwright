@@ -367,9 +367,11 @@ A project can file its failing tests as Jira issues ([ADR 0033](../adr/0033-jira
   in `CW_JIRA_HTTP_HOSTS` (Compose: `demo-jira`, the demo's stand-in, [ADR 0042](../adr/0042-demo-jira-stand-in.md)). `DELETE` unlinks; issues already filed stay in Jira. Audit log:
   `project.jira.link`, `project.jira.unlink`.
 - When a run of a linked project ends `failed`, each failing test (and each file that could not run) is queued in
-  the outbox as a `jira` `defect`, keyed `defect:<run id>:<test>`. The connector comments on the open issue labelled
-  for that test, or creates one with the summary *<test> fails at "<step>"*, the cause, the failed checks, the
-  environment, who started the run and a link to it in the studio (`CW_STUDIO_URL`).
+  the outbox as a `jira` `defect`, keyed `defect:<run id>:<test>`, once the run is triaged or 60 seconds after it
+  finished (`TRIAGE_WAIT_MS`), whichever comes first. The connector comments on the open issue labelled
+  for that test, or creates one with the summary *<test> fails at "<step>"*, the cause, the triage when the
+  failure was classified (category, confidence, rule or model, summary and next step; slice 12.5c), the failed
+  checks, the environment, who started the run and a link to it in the studio (`CW_STUDIO_URL`).
 - `GET /v1/runs/:runId` answers `defects`: `test`, `state` (`filing`, `filed` or `failed`), `issueKey`, `url`,
   `commented` (added to an open issue) and `error` (why it is not filed yet).
 

@@ -72,6 +72,9 @@ The site must be an `https://` address. The only exceptions are `localhost` and 
   `chainwright-<code>`, a label that names the test. While an issue with that label is open, the test's next
   failures become comments on it. Once it is done (any status in Jira's *Done* category), the next failure opens a
   new issue.
+- The issue (or comment) also says what the failure most likely is, when triage classified it: for example
+  *Triage: Environment problem (90% sure, by a rule): ...*, with the suggested next step
+  ([Self-healing and triage](../adr/0048-self-healing-and-triage.md)). Filing waits for triage, at most a minute.
 - The run page in the studio lists the issues under **Jira**, with links. Filing happens within seconds of the run
   finishing; if Jira is down, Chainwright keeps trying for a few hours and the run page says why it is waiting.
 - Each failure is filed exactly once, even if Jira answers slowly or a delivery is retried.

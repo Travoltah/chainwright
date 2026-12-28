@@ -271,6 +271,12 @@ elements). The model's answer is checked (a known category, a summary); confiden
 evidence to five points. A refusal, a cut-off answer, an answer that does not fit, or a gateway error leaves the
 failure not classified, with the reason in its summary, and the run is still marked triaged.
 
+*As built (12.5c):* the defect reporter queues a failed run's defects once `runs.triaged_at` is set or 60 seconds
+after the run finished (`TRIAGE_WAIT_MS`), and each defect report carries its test's triage when it was classified;
+the Jira connector writes it as *Triage: <category> (<confidence>% sure, by a rule | by the model): <summary>* and the
+next step, in new issues and in comments. The run page shows each failing test's triage in the summary and on its
+failing step; while a failed run has no triage yet, the page looks again every two seconds, for up to two minutes.
+
 ## Consequences
 
 - **What gets easier:**

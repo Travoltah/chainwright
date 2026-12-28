@@ -7,14 +7,16 @@
  * - DELETE /v1/projects/:projectId/jira  unlinks it (Admin); issues already filed stay in Jira.
  *
  * DefectReporter looks for failed runs of linked projects and queues one defect per failing test in the connector
- * outbox; the Jira connector files it as an issue or comments on the open issue for that test.
+ * outbox; the Jira connector files it as an issue or comments on the open issue for that test. It waits for the
+ * run's triage (build plan 12.5c) so each issue says what the failure most likely is, but no longer than
+ * TRIAGE_WAIT_MS, so a slow model does not hold up the issue.
  */
 import { createHash } from 'node:crypto';
 import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Logger, Param, Put, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { SECRET_NAME, type SecretProvider } from '@chainwright/engine';
-import { defectFingerprint, JiraClient, JiraError, isJiraSite, type DefectPayload, type DefectReport, type DefectResult } from '@chainwright/jira';
+import { defectFingerprint, JiraClient, JiraError, isJiraSite, type DefectPayload, type DefectReport, type DefectResult, type DefectTriage } from '@chainwright/jira';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
@@ -54,6 +56,9 @@ export const JiraBody = z.strictObject({
 type JiraBody = z.infer<typeof JiraBody>;
 
 export type JiraView = JiraLink;
+
+/** How long a failed run's defects wait for its triage before they are filed without it. */
+export const TRIAGE_WAIT_MS = 60_000;
 
 /** One defect a run filed (or is filing) for a failing test. */
 export interface RunDefect {
@@ -168,6 +173,8 @@ export class DefectReporter implements OnApplicationBootstrap, OnModuleDestroy {
       .where('runs.finished_at', 'is not', null)
       .where('projects.jira', 'is not', null)
       .where(sql<boolean>`runs.finished_at >= (projects.jira->>'since')::timestamptz`)
+      // Triaged, or waited long enough for it.
+      .where((eb) => eb.or([eb('runs.triaged_at', 'is not', null), eb('runs.finished_at', '<', new Date(Date.now() - TRIAGE_WAIT_MS))]))
       .orderBy('runs.finished_at')
       .limit(20)
       .execute();
@@ -179,6 +186,11 @@ export class DefectReporter implements OnApplicationBootstrap, OnModuleDestroy {
         .where('run_id', '=', r.id)
         .orderBy('position')
         .execute();
+      const triaged = await this.db.selectFrom('run_triage').select(['test', 'category', 'confidence', 'summary', 'next_step', 'source']).where('run_id', '=', r.id).execute();
+      const triageOf = new Map<string, DefectTriage>();
+      for (const t of triaged) {
+        if (t.category) triageOf.set(t.test, { category: t.category, confidence: t.confidence, summary: t.summary, nextStep: t.next_step, source: t.source });
+      }
       const pr = pullRequestRun(r.trigger, r.trigger_details);
       const startedBy = r.trigger === 'schedule' ? 'A schedule' : pr ? `Pull request #${pr.number}${pr.author ? ` by ${pr.author}` : ''} (${pr.url})` : r.created_by.replace(/^user:/, '');
       for (const t of failingTests(steps, r.summary)) {
@@ -191,6 +203,7 @@ export class DefectReporter implements OnApplicationBootstrap, OnModuleDestroy {
           runUrl: this.config.studioUrl ? `${this.config.studioUrl}/projects/${encodeURIComponent(r.slug)}/runs/${r.id}` : null,
           reportUrl: null,
           finishedAt: (r.finished_at ?? new Date()).toISOString(),
+          triage: triageOf.get(t.test) ?? null,
         };
         const payload: DefectPayload = {
           target: { site: jira.site, projectKey: jira.projectKey, issueType: jira.issueType, email: jira.email, tokenSecret: jira.tokenSecret, labels: jira.labels },

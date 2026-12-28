@@ -4,7 +4,8 @@
  * runs it, reads the run and its evidence, and finds it on the dashboard, all without touching YAML. Then (build plan
  * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds, and (11.5b) runs a test
  * with generated values again with the same seed, and (12.3e) runs a test whose button was renamed with "Use the
- * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue.
+ * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue,
+ * after (12.5c) the run page says the test needs updating.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -431,6 +432,12 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       await t.waitForSelector('.summary .pill:has-text("Failed"), .summary .pill:has-text("Could not finish")', { timeout: 90_000 });
       await t.click('.tl button:has-text("sign_in")');
       assert.match(await t.textContent('[data-testid="likely-fix"]'), /Action 3: button "Log in" was missing; it is most likely button "Sign in" now \(match \d+%\)/);
+      // Triage comes a few seconds later, and the page shows it without a reload (12.5c).
+      const triage = t.locator('.stack.wide [data-testid="triage"]');
+      await triage.waitFor({ timeout: 30_000 });
+      assert.match(await triage.textContent(), /Test needs updating\s*90% sure, by a rule/);
+      assert.match(await triage.textContent(), /Next step: Review the proposed fix/);
+      await shot(t, '8a-triage');
       await t.click('[data-testid="likely-fix"] a:has-text("Review the proposed fix")');
       await t.waitForURL(/\/projects\/payments\/fixes\?status=all#fix-[0-9a-f-]{36}$/);
       const card = t.locator('[data-testid="proposal"]', { hasText: 'Action 3 of sign_in: button "Log in" becomes button "Sign in".' });

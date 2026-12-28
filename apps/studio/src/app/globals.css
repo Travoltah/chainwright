@@ -197,6 +197,10 @@ table.flows td { overflow-wrap: anywhere; }
 figure.evidence { margin: 0; display: grid; gap: 6px; }
 figure.evidence figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 figure.evidence img, figure.evidence video { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+/* Triage of a failing test */
+section.triage { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+section.triage p, section.triage ul { margin: 0; }
+
 /* Proposed fixes: the before and after pictures side by side */
 .fixpics { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 12px 0; }
 section.fix + section.fix { margin-top: 16px; }

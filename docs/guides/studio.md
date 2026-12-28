@@ -223,6 +223,10 @@ Starting a run opens it. The run page updates live while the run goes on, with n
   with replies from secrets shown as `••••`. When the environment records web runs
   (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
   **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
+- **Why it failed**: a few seconds after a failed run finishes, the summary shows each failing test's triage, with no
+  need to reload: **Product bug**, **Test needs updating**, **Environment problem** or **Flaky test** (or **Not
+  classified**), how sure and whether a rule or the model said so, one sentence, the evidence and a next step. The
+  failing step shows the same note ([Triage](../architecture/control-plane.md#triage-of-failed-runs-built-in-slice-125-adr-0048)).
 - **The summary**: the result, counts (with how many steps healed), environment, what ran (and the run's choice
   for missing elements, when it made one), who started it, the seed of its generated values and
   how long it took. While the run goes on, Runners and above can **Cancel run** (the running step stops, cleanup

@@ -33,6 +33,7 @@ import {
   defectText,
 } from '../lib/runs';
 import { likelyFixLine, proposalForStep, proposalHref, type HealProposal } from '../lib/heal';
+import { awaitingTriage, triageCategory, triageForStep, triageSource, type TriageView } from '../lib/triage';
 import { cancelRun, rerunRun, startRun } from '../server/actions';
 
 const initial: FormState = {};
@@ -187,8 +188,53 @@ function EvidenceFigure({ evidence }: { evidence: Evidence }) {
   );
 }
 
-function StepDetail({ step, recordings, project, proposals }: { step: RunStep; recordings: Evidence[]; project: string; proposals: readonly HealProposal[] }) {
+/** What a failing test's failure most likely is (12.5c). */
+function TriageNote({ triage, test }: { triage: TriageView; test?: string }) {
+  const category = triageCategory(triage.category);
+  const source = triageSource(triage);
+  return (
+    <section className="triage" aria-label="Triage" data-testid="triage">
+      <p>
+        <span className={`pill ${category.tone}`}>{category.label}</span> {source ? <span className="hint">{source}</span> : null}
+        {test ? (
+          <>
+            {' '}
+            <span className="hint mono">{test}</span>
+          </>
+        ) : null}
+      </p>
+      <p>{triage.summary}</p>
+      {triage.evidence.length > 0 && triage.category ? (
+        <ul className="hint">
+          {triage.evidence.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      ) : null}
+      {triage.nextStep ? (
+        <p>
+          <strong>Next step:</strong> {triage.nextStep}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function StepDetail({
+  step,
+  recordings,
+  project,
+  proposals,
+  triage,
+}: {
+  step: RunStep;
+  recordings: Evidence[];
+  project: string;
+  proposals: readonly HealProposal[];
+  triage: readonly TriageView[] | null | undefined;
+}) {
   const status = stepStatus(step.status);
+  const triaged = triageForStep(step, triage);
   const proposal = proposalForStep(step, proposals);
   const review = proposal ? (
     <>
@@ -225,6 +271,7 @@ function StepDetail({ step, recordings, project, proposals }: { step: RunStep; r
           {review}
         </p>
       ) : null}
+      {triaged ? <TriageNote triage={triaged} /> : null}
       {likelyFixLine(step) ? (
         <p className="notice" data-testid="likely-fix">
           <strong>Likely fix.</strong> {likelyFixLine(step)}
@@ -365,6 +412,17 @@ export function RunView({
     };
   }, [start.id, start.status, router]);
 
+  // Triage comes a few seconds after a failed run finishes: look again until it is there, for up to two minutes.
+  const waitingSince = useRef<number | null>(null);
+  const waiting = awaitingTriage(run);
+  useEffect(() => {
+    if (!waiting) return;
+    waitingSince.current ??= Date.now();
+    if (Date.now() - waitingSince.current > 120_000) return;
+    const timer = setTimeout(() => router.refresh(), 2_000);
+    return () => clearTimeout(timer);
+  }, [waiting, start, router]);
+
   const groups = useMemo(() => groupSteps(run.steps), [run.steps]);
   const counts = stepCounts(run);
   const status = runStatus(run.status);
@@ -434,7 +492,7 @@ export function RunView({
       </section>
 
       <section className="card" aria-label="Step details">
-        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} project={project} proposals={proposals} /> : <p className="hint">Choose a step to see what happened.</p>}
+        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} project={project} proposals={proposals} triage={run.triage} /> : <p className="hint">Choose a step to see what happened.</p>}
       </section>
 
       <aside className="card summary" aria-label="Run summary">
@@ -496,6 +554,18 @@ export function RunView({
           </div>
         </dl>
         {run.message ? <p className="problem">{run.message}</p> : null}
+        {waiting ? (
+          <p className="hint" data-testid="triage-waiting">
+            Working out why it failed…
+          </p>
+        ) : run.triage && run.triage.length > 0 ? (
+          <div className="stack" aria-label="Why tests failed">
+            <b>Why it failed</b>
+            {run.triage.map((t) => (
+              <TriageNote key={t.test} triage={t} test={t.test} />
+            ))}
+          </div>
+        ) : null}
         {run.defects && run.defects.length > 0 ? (
           <div className="defects" aria-label="Jira issues">
             <b>Jira</b>

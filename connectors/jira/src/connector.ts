@@ -37,6 +37,31 @@ export interface DefectReport {
   /** The JUnit report through the API. */
   reportUrl: string | null;
   finishedAt: string;
+  /** What the failure most likely is (build plan 12.5, ADR 0048); missing or null when it was not classified. */
+  triage?: DefectTriage | null;
+}
+
+/** A failing test's triage, as an issue shows it. */
+export interface DefectTriage {
+  category: 'product_bug' | 'test_needs_update' | 'environment' | 'flaky';
+  confidence: number | null;
+  summary: string;
+  nextStep: string | null;
+  /** `rule` or `model`. */
+  source: string;
+}
+
+const CATEGORY_WORDS: Record<DefectTriage['category'], string> = {
+  product_bug: 'Product bug',
+  test_needs_update: 'Test needs updating',
+  environment: 'Environment problem',
+  flaky: 'Flaky test',
+};
+
+/** The triage in one line: `Product bug (86% sure, by the model): ...`. */
+export function triageLine(t: DefectTriage): string {
+  const sure = t.confidence === null ? '' : `${Math.round(t.confidence * 100)}% sure, `;
+  return `${CATEGORY_WORDS[t.category] ?? t.category} (${sure}by ${t.source === 'model' ? 'the model' : 'a rule'}): ${t.summary}`;
 }
 
 /** What the `defect` sink delivers. */
@@ -74,6 +99,7 @@ function details(r: DefectReport): unknown[] {
     para(strong('Failing step: '), text(r.step ?? 'The test could not run')),
     ...(r.row ? [para(strong('Data row: '), text(r.row))] : []),
     para(strong('Cause: '), text(r.cause)),
+    ...(r.triage ? [para(strong('Triage: '), text(triageLine(r.triage))), ...(r.triage.nextStep ? [para(strong('Next step: '), text(r.triage.nextStep))] : [])] : []),
   ];
   if (r.checks.length > 0) {
     out.push({

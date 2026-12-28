@@ -140,6 +140,8 @@ export interface RunDetail extends Run {
   recordings?: Recording[];
   /** Jira issues filed for the run's failing tests (ADR 0033); missing from older APIs. */
   defects?: RunDefect[];
+  /** What each failing test's failure most likely is (ADR 0048); null until triaged, missing from older APIs. */
+  triage?: TriageView[] | null;
 }
 
 /** One failing test's Jira issue, as GET /v1/runs/:id lists it. */
@@ -530,4 +532,5 @@ export function rerunBody(run: Pick<Run, 'environment' | 'selection'>): Record<s
   if (sel.seed) body['seed'] = sel.seed;
   if (sel.heal) body['heal'] = sel.heal;
   return body;
-}
+}import type { TriageView } from './triage.ts';
+
