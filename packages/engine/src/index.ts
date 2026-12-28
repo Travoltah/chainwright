@@ -26,3 +26,4 @@ export * from './query-dataset.js';
 export * from './explorer.js';
 export * from './pool.js';
 export * from './heal.js';
+export * from './templates.js';

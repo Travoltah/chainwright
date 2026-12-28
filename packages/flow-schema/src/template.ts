@@ -148,8 +148,17 @@ export function parseTemplate(source: string, expectedName?: string): TemplateRe
 }
 
 /** Each parameter's value from what was given (text), checked; problems say what to give instead. */
-export function templateValues(template: Template, given: Record<string, string>): { values: Record<string, string | number> } | { problems: string[] } {
+export function templateValues(
+  template: Template,
+  given: Record<string, string>,
+): { values: Record<string, string | number> } | { problems: string[]; byParameter: Record<string, string> } {
   const problems: string[] = [];
+  /** The problem with each parameter's value, for forms that show it next to the field. */
+  const byParameter: Record<string, string> = {};
+  const problem = (name: string, message: string): void => {
+    problems.push(message);
+    byParameter[name] = message;
+  };
   for (const k of Object.keys(given)) {
     if (!template.parameters.some((p) => p.name === k)) problems.push(`The ${template.name} template has no parameter "${k}". Its parameters: ${template.parameters.map((p) => p.name).join(', ') || 'none'}.`);
   }
@@ -157,32 +166,37 @@ export function templateValues(template: Template, given: Record<string, string>
   for (const p of template.parameters) {
     const raw = given[p.name] ?? (p.default === undefined ? undefined : String(p.default));
     if (raw === undefined || raw.trim() === '') {
-      problems.push(`Give ${p.name}: ${p.description}${p.example !== undefined ? ` (for example ${p.example})` : ''}.`);
+      problem(p.name, `Give ${p.name}: ${p.description}${p.example !== undefined ? ` (for example ${p.example})` : ''}.`);
       continue;
     }
     if (/[\r\n]/.test(raw)) {
-      problems.push(`${p.name} must be one line.`);
+      problem(p.name, `${p.name} must be one line.`);
       continue;
     }
     const value: string | number = p.type === 'number' ? Number(raw) : raw;
     if (p.type === 'number' && (raw.trim() === '' || !Number.isFinite(value))) {
-      problems.push(`${p.name} must be a number, not "${raw}".`);
+      problem(p.name, `${p.name} must be a number, not "${raw}".`);
       continue;
     }
     if (p.choices && !p.choices.some((c) => String(c) === String(value))) {
-      problems.push(`${p.name} must be one of ${p.choices.join(', ')}, not "${raw}".`);
+      problem(p.name, `${p.name} must be one of ${p.choices.join(', ')}, not "${raw}".`);
       continue;
     }
     values[p.name] = value;
   }
-  return problems.length > 0 ? { problems } : { values };
+  return problems.length > 0 ? { problems, byParameter } : { values };
 }
 
 /**
  * The flow a template makes with these values: placeholders filled in, the `template:` section dropped, a comment
  * saying where it came from. Comments and layout of the rest stay as they are.
  */
-export function renderTemplate(source: string, template: Template, given: Record<string, string>): { content: string } | { problems: string[] } {
+export function renderTemplate(
+  source: string,
+  template: Template,
+  given: Record<string, string>,
+  options: { madeWith?: string } = {},
+): { content: string } | { problems: string[]; byParameter: Record<string, string> } {
   const checked = templateValues(template, given);
   if ('problems' in checked) return checked;
   const { values } = checked;
@@ -207,7 +221,7 @@ export function renderTemplate(source: string, template: Template, given: Record
   const section = isMap(doc.contents) ? doc.contents.items.find((p) => isScalar(p.key) && p.key.value === 'template') : undefined;
   const opening = [doc.commentBefore, section && isScalar(section.key) ? section.key.commentBefore : undefined].filter(Boolean).join('\n');
   doc.delete('template');
-  const made = ` Made from the ${template.name} template with cw new. Review the values, then run it.`;
+  const made = ` Made from the ${template.name} template with ${options.madeWith ?? 'cw new'}. Review the values, then run it.`;
   doc.commentBefore = opening ? `${made}\n\n${opening}` : made;
   const first = isMap(doc.contents) ? doc.contents.items[0] : undefined;
   if (first && isScalar(first.key)) first.key.spaceBefore = false;

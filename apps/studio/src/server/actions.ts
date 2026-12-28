@@ -12,6 +12,8 @@ import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
 import { rerunBody, startRunBody, type RunDetail } from '../lib/runs';
 import { dataSetBody } from '../lib/data-sets';
 import { acceptedQuery, type AcceptedFix } from '../lib/heal';
+import { flowHref } from '../lib/flows';
+import { templateErrors, templateFile, templateValuesFrom } from '../lib/templates';
 import { callApi } from './studio';
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -330,6 +332,39 @@ export async function saveFlow(input: { project: string; file: string; content: 
     ...(res.body.error?.details?.issues ? { issues: res.body.error.details.issues } : {}),
     ...(res.body.error?.code === 'flow_changed' || res.body.error?.code === 'flow_exists' ? { conflict: true } : {}),
   };
+}
+
+/**
+ * New test from a template (build plan 13.3, ADR 0050): the API fills in the template, then the flow is saved like
+ * any new test, so a project linked to GitHub gets a pull request. The test opens afterwards; for a linked project,
+ * the editor with the pull request's version.
+ */
+export async function makeFromTemplate(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const name = text(data, 'template');
+  const here = `/projects/${enc(project)}/templates/${enc(name)}`;
+  const values: Record<string, string> = {};
+  for (const [k, v] of data.entries()) if ((k.startsWith('v.') || k === 'file') && typeof v === 'string') values[k] = v;
+  const placed = templateFile(text(data, 'file'));
+  if ('problem' in placed) {
+    const errors = noErrors();
+    errors.fields['file'] = placed.problem;
+    return { errors, values };
+  }
+  const made = await callApi<{ content: string }>(`/v1/projects/${enc(project)}/templates/${enc(name)}/flow`, here, {
+    method: 'POST',
+    body: { values: templateValuesFrom(data.entries()) },
+  });
+  if (made.status !== 200) return { errors: templateErrors(made.status, made.body), values };
+  const saved = await saveFlow({ project, file: placed.file, content: made.body.content, hash: null });
+  if (!saved.ok) {
+    const errors = noErrors();
+    if (saved.conflict) errors.fields['file'] = `${placed.file} already exists. Choose another file name.`;
+    else errors.general.push(saved.problem, ...(saved.issues ?? []).map((i) => `${i.line ? `Line ${i.line}: ` : ''}${i.message}`));
+    return { errors, values };
+  }
+  if (saved.pullRequest) redirect(`/projects/${enc(project)}/editor?file=${enc(saved.file)}`);
+  redirect(`${flowHref(project, saved.file)}?made=${enc(name)}`);
 }
 
 /**

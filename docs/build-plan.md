@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M13 Process template library (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 13.3
-- **Last completed:** 13.2c Loan, SIM swap and KYC templates
+- **Milestone:** M14 Notifications (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 14.1
+- **Last completed:** 13.3 Templates in the studio
 
 ### Waiting on you
 
@@ -541,7 +541,7 @@ an agent says what probably went wrong.
 - [x] **13.2c Loan, SIM swap and KYC templates.** The `loan-disbursement`, `sim-swap-check` and `kyc-upgrade`
   templates, each with a guide entry (Demo Money does not serve these).
   *Done when:* every template Chainwright ships writes a valid flow.
-- [ ] **13.3 Templates in the studio.** "New test from a template" with a form for the parameters.
+- [x] **13.3 Templates in the studio.** "New test from a template" with a form for the parameters.
   *Done when:* the studio e2e test creates a test from a template and runs it.
 
 ### M14 Notifications

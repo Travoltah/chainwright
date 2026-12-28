@@ -26,6 +26,7 @@ import { API_CONFIG, DATABASE } from './injection.js';
 import { OpenApiController } from './openapi/openapi.controller.js';
 import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { TemplatesController } from './projects/templates.controller.js';
 import { ConnectorOutbox } from './connectors.js';
 import { GitHubWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
 import { DefectReporter, JiraController } from './projects/jira.js';
@@ -77,6 +78,7 @@ export const CONTROLLERS = [
   DataSetsController,
   HealProposalsController,
   FlowsController,
+  TemplatesController,
   ProjectRunsController,
   DashboardController,
   RunsController,

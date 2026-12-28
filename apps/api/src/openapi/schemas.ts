@@ -208,6 +208,32 @@ export const FlowSource = z.strictObject({
 });
 
 /** POST .../flows/validate: a draft checked as if saved, nothing stored (ADR 0046). */
+const TemplateParameter = z.strictObject({
+  name: z.string(),
+  description: z.string(),
+  type: z.enum(['text', 'number']),
+  default: z.union([z.string(), z.number()]).optional(),
+  choices: z.array(z.union([z.string(), z.number()])).optional(),
+  example: z.union([z.string(), z.number()]).optional(),
+});
+export const TemplateList = z.strictObject({
+  templates: z.array(
+    z.strictObject({
+      name: z.string(),
+      title: z.string(),
+      description: z.string(),
+      parameters: z.array(TemplateParameter),
+      origin: z.enum(['project', 'chainwright']).describe("project: in the project's templates/ folder; chainwright: one of Chainwright's own"),
+    }),
+  ),
+  broken: z.array(z.strictObject({ name: z.string(), origin: z.enum(['project', 'chainwright']), issues: z.array(z.strictObject({ level: z.enum(['error', 'warning']), path: z.string(), message: z.string(), line: z.number().int().optional() })) })),
+});
+export const TemplateFlow = z.strictObject({
+  template: z.string(),
+  file: z.string().describe('A file name for it: <template>.flow.yaml'),
+  content: z.string().describe('The flow text, to save with PUT .../flows/source'),
+});
+
 export const FlowValidation = z.strictObject({
   file: z.string().describe('Path inside the project folder, with forward slashes'),
   valid: z.boolean().describe('True when there are no errors; warnings are allowed'),

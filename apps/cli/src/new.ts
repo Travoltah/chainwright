@@ -7,14 +7,13 @@
  * Templates are `<name>.template.yaml` files: Chainwright's own in the repository's templates/ folder, and a team's
  * in the folder --templates names, which is looked in first.
  */
-import { access, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { basename, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { isCompiled, parseFlow, parseTemplate, renderTemplate, TEMPLATE_SUFFIX, type Template } from '@chainwright/flow-schema';
+import { BUILT_IN_TEMPLATES, findTemplates } from '@chainwright/engine';
+import { isCompiled, parseFlow, parseTemplate, renderTemplate, type Template } from '@chainwright/flow-schema';
 import { EXIT, UsageError, describeIssue, paint, type Io } from './shared.js';
 
-/** Chainwright's own templates: templates/ at the repository root. */
-export const BUILT_IN_TEMPLATES = fileURLToPath(new URL('../../../templates/', import.meta.url));
+export { BUILT_IN_TEMPLATES };
 
 interface NewArgs {
   template?: string;
@@ -54,20 +53,6 @@ const exists = (path: string): Promise<boolean> =>
     () => false,
   );
 
-/** Every template name in the folders, first folder first; a name in an earlier folder hides a later one. */
-async function templateFiles(folders: string[]): Promise<Map<string, string>> {
-  const found = new Map<string, string>();
-  for (const folder of folders) {
-    const names = await readdir(folder).catch(() => [] as string[]);
-    for (const n of names.sort()) {
-      if (!n.endsWith(TEMPLATE_SUFFIX)) continue;
-      const name = n.slice(0, -TEMPLATE_SUFFIX.length);
-      if (!found.has(name)) found.set(name, resolve(folder, n));
-    }
-  }
-  return found;
-}
-
 async function listTemplates(files: Map<string, string>, io: Io): Promise<number> {
   if (files.size === 0) {
     io.err('No templates found. Give a folder of *.template.yaml files with --templates.');
@@ -99,7 +84,7 @@ async function ask(template: Template, given: Record<string, string>, io: Io): P
 export async function newCommand(args: string[], io: Io): Promise<number> {
   const opts = parseArgs(args);
   const folders = [...opts.folders.map((f) => resolve(io.cwd, f)), BUILT_IN_TEMPLATES];
-  const files = await templateFiles(folders);
+  const files = await findTemplates(folders);
   if (!opts.template) return listTemplates(files, io);
 
   const file = files.get(opts.template);

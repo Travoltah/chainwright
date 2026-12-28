@@ -113,6 +113,16 @@ jq -n --rawfile c examples/flows/public-api-smoke.flow.yaml '{file: "public-api-
   | jq '{valid, errors, issues: [.listing.issues[] | {level, path, line}]}'
 ```
 
+Make a flow from a [process template](templates.md), as the studio's "New from a template" does: list the
+templates with their parameters, then send values for the ones without a default. The answer is the flow text;
+nothing is saved until you save it with `PUT .../flows/source`:
+
+```bash
+curl -s "$API/v1/projects/walkthrough/templates" -H "$AUTH" | jq '.templates[] | {name, origin, parameters: [.parameters[].name]}'
+curl -s -X POST "$API/v1/projects/walkthrough/templates/p2p-transfer/flow" -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"values": {"msisdn": "254700000001", "recipient": "254700000002"}}' | jq -r '.content | split("\n")[:5] | join("\n")'
+```
+
 ## 6. Run a flow and wait for the result
 
 `wait: true` answers when the run has finished. Selection works like `cw run`: `paths`, `tags`, `excludeTags`,

@@ -5,7 +5,7 @@
  * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds, and (11.5b) runs a test
  * with generated values again with the same seed, and (12.3e) runs a test whose button was renamed with "Use the
  * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue,
- * after (12.5c) the run page says the test needs updating.
+ * after (12.5c) the run page says the test needs updating, and (13.3) makes a test from a template and runs it.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -458,6 +458,74 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       standIns.state.signInButton = 'Log in';
       writeFileSync(file, original);
     }
+    await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('makes a test from a template with a form, and runs it (build plan 13.3)', async () => {
+    // The team's own template, in the templates folder of the project's flows folder.
+    mkdirSync(join(root, 'flows', 'templates'), { recursive: true });
+    writeFileSync(
+      join(root, 'flows', 'templates', 'echo-check.template.yaml'),
+      [
+        'template:',
+        '  name: echo-check',
+        '  title: Echo check',
+        '  description: The core API echoes a code back.',
+        '  parameters:',
+        '    - name: code',
+        '      description: The code to send',
+        '      example: "1234"',
+        '    - name: status',
+        '      description: The status the core API answers with',
+        '      type: number',
+        '      default: 200',
+        '',
+        'flow: Echo {{code}}',
+        'id: payments.echo-check',
+        'tags: [smoke]',
+        'steps:',
+        '  - id: echo',
+        '    name: Send {{code}} and get it back',
+        '    channel: api',
+        '    request: { url: "${env.coreApi}/echo/{{code}}" }',
+        '    assert: { status: "{{status}}", body.value: "{{code}}" }',
+        '',
+      ].join('\n'),
+    );
+    const { ctx, page: t } = await signIn('author');
+    await t.goto(`${STUDIO}/projects/payments/tests`);
+    await t.click('a.btn:has-text("New from a template")');
+    await t.waitForURL(/\/templates$/);
+    const list = t.locator('ul.templates');
+    assert.match(await list.textContent(), /Echo check\s*This project/);
+    assert.match(await list.textContent(), /Agent cash-out/, "Chainwright's own templates are there too");
+    await shot(t, '9a-templates');
+    await t.click('ul.templates a:text-is("Echo check")');
+    await t.waitForURL(/\/templates\/echo-check$/);
+    assert.equal(await t.inputValue('#tp-status'), '200', 'a default is filled in');
+    assert.equal(await t.inputValue('#tp-file'), 'echo-check.flow.yaml');
+
+    // Without the needed value, the form says what to give, next to the field.
+    await t.click('button:has-text("Make the test")');
+    await t.waitForSelector('#tp-code-err');
+    assert.match(await t.textContent('#tp-code-err'), /Give code: The code to send \(for example 1234\)/);
+    await t.fill('#tp-code', '4821');
+    await shot(t, '9b-template-form');
+    await t.click('button:has-text("Make the test")');
+    await t.waitForURL(/\/tests\/echo-check\.flow\.yaml\?made=echo-check$/);
+    assert.match(await t.textContent('.notice[role="status"]'), /Made from the echo-check template/);
+    const saved = readFileSync(join(root, 'flows', 'echo-check.flow.yaml'), 'utf8');
+    assert.match(saved, /^# Made from the echo-check template with the studio\./);
+    assert.match(saved, /url: "\$\{env\.coreApi\}\/echo\/4821"/);
+
+    // It runs like any other test.
+    await t.selectOption('#run-env', 'staging');
+    await t.click('.runform button:has-text("Run this test")');
+    await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+    await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+    await shot(t, '9c-template-run');
+    assert.ok(standIns.state.echoed.includes('4821'), 'the run called the core API with the value given');
     await ctx.close();
     assert.deepEqual(pageErrors, []);
   });

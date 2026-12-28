@@ -50,8 +50,9 @@ function IssueLine({ issue }: { issue: Issue }) {
   );
 }
 
-export default async function FlowPage({ params }: { params: Promise<{ projectId: string; file: string[] }> }) {
+export default async function FlowPage({ params, searchParams }: { params: Promise<{ projectId: string; file: string[] }>; searchParams: Promise<{ made?: string }> }) {
   const { projectId, file: parts } = await params;
+  const { made } = await searchParams;
   const file = parts.map(decodePart).join('/');
   const here = `/projects/${encodeURIComponent(projectId)}/tests/${parts.join('/')}`;
   const me = await whoAmI(here);
@@ -109,6 +110,11 @@ export default async function FlowPage({ params }: { params: Promise<{ projectId
         <span className={`pill ${status.tone}`}>{status.label}</span>
       </div>
 
+      {made ? (
+        <p className="notice" role="status">
+          Made from the {made} template. Review the values, then run it.
+        </p>
+      ) : null}
       {project.repository ? <p className="hint">{FROM_GIT_NOTE}</p> : null}
       <p className="actions">
         {mayWrite ? (

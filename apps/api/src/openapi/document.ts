@@ -11,6 +11,7 @@ import { ListProposalsQuery } from '../heal/proposals.controller.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody, ValidateFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
+import { MakeFlowBody } from '../projects/templates.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
@@ -382,6 +383,32 @@ export const ROUTES: RouteDoc[] = [
       201: ok('Created, or a pull request opened', S.FlowSource.or(S.PullRequestSave)),
       400: ok('The flow has errors (details.issues, with lines)', S.ErrorResponse),
       409: ok('The file changed since it was loaded (also on GitHub), already exists, or the folder is read-only', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/templates',
+    tag: 'Flows',
+    summary: 'List the process templates a new flow can be made from',
+    description:
+      "Chainwright's own templates and the project's, in the templates/ folder of its flows folder (`<name>.template.yaml`); a project template hides one of Chainwright's with the same name. Each comes with its parameters. Templates with mistakes are listed apart under `broken`, with the mistakes (ADR 0050).",
+    role: 'viewer',
+    responses: { 200: ok('The templates, the project\'s first', S.TemplateList), 409: ok('The flows folder is missing or outside CW_FLOWS_ROOT', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/templates/:name/flow',
+    tag: 'Flows',
+    summary: 'Make a flow from a template with these values',
+    description:
+      'Fills in the template with `values` (text, by parameter name; parameters left out take their default) and returns the flow text. Nothing is saved: save it with PUT .../flows/source, as the studio does.',
+    role: 'viewer',
+    body: MakeFlowBody,
+    responses: {
+      200: ok('The flow text and a file name for it', S.TemplateFlow),
+      400: ok('A value is missing or wrong (details.issues, with field values.<parameter>)', S.ErrorResponse),
+      404: ok('No such template', S.ErrorResponse),
+      409: ok('The template has mistakes (details.issues)', S.ErrorResponse),
     },
   },
   {

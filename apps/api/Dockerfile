@@ -75,6 +75,8 @@ COPY --from=build /repo/packages/connector-sdk/dist packages/connector-sdk/dist
 COPY --from=build /repo/connectors/github/dist connectors/github/dist
 COPY --from=build /repo/connectors/jira/dist connectors/jira/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
+# Chainwright's process templates, for New test from a template in the studio (ADR 0050).
+COPY templates templates
 # Projects' flowsPath values are folders inside CW_FLOWS_ROOT; mount your flows here.
 ENV CW_FLOWS_ROOT=/flows
 # Mirrors and commit checkouts of linked repositories; share this folder with the orchestrator.

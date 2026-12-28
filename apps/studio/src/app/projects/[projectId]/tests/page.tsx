@@ -77,9 +77,14 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
         </div>
         <div className="actions">
           {can(me, 'flows.write') ? (
-            <a className="btn primary" href={`/projects/${encodeURIComponent(project.slug)}/editor`}>
-              New test
-            </a>
+            <>
+              <a className="btn primary" href={`/projects/${encodeURIComponent(project.slug)}/editor`}>
+                New test
+              </a>
+              <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/templates`}>
+                New from a template
+              </a>
+            </>
           ) : null}
         <nav className="seg" aria-label="Group by">
           <a href={link({ by: 'folder' })} aria-current={view === 'folder' ? 'true' : undefined}>

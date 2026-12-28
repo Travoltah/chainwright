@@ -37,7 +37,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] MCP server for AI assistants: tools, prompts and the flow format over stdio and HTTP ([MCP server](guides/mcp.md))
 - [x] Test data manager: seeded generators, data sets per project, leased account pools, test data in the studio ([Test data](guides/test-data.md))
 - [x] Self-healing with a review queue; Triage agent ([Web guide](guides/web.md#when-the-page-changes-self-healing), [ADR 0048](adr/0048-self-healing-and-triage.md))
-- [ ] Process template library
+- [x] Process template library: `cw new` and New from a template in the studio ([Templates guide](guides/templates.md), [ADR 0049](adr/0049-process-templates.md), [ADR 0050](adr/0050-templates-in-the-studio.md))
 - [ ] Excel import/export, TestRail, Zephyr, Xray
 - [ ] Slack and Microsoft Teams notifications
 - [ ] Figma: tests from prototypes, visual checks

@@ -64,6 +64,9 @@ describe('process templates (13.1)', () => {
     assert.match(out.content, /\n {2}msisdn: "254711111111"\n {2}amount: 75\n/);
     assert.match(out.content, /# Buy it\n/);
     assert.match(out.content, /amount: "\$\{amount\}"/);
+    const fromStudio = renderTemplate(source, read(), { msisdn: '254711111111' }, { madeWith: 'the studio' });
+    assert.ok('content' in fromStudio);
+    assert.match(fromStudio.content, /^# Made from the top-up template with the studio\. /);
     assert.doesNotMatch(out.content, /template:|\{\{/);
     const flow = parseFlow(out.content);
     assert.deepEqual(flow.issues.filter((i) => i.level === 'error'), []);
@@ -72,11 +75,13 @@ describe('process templates (13.1)', () => {
 
   it('says what to give instead of a missing, unknown or wrong value', () => {
     const t = read();
-    assert.deepEqual(templateValues(t, {}), { problems: ["Give msisdn: The customer's number (for example 254700000001)."] });
+    const give = "Give msisdn: The customer's number (for example 254700000001).";
+    assert.deepEqual(templateValues(t, {}), { problems: [give], byParameter: { msisdn: give } });
     assert.deepEqual(templateValues(t, { msisdn: '2547', amount: 'lots', network: 'Telkom', colour: 'red' }), {
       problems: ['The top-up template has no parameter "colour". Its parameters: msisdn, amount, network.', 'amount must be a number, not "lots".', 'network must be one of Safaricom, Airtel, not "Telkom".'],
+      byParameter: { amount: 'amount must be a number, not "lots".', network: 'network must be one of Safaricom, Airtel, not "Telkom".' },
     });
-    assert.deepEqual(templateValues(t, { msisdn: 'a\nb' }), { problems: ['msisdn must be one line.'] });
+    assert.deepEqual(templateValues(t, { msisdn: 'a\nb' }), { problems: ['msisdn must be one line.'], byParameter: { msisdn: 'msisdn must be one line.' } });
   });
 
   it('finds mistakes in a template, in plain words', () => {

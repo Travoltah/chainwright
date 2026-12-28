@@ -14,7 +14,7 @@ import { createProject, deleteDataSet, deleteEnvironment, deleteProject, release
 
 const initial: FormState = {};
 
-function Submit({ children, className = 'btn primary', busy }: { children: ReactNode; className?: string; busy: string }) {
+export function Submit({ children, className = 'btn primary', busy }: { children: ReactNode; className?: string; busy: string }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className={className} disabled={pending}>
@@ -44,7 +44,7 @@ export function Problems({ errors }: { errors?: FormErrors }) {
   );
 }
 
-function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
+export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -63,7 +63,7 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
 }
 
 /** The id of the message under a field: its error, or else its hint when it has one. */
-const describedBy = (id: string, error?: string, hasHint = false) => (error ? `${id}-err` : hasHint ? `${id}-hint` : undefined);
+export const describedBy = (id: string, error?: string, hasHint = false) => (error ? `${id}-err` : hasHint ? `${id}-hint` : undefined);
 
 export function NewProjectForm() {
   const [state, action] = useActionState(createProject, initial);

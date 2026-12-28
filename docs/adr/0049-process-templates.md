@@ -20,13 +20,15 @@ with those.
   `default` or an `example`, optionally `choices`.
 - Placeholders are `{{name}}`, filled when the flow is made; `${...}` is untouched and evaluated during the run.
   A number parameter that is a whole value is written as a YAML number.
-- Making the flow edits the parsed YAML document (values only, never keys) and removes `template:`, so the
-  template's comments and layout are kept and a value can never break the YAML or inject keys. Values must be one
-  line. The flow begins with a comment naming its template.
+- Making the flow edits the text of the parsed YAML document's scalars and removes `template:`, so the
+  template's comments and layout are kept and a value can never break the YAML or add keys. A placeholder may sit
+  in a key written by the template (`body.{{levelField}}: ...`); it changes that key's text only. Values must be
+  one line. The flow begins with a comment naming its template. (Corrected in 13.3: this said values only, but
+  keys were always filled in too.)
 - A template is checked before use: the name matches the file, placeholders and parameters agree, and the flow
   made from the defaults and examples passes `parseFlow`. The check lives in `@chainwright/flow-schema`
   (`parseTemplate`, `templateValues`, `renderTemplate`) so the CLI, API and studio share it.
-- Chainwright's templates live in `templates/` at the repository root. `cw new --templates <folder>` adds a
+- Chainwright's templates live in `templates/` at the repository root (the studio's templates: ADR 0050). `cw new --templates <folder>` adds a
   team's folder, searched first, so a team can replace a built-in template by name.
 - `cw new` asks for missing values only when stdin and stdout are a terminal; otherwise it lists them with a
   `--set` example and exits with `2`, so it never hangs in CI.
@@ -38,8 +40,8 @@ with those.
   flows already made from it.
 - The built-in templates are found relative to the CLI's code in the repository. A packaged CLI would need to
   ship `templates/` with it.
-- Placeholders cannot change the flow's shape (add steps, rename keys); a template that needs a variant is a
-  second template.
+- Placeholders cannot change the flow's shape (add steps or keys); a template that needs a variant is a second
+  template.
 
 ## Alternatives considered
 

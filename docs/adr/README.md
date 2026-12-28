@@ -55,3 +55,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0047](0047-test-data-manager.md) | Test data comes from seeded generators, data sets stored per project, and leased account pools | Accepted |
 | [0048](0048-self-healing-and-triage.md) | Web steps heal from stored element fingerprints, changes go through review, and a Triage agent classifies failures | Accepted |
 | [0049](0049-process-templates.md) | Process templates are flow files with a template section and {{name}} placeholders | Accepted |
+| [0050](0050-templates-in-the-studio.md) | The studio makes tests from templates through the API, and projects keep their own in templates/ | Accepted |

@@ -130,6 +130,11 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/draft.flow.yaml', content: draft, hash: null })).status, 201);
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/draft.flow.yaml', content: draft, hash: null })).status, 409);
     assert.equal((await call('PUT', '/v1/projects/demo/flows/source', { file: 'drafts/bad.flow.yaml', content: 'flow: Bad\nsteps: 3\n', hash: null })).status, 400);
+    const templates = (await call('GET', '/v1/projects/demo/templates')).body as { templates: { name: string }[] };
+    assert.ok(templates.templates.some((t) => t.name === 'cash-out'));
+    assert.equal((await call('POST', '/v1/projects/demo/templates/cash-out/flow', { values: { msisdn: '254700000001', agent: '40211' } })).status, 200);
+    assert.equal((await call('POST', '/v1/projects/demo/templates/cash-out/flow', { values: {} })).status, 400);
+    assert.equal((await call('POST', '/v1/projects/demo/templates/nope/flow', {})).status, 404);
     // No gateway in this test: the Author is not set up.
     assert.equal((await call('POST', '/v1/projects/demo/flows/author', { file: 'drafts/draft.flow.yaml', content: draft })).status, 503);
     // Exploring runs earlier steps against an environment, so it needs one.

@@ -122,6 +122,10 @@ Open a test to see it:
 - its steps in order (before the test, steps, afterwards), each with its channel and plain-English description,
   linked to the line where it starts.
 
+**New test** starts one in plain English (below). **New from a template** makes one from a ready-made business
+process, such as a cash-out or a P2P transfer, with a form for its values: see
+[Process templates](templates.md#in-the-studio).
+
 Authors, Admins and Owners change a test with **Edit in plain English** or **Open in the visual builder** (both
 below). A broken test is fixed in the visual builder's YAML pane (**Fix it in the visual builder**). Everyone else
 can **See it as a diagram**.

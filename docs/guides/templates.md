@@ -1,8 +1,9 @@
-# Process templates: `cw new`
+# Process templates: `cw new` and the studio
 
 A process template is a ready-made flow for a common mobile money process, such as an agent cash-out, with
 **named parameters** where your system differs: the numbers, amounts and menu choices. `cw new` fills them in
-and writes a flow you can validate and run. ([ADR 0049](../adr/0049-process-templates.md))
+and writes a flow you can validate and run; in the studio, **New from a template** does the same with a form.
+([ADR 0049](../adr/0049-process-templates.md), [ADR 0050](../adr/0050-templates-in-the-studio.md))
 
 ## Make a flow from a template
 
@@ -28,6 +29,24 @@ The flow it writes starts with a comment saying which template it came from. Rea
 defaults (the USSD code, the menu choice, the receipt text) are guesses about your system. Steps written in plain
 English only (an `intent` and no details) are listed after writing; have the [AI Author](ai-author.md) write
 them with `cw author <file> --write` before running.
+
+## In the studio
+
+On a project's **Tests** page, **New from a template** (Authors, Admins and Owners) lists the templates: the
+project's own first, marked **This project**, then Chainwright's. Choose one to get a form with a field for each
+parameter: defaults are filled in, a parameter with choices is a drop-down, and fields marked **(needed)** have no
+default. **Save as** is the file in the project folder (`<template>.flow.yaml` unless you change it).
+
+**Make the test** writes the flow and opens it, with a note saying which template it came from; review it and run
+it like any test. A missing or wrong value is shown next to its field, and an existing file is never replaced.
+For a project linked to GitHub, the test is saved as a pull request, as with the editors, and the editor opens
+with it.
+
+A project's own templates are the `*.template.yaml` files in the `templates` folder of its flows folder (or of
+its repository folder): for example `flows/templates/agent-float.template.yaml`. One with the same name as a
+Chainwright template is used instead of it. Templates with mistakes are listed at the bottom of the page with what
+is wrong. The same templates are in the API: `GET /v1/projects/<project>/templates` and
+`POST /v1/projects/<project>/templates/<name>/flow` (see the [API guide](api.md#5-list-the-flows)).
 
 ## Templates in Chainwright
 
