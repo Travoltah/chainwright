@@ -587,9 +587,14 @@ an agent says what probably went wrong.
 
 ### M16 Figma and visual checks
 
-- [ ] **16.1 Visual checks.** `expect: { screenshot: name }` compares against a stored baseline with a tolerance and
-  masked areas. Approving a new baseline is a review action.
+- [ ] **16.1 Visual checks.** `expect: { screenshot: name }` in a web step compares the page (or one element) with a
+  baseline PNG kept next to the flow, with a tolerance and masked areas. A difference fails the step with the
+  baseline, the new screenshot and a difference image. `cw run --update-screenshots` writes new baselines, which are
+  reviewed in Git like any other change.
   *Done when:* a changed page fails with a difference image, and the same page passes.
+- [ ] **16.1b Approving baselines in the studio.** A run's changed or missing screenshot is offered for review in the
+  studio; approving it (a review action, in the audit log) makes it the project's baseline for later runs.
+  *Done when:* approving a changed screenshot makes the next run of the flow pass.
 - [ ] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a
   secret), and use them to ground the Author before the page exists.
   *Done when:* the Author writes a valid web flow from a recorded Figma file in the tests.
