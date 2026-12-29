@@ -35,6 +35,9 @@
       "path": "../../connectors/jira"
     },
     {
+      "path": "../../connectors/slack"
+    },
+    {
       "path": "../../connectors/github"
     },
     {

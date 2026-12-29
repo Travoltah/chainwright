@@ -44,6 +44,36 @@ export interface ProjectsTable {
   repo_checks: ColumnType<PullRequestChecks | null, string | null | undefined, string | null>;
   /** Where failed runs file Jira issues (slice 5.5, ADR 0033); null when Jira is not linked. */
   jira: ColumnType<JiraLink | null, string | null | undefined, string | null>;
+  /** The project's chat channels and notification rules (build plan 14.1, ADR 0051); null when none are set. */
+  notifications: ColumnType<NotificationSettings | null, string | null | undefined, string | null>;
+}
+
+/** When a rule posts: every failed run, a passing run after a failed one, or every finished run. */
+export const NOTIFY_WHEN = ['failure', 'recovery', 'every_run'] as const;
+export type NotifyWhen = (typeof NOTIFY_WHEN)[number];
+
+/**
+ * A chat channel a project posts to. Never a secret value: the fields name secrets in the secret store. A Slack
+ * channel uses an incoming webhook (`webhookSecret`) or a bot token (`tokenSecret`) with a `channel`.
+ */
+export type NotificationChannel =
+  | { name: string; type: 'slack'; webhookSecret: string }
+  | { name: string; type: 'slack'; tokenSecret: string; channel: string };
+
+export interface NotificationRule {
+  /** The channel's name. */
+  channel: string;
+  when: NotifyWhen;
+  /** Only runs in these environments; empty for every run. */
+  environments: string[];
+}
+
+/** What `projects.notifications` holds. */
+export interface NotificationSettings {
+  channels: NotificationChannel[];
+  rules: NotificationRule[];
+  /** When the settings were first saved: runs that finished earlier post nothing. ISO time. */
+  since: string;
 }
 
 /** What `projects.jira` holds. `tokenSecret` names a secret in the secret store; the token itself is never here. */
@@ -213,6 +243,8 @@ export interface RunsTable {
   defects_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** When the run's failing tests were triaged (build plan 12.5); null until then. Runs that did not fail get it too. */
   triaged_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** When the finished run's notifications were handed to the outbox (build plan 14.1); null until then. */
+  notified_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 export const TRIAGE_CATEGORIES = ['product_bug', 'test_needs_update', 'environment', 'flaky'] as const;

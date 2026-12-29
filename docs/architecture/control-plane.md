@@ -375,6 +375,26 @@ A project can file its failing tests as Jira issues ([ADR 0033](../adr/0033-jira
 - `GET /v1/runs/:runId` answers `defects`: `test`, `state` (`filing`, `filed` or `failed`), `issueKey`, `url`,
   `commented` (added to an open issue) and `error` (why it is not filed yet).
 
+### Notifications (built in slice 14.1, [ADR 0051](../adr/0051-run-notifications.md))
+
+A project can post its finished runs to chat channels ([guide](../guides/notifications.md)).
+
+- `PUT /v1/projects/:projectId/notifications` (Admin) with `{ "channels": [...], "rules": [...] }` sets them. A
+  channel is `{ "name": "alerts", "type": "slack" }` (an incoming webhook whose URL is in the secret
+  `webhookSecret`, default `slack_webhook_url`) or `{ "name", "type": "slack", "tokenSecret", "channel": "#payments" }`
+  (a bot token). A rule is `{ "channel", "when": "failure" | "recovery" | "every_run", "environments": [...] }`.
+  Channel names are unique and rules must name one (`400` otherwise); every named secret must be set
+  (`409 notification_secret_missing`). Nothing is sent to Slack when saving. The answer (and `GET`) adds `since`,
+  the first save, from which finished runs are posted. `DELETE` removes them (`404 no_notifications` when there are
+  none). Stored in `projects.notifications` (migration `0018_notifications`). Audit log:
+  `project.notifications.set`, `project.notifications.remove`.
+- `RunNotifier` looks at finished runs with no `notified_at` every poll interval. A rule matches on `failure`
+  (status `failed` or `error`), `recovery` (status `passed` when the last `passed`, `failed` or `error` run of the
+  same paths, tags, excluded tags and row in the same environment failed) or `every_run`, within its
+  `environments` if it has any. Each matched channel gets one outbox entry, `slack` `notify`, keyed
+  `notify:<run id>:<channel>`, with a `RunNotice` (counts, up to five failing tests, environment, who started it,
+  duration and the run's studio link from `CW_STUDIO_URL`). Then the run gets `notified_at`, matched or not.
+
 ### Triage of failed runs (built in slice 12.5, [ADR 0048](../adr/0048-self-healing-and-triage.md))
 
 `RunTriager` in the API looks for finished runs with no `triaged_at`, whichever executor ran them, every poll
@@ -703,6 +723,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_GITHUB_WEBHOOK_SECRET` | Optional. The GitHub App's webhook secret (at least 16 characters). Without it, webhooks are refused, so pull requests are not checked |
 | `CW_STUDIO_URL` | Optional. The studio's address as people reach it; commit statuses link to the run there |
 | `CW_SAMPLE_DATA` | Optional. `on` adds the Examples project (`flowsPath` `flows`) and its `public` environment at startup when the database has no projects and `CW_FLOWS_ROOT` is the repository's examples folder; audit actor `system:sample-data`. Default `off`; Compose sets `on` |
+| `CW_SLACK_API_URL` | Optional. The Slack Web API address for bot token channels (default `https://slack.com/api`); tests point it at a stand-in |
 | `CW_JIRA_HTTP_HOSTS` | Optional. Comma-separated host names a linked Jira site may use over plain `http://` (a local stand-in such as `demo-jira`); every other site must be `https://` |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it, in-process runs get no secret values. In `temporal` mode the API reads it only for datasets from database queries (ADR 0035), which run when a run starts |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |

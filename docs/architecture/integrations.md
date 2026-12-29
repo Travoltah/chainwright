@@ -2,7 +2,7 @@
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
 > GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; and
-> Jira defects ([below](#jira)). Today, CI tools integrate through the `cw` CLI and JUnit
+> Jira defects ([below](#jira)) and Slack messages ([below](#slack)). Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -125,6 +125,22 @@ account's email and API token, read by secret name when it delivers.
 
 Tests use `@chainwright/jira/testing`, a stand-in Jira on a local port that keeps issues in memory and can be told to
 fail, so CI needs no Jira site.
+
+## Slack
+
+`connectors/slack` (`@chainwright/slack`, [ADR 0051](../adr/0051-run-notifications.md)) posts run notices to Slack
+through an incoming webhook (the secret holds the webhook URL) or the Web API's `chat.postMessage` with a bot token
+(`CW_SLACK_API_URL`, default `https://slack.com/api`).
+
+- **Notify.** `notify` formats a `RunNotice` from `@chainwright/connector-sdk` as Block Kit blocks with a plain-text
+  fallback, escaping `&`, `<` and `>`. Slack busy or unreachable is retried; a refusal (removed webhook, wrong
+  token, unknown channel, bot not in the channel) is given up and logged. The API queues one notice per run and
+  channel for the rules set with `PUT /v1/projects/:projectId/notifications`
+  ([control plane](control-plane.md#notifications-built-in-slice-141-adr-0051)).
+- **Health.** `health()` says whether the channel's secret is set; Slack itself is only checked by posting.
+
+Tests use `@chainwright/slack/testing`, a stand-in on a local port with one incoming webhook and `chat.postMessage`,
+which keeps messages in memory and can be told to fail.
 
 ## Figma
 

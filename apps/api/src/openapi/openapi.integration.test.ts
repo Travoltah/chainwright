@@ -220,6 +220,13 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('GET', '/v1/projects/demo/jira')).status, 200);
     assert.equal((await call('DELETE', '/v1/projects/demo/jira')).status, 204);
 
+    assert.equal((await call('GET', '/v1/projects/demo/notifications')).status, 404);
+    const slackSettings = { channels: [{ name: 'alerts', type: 'slack', webhookSecret: 'jira_api_token' }], rules: [{ channel: 'alerts', when: 'failure' }] };
+    assert.equal((await call('PUT', '/v1/projects/demo/notifications', { ...slackSettings, channels: [{ name: 'alerts', type: 'slack' }] })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/demo/notifications', slackSettings)).status, 200);
+    assert.equal((await call('GET', '/v1/projects/demo/notifications')).status, 200);
+    assert.equal((await call('DELETE', '/v1/projects/demo/notifications')).status, 204);
+
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
     await call('PUT', '/v1/projects/gone/environments/x', {});
     await call('DELETE', '/v1/projects/gone/environments/x');

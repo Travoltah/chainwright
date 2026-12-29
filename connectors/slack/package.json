@@ -1,0 +1,28 @@
+{
+  "name": "@chainwright/slack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Slack connector: posts run notifications to a Slack channel through an incoming webhook or a bot token, through the connector outbox.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@chainwright/connector-sdk": "0.1.0"
+  }
+}

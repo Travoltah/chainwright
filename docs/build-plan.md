@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M14 Notifications (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 14.1
-- **Last completed:** 13.3 Templates in the studio
+- **Next slice:** 14.2
+- **Last completed:** 14.1 Slack
 
 ### Waiting on you
 
@@ -546,9 +546,11 @@ an agent says what probably went wrong.
 
 ### M14 Notifications
 
-- [ ] **14.1 Slack.** A Slack connector (incoming webhook or app token from a secret). Project rules send a
+- [x] **14.1 Slack.** A Slack connector (incoming webhook or app token from a secret). Project rules send a
   message on a failure, on recovery, or on every run, with a summary and a link to the run.
   *Done when:* a failed run posts once to a Slack stand-in, and a recovery posts once.
+  *As built (ADR 0051):* `PUT /v1/projects/:projectId/notifications` with channels and rules; `RunNotifier` queues
+  one `notify` per run and channel; `@chainwright/slack` formats the shared `RunNotice`. Guide: `docs/guides/notifications.md`.
 - [ ] **14.2 Microsoft Teams.** The same rules through a Teams workflow webhook (Adaptive Card).
   *Done when:* the same checks pass against a Teams stand-in.
 - [ ] **14.3 Notifications in the studio.** Project settings for channels and rules, with a test message button.

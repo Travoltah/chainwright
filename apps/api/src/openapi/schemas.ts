@@ -399,6 +399,16 @@ export const Jira = z.strictObject({
   labels: z.array(z.string()),
   since: Timestamp.describe('Failed runs that finished from this time on are filed'),
 });
+export const Notifications = z.strictObject({
+  channels: z.array(
+    z.union([
+      z.strictObject({ name: z.string(), type: z.literal('slack'), webhookSecret: z.string().describe("The name of the secret with the incoming webhook's URL; never the URL") }),
+      z.strictObject({ name: z.string(), type: z.literal('slack'), tokenSecret: z.string().describe('The name of the secret with the bot token; never the token'), channel: z.string() }),
+    ]),
+  ),
+  rules: z.array(z.strictObject({ channel: z.string(), when: z.enum(['failure', 'recovery', 'every_run']), environments: z.array(z.string()).describe('Empty for every run') })),
+  since: Timestamp.describe('Runs that finished from this time on are posted'),
+});
 export const RunList = z.strictObject({ runs: z.array(Run), next: Id.nullable().describe('Pass as before= to get the next page') });
 
 const ProcessResult = z.strictObject({ status: z.enum(['passed', 'failed', 'incomplete']), runId: Id, at: Timestamp });

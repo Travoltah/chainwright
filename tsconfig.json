@@ -29,6 +29,9 @@
       "path": "connectors/jira"
     },
     {
+      "path": "connectors/slack"
+    },
+    {
       "path": "apps/cli"
     },
     {

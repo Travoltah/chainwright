@@ -103,6 +103,12 @@ export async function runDefects(db: Db, runId: string): Promise<RunDefect[]> {
   });
 }
 
+/** How a run started, in words: `A schedule`, `Pull request #12 by amina (<link>)`, or who started it. */
+export function startedByOf(r: { trigger: string; trigger_details: Record<string, unknown> | null; created_by: string }): string {
+  const pr = pullRequestRun(r.trigger, r.trigger_details);
+  return r.trigger === 'schedule' ? 'A schedule' : pr ? `Pull request #${pr.number}${pr.author ? ` by ${pr.author}` : ''} (${pr.url})` : r.created_by.replace(/^user:/, '');
+}
+
 const str = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v) ?? String(v));
 
 /** The defects of one failed run: one per failing test (its first failing step), and one per file that could not run. */
@@ -191,8 +197,7 @@ export class DefectReporter implements OnApplicationBootstrap, OnModuleDestroy {
       for (const t of triaged) {
         if (t.category) triageOf.set(t.test, { category: t.category, confidence: t.confidence, summary: t.summary, nextStep: t.next_step, source: t.source });
       }
-      const pr = pullRequestRun(r.trigger, r.trigger_details);
-      const startedBy = r.trigger === 'schedule' ? 'A schedule' : pr ? `Pull request #${pr.number}${pr.author ? ` by ${pr.author}` : ''} (${pr.url})` : r.created_by.replace(/^user:/, '');
+      const startedBy = startedByOf(r);
       for (const t of failingTests(steps, r.summary)) {
         const report: DefectReport = {
           ...t,

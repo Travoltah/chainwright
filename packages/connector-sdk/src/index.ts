@@ -4,3 +4,4 @@ export * from './webhooks.js';
 export * from './outbox.js';
 export * from './postgres-outbox.js';
 export * from './health.js';
+export * from './notice.js';

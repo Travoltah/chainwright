@@ -1,6 +1,6 @@
 /**
  * The API's connector outbox (ADR 0029): one worker that delivers every queued write to an outside service, such as
- * GitHub commit statuses (ADR 0032) and Jira defects (ADR 0033). Connectors read secrets by name from the API's
+ * GitHub commit statuses (ADR 0032), Jira defects (ADR 0033) and Slack messages (ADR 0051). Connectors read secrets by name from the API's
  * secret store (CW_SECRETS_DIR) when they deliver, so no secret value is kept in the database.
  */
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
@@ -8,6 +8,7 @@ import { ConnectorRegistry, Outbox, PostgresOutboxStore, type NewOutboxEntry, ty
 import type { SecretProvider } from '@chainwright/engine';
 import { githubConnector } from '@chainwright/github';
 import { jiraConnector } from '@chainwright/jira';
+import { slackConnector } from '@chainwright/slack';
 import type { ApiConfig } from './config.js';
 import type { Db } from './db/database.js';
 import { API_CONFIG, DATABASE } from './injection.js';
@@ -19,7 +20,7 @@ const POLL_MS = 2_000;
 @Injectable()
 export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('ConnectorOutbox');
-  readonly registry = new ConnectorRegistry([jiraConnector()]);
+  readonly registry = new ConnectorRegistry([jiraConnector(), slackConnector()]);
   private readonly outbox: Outbox;
   private poller: { stop(): Promise<void> } | undefined;
 

@@ -14,6 +14,7 @@ import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.contr
 import { MakeFlowBody } from '../projects/templates.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
+import { NotificationsBody } from '../projects/notifications.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
@@ -225,6 +226,36 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Unlink Jira; issues already filed stay in Jira',
     role: 'admin',
     responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to Jira', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/notifications',
+    tag: 'Projects',
+    summary: "Read the project's chat channels and notification rules",
+    role: 'viewer',
+    responses: { 200: ok('The notifications', S.Notifications), 404: ok('The project has no notifications', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/notifications',
+    tag: 'Projects',
+    summary: 'Set the chat channels and the rules that post finished runs to them',
+    description:
+      'A Slack channel posts through an incoming webhook (the secret named by `webhookSecret`, default slack_webhook_url, holds its URL) or with a bot token (`tokenSecret`) to `channel`. Rules post on `failure` (every failed run), `recovery` (a passing run after a failed run of the same tests in the same environment) or `every_run`, optionally only in some `environments`. Each run posts at most once to each channel. Runs that finish from the first save on are posted (ADR 0051).',
+    role: 'admin',
+    body: NotificationsBody,
+    responses: {
+      200: ok('Set', S.Notifications),
+      409: ok('A secret a channel names is not set', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/notifications',
+    tag: 'Projects',
+    summary: 'Remove the notifications; finished runs post nothing',
+    role: 'admin',
+    responses: { 204: ok('Removed'), 404: ok('The project has no notifications', S.ErrorResponse) },
   },
   {
     method: 'post',
