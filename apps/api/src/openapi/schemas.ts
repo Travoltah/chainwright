@@ -367,6 +367,16 @@ export const RunTestRail = z
   })
   .describe('The TestRail test run a run sent its results to (ADR 0053)');
 
+export const RunZephyr = z
+  .strictObject({
+    state: z.enum(['sending', 'sent', 'failed']),
+    cycleKey: z.string().nullable().describe('The test cycle, such as PAY-R12'),
+    url: z.string().nullable().describe('The test cycle in Jira; null when the link names no Jira site'),
+    results: z.number().int().describe('How many executions were sent'),
+    error: z.string().nullable().describe('Why they are not sent yet, or why they were given up'),
+  })
+  .describe('The Zephyr Scale test cycle a run sent its results to (ADR 0054)');
+
 export const Recording = z
   .strictObject({
     file: z.string().nullable(),
@@ -395,6 +405,7 @@ export const RunDetail = Run.extend({
   recordings: z.array(Recording).describe('Browser videos and traces, one entry per flow run or data row that kept some'),
   defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)'),
   testRail: RunTestRail.nullable().describe('Null when the project is not linked to TestRail or no test of the run is mapped to a case'),
+  zephyr: RunZephyr.nullable().describe('Null when the project is not linked to Zephyr Scale or no test of the run is mapped to a test case'),
   triage: z
     .array(Triage)
     .nullable()
@@ -417,6 +428,14 @@ export const TestRail = z.strictObject({
   projectId: z.number().int(),
   suiteId: z.number().int().nullable(),
   cases: z.record(z.string(), z.number().int()).describe('Flow files or ids and their case ids, besides each flow\'s requirement: TestRail:C12'),
+  since: Timestamp.describe('Runs that finished from this time on are sent'),
+});
+export const Zephyr = z.strictObject({
+  apiUrl: z.string(),
+  tokenSecret: z.string().describe('The name of the secret with the API access token; never the token'),
+  projectKey: z.string(),
+  jiraSite: z.string().nullable(),
+  cases: z.record(z.string(), z.string()).describe('Flow files or ids and their test cases, besides each flow\'s requirement: Zephyr:PAY-T12'),
   since: Timestamp.describe('Runs that finished from this time on are sent'),
 });
 export const Notifications = z.strictObject({

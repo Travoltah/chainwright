@@ -14,6 +14,7 @@ import { API_CONFIG, DATABASE } from '../injection.js';
 import { projectFlows } from '../projects/flows.controller.js';
 import { runDefects, type RunDefect } from '../projects/jira.js';
 import { runTestRail, type RunTestRail } from '../projects/testrail.js';
+import { runZephyr, type RunZephyr } from '../projects/zephyr.js';
 import { runTriage, type TriageView } from './triage.js';
 import { findProject, UUID } from '../projects/lookup.js';
 import { ZodPipe } from '../validation.js';
@@ -103,6 +104,8 @@ export interface RunDetail extends RunView {
   defects: RunDefect[];
   /** The TestRail test run the run's results went to (build plan 15.2); null when none was sent. */
   testRail: RunTestRail | null;
+  /** The Zephyr Scale test cycle the run's results went to (build plan 15.3); null when none was sent. */
+  zephyr: RunZephyr | null;
   /** What each failing test's failure most likely is (build plan 12.5); null until the run has been triaged. */
   triage: TriageView[] | null;
 }
@@ -372,7 +375,7 @@ export class RunsController {
         evidence: (await withDownloadLinks(r.evidence, this.artifacts ?? undefined)) as unknown[],
       })),
     );
-    return { ...runView(run, slug), steps: views, recordings, defects: await runDefects(this.db, run.id), testRail: await runTestRail(this.db, run.id), triage: await runTriage(this.db, run) };
+    return { ...runView(run, slug), steps: views, recordings, defects: await runDefects(this.db, run.id), testRail: await runTestRail(this.db, run.id), zephyr: await runZephyr(this.db, run.id), triage: await runTriage(this.db, run) };
   }
 
   @Get(':runId/junit')

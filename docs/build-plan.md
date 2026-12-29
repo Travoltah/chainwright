@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M15 Test management (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 15.3
-- **Last completed:** 15.2 TestRail
+- **Next slice:** 15.3b
+- **Last completed:** 15.3 Zephyr Scale
 
 ### Waiting on you
 
@@ -574,9 +574,11 @@ an agent says what probably went wrong.
   *Done when:* results reach a TestRail stand-in, with a link back to Chainwright.
   *As built (ADR 0053):* `@chainwright/testrail` with a `results` sink and a stand-in; `PUT /v1/projects/:projectId/testrail`
   and `TestRailReporter` in the API; a run's `testRail` in `GET /v1/runs/:runId`. No studio form yet: link with the API.
-- [ ] **15.3 Zephyr Scale.** The same for Zephyr Scale (Cloud API v2): tests map to test cases (`PAY-T12`), and each
+- [x] **15.3 Zephyr Scale.** The same for Zephyr Scale (Cloud API v2): tests map to test cases (`PAY-T12`), and each
   finished run adds a test cycle with an execution per mapped case, linking back to the run.
   *Done when:* results reach a Zephyr Scale stand-in, with a link back to Chainwright.
+  *As built (ADR 0054):* `@chainwright/zephyr` with a `results` sink and a stand-in; `PUT /v1/projects/:projectId/zephyr`
+  and `ZephyrReporter`; a run's `zephyr` in `GET /v1/runs/:runId`. The mapping of results is shared with TestRail.
 - [ ] **15.3b Xray.** The same for Xray (Cloud API v2): tests map to Xray tests (`PAY-12`), and each finished run
   imports a test execution with a result per mapped test, linking back to the run.
   *Done when:* results reach an Xray stand-in, with a link back to Chainwright.

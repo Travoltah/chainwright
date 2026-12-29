@@ -21,13 +21,14 @@ import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
 import { ConnectorOutbox } from '../connectors.js';
 import type { Db } from '../db/database.js';
-import type { RunStep, TestRailLink } from '../db/types.js';
+import type { TestRailLink } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { SECRET_PROVIDER } from '../runs/executor.js';
 import { ZodPipe } from '../validation.js';
-import { failingTests, startedByOf } from './jira.js';
+import { startedByOf } from './jira.js';
 import { findProject } from './lookup.js';
+import { linkedCase, mappedResults } from './mapped-results.js';
 
 const CaseRef = z.union([z.string(), z.number()]).transform((v, ctx) => {
   const id = caseIdOf(v);
@@ -80,43 +81,15 @@ export function requirementCase(requirement: unknown): number | undefined {
   return m?.[1] ? caseIdOf(m[1]) : undefined;
 }
 
-interface SummaryFlow {
-  file?: string | null;
-  flowId?: string;
-  flowName?: string;
-  requirement?: string;
-  status?: string;
-  durationMs?: number;
-  rows?: { status?: string }[];
-}
-
-/** The results of a finished run for the tests mapped to cases, in run order. */
+/** The results of a finished run for the tests mapped to TestRail cases, in run order. */
 export function runResults(
   link: Pick<TestRailLink, 'cases'>,
   summary: Record<string, unknown> | null,
-  steps: Pick<RunStep, 'flow_file' | 'flow_id' | 'label' | 'step_id' | 'message' | 'outputs' | 'row_label' | 'status'>[],
+  steps: Parameters<typeof mappedResults>[2],
 ): TestRailResult[] {
-  const flows = ((summary ?? {}) as { flows?: SummaryFlow[] }).flows ?? [];
-  const failures = new Map(failingTests(steps, summary).map((f) => [f.test, f]));
-  const out: TestRailResult[] = [];
-  for (const f of flows) {
-    const test = f.file ?? f.flowId ?? '';
-    const caseId = link.cases[test] ?? (f.flowId ? link.cases[f.flowId] : undefined) ?? requirementCase(f.requirement);
-    if (caseId === undefined) continue;
-    const status = f.status === 'passed' ? 'passed' : f.status === 'incomplete' ? 'incomplete' : 'failed';
-    const failure = status === 'failed' ? (failures.get(test) ?? (f.flowId ? failures.get(f.flowId) : undefined)) : undefined;
-    out.push({
-      caseId,
-      test,
-      flowName: f.flowName ?? test,
-      status,
-      durationMs: f.durationMs ?? 0,
-      step: failure?.step ?? null,
-      cause: failure?.cause ?? null,
-      rows: f.rows ? { passed: f.rows.filter((r) => r.status === 'passed').length, total: f.rows.length } : null,
-    });
-  }
-  return out;
+  return mappedResults((test, flowId, requirement) => linkedCase(link.cases, test, flowId) ?? requirementCase(requirement), summary, steps).map(
+    ({ ref, ...r }) => ({ caseId: ref, ...r }),
+  );
 }
 
 /** A run's TestRail test run, from its outbox entry; null when nothing was sent for it. */

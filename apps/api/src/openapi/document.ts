@@ -15,6 +15,7 @@ import { MakeFlowBody } from '../projects/templates.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
 import { TestRailBody } from '../projects/testrail.js';
+import { ZephyrBody } from '../projects/zephyr.js';
 import { NotificationsBody, TestMessageBody } from '../projects/notifications.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
@@ -258,6 +259,37 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Unlink TestRail; test runs already sent stay in TestRail',
     role: 'admin',
     responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to TestRail', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/zephyr',
+    tag: 'Projects',
+    summary: 'Read where finished runs send their results in Zephyr Scale',
+    role: 'viewer',
+    responses: { 200: ok('The Zephyr Scale link', S.Zephyr), 404: ok('The project is not linked to Zephyr Scale', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/zephyr',
+    tag: 'Projects',
+    summary: 'Link a Jira project in Zephyr Scale: each finished run sends its results to a new test cycle',
+    description:
+      'The API access token is read from the secret named by `tokenSecret` (default zephyr_api_token) in the secret store, and checked against the project before anything is saved (ADR 0054). A test is sent when `cases` maps its flow file or id to a test case, or its flow says `requirement: Zephyr:PAY-T12`. Runs that finish from then on add a test cycle with an execution per mapped test case, linking back to the run.',
+    role: 'admin',
+    body: ZephyrBody,
+    responses: {
+      200: ok('Linked', S.Zephyr),
+      409: ok('The token secret is missing, Zephyr Scale refused the token, or the project does not exist or has Zephyr Scale off', S.ErrorResponse),
+      502: ok('Zephyr Scale could not be reached', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/zephyr',
+    tag: 'Projects',
+    summary: 'Unlink Zephyr Scale; test cycles already sent stay in Zephyr Scale',
+    role: 'admin',
+    responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to Zephyr Scale', S.ErrorResponse) },
   },
   {
     method: 'get',

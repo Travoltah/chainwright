@@ -395,6 +395,22 @@ A project can send each finished run's results to TestRail ([guide](../guides/te
 - `GET /v1/runs/:runId` answers `testRail`: `state` (`sending`, `sent` or `failed`), `testRunId`, `url`, `results`
   and `error`; null when nothing was sent.
 
+### Zephyr Scale results (built in slice 15.3, [ADR 0054](../adr/0054-zephyr-scale-results.md))
+
+The same as for TestRail, for Zephyr Scale ([guide](../guides/zephyr.md)).
+
+- `PUT /v1/projects/:projectId/zephyr` (Admin) with `{ "projectKey", "jiraSite"?, "apiUrl"?, "tokenSecret"?, "cases"? }`
+  links a Jira project in Zephyr Scale. The token is read from the secret `tokenSecret` (default `zephyr_api_token`;
+  `409 zephyr_token_missing`) and checked against the project (`409 zephyr_auth`, `zephyr_not_found`; `502` when
+  Zephyr Scale cannot be reached). `apiUrl` defaults to the US region's API. `cases` maps flow files or ids to test
+  cases (`PAY-T12`; `400` for anything else). `DELETE` unlinks (`404 no_zephyr`). Stored in `projects.zephyr`
+  (migration `0020_zephyr`). Audit log: `project.zephyr.link`, `project.zephyr.unlink`.
+- `ZephyrReporter` works like `TestRailReporter`, with `runs.zephyr_at`: a test is sent when `cases` names it or its
+  flow's `requirement` is `Zephyr:PAY-T12` (or `PAY-T12`), as one outbox entry per run, `zephyr` `results`, keyed
+  `zephyr:<run id>`.
+- `GET /v1/runs/:runId` answers `zephyr`: `state`, `cycleKey`, `url` (the cycle in Jira, when `jiraSite` is set),
+  `results` and `error`; null when nothing was sent.
+
 ### Notifications (built in slice 14.1, [ADR 0051](../adr/0051-run-notifications.md))
 
 A project can post its finished runs to chat channels ([guide](../guides/notifications.md)).

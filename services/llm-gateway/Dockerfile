@@ -18,6 +18,7 @@ COPY connectors/jira/package.json connectors/jira/
 COPY connectors/slack/package.json connectors/slack/
 COPY connectors/teams/package.json connectors/teams/
 COPY connectors/testrail/package.json connectors/testrail/
+COPY connectors/zephyr/package.json connectors/zephyr/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
@@ -50,6 +51,7 @@ COPY --from=build /repo/connectors/jira/package.json connectors/jira/
 COPY --from=build /repo/connectors/slack/package.json connectors/slack/
 COPY --from=build /repo/connectors/teams/package.json connectors/teams/
 COPY --from=build /repo/connectors/testrail/package.json connectors/testrail/
+COPY --from=build /repo/connectors/zephyr/package.json connectors/zephyr/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/apps/studio/package.json apps/studio/

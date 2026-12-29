@@ -48,6 +48,8 @@ export interface ProjectsTable {
   notifications: ColumnType<NotificationSettings | null, string | null | undefined, string | null>;
   /** Where finished runs send their results in TestRail (build plan 15.2, ADR 0053); null when TestRail is not linked. */
   testrail: ColumnType<TestRailLink | null, string | null | undefined, string | null>;
+  /** Where finished runs send their results in Zephyr Scale (build plan 15.3, ADR 0054); null when not linked. */
+  zephyr: ColumnType<ZephyrLink | null, string | null | undefined, string | null>;
 }
 
 /** When a rule posts: every failed run, a passing run after a failed one, or every finished run. */
@@ -103,6 +105,20 @@ export interface TestRailLink {
   /** Tests mapped to cases by flow id or file, besides each flow's `requirement: TestRail:C12`. */
   cases: Record<string, number>;
   /** When TestRail was linked: runs that finished earlier are not sent. ISO time. */
+  since: string;
+}
+
+/** What `projects.zephyr` holds. `tokenSecret` names a secret in the secret store; the token itself is never here. */
+export interface ZephyrLink {
+  /** Zephyr Scale's API address for the site's region. */
+  apiUrl: string;
+  tokenSecret: string;
+  projectKey: string;
+  /** The Jira site, for links to test cycles; null when not given. */
+  jiraSite: string | null;
+  /** Tests mapped to test cases (PAY-T12) by flow id or file, besides each flow's `requirement: Zephyr:PAY-T12`. */
+  cases: Record<string, string>;
+  /** When Zephyr Scale was linked: runs that finished earlier are not sent. ISO time. */
   since: string;
 }
 
@@ -265,6 +281,8 @@ export interface RunsTable {
   notified_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** When the finished run's results were handed to the outbox for TestRail (build plan 15.2); null until then. */
   testrail_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** When the finished run's results were handed to the outbox for Zephyr Scale (build plan 15.3); null until then. */
+  zephyr_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 export const TRIAGE_CATEGORIES = ['product_bug', 'test_needs_update', 'environment', 'flaky'] as const;

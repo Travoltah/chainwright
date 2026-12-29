@@ -2,7 +2,7 @@
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
 > GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; and
-> Jira defects ([below](#jira)), Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)) and TestRail results ([below](#testrail)). Today, CI tools integrate through the `cw` CLI and JUnit
+> Jira defects ([below](#jira)), Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)) and TestRail and Zephyr Scale results ([TestRail](#testrail), [Zephyr Scale](#zephyr-scale)). Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -143,6 +143,23 @@ TestRail's API v2 with an account's email and API key, read by secret name when 
 
 Tests use `@chainwright/testrail/testing`, a stand-in TestRail on a local port with projects, suites and cases, which
 keeps test runs and results in memory and can be told to fail or to lose an answer.
+
+## Zephyr Scale
+
+`connectors/zephyr` (`@chainwright/zephyr`, build plan 15.3, [ADR 0054](../adr/0054-zephyr-scale-results.md)) uses
+Zephyr Scale Cloud's REST API v2 with a bearer API access token, read by secret name when it delivers, at the API
+address of the site's region (`https://api.zephyrscale.smartbear.com/v2` by default).
+
+- **Results sink.** `sinks.results` sends one Chainwright run: it adds a test cycle (`POST /testcycles`) whose
+  description links back to the run, then an execution per mapped test case (`POST /testexecutions`) with `Pass`,
+  `Fail` or `Not Executed`, the time taken and an HTML comment with the link. A marker with the outbox key in the
+  description lets a repeated delivery find its cycle (`GET /testcycles`) and skip executions already there
+  (`GET /testexecutions`). The API queues one entry per finished run of a project linked with
+  `PUT /v1/projects/:projectId/zephyr` ([control plane](control-plane.md#zephyr-scale-results-built-in-slice-153-adr-0054)).
+- **Health.** `health()` checks the token against the project.
+
+Tests use `@chainwright/zephyr/testing`, a stand-in on a local port with projects and test cases, which keeps
+cycles and executions in memory and can be told to fail or to lose an answer.
 
 ## Slack
 

@@ -32,6 +32,7 @@ function run(overrides: Partial<Run> = {}): Run {
     triaged_at: null,
     notified_at: null,
     testrail_at: null,
+    zephyr_at: null,
     ...overrides,
   };
 }

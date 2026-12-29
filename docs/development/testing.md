@@ -16,6 +16,16 @@ npm run build
 node --test "packages/engine/dist/**/*.test.js"
 ```
 
+Tests that need Postgres are skipped unless `CW_TEST_PG_HOST` is set. Start a throwaway database with more
+connections than the default 100, because test files run in parallel (one per CPU core) and each starts an API
+with its own connection pool; with too few, tests fail with *too many clients* or dropped connections:
+
+```bash
+docker run -d --name cw-test-pg -e POSTGRES_PASSWORD=local-test-only -p 127.0.0.1:55432:5432 pgvector/pgvector:pg16 -c max_connections=300
+CW_TEST_PG_HOST=127.0.0.1 CW_TEST_PG_PORT=55432 CW_TEST_PG_USER=postgres CW_TEST_PG_PASSWORD=local-test-only npm test
+docker rm -f cw-test-pg
+```
+
 ## Where tests live
 
 Next to the code, as `*.test.ts`:
@@ -96,6 +106,8 @@ Next to the code, as `*.test.ts`:
 | `apps/cli/src/import.test.ts` | `cw import` (15.1b): the example flows exported and imported again keep every step's id, name, channel and intent, and their settings (context, tags, requirement, data found from the new folder), and validate; a tester's sheet with columns in any order, blank Test cells and no ids gives plain-English steps with made-up ids and `expected`; rows it cannot use (unknown channel or part, no step, a bad or repeated id, a test with only teardown) are named by row while the others are written; existing files need `--force`; wrong arguments, a missing or unreadable file, an unknown sheet and missing headings are explained |
 | `connectors/testrail/src/testrail.test.ts` | TestRail results (15.2) against the stand-in: one test run with the mapped cases and a result each (passed, failed with step and cause, retest), linking back to the run; a lost answer or a failed result post never adds a run or a result twice; unknown cases and a missing suite are given up while a missing key waits; the account, project and suite checks, a wrong key and an unreachable site; case ids, sites, statuses, durations and names |
 | `apps/api/src/projects/testrail.integration.test.ts` | TestRail through the API (15.2): linking checks the key secret, case ids, the project, the suite and the account; a finished run sends one test run with a result per mapped test (by `requirement:` and by `cases`) linking back to the run, shown in the run's `testRail`; a run with no mapped test sends nothing; unlinking |
+| `connectors/zephyr/src/zephyr.test.ts` | Zephyr Scale results (15.3) against the stand-in: one test cycle with an execution per mapped test case (Pass, Fail with step and cause, Not Executed), with escaped HTML and a link back to the run; a lost answer or a failed post never adds a cycle or an execution twice; an unknown test case or project is given up while a missing token waits; the project check, a wrong token and an unreachable API; case keys, API addresses, statuses, names and cycle links |
+| `apps/api/src/projects/zephyr.integration.test.ts` | Zephyr Scale through the API (15.3): linking checks the token secret, test case keys, the API address and the project; a finished run sends one test cycle with an execution per mapped test (by `requirement:` and by `cases`) linking back to the run, shown in the run's `zephyr` with the cycle's Jira link; a run with no mapped test sends nothing; unlinking |
 | `packages/flow-schema/src/sheet.test.ts` | Flows as sheet rows (15.1): checks in words, one row per step with setup and teardown, channels as words and back; flow and step ids made from names (15.1b) |
 | `connectors/teams/src/teams.test.ts` | Against a stand-in Teams workflow webhook (14.2): a run notice becomes an Adaptive Card with a coloured headline, the failing tests, facts and an **Open the run** button, with link Markdown in names escaped; recoveries and runs that could not finish; Teams busy or unreachable is retried, a deleted workflow or a missing signature is given up and logged |
 | `apps/api/src/projects/notifications-teams.integration.test.ts` | Real Postgres and a stand-in Teams (14.2): a Teams channel needs its webhook secret and takes no bot token or channel; a failed run posts one card with its summary and button; the next passing run posts a recovery card once, later passing runs nothing (skipped unless `CW_TEST_PG_HOST` is set) |

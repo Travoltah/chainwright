@@ -4,7 +4,7 @@ A project can send each finished run's results to TestRail. Every run adds one T
 that are mapped to TestRail cases, and a result for each: **Passed**, **Failed** (with the step that failed and why)
 or **Retest** (the test has plain-English steps that are not compiled yet). The test run and every result link back
 to the run in the studio, where the steps, requests, responses and screenshots are. How it works is in
-[ADR 0053](../adr/0053-testrail-results.md).
+[ADR 0053](../adr/0053-testrail-results.md). Zephyr Scale works the same way: [Results in Zephyr Scale](zephyr.md).
 
 You need:
 

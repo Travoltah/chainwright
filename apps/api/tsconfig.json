@@ -44,6 +44,9 @@
       "path": "../../connectors/testrail"
     },
     {
+      "path": "../../connectors/zephyr"
+    },
+    {
       "path": "../../connectors/github"
     },
     {
