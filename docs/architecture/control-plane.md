@@ -395,6 +395,10 @@ A project can post its finished runs to chat channels ([guide](../guides/notific
   `environments` if it has any. Each matched channel gets one outbox entry, `notify` for its connector (`slack` or `teams`), keyed
   `notify:<run id>:<channel>`, with a `RunNotice` (counts, up to five failing tests, environment, who started it,
   duration and the run's studio link from `CW_STUDIO_URL`). Then the run gets `notified_at`, matched or not.
+- `POST /v1/projects/:projectId/notifications/test` (Admin, slice 14.3) with `{ "channel": "alerts" }` posts a test
+  notice (event `test`, "a test message from Chainwright", sent by the caller) to that channel straight away, not
+  through the outbox: `200 { channel, sent: true }`, `404 channel_not_found`, `409 notification_secret_missing` or
+  `notification_refused`, `502 notification_unreachable`. Audit log: `project.notifications.test`.
 
 ### Triage of failed runs (built in slice 12.5, [ADR 0048](../adr/0048-self-healing-and-triage.md))
 

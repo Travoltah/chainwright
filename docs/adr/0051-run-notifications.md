@@ -37,6 +37,8 @@ connector outbox (ADR 0029) for retries.
 - `@chainwright/teams` (slice 14.2) posts the same notice as one Adaptive Card (version 1.4) through a Teams
   workflow webhook, the replacement for Office 365 connectors; the webhook URL, with its signature, is the secret.
   Markdown characters that make links or emphasis are escaped in names.
+- A test message (slice 14.3, **Send a test message** in Project settings) is posted straight away, not through the
+  outbox, so Slack's or Teams' answer is shown to the person who asked; nothing is retried later.
 - Notifications do not wait for triage, so a failure is posted within seconds.
 
 ## Consequences

@@ -4,18 +4,19 @@
  * - GET    /v1/projects/:projectId/notifications  the project's chat channels and rules (Viewer).
  * - PUT    /v1/projects/:projectId/notifications  sets them (Admin); every secret a channel names must be set.
  * - DELETE /v1/projects/:projectId/notifications  removes them (Admin): no more messages.
+ * - POST   /v1/projects/:projectId/notifications/test  sends a test message to one channel now (Admin, build plan 14.3).
  *
  * RunNotifier looks at runs as they finish. Each rule that matches a run (on failure, on recovery or on every run,
  * optionally only in some environments) picks a channel; each picked channel gets one message for the run, queued in
  * the connector outbox, which posts it and tries again when the chat service is busy.
  */
-import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Logger, Param, Put, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Logger, Param, Post, Put, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
-import { MAX_NOTICE_TESTS, type RunNotice } from '@chainwright/connector-sdk';
+import { MAX_NOTICE_TESTS, testNotice, type RunNotice } from '@chainwright/connector-sdk';
 import { SECRET_NAME, type SecretProvider } from '@chainwright/engine';
-import type { SlackTarget } from '@chainwright/slack';
-import type { TeamsTarget } from '@chainwright/teams';
+import { notify as notifySlack, SlackError, type SlackTarget } from '@chainwright/slack';
+import { notify as notifyTeams, TeamsError, type TeamsTarget } from '@chainwright/teams';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
@@ -87,12 +88,24 @@ export const NotificationsBody = z
   });
 type NotificationsBody = z.infer<typeof NotificationsBody>;
 
+/** Body of `POST /v1/projects/:projectId/notifications/test`. */
+export const TestMessageBody = z.strictObject({
+  /** The channel's name. */
+  channel: z.string().trim().min(1),
+});
+type TestMessageBody = z.infer<typeof TestMessageBody>;
+
 export type NotificationsView = NotificationSettings;
 
 /** The channel as stored: the webhook way by default. */
 export function storedChannel(c: NotificationsBody['channels'][number]): NotificationChannel {
   if (c.type === 'teams') return { name: c.name, type: 'teams', webhookSecret: c.webhookSecret ?? 'teams_webhook_url' };
   return c.tokenSecret ? { name: c.name, type: 'slack', tokenSecret: c.tokenSecret, channel: c.channel ?? '' } : { name: c.name, type: 'slack', webhookSecret: c.webhookSecret ?? 'slack_webhook_url' };
+}
+
+/** Where a channel's messages go, as its connector's notify payload names it: the channel without its name and type. */
+export function targetOf(c: NotificationChannel): SlackTarget | TeamsTarget {
+  return 'webhookSecret' in c ? { webhookSecret: c.webhookSecret } : { tokenSecret: c.tokenSecret, channel: c.channel };
 }
 
 const secretOf = (c: NotificationChannel): string => ('webhookSecret' in c ? c.webhookSecret : c.tokenSecret);
@@ -214,8 +227,7 @@ export class RunNotifier implements OnApplicationBootstrap, OnModuleDestroy {
           const channel = settings.channels.find((c) => c.name === name);
           if (!channel) continue;
           // Both connectors' notify payloads are { target, notice }; the target is the channel without its name and type.
-          const target: SlackTarget | TeamsTarget = 'webhookSecret' in channel ? { webhookSecret: channel.webhookSecret } : { tokenSecret: channel.tokenSecret, channel: channel.channel };
-          const payload = { target, notice };
+          const payload = { target: targetOf(channel), notice };
           await this.outbox.enqueue({ connector: channel.type, operation: 'notify', idempotencyKey: noticeKey(r.id, name), projectId: r.project_id, payload: payload as unknown as Record<string, unknown> });
         }
       }
@@ -300,6 +312,41 @@ export class NotificationsController {
       });
     });
     return settings;
+  }
+
+  /**
+   * Sends a test message to one channel straight away, not through the outbox, so a refusal is answered here:
+   * 409 for a missing secret or a refusal (with what to fix), 502 when the service is busy or cannot be reached.
+   */
+  @Post('test')
+  @HttpCode(200)
+  @RequireAction('projects.update')
+  async test(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(TestMessageBody)) body: TestMessageBody): Promise<{ channel: string; sent: true }> {
+    const project = await findProject(this.db, ref, principal);
+    if (!project.notifications) throw notSet(project.slug);
+    const channel = project.notifications.channels.find((c) => c.name === body.channel);
+    if (!channel) {
+      throw new ApiError(404, 'channel_not_found', `Project "${project.slug}" has no notification channel "${body.channel}". Its channels are: ${project.notifications.channels.map((c) => c.name).join(', ')}.`);
+    }
+    const secret = secretOf(channel);
+    const value = (await this.secrets.resolve([secret]))[secret];
+    if (!value) throw new ApiError(409, 'notification_secret_missing', `The secret "${secret}" is not set. ${this.secrets.missingHint(secret)}`);
+    const sentBy = principal.name ?? principal.actor.replace(/^user:/, '');
+    const payload = { target: targetOf(channel), notice: testNotice(project, sentBy) };
+    const ctx = { secret: async (name: string) => (name === secret ? value : undefined) };
+    try {
+      if (channel.type === 'teams') await notifyTeams(payload as Parameters<typeof notifyTeams>[0], ctx);
+      else await notifySlack(payload as Parameters<typeof notifySlack>[0], ctx);
+    } catch (err) {
+      if (err instanceof SlackError || err instanceof TeamsError) {
+        // Nothing is queued here, so a busy service is tried again by pressing the button again.
+        const message = err.message.replace(/ (It|The message) is tried again later\./, ' Try again in a minute.');
+        throw new ApiError(err.retry ? 502 : 409, err.retry ? 'notification_unreachable' : 'notification_refused', message);
+      }
+      throw err;
+    }
+    await writeAudit(this.db, principal, { action: 'project.notifications.test', targetType: 'project', targetId: project.id, details: { project: project.slug, channel: channel.name } });
+    return { channel: channel.name, sent: true };
   }
 
   @Delete()

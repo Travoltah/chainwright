@@ -1,17 +1,18 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
-import { ChecksForm, DeleteProjectForm, JiraForm, UnlinkJiraForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
+import { ChecksForm, DeleteProjectForm, JiraForm, NotificationChannelForm, NotificationRuleForm, RemoveChannelForm, RemoveRuleForm, TestMessageForm, UnlinkJiraForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
 import { can } from '../../../../lib/access';
 import { formatDate } from '../../../../lib/format';
 import { jiraForm, jiraText } from '../../../../lib/jira';
+import { channelText, notificationsText, ruleText } from '../../../../lib/notifications';
 import { checksForm, checksText, repositoryName, shortCommit } from '../../../../lib/repository';
-import { environmentNames, loadJira, loadProject, whoAmI } from '../../../../server/studio';
+import { environmentNames, loadJira, loadNotifications, loadProject, whoAmI } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProjectSettings({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ saved?: string; repository?: string; jira?: string }> }) {
+export default async function ProjectSettings({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ saved?: string; repository?: string; jira?: string; notifications?: string; channel?: string }> }) {
   const { projectId } = await params;
-  const { saved, repository: repoEvent, jira: jiraEvent } = await searchParams;
+  const { saved, repository: repoEvent, jira: jiraEvent, notifications: notifyEvent, channel: testedChannel } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/settings`;
   const me = await whoAmI(here);
   const { project, problem } = await loadProject(projectId, here);
@@ -26,8 +27,16 @@ export default async function ProjectSettings({ params, searchParams }: { params
   }
   const mayEdit = can(me, 'projects.update');
   const repo = project.repository;
-  const environments = repo && mayEdit ? await environmentNames(project.slug, here) : [];
+  const environments = mayEdit ? await environmentNames(project.slug, here) : [];
   const jira = await loadJira(project.slug, here);
+  const notifications = await loadNotifications(project.slug, here);
+  const notifyNotice: Record<string, string> = {
+    'channel-added': 'Added the channel. Send a test message to check it, then add a rule for it.',
+    'channel-removed': 'Removed the channel and its rules.',
+    'rule-added': 'Added the rule. It applies to runs that finish from now on.',
+    'rule-removed': 'Removed the rule.',
+    tested: `Sent a test message to ${testedChannel ?? 'the channel'}. Check that it arrived.`,
+  };
   const jiraNotice: Record<string, string> = {
     linked: 'Linked Jira. Failing tests of the next failed runs are filed there.',
     unlinked: 'Stopped filing in Jira. Issues already filed stay in Jira.',
@@ -53,6 +62,11 @@ export default async function ProjectSettings({ params, searchParams }: { params
       {jiraEvent && jiraNotice[jiraEvent] ? (
         <p className="notice" role="status">
           {jiraNotice[jiraEvent]}
+        </p>
+      ) : null}
+      {notifyEvent && notifyNotice[notifyEvent] ? (
+        <p className="notice" role="status">
+          {notifyNotice[notifyEvent]}
         </p>
       ) : null}
       {repoEvent && repoNotice[repoEvent] ? (
@@ -159,6 +173,60 @@ export default async function ProjectSettings({ params, searchParams }: { params
               <JiraForm project={project.slug} current={jiraForm(jira)} linked={Boolean(jira)} />
             </details>
             {jira ? <UnlinkJiraForm project={project.slug} /> : null}
+          </>
+        ) : null}
+      </section>
+      <section className="card" aria-labelledby="notifications-h">
+        <h2 id="notifications-h">Notifications</h2>
+        <p>{notificationsText(notifications)}</p>
+        {notifications && notifications.channels.length > 0 ? (
+          <>
+            <h3>Channels</h3>
+            <ul className="channels">
+              {notifications.channels.map((c) => (
+                <li key={c.name} data-channel={c.name}>
+                  <span className="mono">{c.name}</span> <span className="hint">{channelText(c)}</span>
+                  {mayEdit ? (
+                    <span className="row-actions">
+                      <TestMessageForm project={project.slug} channel={c.name} />
+                      <RemoveChannelForm project={project.slug} channel={c.name} />
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            <h3>Rules</h3>
+            {notifications.rules.length > 0 ? (
+              <ul className="rules">
+                {notifications.rules.map((r, i) => (
+                  <li key={`${r.channel}-${r.when}-${i}`} data-rule={i}>
+                    {ruleText(r)}: post to <span className="mono">{r.channel}</span>
+                    {mayEdit ? <RemoveRuleForm project={project.slug} index={i} /> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">No rules yet.</p>
+            )}
+          </>
+        ) : (
+          <p className="hint">
+            Post failed runs, and the run that fixes them, to a Slack or Microsoft Teams channel. The webhook or bot token goes on the server as a secret first (see the
+            notifications guide in the docs).
+          </p>
+        )}
+        {mayEdit ? (
+          <>
+            <details className="adv" open={!notifications}>
+              <summary>Add a channel</summary>
+              <NotificationChannelForm project={project.slug} />
+            </details>
+            {notifications && notifications.channels.length > 0 ? (
+              <details className="adv" open={notifications.rules.length === 0}>
+                <summary>Add a rule</summary>
+                <NotificationRuleForm project={project.slug} channels={notifications.channels} environments={environments} />
+              </details>
+            ) : null}
           </>
         ) : null}
       </section>

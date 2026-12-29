@@ -2,8 +2,8 @@
 
 A project can post its runs to Slack or Microsoft Teams: when a run fails, when the tests pass again after a failure, or after every
 run. Each message says how many tests failed, names the first failing tests with the step and the cause, and links
-to the run in the studio. How it works is in [ADR 0051](../adr/0051-run-notifications.md). Settings in the studio
-follow in build plan slice 14.3; until then, set them through the API.
+to the run in the studio. How it works is in [ADR 0051](../adr/0051-run-notifications.md). Admins set the channels
+and rules in the studio's **Project settings**, or through the API.
 
 You need:
 
@@ -52,6 +52,25 @@ run.
 
 ## 3. Channels and rules
 
+### In the studio
+
+Open **Project settings** and find **Notifications**. As an Admin or Owner:
+
+1. **Add a channel:** give it a name (such as `payments-alerts`), choose where it is (*Slack, incoming webhook*,
+   *Slack, bot token* or *Microsoft Teams, workflow webhook*), and name the secret, or leave it empty for the default
+   (`slack_webhook_url`, `slack_bot_token` or `teams_webhook_url`). A bot token also needs the Slack channel. A
+   secret that is not on the server is refused next to its field.
+2. **Send a test message** next to the channel posts a short message to it now, so you can see it arrives. When
+   Slack or Teams refuses it (a wrong webhook or token, a bot not in the channel), the reason shows next to the
+   button.
+3. **Add a rule:** choose the channel, when it hears about runs (*When a run fails*, *When the tests pass again
+   after a failure* or *After every run*) and, optionally, which environments.
+
+**Remove** takes away a rule, or a channel with its rules. Everyone who can see the project sees the channels and
+rules; only Admins and Owners change them.
+
+### Through the API
+
 As an Admin, set them with `PUT /v1/projects/<project>/notifications`:
 
 ```bash
@@ -92,6 +111,9 @@ runs in those environments. However many rules match, a run posts **once** to ea
 Every secret the channels name must be set when you save (`409 notification_secret_missing` says which is not);
 the settings are not checked with Slack or Teams until a message is sent. Runs that finished before the first save post
 nothing. `GET` shows the settings, and `DELETE` removes them.
+`POST /v1/projects/<project>/notifications/test` with `{ "channel": "alerts" }` sends a test message to that channel
+now: `200` when Slack or Teams took it, `409 notification_refused` (with the reason) when it refused it, and
+`502 notification_unreachable` when it is busy or cannot be reached.
 
 ## What a message looks like
 

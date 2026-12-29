@@ -60,7 +60,7 @@ const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, 
 /** The card for a run notice: a headline, the failing tests, where and how it ran, and a button to the run. */
 export function teamsMessage(n: RunNotice): TeamsMessage {
   const good = n.event === 'recovered' || n.status === 'passed';
-  const color = good ? 'Good' : n.status === 'failed' || n.event === 'failed' ? 'Attention' : 'Warning';
+  const color = n.event === 'test' ? 'Accent' : good ? 'Good' : n.status === 'failed' || n.event === 'failed' ? 'Attention' : 'Warning';
   const body: unknown[] = [{ type: 'TextBlock', text: escapeCardText(noticeHeadline(n)), weight: 'Bolder', size: 'Medium', color, wrap: true }];
   if (n.message) body.push({ type: 'TextBlock', text: escapeCardText(cut(n.message, 500)), wrap: true });
   for (const t of n.failing) {
@@ -73,15 +73,19 @@ export function teamsMessage(n: RunNotice): TeamsMessage {
   }
   if (n.moreFailing > 0) body.push({ type: 'TextBlock', text: `…and ${n.moreFailing} more failing ${n.moreFailing === 1 ? 'test' : 'tests'}.`, wrap: true, spacing: 'Small' });
   const took = noticeDuration(n.durationMs);
-  body.push({
-    type: 'FactSet',
-    facts: [
-      { title: 'Environment', value: escapeCardText(n.environment ?? 'none') },
-      { title: 'Started by', value: escapeCardText(n.startedBy) },
-      ...(took ? [{ title: 'Took', value: took }] : []),
-      { title: 'Run', value: n.runId },
-    ],
-  });
+  if (n.event === 'test') {
+    body.push({ type: 'TextBlock', text: `Sent by ${escapeCardText(n.startedBy)} from Project settings.`, wrap: true, isSubtle: true });
+  } else {
+    body.push({
+      type: 'FactSet',
+      facts: [
+        { title: 'Environment', value: escapeCardText(n.environment ?? 'none') },
+        { title: 'Started by', value: escapeCardText(n.startedBy) },
+        ...(took ? [{ title: 'Took', value: took }] : []),
+        { title: 'Run', value: n.runId },
+      ],
+    });
+  }
   const content: Record<string, unknown> = {
     $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
     type: 'AdaptiveCard',

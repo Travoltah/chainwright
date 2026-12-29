@@ -150,12 +150,37 @@ describe('Notifications (integration)', { skip: pgSkip }, () => {
     assert.equal(all.length, 3, 'the staging run posts to #payments only: it is not a recovery');
     assert.deepEqual([all[2]?.via, all[2]?.channel], ['token', '#payments']);
     assert.match(all[2]?.text ?? '', /^Payments: the run passed in staging \(1 of 1 tests passed\)\./);
+  });
 
+  it('sends a test message to a channel now, and says why when Slack does not take it (build plan 14.3)', async () => {
+    const sent = await call('POST', '/v1/projects/payments/notifications/test', { channel: 'payments' });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual(sent.body, { channel: 'payments', sent: true });
+    const m = slack.messages()[3];
+    assert.deepEqual([m?.via, m?.channel], ['token', '#payments']);
+    assert.equal(m?.text, "Payments: a test message from Chainwright. Finished runs will post here by the project's rules");
+    assert.match(blocksText(m?.blocks ?? []), /:wave: [\s\S]*Sent by bootstrap from Project settings/);
+
+    assert.equal(error(await call('POST', '/v1/projects/payments/notifications/test', { channel: 'nope' })).code, 'channel_not_found');
+    slack.failPosts(503);
+    const busy = await call('POST', '/v1/projects/payments/notifications/test', { channel: 'alerts' });
+    assert.equal(busy.status, 502);
+    assert.match(error(busy).message, /Slack did not take the message \(service_unavailable\)\. Try again in a minute\./);
+    await writeFile(join(root, 'secrets', 'slack_bot_token'), 'wrong-token\n');
+    const refused = await call('POST', '/v1/projects/payments/notifications/test', { channel: 'payments' });
+    assert.deepEqual([refused.status, error(refused).code], [409, 'notification_refused']);
+    assert.match(error(refused).message, /Slack refused the bot token \(invalid_auth\)/);
+    await writeFile(join(root, 'secrets', 'slack_bot_token'), `${slack.token}\n`);
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal(slack.messages().length, 4, 'test messages are not queued, so nothing posts again later');
+  });
+
+  it('posts nothing once the notifications are removed', async () => {
     assert.equal((await call('DELETE', '/v1/projects/payments/notifications')).status, 204);
     healthy = false;
     assert.equal((await run('staging')).status, 'failed');
     await new Promise((r) => setTimeout(r, 1200));
-    assert.equal(slack.messages().length, 3, 'nothing posts once the notifications are removed');
+    assert.equal(slack.messages().length, 4, 'nothing posts once the notifications are removed');
     assert.equal((await call('DELETE', '/v1/projects/payments/notifications')).status, 404);
   });
 });

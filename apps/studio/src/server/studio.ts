@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Me } from '../lib/access';
 import type { JiraView } from '../lib/jira';
+import type { NotificationsView } from '../lib/notifications';
 import type { RepositoryView } from '../lib/repository';
 import { loadStudioConfig, type StudioConfig } from '../lib/config';
 import { needsRefresh, refreshSession } from '../lib/oidc';
@@ -89,6 +90,12 @@ export async function environmentNames(project: string, returnTo: string): Promi
 /** Where a project's failed runs file Jira issues, or null when it is not linked (or cannot be read). */
 export async function loadJira(project: string, returnTo: string): Promise<JiraView | null> {
   const res = await callApi<JiraView>(`/v1/projects/${encodeURIComponent(project)}/jira`, returnTo);
+  return res.status === 200 ? res.body : null;
+}
+
+/** A project's notification channels and rules, or null when it has none (or they cannot be read). */
+export async function loadNotifications(project: string, returnTo: string): Promise<NotificationsView | null> {
+  const res = await callApi<NotificationsView>(`/v1/projects/${encodeURIComponent(project)}/notifications`, returnTo);
   return res.status === 200 ? res.body : null;
 }
 

@@ -9,12 +9,13 @@ import { environmentBody, errorsFromApi, noErrors, type EnvironmentForm, type Fo
 import { checksBody, checksErrors, repositoryBody, repositoryErrors, type ChecksForm, type PullRequestRef } from '../lib/repository';
 import { authorBody, type AuthorRequest } from '../lib/editor';
 import { jiraBody, jiraErrors, type JiraForm } from '../lib/jira';
+import { addChannel, addRule, notificationErrors, removeChannel, removeRule, type ChannelForm, type NotificationsBody, type RuleForm } from '../lib/notifications';
 import { rerunBody, startRunBody, type RunDetail } from '../lib/runs';
 import { dataSetBody } from '../lib/data-sets';
 import { acceptedQuery, type AcceptedFix } from '../lib/heal';
 import { flowHref } from '../lib/flows';
 import { templateErrors, templateFile, templateValuesFrom } from '../lib/templates';
-import { callApi } from './studio';
+import { callApi, loadNotifications } from './studio';
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const enc = encodeURIComponent;
@@ -117,6 +118,61 @@ export async function unlinkJira(_prev: FormState, data: FormData): Promise<Form
   const res = await callApi<unknown>(`/v1/projects/${enc(project)}/jira`, here, { method: 'DELETE' });
   if (res.status !== 204) return { errors: jiraErrors(res.status, res.body) };
   redirect(`${here}?jira=unlinked`);
+}
+
+/** Saves a project's notifications as a whole, or removes them when `body` is null; then shows the settings page. */
+async function saveNotifications(project: string, body: NotificationsBody | null, event: string, form: 'channel' | 'rule', values?: Record<string, string>): Promise<FormState> {
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/notifications`, here, body ? { method: 'PUT', body } : { method: 'DELETE' });
+  if (res.status !== (body ? 200 : 204) && !(body === null && res.status === 404)) return { errors: notificationErrors(res.status, res.body, form), ...(values ? { values } : {}) };
+  redirect(`${here}?notifications=${event}#notifications-h`);
+}
+
+/** Adds a Slack or Teams channel (build plan 14.3); the API checks that its secret is set. */
+export async function addNotificationChannel(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const form: ChannelForm = { name: text(data, 'name'), kind: text(data, 'kind'), secret: text(data, 'secret'), slackChannel: text(data, 'slackChannel') };
+  const values = { ...form };
+  const built = addChannel(await loadNotifications(project, `/projects/${enc(project)}/settings`), form);
+  if (!built.body) return { errors: built.errors, values };
+  return saveNotifications(project, built.body, 'channel-added', 'channel', values);
+}
+
+/** Removes a channel and the rules that post to it. */
+export async function removeNotificationChannel(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const view = await loadNotifications(project, `/projects/${enc(project)}/settings`);
+  if (!view) redirect(`/projects/${enc(project)}/settings?notifications=channel-removed#notifications-h`);
+  return saveNotifications(project, removeChannel(view, text(data, 'channel')), 'channel-removed', 'channel');
+}
+
+/** Adds a rule: a channel, when it posts, and optionally which environments. */
+export async function addNotificationRule(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const form: RuleForm = { channel: text(data, 'channel'), when: text(data, 'when'), environments: text(data, 'environments') };
+  const values = { ...form };
+  const built = addRule(await loadNotifications(project, `/projects/${enc(project)}/settings`), form);
+  if (!built.body) return { errors: built.errors, values };
+  return saveNotifications(project, built.body, 'rule-added', 'rule', values);
+}
+
+/** Removes one rule, by its place in the list. */
+export async function removeNotificationRule(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const view = await loadNotifications(project, `/projects/${enc(project)}/settings`);
+  const index = Number(text(data, 'index'));
+  if (!view || !Number.isInteger(index)) redirect(`/projects/${enc(project)}/settings#notifications-h`);
+  return saveNotifications(project, removeRule(view, index), 'rule-removed', 'rule');
+}
+
+/** Sends a test message to one channel now; Slack's or Teams' refusal comes back next to the button. */
+export async function sendTestMessage(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const channel = text(data, 'channel');
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/notifications/test`, here, { method: 'POST', body: { channel } });
+  if (res.status !== 200) return { errors: notificationErrors(res.status, res.body, 'test') };
+  redirect(`${here}?notifications=tested&channel=${enc(channel)}#notifications-h`);
 }
 
 /** Turns pull request checks off. */

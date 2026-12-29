@@ -225,6 +225,8 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('PUT', '/v1/projects/demo/notifications', { ...slackSettings, channels: [{ name: 'alerts', type: 'slack' }] })).status, 409);
     assert.equal((await call('PUT', '/v1/projects/demo/notifications', slackSettings)).status, 200);
     assert.equal((await call('GET', '/v1/projects/demo/notifications')).status, 200);
+    assert.equal((await call('POST', '/v1/projects/demo/notifications/test', { channel: 'nope' })).status, 404);
+    assert.equal((await call('POST', '/v1/projects/demo/notifications/test', { channel: 'alerts' })).status, 409, 'the secret holds no webhook address');
     assert.equal((await call('DELETE', '/v1/projects/demo/notifications')).status, 204);
 
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });

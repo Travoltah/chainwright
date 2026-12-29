@@ -3,8 +3,11 @@
  * The API builds one when a project's notification rule matches a run (ADR 0051); each connector only formats it.
  */
 
-/** Why the message is sent: the run failed, it passed after a failure, or it finished (rule `every_run`). */
-export type RunNoticeEvent = 'failed' | 'recovered' | 'finished';
+/**
+ * Why the message is sent: the run failed, it passed after a failure, it finished (rule `every_run`), or someone
+ * pressed "Send a test message" (`test`: no run; `startedBy` names who sent it).
+ */
+export type RunNoticeEvent = 'failed' | 'recovered' | 'finished' | 'test';
 
 /** One failing test, in a line. */
 export interface RunNoticeTest {
@@ -41,11 +44,32 @@ export interface RunNotice {
   finishedAt: string;
 }
 
+/** The notice for "Send a test message": no run, no tests, sent by `sentBy`. */
+export function testNotice(project: { slug: string; name: string }, sentBy: string, at = new Date()): RunNotice {
+  return {
+    event: 'test',
+    runId: '',
+    project: project.slug,
+    projectName: project.name,
+    status: 'passed',
+    environment: null,
+    startedBy: sentBy,
+    tests: { total: 0, passed: 0, failed: 0 },
+    durationMs: null,
+    message: null,
+    failing: [],
+    moreFailing: 0,
+    runUrl: null,
+    finishedAt: at.toISOString(),
+  };
+}
+
 /** How many failing tests a message lists by name. */
 export const MAX_NOTICE_TESTS = 5;
 
 /** The notice's headline, such as `Payments: the run failed in staging (2 of 5 tests failed)`. */
 export function noticeHeadline(n: RunNotice): string {
+  if (n.event === 'test') return `${n.projectName}: a test message from Chainwright. Finished runs will post here by the project's rules`;
   const where = n.environment ? ` in ${n.environment}` : '';
   const counts = n.tests.total > 0 ? ` (${n.tests.failed > 0 ? `${n.tests.failed} of ${n.tests.total} tests failed` : `${n.tests.passed} of ${n.tests.total} tests passed`})` : '';
   const what =

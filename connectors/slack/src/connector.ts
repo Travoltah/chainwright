@@ -27,7 +27,7 @@ export function escapeMrkdwn(s: string): string {
 
 const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-const ICON: Record<string, string> = { failed: ':x:', recovered: ':white_check_mark:' };
+const ICON: Record<string, string> = { failed: ':x:', recovered: ':white_check_mark:', test: ':wave:' };
 
 /** The message for a run notice: a headline, the failing tests, where and how it ran, and a button to the run. */
 export function slackMessage(n: RunNotice): SlackMessage {
@@ -41,7 +41,7 @@ export function slackMessage(n: RunNotice): SlackMessage {
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } });
   }
   const took = noticeDuration(n.durationMs);
-  const facts = [`Environment: ${n.environment ?? 'none'}`, `Started by: ${n.startedBy}`, ...(took ? [`Took ${took}`] : []), `Run ${n.runId}`];
+  const facts = n.event === 'test' ? [`Sent by ${n.startedBy} from Project settings`] : [`Environment: ${n.environment ?? 'none'}`, `Started by: ${n.startedBy}`, ...(took ? [`Took ${took}`] : []), `Run ${n.runId}`];
   blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: escapeMrkdwn(facts.join(' · ')) }] });
   if (n.runUrl) blocks.push({ type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open the run' }, url: n.runUrl }] });
   return { text: n.runUrl ? `${headline}. ${n.runUrl}` : headline, blocks };

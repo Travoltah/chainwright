@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M14 Notifications (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 14.3
-- **Last completed:** 14.2 Microsoft Teams
+- **Milestone:** M15 Test management (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 15.1
+- **Last completed:** 14.3 Notifications in the studio
 
 ### Waiting on you
 
@@ -555,8 +555,10 @@ an agent says what probably went wrong.
   *Done when:* the same checks pass against a Teams stand-in.
   *As built:* channel `"type": "teams"` with `webhookSecret` (default `teams_webhook_url`); `@chainwright/teams` posts
   the shared `RunNotice` as an Adaptive Card 1.4.
-- [ ] **14.3 Notifications in the studio.** Project settings for channels and rules, with a test message button.
+- [x] **14.3 Notifications in the studio.** Project settings for channels and rules, with a test message button.
   *Done when:* the studio e2e test sets a rule and sends a test message.
+  *As built:* a Notifications card in Project settings; `POST /v1/projects/:projectId/notifications/test` posts
+  straight away so the answer shows next to the button.
 
 ### M15 Test management
 

@@ -86,6 +86,15 @@ token, and labels); the studio checks them with Jira and puts any problem next t
 unlinks. A run's page then lists its Jira issues under **Jira**: each failing test with its issue, or why it is not
 filed yet ([Defects in Jira](jira.md), [ADR 0033](../adr/0033-jira-defects.md)).
 
+### Notifications
+
+**Project settings → Notifications** lists the project's Slack and Microsoft Teams channels and the rules that post
+finished runs to them, or says they post nothing. Admins and Owners add a channel (a name, where it is, and the name
+of the secret with its webhook or bot token), send it a test message to see it arrives, and add rules: the channel,
+when (a run fails, the tests pass again after a failure, or every run) and optionally which environments. Problems,
+such as a secret that is not on the server or Slack refusing the test message, show next to the field or button
+([Notifications in Slack and Teams](notifications.md), [ADR 0051](../adr/0051-run-notifications.md)).
+
 ## Dashboard
 
 A project opens on its **Dashboard**: how its tests have done in the last 7, 30 or 90 days (30 unless you pick

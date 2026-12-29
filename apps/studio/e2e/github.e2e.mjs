@@ -31,6 +31,7 @@ const { chromium } = require('playwright-core');
 const pg = createRequire(join(repo, 'apps/api/package.json'))('pg');
 const { startFakeGitHub } = await import(pathToFileURL(join(repo, 'connectors/github/dist/testing.js')).href);
 const { startFakeJira, adfText } = await import(pathToFileURL(join(repo, 'connectors/jira/dist/testing.js')).href);
+const { startFakeSlack, blocksText } = await import(pathToFileURL(join(repo, 'connectors/slack/dist/testing.js')).href);
 const { GITHUB_WEBHOOK, signWebhook } = await import(pathToFileURL(join(repo, 'packages/connector-sdk/dist/index.js')).href);
 
 const STUDIO = 'http://localhost:3001';
@@ -56,6 +57,7 @@ const logs = { api: '', studio: '' };
 let root;
 let gh;
 let jira;
+let slack;
 let browser;
 let users;
 let target;
@@ -124,6 +126,7 @@ describe('studio end to end: tests from GitHub and defects in Jira (5.2b to 5.5b
 
     gh = await startFakeGitHub();
     jira = await startFakeJira();
+    slack = await startFakeSlack();
     standIns = await startStandIns({ gatewayToken: GATEWAY_TOKEN });
     gh.addRepo('acme/payments-tests', { installationId: '42' }, {
       'README.md': '# Payments tests\n',
@@ -137,6 +140,7 @@ describe('studio end to end: tests from GitHub and defects in Jira (5.2b to 5.5b
     writeFileSync(join(root, 'flows', 'payments', 'local.flow.yaml'), flow('payments.local', 'Local folder test'));
     mkdirSync(join(root, 'secrets'));
     writeFileSync(join(root, 'secrets', 'jira_api_token'), jira.token);
+    writeFileSync(join(root, 'secrets', 'slack_webhook_url'), slack.webhookUrl);
     const keyFile = join(root, 'app.pem');
     writeFileSync(keyFile, gh.privateKey);
     start('api', [join(repo, 'apps/api/dist/main.js')], {
@@ -195,6 +199,7 @@ describe('studio end to end: tests from GitHub and defects in Jira (5.2b to 5.5b
     for (const child of children) child.kill();
     await gh?.close();
     await jira?.close();
+    await slack?.close();
     await standIns?.close();
     if (service) await new Promise((r) => service.close(r));
     if (root) rmSync(root, { recursive: true, force: true });
@@ -409,6 +414,49 @@ describe('studio end to end: tests from GitHub and defects in Jira (5.2b to 5.5b
     assert.equal(await a.locator('a:text-is("Local folder test")').count(), 1);
     await ctx.close();
 
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('sets a notification rule and sends a test message (build plan 14.3)', async () => {
+    const { ctx, page: a } = await signIn('admin');
+    const settings = `${STUDIO}/projects/payments/settings`;
+    await a.goto(settings);
+    const section = 'section[aria-labelledby="notifications-h"]';
+    assert.match(await a.textContent(section), /Off: finished runs post no messages/);
+
+    // A channel whose secret is not on the server is refused next to the secret field.
+    await a.fill('#nc-name', 'alerts');
+    await a.fill('#nc-secret', 'not_on_the_server');
+    await a.click('button:has-text("Add the channel")');
+    await a.waitForSelector('#nc-secret-err', { timeout: 30_000 });
+    assert.match(await a.textContent('#nc-secret-err'), /The secret "not_on_the_server" is not set/);
+    await a.fill('#nc-secret', '');
+    await a.click('button:has-text("Add the channel")');
+    await a.waitForSelector('.notice:has-text("Added the channel")', { timeout: 30_000 });
+    assert.match(await a.textContent(`${section} li[data-channel="alerts"]`), /Slack, through an incoming webhook \(secret slack_webhook_url\)/);
+
+    // A rule: failed runs in staging post to the channel.
+    await a.selectOption('#nr-when', 'failure');
+    await a.fill('#nr-envs', 'staging');
+    await a.click('button:has-text("Add the rule")');
+    await a.waitForSelector('.notice:has-text("Added the rule")', { timeout: 30_000 });
+    assert.match(await a.textContent(`${section} ul.rules`), /When a run fails, in staging: post to alerts/);
+
+    // The test message reaches the Slack stand-in, once.
+    await a.click(`${section} li[data-channel="alerts"] button:has-text("Send a test message")`);
+    await a.waitForSelector('.notice:has-text("Sent a test message to alerts")', { timeout: 30_000 });
+    const messages = slack.messages();
+    assert.equal(messages.length, 1, JSON.stringify(messages.map((m) => m.text)));
+    assert.equal(messages[0].text, "Payments: a test message from Chainwright. Finished runs will post here by the project's rules");
+    assert.match(blocksText(messages[0].blocks), /Sent by .+ from Project settings/);
+    await shot(a, 'gh-8-notifications');
+
+    // When Slack refuses, the reason shows next to the button.
+    slack.failPosts(503);
+    await a.click(`${section} li[data-channel="alerts"] button:has-text("Send a test message")`);
+    await a.waitForSelector(`${section} li[data-channel="alerts"] .problem`, { timeout: 30_000 });
+    assert.match(await a.textContent(`${section} li[data-channel="alerts"] .problem`), /Slack did not take the message .*Try again in a minute/);
+    await ctx.close();
     assert.deepEqual(pageErrors, []);
   });
 });

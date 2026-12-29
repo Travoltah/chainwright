@@ -410,6 +410,7 @@ export const Notifications = z.strictObject({
   rules: z.array(z.strictObject({ channel: z.string(), when: z.enum(['failure', 'recovery', 'every_run']), environments: z.array(z.string()).describe('Empty for every run') })),
   since: Timestamp.describe('Runs that finished from this time on are posted'),
 });
+export const TestMessage = z.strictObject({ channel: z.string(), sent: z.literal(true) });
 export const RunList = z.strictObject({ runs: z.array(Run), next: Id.nullable().describe('Pass as before= to get the next page') });
 
 const ProcessResult = z.strictObject({ status: z.enum(['passed', 'failed', 'incomplete']), runId: Id, at: Timestamp });

@@ -8,9 +8,10 @@ import { useFormStatus } from 'react-dom';
 import { secretField, settingField, slugify, type EnvironmentForm, type FormErrors, type FormState, type SettingRow } from '../lib/forms';
 import type { ChecksForm as ChecksValues } from '../lib/repository';
 import type { JiraForm as JiraValues } from '../lib/jira';
+import { KIND_CHOICES, WHEN_CHOICES, type NotificationChannel } from '../lib/notifications';
 import { PARALLEL_CHOICES } from '../lib/runs';
 import type { DataSetForm as DataSetValues } from '../lib/data-sets';
-import { createProject, deleteDataSet, deleteEnvironment, deleteProject, releaseLease, saveDataSet, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
+import { addNotificationChannel, addNotificationRule, removeNotificationChannel, removeNotificationRule, sendTestMessage, createProject, deleteDataSet, deleteEnvironment, deleteProject, releaseLease, saveDataSet, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -288,6 +289,132 @@ export function UnlinkJiraForm({ project }: { project: string }) {
       <input type="hidden" name="project" value={project} />
       <Submit className="btn" busy="Unlinking…">
         Stop filing in Jira
+      </Submit>
+      <Problems errors={state.errors} />
+    </form>
+  );
+}
+
+/** Adds a Slack or Teams channel (build plan 14.3). The fields change with the kind; the secret is only named. */
+export function NotificationChannelForm({ project }: { project: string }) {
+  const [state, action] = useActionState(addNotificationChannel, initial);
+  const f = state.errors?.fields ?? {};
+  const [kind, setKind] = useState(state.values?.['kind'] ?? 'slack-webhook');
+  const defaultSecret = KIND_CHOICES.find((k) => k.value === kind)?.secret ?? '';
+  return (
+    <form action={action} noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="nc-name" label="Name" hint="What rules call the channel, such as payments-alerts." error={f['name']}>
+        <input id="nc-name" name="name" className="mono" autoComplete="off" defaultValue={state.values?.['name'] ?? ''} placeholder="payments-alerts" aria-invalid={Boolean(f['name'])} aria-describedby={describedBy('nc-name', f['name'], true)} />
+      </Field>
+      <Field id="nc-kind" label="Where" error={f['kind']}>
+        <select id="nc-kind" name="kind" value={kind} onChange={(e) => setKind(e.target.value)} aria-invalid={Boolean(f['kind'])}>
+          {KIND_CHOICES.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        id="nc-secret"
+        label="Secret"
+        hint={`The name of the secret on the server that holds the ${kind === 'slack-bot' ? 'bot token' : "webhook's URL"} (see the notifications guide). Leave empty for ${defaultSecret}.`}
+        error={f['secret']}
+      >
+        <input id="nc-secret" name="secret" className="mono" autoComplete="off" defaultValue={state.values?.['secret'] ?? ''} placeholder={defaultSecret} aria-invalid={Boolean(f['secret'])} aria-describedby={describedBy('nc-secret', f['secret'], true)} />
+      </Field>
+      {kind === 'slack-bot' ? (
+        <Field id="nc-channel" label="Slack channel" hint="The channel the bot posts to; invite the app there with /invite." error={f['slackChannel']}>
+          <input id="nc-channel" name="slackChannel" className="mono" autoComplete="off" defaultValue={state.values?.['slackChannel'] ?? ''} placeholder="#payments-alerts" aria-invalid={Boolean(f['slackChannel'])} aria-describedby={describedBy('nc-channel', f['slackChannel'], true)} />
+        </Field>
+      ) : null}
+      <div className="actions">
+        <Submit busy="Adding…">Add the channel</Submit>
+      </div>
+    </form>
+  );
+}
+
+/** Adds a rule: which channel hears about which runs. */
+export function NotificationRuleForm({ project, channels, environments }: { project: string; channels: NotificationChannel[]; environments: string[] }) {
+  const [state, action] = useActionState(addNotificationRule, initial);
+  const f = state.errors?.fields ?? {};
+  return (
+    <form action={action} noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="nr-channel" label="Channel" error={f['channel']}>
+        <select id="nr-channel" name="channel" defaultValue={state.values?.['channel'] ?? channels[0]?.name} aria-invalid={Boolean(f['channel'])}>
+          {channels.map((c) => (
+            <option key={c.name} value={c.name}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field id="nr-when" label="When" error={f['when']}>
+        <select id="nr-when" name="when" defaultValue={state.values?.['when'] ?? 'failure'} aria-invalid={Boolean(f['when'])}>
+          {WHEN_CHOICES.map((w) => (
+            <option key={w.value} value={w.value}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        id="nr-envs"
+        label="Environments"
+        hint={`Only runs in these environments, separated by commas. Leave empty for every run.${environments.length > 0 ? ` This project has: ${environments.join(', ')}.` : ''}`}
+        error={f['environments']}
+      >
+        <input id="nr-envs" name="environments" className="mono" autoComplete="off" defaultValue={state.values?.['environments'] ?? ''} placeholder="production" aria-invalid={Boolean(f['environments'])} aria-describedby={describedBy('nr-envs', f['environments'], true)} />
+      </Field>
+      <div className="actions">
+        <Submit busy="Adding…">Add the rule</Submit>
+      </div>
+    </form>
+  );
+}
+
+/** "Send a test message" for one channel; a refusal shows next to the button. */
+export function TestMessageForm({ project, channel }: { project: string; channel: string }) {
+  const [state, action] = useActionState(sendTestMessage, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="channel" value={channel} />
+      <Submit className="btn" busy="Sending…">
+        Send a test message
+      </Submit>
+      <Problems errors={state.errors} />
+    </form>
+  );
+}
+
+export function RemoveChannelForm({ project, channel }: { project: string; channel: string }) {
+  const [state, action] = useActionState(removeNotificationChannel, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="channel" value={channel} />
+      <Submit className="btn danger" busy="Removing…">
+        Remove
+      </Submit>
+      <Problems errors={state.errors} />
+    </form>
+  );
+}
+
+export function RemoveRuleForm({ project, index }: { project: string; index: number }) {
+  const [state, action] = useActionState(removeNotificationRule, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="index" value={String(index)} />
+      <Submit className="btn danger" busy="Removing…">
+        Remove
       </Submit>
       <Problems errors={state.errors} />
     </form>

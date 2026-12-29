@@ -14,7 +14,7 @@ import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.contr
 import { MakeFlowBody } from '../projects/templates.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
-import { NotificationsBody } from '../projects/notifications.js';
+import { NotificationsBody, TestMessageBody } from '../projects/notifications.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
@@ -256,6 +256,22 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Remove the notifications; finished runs post nothing',
     role: 'admin',
     responses: { 204: ok('Removed'), 404: ok('The project has no notifications', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/notifications/test',
+    tag: 'Projects',
+    summary: 'Send a test message to one channel now',
+    description:
+      'Posts a short test message to the channel straight away, not through the outbox, so the answer says whether Slack or Teams took it. Audit log: project.notifications.test.',
+    body: TestMessageBody,
+    role: 'admin',
+    responses: {
+      200: ok('Sent', S.TestMessage),
+      404: ok('The project has no notifications, or no channel by that name', S.ErrorResponse),
+      409: ok("The channel's secret is not set, or Slack or Teams refused the message", S.ErrorResponse),
+      502: ok('Slack or Teams is busy or cannot be reached', S.ErrorResponse),
+    },
   },
   {
     method: 'post',
