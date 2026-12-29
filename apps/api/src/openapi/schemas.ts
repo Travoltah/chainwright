@@ -404,6 +404,7 @@ export const Notifications = z.strictObject({
     z.union([
       z.strictObject({ name: z.string(), type: z.literal('slack'), webhookSecret: z.string().describe("The name of the secret with the incoming webhook's URL; never the URL") }),
       z.strictObject({ name: z.string(), type: z.literal('slack'), tokenSecret: z.string().describe('The name of the secret with the bot token; never the token'), channel: z.string() }),
+      z.strictObject({ name: z.string(), type: z.literal('teams'), webhookSecret: z.string().describe("The name of the secret with the workflow webhook's URL; never the URL") }),
     ]),
   ),
   rules: z.array(z.strictObject({ channel: z.string(), when: z.enum(['failure', 'recovery', 'every_run']), environments: z.array(z.string()).describe('Empty for every run') })),

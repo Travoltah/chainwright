@@ -31,5 +31,9 @@ describe('notification rules', () => {
     const both = NotificationsBody.safeParse({ channels: [{ name: 'a', type: 'slack', webhookSecret: 'x', tokenSecret: 'y', channel: '#c' }, { name: 'a', type: 'slack' }], rules: [] });
     assert.deepEqual(both.success ? [] : both.error.issues.map((i) => i.message), ['give webhookSecret or tokenSecret, not both', 'two channels are named "a"; give each its own name']);
     assert.equal(NotificationsBody.safeParse({ channels: [{ name: 'a', type: 'slack', channel: '#c' }], rules: [] }).success, false, 'a webhook has its own channel');
+    const teams = NotificationsBody.parse({ channels: [{ name: 'team', type: 'teams' }], rules: [] });
+    assert.deepEqual(teams.channels.map(storedChannel), [{ name: 'team', type: 'teams', webhookSecret: 'teams_webhook_url' }]);
+    const wrong = NotificationsBody.safeParse({ channels: [{ name: 'team', type: 'teams', tokenSecret: 'bot', channel: '#x' }], rules: [] });
+    assert.equal(wrong.success ? 0 : wrong.error.issues.length, 2, 'a Teams channel has no bot token or channel');
   });
 });

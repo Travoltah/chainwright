@@ -14,7 +14,8 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { MAX_NOTICE_TESTS, type RunNotice } from '@chainwright/connector-sdk';
 import { SECRET_NAME, type SecretProvider } from '@chainwright/engine';
-import type { NotifyPayload, SlackTarget } from '@chainwright/slack';
+import type { SlackTarget } from '@chainwright/slack';
+import type { TeamsTarget } from '@chainwright/teams';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
@@ -35,8 +36,9 @@ const Channel = z
   .strictObject({
     /** What rules call the channel, such as payments-alerts. */
     name: z.string().trim().regex(/^[a-z][a-z0-9-]{0,39}$/, 'name is 1 to 40 lower-case letters, digits and dashes, starting with a letter, such as payments-alerts'),
-    type: z.literal('slack'),
-    /** The secret that holds the incoming webhook's URL. Default slack_webhook_url when no tokenSecret is given. */
+    /** slack, or teams for a Microsoft Teams workflow webhook. */
+    type: z.enum(['slack', 'teams']),
+    /** The secret that holds the webhook's URL. Default slack_webhook_url (Slack, when no tokenSecret is given) or teams_webhook_url. */
     webhookSecret: secretName('webhookSecret').optional(),
     /** The secret that holds a bot token (xoxb-…), for posting with chat.postMessage; needs `channel`. */
     tokenSecret: secretName('tokenSecret').optional(),
@@ -48,6 +50,11 @@ const Channel = z
       .optional(),
   })
   .superRefine((c, ctx) => {
+    if (c.type === 'teams') {
+      if (c.tokenSecret) ctx.addIssue({ code: 'custom', path: ['tokenSecret'], message: 'a Teams channel posts through a workflow webhook; give webhookSecret, not tokenSecret' });
+      if (c.channel) ctx.addIssue({ code: 'custom', path: ['channel'], message: 'a Teams workflow webhook posts to the channel the workflow names; leave channel out' });
+      return;
+    }
     if (c.webhookSecret && c.tokenSecret) ctx.addIssue({ code: 'custom', path: ['tokenSecret'], message: 'give webhookSecret or tokenSecret, not both' });
     if (c.tokenSecret && !c.channel) ctx.addIssue({ code: 'custom', path: ['channel'], message: 'a bot token needs the channel to post to, such as #payments-alerts' });
     if (c.channel && !c.tokenSecret) ctx.addIssue({ code: 'custom', path: ['channel'], message: 'an incoming webhook posts to its own channel; give channel only with tokenSecret' });
@@ -84,6 +91,7 @@ export type NotificationsView = NotificationSettings;
 
 /** The channel as stored: the webhook way by default. */
 export function storedChannel(c: NotificationsBody['channels'][number]): NotificationChannel {
+  if (c.type === 'teams') return { name: c.name, type: 'teams', webhookSecret: c.webhookSecret ?? 'teams_webhook_url' };
   return c.tokenSecret ? { name: c.name, type: 'slack', tokenSecret: c.tokenSecret, channel: c.channel ?? '' } : { name: c.name, type: 'slack', webhookSecret: c.webhookSecret ?? 'slack_webhook_url' };
 }
 
@@ -205,8 +213,9 @@ export class RunNotifier implements OnApplicationBootstrap, OnModuleDestroy {
         for (const name of picked) {
           const channel = settings.channels.find((c) => c.name === name);
           if (!channel) continue;
-          const target: SlackTarget = 'webhookSecret' in channel ? { webhookSecret: channel.webhookSecret } : { tokenSecret: channel.tokenSecret, channel: channel.channel };
-          const payload: NotifyPayload = { target, notice };
+          // Both connectors' notify payloads are { target, notice }; the target is the channel without its name and type.
+          const target: SlackTarget | TeamsTarget = 'webhookSecret' in channel ? { webhookSecret: channel.webhookSecret } : { tokenSecret: channel.tokenSecret, channel: channel.channel };
+          const payload = { target, notice };
           await this.outbox.enqueue({ connector: channel.type, operation: 'notify', idempotencyKey: noticeKey(r.id, name), projectId: r.project_id, payload: payload as unknown as Record<string, unknown> });
         }
       }
@@ -273,7 +282,7 @@ export class NotificationsController {
       throw new ApiError(
         409,
         'notification_secret_missing',
-        `The secret${missing.length > 1 ? 's' : ''} ${missing.map((n) => `"${n}"`).join(', ')} ${missing.length > 1 ? 'are' : 'is'} not set. ${this.secrets.missingHint(first)} A Slack webhook secret holds the webhook's URL; a bot token secret holds the xoxb- token.`,
+        `The secret${missing.length > 1 ? 's' : ''} ${missing.map((n) => `"${n}"`).join(', ')} ${missing.length > 1 ? 'are' : 'is'} not set. ${this.secrets.missingHint(first)} A webhook secret holds the webhook's URL (Slack incoming webhook or Teams workflow); a Slack bot token secret holds the xoxb- token.`,
       );
     }
     const settings: NotificationSettings = {

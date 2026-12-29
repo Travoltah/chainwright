@@ -32,6 +32,9 @@
       "path": "connectors/slack"
     },
     {
+      "path": "connectors/teams"
+    },
+    {
       "path": "apps/cli"
     },
     {

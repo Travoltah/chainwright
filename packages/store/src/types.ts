@@ -54,11 +54,13 @@ export type NotifyWhen = (typeof NOTIFY_WHEN)[number];
 
 /**
  * A chat channel a project posts to. Never a secret value: the fields name secrets in the secret store. A Slack
- * channel uses an incoming webhook (`webhookSecret`) or a bot token (`tokenSecret`) with a `channel`.
+ * channel uses an incoming webhook (`webhookSecret`) or a bot token (`tokenSecret`) with a `channel`; a Teams channel
+ * uses a workflow webhook (`webhookSecret`).
  */
 export type NotificationChannel =
   | { name: string; type: 'slack'; webhookSecret: string }
-  | { name: string; type: 'slack'; tokenSecret: string; channel: string };
+  | { name: string; type: 'slack'; tokenSecret: string; channel: string }
+  | { name: string; type: 'teams'; webhookSecret: string };
 
 export interface NotificationRule {
   /** The channel's name. */

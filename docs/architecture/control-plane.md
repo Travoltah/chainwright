@@ -382,7 +382,8 @@ A project can post its finished runs to chat channels ([guide](../guides/notific
 - `PUT /v1/projects/:projectId/notifications` (Admin) with `{ "channels": [...], "rules": [...] }` sets them. A
   channel is `{ "name": "alerts", "type": "slack" }` (an incoming webhook whose URL is in the secret
   `webhookSecret`, default `slack_webhook_url`) or `{ "name", "type": "slack", "tokenSecret", "channel": "#payments" }`
-  (a bot token). A rule is `{ "channel", "when": "failure" | "recovery" | "every_run", "environments": [...] }`.
+  (a bot token), or `{ "name": "qa-team", "type": "teams" }` (a Teams workflow webhook whose URL is in
+  `webhookSecret`, default `teams_webhook_url`; slice 14.2). A rule is `{ "channel", "when": "failure" | "recovery" | "every_run", "environments": [...] }`.
   Channel names are unique and rules must name one (`400` otherwise); every named secret must be set
   (`409 notification_secret_missing`). Nothing is sent to Slack when saving. The answer (and `GET`) adds `since`,
   the first save, from which finished runs are posted. `DELETE` removes them (`404 no_notifications` when there are
@@ -391,7 +392,7 @@ A project can post its finished runs to chat channels ([guide](../guides/notific
 - `RunNotifier` looks at finished runs with no `notified_at` every poll interval. A rule matches on `failure`
   (status `failed` or `error`), `recovery` (status `passed` when the last `passed`, `failed` or `error` run of the
   same paths, tags, excluded tags and row in the same environment failed) or `every_run`, within its
-  `environments` if it has any. Each matched channel gets one outbox entry, `slack` `notify`, keyed
+  `environments` if it has any. Each matched channel gets one outbox entry, `notify` for its connector (`slack` or `teams`), keyed
   `notify:<run id>:<channel>`, with a `RunNotice` (counts, up to five failing tests, environment, who started it,
   duration and the run's studio link from `CW_STUDIO_URL`). Then the run gets `notified_at`, matched or not.
 

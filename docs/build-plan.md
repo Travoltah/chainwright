@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M14 Notifications (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 14.2
-- **Last completed:** 14.1 Slack
+- **Next slice:** 14.3
+- **Last completed:** 14.2 Microsoft Teams
 
 ### Waiting on you
 
@@ -551,8 +551,10 @@ an agent says what probably went wrong.
   *Done when:* a failed run posts once to a Slack stand-in, and a recovery posts once.
   *As built (ADR 0051):* `PUT /v1/projects/:projectId/notifications` with channels and rules; `RunNotifier` queues
   one `notify` per run and channel; `@chainwright/slack` formats the shared `RunNotice`. Guide: `docs/guides/notifications.md`.
-- [ ] **14.2 Microsoft Teams.** The same rules through a Teams workflow webhook (Adaptive Card).
+- [x] **14.2 Microsoft Teams.** The same rules through a Teams workflow webhook (Adaptive Card).
   *Done when:* the same checks pass against a Teams stand-in.
+  *As built:* channel `"type": "teams"` with `webhookSecret` (default `teams_webhook_url`); `@chainwright/teams` posts
+  the shared `RunNotice` as an Adaptive Card 1.4.
 - [ ] **14.3 Notifications in the studio.** Project settings for channels and rules, with a test message button.
   *Done when:* the studio e2e test sets a rule and sends a test message.
 

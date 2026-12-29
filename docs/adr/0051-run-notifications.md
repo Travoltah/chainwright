@@ -34,6 +34,9 @@ connector outbox (ADR 0029) for retries.
 - `@chainwright/slack` posts with Block Kit blocks and a plain-text fallback, escaping `&`, `<` and `>` so test
   names cannot mention people or make links. Slack being busy (429, 5xx, unreachable) is retried by the outbox; a
   refusal (a removed webhook, a wrong token, a channel the bot is not in) is given up with the reason.
+- `@chainwright/teams` (slice 14.2) posts the same notice as one Adaptive Card (version 1.4) through a Teams
+  workflow webhook, the replacement for Office 365 connectors; the webhook URL, with its signature, is the secret.
+  Markdown characters that make links or emphasis are escaped in names.
 - Notifications do not wait for triage, so a failure is posted within seconds.
 
 ## Consequences

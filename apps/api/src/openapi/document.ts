@@ -241,7 +241,7 @@ export const ROUTES: RouteDoc[] = [
     tag: 'Projects',
     summary: 'Set the chat channels and the rules that post finished runs to them',
     description:
-      'A Slack channel posts through an incoming webhook (the secret named by `webhookSecret`, default slack_webhook_url, holds its URL) or with a bot token (`tokenSecret`) to `channel`. Rules post on `failure` (every failed run), `recovery` (a passing run after a failed run of the same tests in the same environment) or `every_run`, optionally only in some `environments`. Each run posts at most once to each channel. Runs that finish from the first save on are posted (ADR 0051).',
+      'A Microsoft Teams channel (`"type": "teams"`) posts an Adaptive Card through a workflow webhook whose URL is in the secret named by `webhookSecret` (default teams_webhook_url). A Slack channel posts through an incoming webhook (the secret named by `webhookSecret`, default slack_webhook_url, holds its URL) or with a bot token (`tokenSecret`) to `channel`. Rules post on `failure` (every failed run), `recovery` (a passing run after a failed run of the same tests in the same environment) or `every_run`, optionally only in some `environments`. Each run posts at most once to each channel. Runs that finish from the first save on are posted (ADR 0051).',
     role: 'admin',
     body: NotificationsBody,
     responses: {

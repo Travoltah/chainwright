@@ -2,7 +2,7 @@
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
 > GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; and
-> Jira defects ([below](#jira)) and Slack messages ([below](#slack)). Today, CI tools integrate through the `cw` CLI and JUnit
+> Jira defects ([below](#jira)) and Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)). Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -141,6 +141,20 @@ through an incoming webhook (the secret holds the webhook URL) or the Web API's 
 
 Tests use `@chainwright/slack/testing`, a stand-in on a local port with one incoming webhook and `chat.postMessage`,
 which keeps messages in memory and can be told to fail.
+
+## Microsoft Teams
+
+`connectors/teams` (`@chainwright/teams`, build plan 14.2, [ADR 0051](../adr/0051-run-notifications.md)) posts the same
+run notice to a Teams channel as one Adaptive Card (version 1.4) through a workflow webhook (the Workflows app's
+"Post to a channel when a webhook request is received"); the secret holds the webhook URL with its signature.
+
+- **Notify.** The card has the headline (red, green or amber), the failing tests, a fact list and an **Open the
+  run** button; Markdown that makes links or emphasis is escaped in names. Teams busy (429, 5xx) or unreachable is
+  retried; 401 or 403 (no signature) and 404 (workflow deleted or off) are given up and logged.
+- **Health.** `health()` says whether the secret is set; Teams is only checked by posting.
+
+Tests use `@chainwright/teams/testing`, a stand-in workflow webhook that checks the card's shape and the signature,
+keeps cards in memory and can be told to fail.
 
 ## Figma
 

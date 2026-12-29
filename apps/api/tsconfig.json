@@ -38,6 +38,9 @@
       "path": "../../connectors/slack"
     },
     {
+      "path": "../../connectors/teams"
+    },
+    {
       "path": "../../connectors/github"
     },
     {
