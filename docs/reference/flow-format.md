@@ -43,6 +43,7 @@ A step may have both; the details are used to run it and the intent documents it
 | `channel` | required | One of `web`, `api`, `db`, `ussd`, `sms`, `mobile`, `perf`. |
 | `name` | text | Plain-English sentence shown in the business view and in reports. |
 | `intent` | text | Plain-English description of what the step does. |
+| `expected` | text | The expected result in plain English, such as "The agent's balance goes down by 500". The AI author turns it into `assert` checks; it does not check anything by itself. Excel export and import use it for the *Expected result* column. |
 | `extract` | map of name → rule | Values to save from the output. See [Extraction](#extraction). |
 | `assert` | map of path → expected | Checks on the output. See [Assertions](#assertions). |
 | `timeout` | duration | Maximum time for one attempt. Default `30s`. |

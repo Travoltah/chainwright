@@ -91,7 +91,7 @@ export interface AuthorOutcome {
 const COMMENT_PREFIX = ' Compiled from the intent by Chainwright Author';
 const REVIEW_LINE = ' Review it before relying on it';
 /** Fields the model may not change: identity and the tester's own words. */
-const KEPT_FIELDS = ['id', 'channel', 'name', 'intent'] as const;
+const KEPT_FIELDS = ['id', 'channel', 'name', 'intent', 'expected'] as const;
 /** Fields kept from the original when the proposal leaves them out. */
 const INHERITED_FIELDS = ['timeout', 'retry', 'runAlways'] as const;
 

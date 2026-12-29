@@ -1,8 +1,9 @@
 /**
  * The `cw` command. Usage is documented in docs/guides/cli.md. Keep the two in sync.
- * Commands live in validate.ts, list.ts, run.ts, author.ts and new.ts; shared helpers in shared.ts and flows.ts.
+ * Commands live in validate.ts, list.ts, run.ts, author.ts, new.ts and export.ts; shared helpers in shared.ts and flows.ts.
  */
 import { authorCommand } from './author.js';
+import { exportCommand } from './export.js';
 import { listCommand } from './list.js';
 import { newCommand } from './new.js';
 import { runCommand } from './run.js';
@@ -20,6 +21,11 @@ Usage
   cw run <files | folders> [options]  Run several flows as a suite with one summary and report
   cw author <file> [author options]   Turn plain-English steps into runnable steps with AI (Claude)
   cw new [--template <name>] [new options]  Make a flow from a process template (no name: list them)
+  cw export [paths...] --out <file.xlsx>    Write the flows as an Excel sheet, one row per step
+
+Export options
+  --out <file.xlsx>       Where to write the sheet (required)
+  --force                 Replace the file if it exists
 
 New options
   --template <name>       The template, e.g. cash-out; without it, cw new lists the templates
@@ -91,6 +97,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await authorCommand(rest, io);
       case 'new':
         return await newCommand(rest, io);
+      case 'export':
+        return await exportCommand(rest, io);
       default:
         io.err(`Unknown command "${command}". Run "cw help" to see the commands.`);
         return EXIT.usage;

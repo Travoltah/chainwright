@@ -42,6 +42,11 @@ const common = {
   name: z.string().min(1).optional(),
   /** Plain-English description of what the step should do; compiled by the AI author. */
   intent: z.string().min(1).optional(),
+  /**
+   * The expected result in plain English, as a business tester writes it (for example in a sheet, build plan 15.1).
+   * The AI author turns it into checks; it never runs by itself.
+   */
+  expected: z.string().min(1).optional(),
   /** Values to save from the step output, by name. */
   extract: z
     .record(z.string().regex(NAME_PATTERN, 'Extract names must be identifiers such as txnRef'), z.string().min(1))

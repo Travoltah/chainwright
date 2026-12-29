@@ -171,6 +171,15 @@ checks the flow it writes and lists any plain-English steps for `cw author`. Exi
 listed), `1` the template or the flow it made has mistakes, `2` usage error, including a missing value when not
 in a terminal or a file that exists. Full guide: [Process templates](templates.md).
 
+## `cw export [paths...] --out <file.xlsx> [options]`
+
+Writes the flows in the paths (default: the current folder) to an Excel workbook for business testers: one row
+per step, with the test, file, part (setup, steps or teardown), the step's sentence and id, the channel, what it
+does (`intent`) and the expected result (`expected`, or the step's checks in words, such as `status is 200`).
+Options: `--out <file.xlsx>` (required), `--force` (replace the file if it exists), `--data-sets <folder>` (as for
+`cw validate`). Files with mistakes are left out and listed. Exit codes: `0` written, `1` a file was left out (the
+others are written), `2` usage error, including a file that exists. Full guide: [Tests in Excel](excel.md).
+
 ## Exit codes
 
 | Code | Meaning |
