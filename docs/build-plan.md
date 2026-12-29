@@ -574,8 +574,12 @@ an agent says what probably went wrong.
   *Done when:* results reach a TestRail stand-in, with a link back to Chainwright.
   *As built (ADR 0053):* `@chainwright/testrail` with a `results` sink and a stand-in; `PUT /v1/projects/:projectId/testrail`
   and `TestRailReporter` in the API; a run's `testRail` in `GET /v1/runs/:runId`. No studio form yet: link with the API.
-- [ ] **15.3 Zephyr Scale and Xray.** The same for Jira's two main test management apps.
-  *Done when:* results reach each stand-in.
+- [ ] **15.3 Zephyr Scale.** The same for Zephyr Scale (Cloud API v2): tests map to test cases (`PAY-T12`), and each
+  finished run adds a test cycle with an execution per mapped case, linking back to the run.
+  *Done when:* results reach a Zephyr Scale stand-in, with a link back to Chainwright.
+- [ ] **15.3b Xray.** The same for Xray (Cloud API v2): tests map to Xray tests (`PAY-12`), and each finished run
+  imports a test execution with a result per mapped test, linking back to the run.
+  *Done when:* results reach an Xray stand-in, with a link back to Chainwright.
 
 ### M16 Figma and visual checks
 
