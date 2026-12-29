@@ -15,6 +15,7 @@ import { MakeFlowBody } from '../projects/templates.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
 import { TestRailBody } from '../projects/testrail.js';
+import { XrayBody } from '../projects/xray.js';
 import { ZephyrBody } from '../projects/zephyr.js';
 import { NotificationsBody, TestMessageBody } from '../projects/notifications.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
@@ -290,6 +291,37 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Unlink Zephyr Scale; test cycles already sent stay in Zephyr Scale',
     role: 'admin',
     responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to Zephyr Scale', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/xray',
+    tag: 'Projects',
+    summary: 'Read where finished runs send their results in Xray',
+    role: 'viewer',
+    responses: { 200: ok('The Xray link', S.Xray), 404: ok('The project is not linked to Xray', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/xray',
+    tag: 'Projects',
+    summary: 'Link a Jira project in Xray: each finished run imports its results as a new test execution',
+    description:
+      'The API key is read from the secrets named by `clientIdSecret` and `clientSecretSecret` (default xray_client_id and xray_client_secret) in the secret store, and checked against the project before anything is saved (ADR 0055). A test is sent when `cases` maps its flow file or id to an Xray test, or its flow says `requirement: Xray:PAY-12`. Runs that finish from then on import a test execution with a result per mapped test, linking back to the run.',
+    role: 'admin',
+    body: XrayBody,
+    responses: {
+      200: ok('Linked', S.Xray),
+      409: ok('A secret is missing, Xray refused the API key, or the project does not exist', S.ErrorResponse),
+      502: ok('Xray could not be reached', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/xray',
+    tag: 'Projects',
+    summary: 'Unlink Xray; test executions already sent stay in Xray',
+    role: 'admin',
+    responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to Xray', S.ErrorResponse) },
   },
   {
     method: 'get',

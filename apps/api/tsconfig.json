@@ -47,6 +47,9 @@
       "path": "../../connectors/zephyr"
     },
     {
+      "path": "../../connectors/xray"
+    },
+    {
       "path": "../../connectors/github"
     },
     {

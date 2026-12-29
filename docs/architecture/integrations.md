@@ -2,7 +2,7 @@
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
 > GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; and
-> Jira defects ([below](#jira)), Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)) and TestRail and Zephyr Scale results ([TestRail](#testrail), [Zephyr Scale](#zephyr-scale)). Today, CI tools integrate through the `cw` CLI and JUnit
+> Jira defects ([below](#jira)), Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)) and TestRail, Zephyr Scale and Xray results ([TestRail](#testrail), [Zephyr Scale](#zephyr-scale), [Xray](#xray)). Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -160,6 +160,23 @@ address of the site's region (`https://api.zephyrscale.smartbear.com/v2` by defa
 
 Tests use `@chainwright/zephyr/testing`, a stand-in on a local port with projects and test cases, which keeps
 cycles and executions in memory and can be told to fail or to lose an answer.
+
+## Xray
+
+`connectors/xray` (`@chainwright/xray`, build plan 15.3b, [ADR 0055](../adr/0055-xray-results.md)) uses Xray Cloud's
+API v2 (`https://xray.cloud.getxray.app/api/v2` by default). It signs in with an API key, a client id and a client
+secret read by secret name when it delivers (`POST /authenticate`), and uses the short-lived token it gets back.
+
+- **Results sink.** `sinks.results` sends one Chainwright run as one test execution (`POST /import/execution`, Xray's
+  JSON format), with a description that links back to the run and a result per mapped test: `PASSED`, `FAILED` or
+  `TODO`, with a plain-text comment and the link. A marker with the outbox key in the description lets a repeated
+  delivery find its test execution among the project's 100 newest (GraphQL `getTestExecutions`) and import into it
+  again, which only updates the results. The API queues one entry per finished run of a project linked with
+  `PUT /v1/projects/:projectId/xray` ([control plane](control-plane.md#xray-results-built-in-slice-153b-adr-0055)).
+- **Health.** `health()` signs in and checks the project.
+
+Tests use `@chainwright/xray/testing`, a stand-in on a local port with projects and tests, which signs in, answers the
+GraphQL query, keeps test executions in memory and can be told to fail or to lose an answer.
 
 ## Slack
 

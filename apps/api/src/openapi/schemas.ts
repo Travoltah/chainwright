@@ -377,6 +377,16 @@ export const RunZephyr = z
   })
   .describe('The Zephyr Scale test cycle a run sent its results to (ADR 0054)');
 
+export const RunXray = z
+  .strictObject({
+    state: z.enum(['sending', 'sent', 'failed']),
+    executionKey: z.string().nullable().describe('The test execution, such as PAY-101'),
+    url: z.string().nullable().describe('The test execution in Jira; null when the link names no Jira site'),
+    results: z.number().int().describe('How many test results were sent'),
+    error: z.string().nullable().describe('Why they are not sent yet, or why they were given up'),
+  })
+  .describe('The Xray test execution a run sent its results to (ADR 0055)');
+
 export const Recording = z
   .strictObject({
     file: z.string().nullable(),
@@ -406,6 +416,7 @@ export const RunDetail = Run.extend({
   defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)'),
   testRail: RunTestRail.nullable().describe('Null when the project is not linked to TestRail or no test of the run is mapped to a case'),
   zephyr: RunZephyr.nullable().describe('Null when the project is not linked to Zephyr Scale or no test of the run is mapped to a test case'),
+  xray: RunXray.nullable().describe('Null when the project is not linked to Xray or no test of the run is mapped to an Xray test'),
   triage: z
     .array(Triage)
     .nullable()
@@ -436,6 +447,15 @@ export const Zephyr = z.strictObject({
   projectKey: z.string(),
   jiraSite: z.string().nullable(),
   cases: z.record(z.string(), z.string()).describe('Flow files or ids and their test cases, besides each flow\'s requirement: Zephyr:PAY-T12'),
+  since: Timestamp.describe('Runs that finished from this time on are sent'),
+});
+export const Xray = z.strictObject({
+  apiUrl: z.string(),
+  clientIdSecret: z.string().describe("The name of the secret with the API key's client id; never the value"),
+  clientSecretSecret: z.string().describe("The name of the secret with the API key's client secret; never the value"),
+  projectKey: z.string(),
+  jiraSite: z.string().nullable(),
+  cases: z.record(z.string(), z.string()).describe('Flow files or ids and their Xray tests, besides each flow\'s requirement: Xray:PAY-12'),
   since: Timestamp.describe('Runs that finished from this time on are sent'),
 });
 export const Notifications = z.strictObject({

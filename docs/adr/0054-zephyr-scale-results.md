@@ -31,7 +31,7 @@ test executions, with a bearer API access token, at a regional API address.
   existing cycle or a test plan is not possible yet.
 - Without `jiraSite`, the run view has the cycle's key but no link, because Zephyr Scale's API does not say which
   Jira site it serves.
-- Xray (15.3b) can follow the same mapping and outbox pattern, with its own import format.
+- Xray (15.3b) can follow the same mapping and outbox pattern, with its own import format (done: ADR 0055).
 
 ## Alternatives considered
 

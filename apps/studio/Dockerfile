@@ -20,6 +20,7 @@ COPY connectors/slack/package.json connectors/slack/
 COPY connectors/teams/package.json connectors/teams/
 COPY connectors/testrail/package.json connectors/testrail/
 COPY connectors/zephyr/package.json connectors/zephyr/
+COPY connectors/xray/package.json connectors/xray/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/

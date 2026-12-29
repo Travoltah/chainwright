@@ -411,6 +411,23 @@ The same as for TestRail, for Zephyr Scale ([guide](../guides/zephyr.md)).
 - `GET /v1/runs/:runId` answers `zephyr`: `state`, `cycleKey`, `url` (the cycle in Jira, when `jiraSite` is set),
   `results` and `error`; null when nothing was sent.
 
+### Xray results (built in slice 15.3b, [ADR 0055](../adr/0055-xray-results.md))
+
+The same as for Zephyr Scale, for Xray ([guide](../guides/xray.md)).
+
+- `PUT /v1/projects/:projectId/xray` (Admin) with `{ "projectKey", "jiraSite"?, "apiUrl"?, "clientIdSecret"?,
+  "clientSecretSecret"?, "cases"? }` links a Jira project in Xray. The API key is read from the two secrets (default
+  `xray_client_id` and `xray_client_secret`; `409 xray_key_missing`), signed in with and checked against the project
+  (`409 xray_auth`, `xray_not_found`; `502` when Xray cannot be reached). `apiUrl` defaults to Xray's global API.
+  `cases` maps flow files or ids to Xray tests (`PAY-12`; `400` for anything else). `DELETE` unlinks
+  (`404 no_xray`). Stored in `projects.xray` (migration `0021_xray`). Audit log: `project.xray.link`,
+  `project.xray.unlink`.
+- `XrayReporter` works like `ZephyrReporter`, with `runs.xray_at`: a test is sent when `cases` names it or its flow's
+  `requirement` is `Xray:PAY-12` (a bare `PAY-12` is not taken), as one outbox entry per run, `xray` `results`, keyed
+  `xray:<run id>`.
+- `GET /v1/runs/:runId` answers `xray`: `state`, `executionKey`, `url` (the test execution in Jira, when `jiraSite` is
+  set), `results` and `error`; null when nothing was sent.
+
 ### Notifications (built in slice 14.1, [ADR 0051](../adr/0051-run-notifications.md))
 
 A project can post its finished runs to chat channels ([guide](../guides/notifications.md)).

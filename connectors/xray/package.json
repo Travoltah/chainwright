@@ -1,0 +1,28 @@
+{
+  "name": "@chainwright/xray",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Xray connector: imports run results into Xray as a test execution through the connector outbox.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@chainwright/connector-sdk": "0.1.0"
+  }
+}

@@ -41,6 +41,9 @@
       "path": "connectors/zephyr"
     },
     {
+      "path": "connectors/xray"
+    },
+    {
       "path": "apps/cli"
     },
     {

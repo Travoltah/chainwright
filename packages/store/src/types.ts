@@ -50,6 +50,8 @@ export interface ProjectsTable {
   testrail: ColumnType<TestRailLink | null, string | null | undefined, string | null>;
   /** Where finished runs send their results in Zephyr Scale (build plan 15.3, ADR 0054); null when not linked. */
   zephyr: ColumnType<ZephyrLink | null, string | null | undefined, string | null>;
+  /** Where finished runs send their results in Xray (build plan 15.3b, ADR 0055); null when not linked. */
+  xray: ColumnType<XrayLink | null, string | null | undefined, string | null>;
 }
 
 /** When a rule posts: every failed run, a passing run after a failed one, or every finished run. */
@@ -119,6 +121,21 @@ export interface ZephyrLink {
   /** Tests mapped to test cases (PAY-T12) by flow id or file, besides each flow's `requirement: Zephyr:PAY-T12`. */
   cases: Record<string, string>;
   /** When Zephyr Scale was linked: runs that finished earlier are not sent. ISO time. */
+  since: string;
+}
+
+/** What `projects.xray` holds. The two secret fields name secrets in the secret store; the API key itself is never here. */
+export interface XrayLink {
+  /** Xray's API address. */
+  apiUrl: string;
+  clientIdSecret: string;
+  clientSecretSecret: string;
+  projectKey: string;
+  /** The Jira site, for links to test executions; null when not given. */
+  jiraSite: string | null;
+  /** Tests mapped to Xray tests (PAY-12) by flow id or file, besides each flow's `requirement: Xray:PAY-12`. */
+  cases: Record<string, string>;
+  /** When Xray was linked: runs that finished earlier are not sent. ISO time. */
   since: string;
 }
 
@@ -283,6 +300,8 @@ export interface RunsTable {
   testrail_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** When the finished run's results were handed to the outbox for Zephyr Scale (build plan 15.3); null until then. */
   zephyr_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** When the finished run's results were handed to the outbox for Xray (build plan 15.3b); null until then. */
+  xray_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 export const TRIAGE_CATEGORIES = ['product_bug', 'test_needs_update', 'environment', 'flaky'] as const;

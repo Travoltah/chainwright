@@ -60,3 +60,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0052](0052-tests-as-sheets.md) | Tests as sheets: one row per step, a plain-English expected result, and cw's own .xlsx files | Accepted |
 | [0053](0053-testrail-results.md) | Each finished run sends its mapped tests' results to a new TestRail test run, through the outbox | Accepted |
 | [0054](0054-zephyr-scale-results.md) | Each finished run sends its mapped tests' results to a new Zephyr Scale test cycle, as for TestRail | Accepted |
+| [0055](0055-xray-results.md) | Each finished run imports its mapped tests' results into Xray as a new test execution | Accepted |

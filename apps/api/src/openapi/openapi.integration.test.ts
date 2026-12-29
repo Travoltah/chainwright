@@ -13,6 +13,7 @@ import { GITHUB_WEBHOOK, signWebhook } from '@chainwright/connector-sdk';
 import { startFakeGitHub, type FakeGitHub } from '@chainwright/github/testing';
 import { startFakeJira, type FakeJira } from '@chainwright/jira/testing';
 import { startFakeTestRail, type FakeTestRail } from '@chainwright/testrail/testing';
+import { startFakeXray, type FakeXray } from '@chainwright/xray/testing';
 import { startFakeZephyr, type FakeZephyr } from '@chainwright/zephyr/testing';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { ROUTES } from './document.js';
@@ -29,6 +30,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   let jira: FakeJira;
   let testrail: FakeTestRail;
   let zephyr: FakeZephyr;
+  let xray: FakeXray;
   const checked = new Set<string>();
 
   /** Calls the API and checks the answer against the documented schema for that route and status. */
@@ -74,6 +76,9 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await writeFile(join(root, 'secrets', 'testrail_api_key'), testrail.key);
     zephyr = await startFakeZephyr();
     await writeFile(join(root, 'secrets', 'zephyr_api_token'), zephyr.token);
+    xray = await startFakeXray();
+    await writeFile(join(root, 'secrets', 'xray_client_id'), xray.clientId);
+    await writeFile(join(root, 'secrets', 'xray_client_secret'), xray.clientSecret);
     gh.addRepo('acme/tests', { installationId: '5' }, { 'flows/ping.flow.yaml': 'flow: Ping\nid: g.ping\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "http://127.0.0.1:1" }\n' });
     api = await startTestApi({
       bootstrapToken: OWNER,
@@ -92,6 +97,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await jira?.close();
     await testrail?.close();
     await zephyr?.close();
+    await xray?.close();
     await new Promise((r) => server?.close(r));
     if (root) await rm(root, { recursive: true, force: true });
   });
@@ -241,6 +247,11 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('PUT', '/v1/projects/demo/zephyr', { apiUrl: zephyr.apiUrl, projectKey: 'PAY', cases: { 'ping.flow.yaml': 'PAY-T1' } })).status, 200);
     assert.equal((await call('GET', '/v1/projects/demo/zephyr')).status, 200);
     assert.equal((await call('DELETE', '/v1/projects/demo/zephyr')).status, 204);
+    assert.equal((await call('GET', '/v1/projects/demo/xray')).status, 404);
+    assert.equal((await call('PUT', '/v1/projects/demo/xray', { apiUrl: xray.apiUrl, projectKey: 'NOPE' })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/demo/xray', { apiUrl: xray.apiUrl, projectKey: 'PAY', cases: { 'ping.flow.yaml': 'PAY-1' } })).status, 200);
+    assert.equal((await call('GET', '/v1/projects/demo/xray')).status, 200);
+    assert.equal((await call('DELETE', '/v1/projects/demo/xray')).status, 204);
 
     assert.equal((await call('GET', '/v1/projects/demo/notifications')).status, 404);
     const slackSettings = { channels: [{ name: 'alerts', type: 'slack', webhookSecret: 'jira_api_token' }, { name: 'team', type: 'teams', webhookSecret: 'jira_api_token' }], rules: [{ channel: 'alerts', when: 'failure' }] };

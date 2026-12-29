@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M15 Test management (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 15.3b
-- **Last completed:** 15.3 Zephyr Scale
+- **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 16.1
+- **Last completed:** 15.3b Xray
 
 ### Waiting on you
 
@@ -579,9 +579,11 @@ an agent says what probably went wrong.
   *Done when:* results reach a Zephyr Scale stand-in, with a link back to Chainwright.
   *As built (ADR 0054):* `@chainwright/zephyr` with a `results` sink and a stand-in; `PUT /v1/projects/:projectId/zephyr`
   and `ZephyrReporter`; a run's `zephyr` in `GET /v1/runs/:runId`. The mapping of results is shared with TestRail.
-- [ ] **15.3b Xray.** The same for Xray (Cloud API v2): tests map to Xray tests (`PAY-12`), and each finished run
+- [x] **15.3b Xray.** The same for Xray (Cloud API v2): tests map to Xray tests (`PAY-12`), and each finished run
   imports a test execution with a result per mapped test, linking back to the run.
   *Done when:* results reach an Xray stand-in, with a link back to Chainwright.
+  *As built (ADR 0055):* `@chainwright/xray` with a `results` sink and a stand-in; `PUT /v1/projects/:projectId/xray`
+  and `XrayReporter`; a run's `xray` in `GET /v1/runs/:runId`. A requirement maps only as `Xray:PAY-12`.
 
 ### M16 Figma and visual checks
 

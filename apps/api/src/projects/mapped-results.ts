@@ -1,6 +1,6 @@
 /**
  * A finished run's results for the tests mapped to cases in a test management tool: TestRail (build plan 15.2,
- * ADR 0053) and Zephyr Scale (15.3). Each tool says how a test maps to its cases; the rest is the same.
+ * ADR 0053), Zephyr Scale (15.3) and Xray (15.3b). Each tool says how a test maps to its cases; the rest is the same.
  */
 import type { RunStep } from '../db/types.js';
 import { failingTests } from './jira.js';

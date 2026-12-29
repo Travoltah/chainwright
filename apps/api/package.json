@@ -24,6 +24,7 @@
     "@chainwright/teams": "0.1.0",
     "@chainwright/testrail": "0.1.0",
     "@chainwright/zephyr": "0.1.0",
+    "@chainwright/xray": "0.1.0",
     "@chainwright/llm": "0.1.0",
     "@chainwright/runs": "0.1.0",
     "@chainwright/store": "0.1.0",
