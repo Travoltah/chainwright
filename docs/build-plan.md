@@ -562,8 +562,12 @@ an agent says what probably went wrong.
 
 ### M15 Test management
 
-- [ ] **15.1 Excel import and export.** One row per step, with sentences, channel and expected result. Import
-  writes flows with plain-English steps for the Author. Export writes a sheet business testers can read.
+- [ ] **15.1 Excel export.** `cw export` writes a sheet business testers can read: one row per step, with its
+  sentence, channel, what it does and the expected result. Steps gain an optional plain-English `expected`, so a
+  sheet's expected result has a place in the flow; without one, export describes the step's checks.
+  *Done when:* the example flows export to an .xlsx with one row per step, and reading the file back gives the same cells.
+- [ ] **15.1b Excel import.** `cw import` writes flows from such a sheet, with plain-English steps (name, intent,
+  expected) for the Author to compile.
   *Done when:* a round trip of the example flows keeps every step's name and intent.
 - [ ] **15.2 TestRail.** Map flows to test cases (`requirement:` or a mapping) and push run results to a test run.
   *Done when:* results reach a TestRail stand-in, with a link back to Chainwright.
