@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M15 Test management (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 15.2
-- **Last completed:** 15.1b Excel import
+- **Next slice:** 15.3
+- **Last completed:** 15.2 TestRail
 
 ### Waiting on you
 
@@ -570,8 +570,10 @@ an agent says what probably went wrong.
 - [x] **15.1b Excel import.** `cw import` writes flows from such a sheet, with plain-English steps (name, intent,
   expected) for the Author to compile.
   *Done when:* a round trip of the example flows keeps every step's name and intent.
-- [ ] **15.2 TestRail.** Map flows to test cases (`requirement:` or a mapping) and push run results to a test run.
+- [x] **15.2 TestRail.** Map flows to test cases (`requirement:` or a mapping) and push run results to a test run.
   *Done when:* results reach a TestRail stand-in, with a link back to Chainwright.
+  *As built (ADR 0053):* `@chainwright/testrail` with a `results` sink and a stand-in; `PUT /v1/projects/:projectId/testrail`
+  and `TestRailReporter` in the API; a run's `testRail` in `GET /v1/runs/:runId`. No studio form yet: link with the API.
 - [ ] **15.3 Zephyr Scale and Xray.** The same for Jira's two main test management apps.
   *Done when:* results reach each stand-in.
 

@@ -12,6 +12,7 @@ import { after, before, describe, it } from 'node:test';
 import { GITHUB_WEBHOOK, signWebhook } from '@chainwright/connector-sdk';
 import { startFakeGitHub, type FakeGitHub } from '@chainwright/github/testing';
 import { startFakeJira, type FakeJira } from '@chainwright/jira/testing';
+import { startFakeTestRail, type FakeTestRail } from '@chainwright/testrail/testing';
 import { pgSkip, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import { ROUTES } from './document.js';
 import { ErrorResponse } from './schemas.js';
@@ -25,6 +26,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
   let root: string;
   let gh: FakeGitHub;
   let jira: FakeJira;
+  let testrail: FakeTestRail;
   const checked = new Set<string>();
 
   /** Calls the API and checks the answer against the documented schema for that route and status. */
@@ -66,6 +68,8 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     jira = await startFakeJira();
     await mkdir(join(root, 'secrets'));
     await writeFile(join(root, 'secrets', 'jira_api_token'), jira.token);
+    testrail = await startFakeTestRail();
+    await writeFile(join(root, 'secrets', 'testrail_api_key'), testrail.key);
     gh.addRepo('acme/tests', { installationId: '5' }, { 'flows/ping.flow.yaml': 'flow: Ping\nid: g.ping\nsteps:\n  - id: ping\n    channel: api\n    request: { url: "http://127.0.0.1:1" }\n' });
     api = await startTestApi({
       bootstrapToken: OWNER,
@@ -82,6 +86,7 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await api?.close();
     await gh?.close();
     await jira?.close();
+    await testrail?.close();
     await new Promise((r) => server?.close(r));
     if (root) await rm(root, { recursive: true, force: true });
   });
@@ -219,6 +224,12 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('PUT', '/v1/projects/demo/jira', { site: jira.site, projectKey: 'PAY', email: jira.email })).status, 200);
     assert.equal((await call('GET', '/v1/projects/demo/jira')).status, 200);
     assert.equal((await call('DELETE', '/v1/projects/demo/jira')).status, 204);
+
+    assert.equal((await call('GET', '/v1/projects/demo/testrail')).status, 404);
+    assert.equal((await call('PUT', '/v1/projects/demo/testrail', { site: testrail.site, email: testrail.email, projectId: 9 })).status, 409);
+    assert.equal((await call('PUT', '/v1/projects/demo/testrail', { site: testrail.site, email: testrail.email, projectId: 1, cases: { 'ping.flow.yaml': 'C101' } })).status, 200);
+    assert.equal((await call('GET', '/v1/projects/demo/testrail')).status, 200);
+    assert.equal((await call('DELETE', '/v1/projects/demo/testrail')).status, 204);
 
     assert.equal((await call('GET', '/v1/projects/demo/notifications')).status, 404);
     const slackSettings = { channels: [{ name: 'alerts', type: 'slack', webhookSecret: 'jira_api_token' }, { name: 'team', type: 'teams', webhookSecret: 'jira_api_token' }], rules: [{ channel: 'alerts', when: 'failure' }] };

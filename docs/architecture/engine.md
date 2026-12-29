@@ -402,7 +402,7 @@ See [ADR 0012](../adr/0012-datasets-beside-flows.md).
 ## Suites
 
 `runSuite(entries, options)` runs several flows and returns a `SuiteRunResult` with one
-`SuiteFlowResult { file, flowId, flowName, status, durationMs, result }` per flow.
+`SuiteFlowResult { file, flowId, flowName, requirement?, status, durationMs, result }` per flow.
 
 - Entries run one after another, or up to `parallelFlows` at the same time (1 to `MAX_PARALLEL_FLOWS` = 16; ADR
   0036): each free slot takes the next entry in suite order. `flows` stays in suite order whatever order flows end

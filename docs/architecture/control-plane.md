@@ -375,6 +375,26 @@ A project can file its failing tests as Jira issues ([ADR 0033](../adr/0033-jira
 - `GET /v1/runs/:runId` answers `defects`: `test`, `state` (`filing`, `filed` or `failed`), `issueKey`, `url`,
   `commented` (added to an open issue) and `error` (why it is not filed yet).
 
+### TestRail results (built in slice 15.2, [ADR 0053](../adr/0053-testrail-results.md))
+
+A project can send each finished run's results to TestRail ([guide](../guides/testrail.md)).
+
+- `PUT /v1/projects/:projectId/testrail` (Admin) with `{ "site", "email", "projectId", "suiteId"?, "keySecret"?, "cases"? }`
+  links a TestRail project. The API key is read from the secret `keySecret` (default `testrail_api_key`;
+  `409 testrail_key_missing` when it is not set); the account, the project and the suite are checked with TestRail
+  first (`409 testrail_auth`, `testrail_not_found`, `testrail_suite` when a project with several suites has no
+  `suiteId` or the suite is another project's; `502` when TestRail cannot be reached). `cases` maps flow files or
+  flow ids to cases (`"C12"` or `12`; `400` for anything else). The answer (and `GET`) adds `since`, the first link,
+  from which finished runs are sent. `DELETE` unlinks (`404 no_testrail` when not linked). Stored in
+  `projects.testrail` (migration `0019_testrail`). Audit log: `project.testrail.link`, `project.testrail.unlink`.
+- `TestRailReporter` looks at runs that finished `passed`, `failed` or `incomplete` with no `testrail_at` every poll
+  interval. A test is sent when `cases` names its file or flow id, or its flow's `requirement` is `TestRail:C12`
+  (or `C12`); the run summary keeps each flow's `requirement` for this. A run with mapped tests gets one outbox entry,
+  `testrail` `results`, keyed `testrail:<run id>`, with a result per mapped test (status, duration, failing step and
+  cause, data rows passed) and the run's studio link (`CW_STUDIO_URL`). Then the run gets `testrail_at`, sent or not.
+- `GET /v1/runs/:runId` answers `testRail`: `state` (`sending`, `sent` or `failed`), `testRunId`, `url`, `results`
+  and `error`; null when nothing was sent.
+
 ### Notifications (built in slice 14.1, [ADR 0051](../adr/0051-run-notifications.md))
 
 A project can post its finished runs to chat channels ([guide](../guides/notifications.md)).

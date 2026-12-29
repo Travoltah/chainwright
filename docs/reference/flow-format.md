@@ -12,7 +12,7 @@ flow: Agent cash-out, end to end      # required: readable name
 id: payments.cash-out                 # required: lowercase words separated by dots or hyphens
 description: Optional longer text
 tags: [smoke, payments]               # optional: used to pick suites
-requirement: JIRA:PAY-412             # optional: link to the requirement this flow covers
+requirement: JIRA:PAY-412             # optional: link to the requirement this flow covers; TestRail:C12 sends results to case C12
 data: datasets/subscribers.yaml#active_wallet   # optional: run once per row (see Test data below)
 parallelRows: 4                       # optional: let up to 4 rows run at the same time (1-16; default 1)
 context:                              # optional: named values every step can use as ${name}

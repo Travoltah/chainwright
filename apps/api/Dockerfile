@@ -17,6 +17,7 @@ COPY connectors/github/package.json connectors/github/
 COPY connectors/jira/package.json connectors/jira/
 COPY connectors/slack/package.json connectors/slack/
 COPY connectors/teams/package.json connectors/teams/
+COPY connectors/testrail/package.json connectors/testrail/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/
@@ -53,6 +54,7 @@ COPY --from=build /repo/connectors/github/package.json connectors/github/
 COPY --from=build /repo/connectors/jira/package.json connectors/jira/
 COPY --from=build /repo/connectors/slack/package.json connectors/slack/
 COPY --from=build /repo/connectors/teams/package.json connectors/teams/
+COPY --from=build /repo/connectors/testrail/package.json connectors/testrail/
 COPY --from=build /repo/apps/cli/package.json apps/cli/
 COPY --from=build /repo/apps/api/package.json apps/api/
 COPY --from=build /repo/apps/studio/package.json apps/studio/
@@ -80,6 +82,7 @@ COPY --from=build /repo/connectors/github/dist connectors/github/dist
 COPY --from=build /repo/connectors/jira/dist connectors/jira/dist
 COPY --from=build /repo/connectors/slack/dist connectors/slack/dist
 COPY --from=build /repo/connectors/teams/dist connectors/teams/dist
+COPY --from=build /repo/connectors/testrail/dist connectors/testrail/dist
 COPY --from=build /repo/apps/api/dist apps/api/dist
 # Chainwright's process templates, for New test from a template in the studio (ADR 0050).
 COPY templates templates

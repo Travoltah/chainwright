@@ -46,6 +46,8 @@ export interface ProjectsTable {
   jira: ColumnType<JiraLink | null, string | null | undefined, string | null>;
   /** The project's chat channels and notification rules (build plan 14.1, ADR 0051); null when none are set. */
   notifications: ColumnType<NotificationSettings | null, string | null | undefined, string | null>;
+  /** Where finished runs send their results in TestRail (build plan 15.2, ADR 0053); null when TestRail is not linked. */
+  testrail: ColumnType<TestRailLink | null, string | null | undefined, string | null>;
 }
 
 /** When a rule posts: every failed run, a passing run after a failed one, or every finished run. */
@@ -87,6 +89,20 @@ export interface JiraLink {
   tokenSecret: string;
   labels: string[];
   /** When Jira was linked: runs that finished earlier are not filed. ISO time. */
+  since: string;
+}
+
+/** What `projects.testrail` holds. `keySecret` names a secret in the secret store; the API key itself is never here. */
+export interface TestRailLink {
+  site: string;
+  email: string;
+  keySecret: string;
+  projectId: number;
+  /** The suite of the cases, for a project that keeps several suites; otherwise null. */
+  suiteId: number | null;
+  /** Tests mapped to cases by flow id or file, besides each flow's `requirement: TestRail:C12`. */
+  cases: Record<string, number>;
+  /** When TestRail was linked: runs that finished earlier are not sent. ISO time. */
   since: string;
 }
 
@@ -247,6 +263,8 @@ export interface RunsTable {
   triaged_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** When the finished run's notifications were handed to the outbox (build plan 14.1); null until then. */
   notified_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** When the finished run's results were handed to the outbox for TestRail (build plan 15.2); null until then. */
+  testrail_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 export const TRIAGE_CATEGORIES = ['product_bug', 'test_needs_update', 'environment', 'flaky'] as const;

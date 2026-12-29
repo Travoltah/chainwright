@@ -58,3 +58,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0050](0050-templates-in-the-studio.md) | The studio makes tests from templates through the API, and projects keep their own in templates/ | Accepted |
 | [0051](0051-run-notifications.md) | Projects post finished runs to chat channels by rules, through the connector outbox | Accepted |
 | [0052](0052-tests-as-sheets.md) | Tests as sheets: one row per step, a plain-English expected result, and cw's own .xlsx files | Accepted |
+| [0053](0053-testrail-results.md) | Each finished run sends its mapped tests' results to a new TestRail test run, through the outbox | Accepted |

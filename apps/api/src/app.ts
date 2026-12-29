@@ -31,6 +31,7 @@ import { ConnectorOutbox } from './connectors.js';
 import { GitHubWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
 import { DefectReporter, JiraController } from './projects/jira.js';
 import { NotificationsController, RunNotifier } from './projects/notifications.js';
+import { TestRailController, TestRailReporter } from './projects/testrail.js';
 import { RunTriager } from './runs/triage.js';
 import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
@@ -76,6 +77,7 @@ export const CONTROLLERS = [
   GitHubWebhookController,
   JiraController,
   NotificationsController,
+  TestRailController,
   EnvironmentsController,
   DataSetsController,
   HealProposalsController,
@@ -114,6 +116,7 @@ class AppModule {
         PullRequestChecks,
         DefectReporter,
         RunNotifier,
+        TestRailReporter,
         RunTriager,
         ...(temporal !== undefined
           ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]

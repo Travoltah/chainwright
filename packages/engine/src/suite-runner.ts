@@ -36,6 +36,8 @@ export interface SuiteFlowResult {
   file: string;
   flowId: string;
   flowName: string;
+  /** The flow's `requirement`, such as JIRA:PAY-412 or TestRail:C12, when it has one. */
+  requirement?: string;
   status: RunStatus;
   durationMs: number;
   result: RunResult | DatasetRunResult;
@@ -117,6 +119,7 @@ export async function runSuite(entries: SuiteEntry[], options: SuiteRunOptions =
       file: entry.file,
       flowId: entry.flow.id,
       flowName: entry.flow.flow,
+      ...(entry.flow.requirement ? { requirement: entry.flow.requirement } : {}),
       status: result.status,
       durationMs: result.durationMs,
       result,

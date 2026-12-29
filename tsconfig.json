@@ -35,6 +35,9 @@
       "path": "connectors/teams"
     },
     {
+      "path": "connectors/testrail"
+    },
+    {
       "path": "apps/cli"
     },
     {

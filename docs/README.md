@@ -20,6 +20,7 @@
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
 - [Tests from GitHub](guides/github.md): create the Chainwright GitHub App and link projects to repositories
 - [Defects in Jira](guides/jira.md): file failing tests as Jira issues, with a link back to the run
+- [Results in TestRail](guides/testrail.md): send each run's results to a TestRail test run, with a link back to the run
 - [Notifications in Slack and Teams](guides/notifications.md): post failed runs, and the run that fixes them, to a Slack or Teams channel
 - [API guide](guides/api.md): tokens, projects, environments, runs, live events and JUnit over HTTP
 - [MCP server](guides/mcp.md): let Claude Code, Claude Desktop or another AI assistant list, read and check your tests

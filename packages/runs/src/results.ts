@@ -119,6 +119,7 @@ export function summarise(suite: SuiteRunResult): Record<string, unknown> {
       file: f.file,
       flowId: f.flowId,
       flowName: f.flowName,
+      ...(f.requirement ? { requirement: f.requirement } : {}),
       status: f.status,
       durationMs: f.durationMs,
       ...('rows' in f.result
@@ -203,7 +204,7 @@ export async function storedSuite(db: Db, runId: string, name: string, problems:
     const resultOf = (id: string): RunResult => flowResult(flow, steps.filter((s) => s.run_flow_id === id).map(storedStep), startedAt);
     if (!hasRows(first)) {
       const result = resultOf(first.id);
-      flows.push({ file: first.file, flowId: flow.id, flowName: flow.flow, status: result.status, durationMs: result.durationMs, result });
+      flows.push({ file: first.file, flowId: flow.id, flowName: flow.flow, ...(flow.requirement ? { requirement: flow.requirement } : {}), status: result.status, durationMs: result.durationMs, result });
     } else {
       const rows = ran.map((g) => {
         const row = g.row_number ?? 0;
@@ -222,7 +223,7 @@ export async function storedSuite(db: Db, runId: string, name: string, problems:
         durationMs: rows.reduce((t, r) => t + r.result.durationMs, 0),
         rows,
       };
-      flows.push({ file: first.file, flowId: flow.id, flowName: flow.flow, status: dataset.status, durationMs: dataset.durationMs, result: dataset });
+      flows.push({ file: first.file, flowId: flow.id, flowName: flow.flow, ...(flow.requirement ? { requirement: flow.requirement } : {}), status: dataset.status, durationMs: dataset.durationMs, result: dataset });
     }
   }
 

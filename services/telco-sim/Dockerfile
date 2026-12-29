@@ -17,6 +17,7 @@ COPY connectors/github/package.json connectors/github/
 COPY connectors/jira/package.json connectors/jira/
 COPY connectors/slack/package.json connectors/slack/
 COPY connectors/teams/package.json connectors/teams/
+COPY connectors/testrail/package.json connectors/testrail/
 COPY apps/cli/package.json apps/cli/
 COPY apps/api/package.json apps/api/
 COPY apps/studio/package.json apps/studio/

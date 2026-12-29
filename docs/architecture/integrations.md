@@ -2,7 +2,7 @@
 
 > Status: the connector SDK (`packages/connector-sdk`, [ADR 0029](../adr/0029-connector-sdk.md)) is built, and
 > GitHub ([below](#github)): flows from a branch, studio saves as pull requests and pull request checks; and
-> Jira defects ([below](#jira)) and Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)). Today, CI tools integrate through the `cw` CLI and JUnit
+> Jira defects ([below](#jira)), Slack and Teams messages ([Slack](#slack), [Teams](#microsoft-teams)) and TestRail results ([below](#testrail)). Today, CI tools integrate through the `cw` CLI and JUnit
 > reports ([CI guide](../guides/ci-integration.md)).
 
 ## Connector model
@@ -125,6 +125,24 @@ account's email and API token, read by secret name when it delivers.
 
 Tests use `@chainwright/jira/testing`, a stand-in Jira on a local port that keeps issues in memory and can be told to
 fail, so CI needs no Jira site.
+
+## TestRail
+
+`connectors/testrail` (`@chainwright/testrail`, build plan 15.2, [ADR 0053](../adr/0053-testrail-results.md)) signs in to
+TestRail's API v2 with an account's email and API key, read by secret name when it delivers.
+
+- **Results sink.** `sinks.results` sends one Chainwright run: it adds a test run (`add_run`) with only the mapped
+  cases, named *Chainwright: <project> on <environment>, <time> UTC*, whose description links back to the run, then
+  adds a result per case (`add_results_for_cases`): Passed, Failed (with the failing step and cause) or Retest (steps
+  not compiled yet), each with the link and, from a second up, the elapsed time. A marker with the outbox key in the
+  description lets a repeated delivery find its test run (`get_runs`) and skip results already there (`get_tests`).
+  TestRail busy or unreachable is retried; a refusal (unknown case, missing suite, wrong key) is given up and logged.
+  The API queues one entry per finished run of a project linked with `PUT /v1/projects/:projectId/testrail`
+  ([control plane](control-plane.md#testrail-results-built-in-slice-152-adr-0053)).
+- **Health.** `health()` checks the account can sign in (`get_user_by_email`).
+
+Tests use `@chainwright/testrail/testing`, a stand-in TestRail on a local port with projects, suites and cases, which
+keeps test runs and results in memory and can be told to fail or to lose an answer.
 
 ## Slack
 

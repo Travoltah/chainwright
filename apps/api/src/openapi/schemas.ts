@@ -357,6 +357,16 @@ export const RunDefect = z.strictObject({
   error: z.string().nullable().describe('Why it is not filed yet, or why it was given up'),
 });
 
+export const RunTestRail = z
+  .strictObject({
+    state: z.enum(['sending', 'sent', 'failed']),
+    testRunId: z.number().int().nullable(),
+    url: z.string().nullable().describe('The test run in TestRail'),
+    results: z.number().int().describe('How many results were sent'),
+    error: z.string().nullable().describe('Why they are not sent yet, or why they were given up'),
+  })
+  .describe('The TestRail test run a run sent its results to (ADR 0053)');
+
 export const Recording = z
   .strictObject({
     file: z.string().nullable(),
@@ -384,6 +394,7 @@ export const RunDetail = Run.extend({
   steps: z.array(Step),
   recordings: z.array(Recording).describe('Browser videos and traces, one entry per flow run or data row that kept some'),
   defects: z.array(RunDefect).describe('Jira issues filed for failing tests (ADR 0033)'),
+  testRail: RunTestRail.nullable().describe('Null when the project is not linked to TestRail or no test of the run is mapped to a case'),
   triage: z
     .array(Triage)
     .nullable()
@@ -398,6 +409,15 @@ export const Jira = z.strictObject({
   tokenSecret: z.string().describe('The name of the secret with the API token; never the token'),
   labels: z.array(z.string()),
   since: Timestamp.describe('Failed runs that finished from this time on are filed'),
+});
+export const TestRail = z.strictObject({
+  site: z.string(),
+  email: z.string(),
+  keySecret: z.string().describe('The name of the secret with the API key; never the key'),
+  projectId: z.number().int(),
+  suiteId: z.number().int().nullable(),
+  cases: z.record(z.string(), z.number().int()).describe('Flow files or ids and their case ids, besides each flow\'s requirement: TestRail:C12'),
+  since: Timestamp.describe('Runs that finished from this time on are sent'),
 });
 export const Notifications = z.strictObject({
   channels: z.array(

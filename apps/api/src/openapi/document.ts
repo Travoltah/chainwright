@@ -14,6 +14,7 @@ import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.contr
 import { MakeFlowBody } from '../projects/templates.controller.js';
 import { ChecksBody } from '../projects/checks.js';
 import { JiraBody } from '../projects/jira.js';
+import { TestRailBody } from '../projects/testrail.js';
 import { NotificationsBody, TestMessageBody } from '../projects/notifications.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
@@ -226,6 +227,37 @@ export const ROUTES: RouteDoc[] = [
     summary: 'Unlink Jira; issues already filed stay in Jira',
     role: 'admin',
     responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to Jira', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/testrail',
+    tag: 'Projects',
+    summary: 'Read where finished runs send their results in TestRail',
+    role: 'viewer',
+    responses: { 200: ok('The TestRail link', S.TestRail), 404: ok('The project is not linked to TestRail', S.ErrorResponse) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/testrail',
+    tag: 'Projects',
+    summary: 'Link a TestRail project: each finished run sends its results to a new test run',
+    description:
+      'The API key is read from the secret named by `keySecret` (default testrail_api_key) in the secret store; the account, the project and the suite are checked with TestRail before anything is saved (ADR 0053). A test is sent when `cases` maps its flow file or id to a case, or its flow says `requirement: TestRail:C12`. Runs that finish from then on add a test run with those cases and a result for each, linking back to the run.',
+    role: 'admin',
+    body: TestRailBody,
+    responses: {
+      200: ok('Linked', S.TestRail),
+      409: ok('The key secret is missing, TestRail refused the account, the project or suite does not exist, or the project needs a suiteId', S.ErrorResponse),
+      502: ok('TestRail could not be reached', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/testrail',
+    tag: 'Projects',
+    summary: 'Unlink TestRail; test runs already sent stay in TestRail',
+    role: 'admin',
+    responses: { 204: ok('Unlinked'), 404: ok('The project is not linked to TestRail', S.ErrorResponse) },
   },
   {
     method: 'get',
