@@ -20,6 +20,12 @@ write.
   with the intent and turns it into `assert` checks, and keeps it as written, as it does `name` and `intent`.
 - Export writes `expected` when a step has one, and otherwise the step's checks in words (`status is 200`), so a
   sheet says what each step verifies. Import (15.1b) puts the column into `expected`.
+- `cw import` finds columns by heading, in any order, and needs only Test, Step and Channel. Rows group into tests by
+  Test id, or else Test; a row with both empty continues the test above. Missing ids are made from the names. Every
+  imported step is plain English (`name`, `intent`, `expected`) for the Author.
+- The sheet has no columns for a test's description, tags, requirement, data or context. When File names the flow a
+  test came from, with the same id, import keeps those settings from it (data files found from the new folder), so
+  the `${...}` values in exported checks still mean something.
 - `cw export` writes `.xlsx` with a small writer and reader of its own (`apps/cli/src/xlsx.ts`, on `node:zlib`):
   text cells, a bold frozen header, wrapped text and column widths. The reader takes what Excel, LibreOffice and
   Google Sheets save back (shared strings, rich text, numbers).

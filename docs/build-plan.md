@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M15 Test management (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 15.1b
-- **Last completed:** 15.1 Excel export
+- **Next slice:** 15.2
+- **Last completed:** 15.1b Excel import
 
 ### Waiting on you
 
@@ -567,7 +567,7 @@ an agent says what probably went wrong.
   sheet's expected result has a place in the flow; without one, export describes the step's checks.
   *Done when:* the example flows export to an .xlsx with one row per step, and reading the file back gives the same cells.
   *As built (ADR 0052):* `SHEET_COLUMNS` and `flowRows` in flow-schema; the .xlsx writer and reader in `apps/cli/src/xlsx.ts`. Guide: `docs/guides/excel.md`.
-- [ ] **15.1b Excel import.** `cw import` writes flows from such a sheet, with plain-English steps (name, intent,
+- [x] **15.1b Excel import.** `cw import` writes flows from such a sheet, with plain-English steps (name, intent,
   expected) for the Author to compile.
   *Done when:* a round trip of the example flows keeps every step's name and intent.
 - [ ] **15.2 TestRail.** Map flows to test cases (`requirement:` or a mapping) and push run results to a test run.

@@ -1,9 +1,10 @@
 /**
  * The `cw` command. Usage is documented in docs/guides/cli.md. Keep the two in sync.
- * Commands live in validate.ts, list.ts, run.ts, author.ts, new.ts and export.ts; shared helpers in shared.ts and flows.ts.
+ * Commands live in validate.ts, list.ts, run.ts, author.ts, new.ts, export.ts and import.ts; shared helpers in shared.ts and flows.ts.
  */
 import { authorCommand } from './author.js';
 import { exportCommand } from './export.js';
+import { importCommand } from './import.js';
 import { listCommand } from './list.js';
 import { newCommand } from './new.js';
 import { runCommand } from './run.js';
@@ -22,10 +23,16 @@ Usage
   cw author <file> [author options]   Turn plain-English steps into runnable steps with AI (Claude)
   cw new [--template <name>] [new options]  Make a flow from a process template (no name: list them)
   cw export [paths...] --out <file.xlsx>    Write the flows as an Excel sheet, one row per step
+  cw import <file.xlsx> --out <folder>      Make flows with plain-English steps from such a sheet
 
 Export options
   --out <file.xlsx>       Where to write the sheet (required)
   --force                 Replace the file if it exists
+
+Import options
+  --out <folder>          Where to write the flows (required): a file per test, named as File says or <test id>.flow.yaml
+  --sheet <name>          The sheet to read (default: Tests, or else the first)
+  --force                 Replace flow files that exist
 
 New options
   --template <name>       The template, e.g. cash-out; without it, cw new lists the templates
@@ -99,6 +106,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await newCommand(rest, io);
       case 'export':
         return await exportCommand(rest, io);
+      case 'import':
+        return await importCommand(rest, io);
       default:
         io.err(`Unknown command "${command}". Run "cw help" to see the commands.`);
         return EXIT.usage;

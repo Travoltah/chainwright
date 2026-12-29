@@ -14,8 +14,8 @@
 - [Telco Sim](guides/telco-sim.md): the stand-in SMS centre that systems under test send SMS to, over SMPP or HTTP
 - [Process templates](guides/templates.md): make a flow for a common process (such as cash-out) with `cw new`
 - [Test data](guides/test-data.md): run a flow once per row of a CSV, YAML or JSON dataset
-- [Tests in Excel](guides/excel.md): give business testers the tests as a sheet, one row per step, with `cw export`
-- [CLI guide](guides/cli.md): `cw validate`, `cw list`, `cw run`, `cw author`, `cw new` and `cw export`
+- [Tests in Excel](guides/excel.md): give business testers the tests as a sheet, one row per step, with `cw export`, and make tests from a sheet with `cw import`
+- [CLI guide](guides/cli.md): `cw validate`, `cw list`, `cw run`, `cw author`, `cw new`, `cw export` and `cw import`
 - [Suites and tags](guides/suites-and-tags.md): run many flows with one summary, report and exit code
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
 - [Tests from GitHub](guides/github.md): create the Chainwright GitHub App and link projects to repositories

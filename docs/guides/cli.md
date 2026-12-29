@@ -180,6 +180,17 @@ Options: `--out <file.xlsx>` (required), `--force` (replace the file if it exist
 `cw validate`). Files with mistakes are left out and listed. Exit codes: `0` written, `1` a file was left out (the
 others are written), `2` usage error, including a file that exists. Full guide: [Tests in Excel](excel.md).
 
+## `cw import <file.xlsx> --out <folder> [options]`
+
+Makes flows from a sheet: one file per test (named as the File column says, or `<test id>.flow.yaml`), with a
+plain-English step per row (Step is the `name`, What it does the `intent`, Expected result the `expected`) for
+`cw author` to compile. The sheet needs the columns Test, Step and Channel, in any order; rows are grouped by Test
+id or Test, and a row with both empty belongs to the test above it. When File names the flow a test came from, with
+the same id, its description, tags, requirement, data and context are kept. Options: `--out <folder>` (required),
+`--sheet <name>` (default: Tests, or else the first sheet), `--force` (replace flow files that exist). Exit codes:
+`0` written, `1` a row or test had a problem (the others are written), `2` usage error, including flow files that
+exist. Full guide: [Tests in Excel](excel.md#import).
+
 ## Exit codes
 
 | Code | Meaning |

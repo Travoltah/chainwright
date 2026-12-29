@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseFlow } from './parse.js';
-import { channelFromLabel, describeCheck, flowRows } from './sheet.js';
+import { channelFromLabel, describeCheck, flowIdFrom, flowRows, stepIdFrom } from './sheet.js';
 
 describe('flows as sheet rows (15.1)', () => {
   it('put checks in words', () => {
@@ -26,5 +26,17 @@ describe('flows as sheet rows (15.1)', () => {
     ]);
     assert.equal(rows[0]?.file, 'flows/payments/cash-out.flow.yaml');
     assert.deepEqual([channelFromLabel('USSD'), channelFromLabel(' database '), channelFromLabel('api'), channelFromLabel('fax')], ['ussd', 'db', 'api', undefined]);
+  });
+});
+
+describe('ids from names (15.1b)', () => {
+  it('turn names into flow and step ids that pass the id rules', () => {
+    assert.equal(flowIdFrom('Agent cash-out (KE)'), 'agent-cash-out-ke');
+    assert.equal(flowIdFrom('Payments.Cash out'), 'payments.cash-out');
+    assert.equal(flowIdFrom('2FA login'), 'fa-login');
+    assert.equal(flowIdFrom('!!!'), 'imported-test');
+    assert.equal(stepIdFrom('The customer dials *123#'), 'the_customer_dials_123');
+    assert.equal(stepIdFrom('1. Open the page'), 'open_the_page');
+    assert.equal(stepIdFrom('???'), 'step');
   });
 });
