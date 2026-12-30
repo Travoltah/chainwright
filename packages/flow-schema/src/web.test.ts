@@ -76,9 +76,33 @@ describe('parseWebAction', () => {
     });
     assert.equal((parseWebAction({ expect: { screenshot: 'all', fullPage: true } }) as { fullPage: boolean }).fullPage, true);
   });
+
+  it('parses visual checks against a Figma frame (16.3)', () => {
+    const frame = 'https://www.figma.com/design/CardFile1234/Cards?node-id=1-2';
+    const token = '${secrets.figma_token}';
+    assert.deepEqual((parseWebAction({ expect: { screenshot: 'card', figma: { frame, token } } }) as { figma?: unknown }).figma, { frame, token });
+    assert.ok(parseWebAction({ expect: { screenshot: 'card', figma: { frame: '${env.cardFrame}', token } } }), 'a frame from a value is checked when it runs');
+    const fails = (figma: unknown) => () => parseWebAction({ expect: { screenshot: 'card', figma } });
+    assert.throws(fails('https://www.figma.com/design/CardFile1234/Cards?node-id=1-2'), /figma needs \{ frame: <link to a Figma frame>, token: "\$\{secrets\.figma_token\}" \}/);
+    assert.throws(fails({ frame: 'https://www.figma.com/design/CardFile1234/Cards', token }), /links to the whole Figma file\. Link to one frame: in Figma, right-click the frame and choose Copy link to selection/);
+    assert.throws(fails({ frame: 'https://example.com/x', token }), /is not a link to a Figma file/);
+    assert.throws(fails({ frame, token, scale: 2 }), /scale/);
+    assert.throws(fails({ frame }), /"token" names the secret holding a Figma token/);
+  });
 });
 
 describe('web steps in flows', () => {
+  it('requires the Figma token of a visual check to be a secret', () => {
+    const flowWith = (token: string) =>
+      parseFlow(['flow: X', 'id: x', 'steps:', '  - id: look', '    channel: web', '    actions:', '      - goto: /card', `      - expect: { screenshot: card, figma: { frame: "https://www.figma.com/design/CardFile1234/Cards?node-id=1-2", token: "${token}" } }`].join('\n'));
+    assert.ok(flowWith('${secrets.figma_token}').flow);
+    const literal = flowWith('figd_abc123');
+    assert.equal(literal.flow, undefined);
+    const err = literal.issues.find((i) => i.level === 'error');
+    assert.match(err?.message ?? '', /^Action 2: "token" must name a secret, such as "\$\{secrets\.figma_token\}"; never write the Figma token itself in the flow/);
+    assert.equal(err?.path, 'steps[0].actions[1].expect.figma.token');
+  });
+
   it('reports action problems at the right line and warns about typed passwords', () => {
     const { flow, issues } = parseFlow(
       [

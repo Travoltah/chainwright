@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 16.3
-- **Last completed:** 16.2 Tests from Figma prototypes
+- **Next slice:** 17.1
+- **Last completed:** 16.3 Compare with the design
 
 ### Waiting on you
 
@@ -606,7 +606,7 @@ an agent says what probably went wrong.
 - [x] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a
   secret), and use them to ground the Author before the page exists.
   *Done when:* the Author writes a valid web flow from a recorded Figma file in the tests.
-- [ ] **16.3 Compare with the design.** A visual check against a Figma frame instead of a stored baseline.
+- [x] **16.3 Compare with the design.** A visual check against a Figma frame instead of a stored baseline.
   *Done when:* a page that matches its frame passes, and a changed colour fails with a difference image.
 
 ### M17 Web recorder

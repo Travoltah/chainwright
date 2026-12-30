@@ -20,7 +20,8 @@ import {
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
-import { compareImages, decodePng, encodePng, percent, PngError } from '../visual.js';
+import { compareImages, decodePng, encodePng, percent, PngError, type Image } from '../visual.js';
+import { fetchFigmaFrame } from '../figma.js';
 import { meaningPool, rankElements, targetKey, targetsFor, type HealMode, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
 import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepBaselines, StepOutput, VisualFailure } from './types.js';
@@ -57,6 +58,8 @@ export const WebConfigSchema = z.strictObject({
    * wins over it.
    */
   heal: z.enum(['off', 'suggest', 'use']).default('suggest'),
+  /** The Figma API root for visual checks against a frame (ADR 0059); for proxies and tests. */
+  figmaApiUrl: z.string().url('Use the API root, such as https://api.figma.com').optional(),
 });
 
 /** Where the web adapter's run memory keeps healed targets (`heal: use`), by the old target written as JSON. */
@@ -90,6 +93,31 @@ export async function chromiumInstalled(): Promise<boolean> {
     return await headlessCheck;
   } catch {
     return false;
+  }
+}
+
+/** A picture for a step's evidence. */
+const picture = (label: string, png: Buffer): Evidence => ({ kind: 'screenshot', label, content: png.toString('base64'), contentType: 'image/png' });
+
+/**
+ * Screenshots until one matches the expected picture, the page stops changing, or the time is up. Without an
+ * expected picture it waits for the page to settle and returns the last screenshot.
+ */
+async function compareUntil(
+  shoot: () => Promise<Buffer>,
+  expected: Image | undefined,
+  tolerance: number,
+  timeoutMs: number,
+): Promise<{ shot: Buffer; result?: ReturnType<typeof compareImages> }> {
+  const deadline = Date.now() + timeoutMs;
+  let previous: Buffer | undefined;
+  for (;;) {
+    const shot = await shoot();
+    const result = expected ? compareImages(expected, decodePng(shot), tolerance) : undefined;
+    // A page that no longer changes will not come to match: stop waiting.
+    if (result?.pass || (previous && previous.equals(shot)) || Date.now() >= deadline) return { shot, ...(result ? { result } : {}) };
+    previous = shot;
+    await new Promise((r) => setTimeout(r, 150));
   }
 }
 
@@ -379,6 +407,7 @@ export class WebAdapter implements ChannelAdapter {
    */
   private async expectScreenshot(page: Page, a: Extract<WebAction, { type: 'expectScreenshot' }>, evidence: Evidence[], timeoutMs: number, baselines?: StepBaselines): Promise<string> {
     if (!SCREENSHOT_NAME.test(a.name)) throw new Error(`The screenshot name "${a.name}" may use only letters, digits, "-" and "_"`);
+    if (a.figma) return this.expectFigmaFrame(page, a, a.figma, evidence, timeoutMs);
     if (!baselines) {
       throw new Error(`This run keeps no baseline screenshots, so "${a.name}" cannot be compared. Visual checks run with cw run, which keeps baselines next to the flow file`);
     }
@@ -392,7 +421,7 @@ export class WebAdapter implements ChannelAdapter {
       maskColor: MASK_COLOUR,
       timeout: timeoutMs,
     };
-    const shoot = async (): Promise<Buffer> => (a.target ? locate(page, a.target).screenshot(options) : page.screenshot({ ...options, fullPage: a.fullPage }));
+    const shoot = this.shooter(page, a, timeoutMs);
     const stored = await baselines.get(a.name, variant);
     let baseline: ReturnType<typeof decodePng> | undefined;
     try {
@@ -400,22 +429,7 @@ export class WebAdapter implements ChannelAdapter {
     } catch (e) {
       if (!(e instanceof PngError) || !baselines.put) throw new Error(`The baseline for screenshot "${a.name}" could not be read: ${e instanceof Error ? e.message : String(e)}`);
     }
-    const deadline = Date.now() + timeoutMs;
-    let previous: Buffer | undefined;
-    let shot: Buffer;
-    let result: ReturnType<typeof compareImages> | undefined;
-    for (;;) {
-      shot = await shoot();
-      if (baseline) {
-        result = compareImages(baseline, decodePng(shot), a.tolerance);
-        if (result.pass) break;
-      }
-      // A page that no longer changes will not come to match: stop waiting.
-      if ((previous && previous.equals(shot)) || Date.now() >= deadline) break;
-      previous = shot;
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    const picture = (label: string, png: Buffer): Evidence => ({ kind: 'screenshot', label, content: png.toString('base64'), contentType: 'image/png' });
+    const { shot, result } = await compareUntil(shoot, baseline, a.tolerance, timeoutMs);
     if (result?.pass) {
       return result.differentPixels > 0 ? `matches its baseline: ${percent(result.ratio)} of pixels differ, ${percent(a.tolerance)} allowed` : 'matches its baseline';
     }
@@ -439,6 +453,61 @@ export class WebAdapter implements ChannelAdapter {
     const visual: VisualFailure = { name: a.name, variant, outcome: 'changed', ratio: result.ratio };
     if (result.sizes) throw new CheckFailed(`Screenshot "${a.name}" is ${result.sizes.actual} pixels, but its baseline is ${result.sizes.expected}. ${fix}`, visual);
     throw new CheckFailed(`Screenshot "${a.name}" differs from its baseline: ${percent(result.ratio)} of pixels changed (${result.differentPixels}), ${percent(a.tolerance)} allowed. ${fix}`, visual);
+  }
+
+  /** Takes the check's screenshot: the target, or the page, with masked areas painted over and animations stopped. */
+  private shooter(page: Page, a: Extract<WebAction, { type: 'expectScreenshot' }>, timeoutMs: number): () => Promise<Buffer> {
+    const options = {
+      type: 'png' as const,
+      animations: 'disabled' as const,
+      caret: 'hide' as const,
+      scale: 'css' as const,
+      mask: a.mask.map((t) => locate(page, t)),
+      maskColor: MASK_COLOUR,
+      timeout: timeoutMs,
+    };
+    return async () => (a.target ? locate(page, a.target).screenshot(options) : page.screenshot({ ...options, fullPage: a.fullPage }));
+  }
+
+  /**
+   * A visual check against a Figma frame (build plan 16.3, ADR 0059): the frame, rendered by Figma at 1x, is the
+   * baseline. Nothing is stored and no review opens: when the page differs, the page or the design has to change.
+   */
+  private async expectFigmaFrame(
+    page: Page,
+    a: Extract<WebAction, { type: 'expectScreenshot' }>,
+    figma: { frame: string; token: string },
+    evidence: Evidence[],
+    timeoutMs: number,
+  ): Promise<string> {
+    const frame = await fetchFigmaFrame({
+      frame: figma.frame,
+      token: figma.token,
+      ...(this.config.figmaApiUrl ? { apiUrl: this.config.figmaApiUrl } : {}),
+      signal: AbortSignal.timeout(Math.max(timeoutMs, 15_000)),
+    });
+    let design: ReturnType<typeof decodePng>;
+    try {
+      design = decodePng(frame.png);
+    } catch (e) {
+      throw new Error(`The picture Figma rendered for frame ${frame.nodeId} could not be read: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const { shot, result } = await compareUntil(this.shooter(page, a, timeoutMs), design, a.tolerance, timeoutMs);
+    const where = `Figma frame ${frame.nodeId}`;
+    if (result?.pass) {
+      return result.differentPixels > 0 ? `matches ${where}: ${percent(result.ratio)} of pixels differ, ${percent(a.tolerance)} allowed` : `matches ${where}`;
+    }
+    evidence.push(picture(`Screenshot: ${a.name}`, shot));
+    evidence.push(picture(`Design: ${a.name} (${where})`, frame.png));
+    if (result?.diff) evidence.push(picture(`Difference: ${a.name}`, encodePng(result.diff)));
+    if (result?.sizes) {
+      throw new CheckFailed(
+        `Screenshot "${a.name}" is ${result.sizes.actual} pixels, but ${where} is ${result.sizes.expected}. Check a target the size of the frame, or set web.viewport to the frame's size`,
+      );
+    }
+    throw new CheckFailed(
+      `Screenshot "${a.name}" differs from ${where}: ${percent(result?.ratio ?? 1)} of pixels changed (${result?.differentPixels ?? 0}), ${percent(a.tolerance)} allowed. Look at the difference image (changes in red), then fix the page or update the design; text drawn by the browser and by Figma rarely match exactly, so a small tolerance or a mask over text helps`,
+    );
   }
 
   /**

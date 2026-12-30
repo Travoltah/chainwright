@@ -49,6 +49,7 @@ web:
   video: off                 # off (default), on-failure or on: a video of each run's browser
   trace: off                 # off (default), on-failure or on: a Playwright trace of each run's browser
   heal: suggest              # suggest (default), use or off: what a run does when an element is missing (runs through the API)
+  figmaApiUrl: https://api.figma.com   # optional: another Figma API root for checks against a design (proxies, tests)
 ```
 
 Every setting is optional. Unknown settings are rejected, so typos are caught.
@@ -168,6 +169,38 @@ curl -s -X POST $API/v1/projects/payments/screenshot-reviews/<id>/approve -H "$A
 
 Approving needs the Author role and is in the audit log (`screenshot.approve`); `.../dismiss` closes a review and
 keeps the baseline. Baseline files committed next to the flow are for `cw run`; the server does not read them.
+
+### Comparing with the design in Figma
+
+Give the check a Figma frame and it compares the page with the **design** instead of a saved baseline
+([ADR 0059](../adr/0059-figma-visual-checks.md)):
+
+```yaml
+      - expect:
+          screenshot: summary-card
+          target: { testId: summary-card }
+          figma:
+            frame: https://www.figma.com/design/AbCd1234/Checkout?node-id=12-34
+            token: ${secrets.figma_token}
+          tolerance: 0.02
+```
+
+| Field | Meaning |
+|---|---|
+| `figma.frame` | The link to one frame: in Figma, right-click the frame and choose **Copy link to selection**. It can use `${...}`, such as `${env.summaryFrame}` |
+| `figma.token` | The secret holding a Figma personal access token with **File content: read** access, always as `${secrets.name}`; validation rejects a token written in the flow |
+
+Each run asks Figma to render the frame at 1x and compares the screenshot with it, the same way as with a baseline:
+a page that matches passes, and one that differs fails with the screenshot, the design (`Design: summary-card
+(Figma frame 12:34)`) and a difference image. Nothing is saved, `--update-screenshots` leaves these checks alone,
+and runs through the API open no screenshot review: when the page and the design disagree, one of them changes.
+
+- **Sizes must match.** The frame's size in Figma is the picture's size. Check a `target` the size of the frame, or
+  set `web.viewport` to the frame's size for a whole screen. A different size fails and says both sizes.
+- **Text rarely matches exactly**, because the browser and Figma draw fonts differently. Use a `tolerance` of a few
+  per cent, or `mask` text that changes, and compare colours, spacing and layout.
+- The token is read like other secrets (`CW_SECRET_FIGMA_TOKEN` for `cw run`, the project's secrets for runs through
+  the API) and goes only to Figma. `web.figmaApiUrl` points at another Figma API root, for a proxy or tests.
 
 ## 5. Use the result
 

@@ -16,7 +16,7 @@ import { chromium } from 'playwright-core';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { fileBaselines } from '../baselines.js';
 import { runFlow } from '../runner.js';
-import { decodePng } from '../visual.js';
+import { decodePng, encodePng } from '../visual.js';
 import { createDefaultAdapters, type AdapterRegistry } from './registry.js';
 import { parseWebConfig } from './web.js';
 
@@ -34,6 +34,10 @@ describe('Visual checks (browser)', { skip: browserInstalled ? false : 'Chromium
   let root = '';
   /** The colour of the pay button; tests change it. */
   let colour = '#1a7f37';
+  /** The card a Figma frame designs: 200 by 100 pixels of one colour (16.3). */
+  let card = '#00aa77';
+  const figmaRequests: { path: string; token: string | undefined }[] = [];
+  const FRAME = 'https://www.figma.com/design/CardFile1234/Cards?node-id=1-2';
   let clock = 0;
 
   const page = () => `<!doctype html><title>Checkout</title>
@@ -59,11 +63,30 @@ steps:
 
   before(async () => {
     server = createServer((req, res) => {
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      // A stand-in for Figma's images API: it renders frame 1:2 of file CardFile1234 as the designed card.
+      if (req.url?.startsWith('/v1/images/')) {
+        figmaRequests.push({ path: req.url, token: req.headers['x-figma-token'] as string | undefined });
+        if (req.headers['x-figma-token'] !== 'figd_test') return void res.writeHead(403).end('{"status":403,"err":"Invalid token"}');
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return void res.end(JSON.stringify({ err: null, images: { '1:2': `${base}/render/card.png` } }));
+      }
+      if (req.url === '/render/card.png') {
+        const data = new Uint8Array(200 * 100 * 4);
+        for (let i = 0; i < data.length; i += 4) data.set([0x00, 0xaa, 0x77, 255], i);
+        res.writeHead(200, { 'content-type': 'image/png' });
+        return void res.end(encodePng({ width: 200, height: 100, data }));
+      }
+      if (req.url === '/card') {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return void res.end(`<!doctype html><title>Card</title><body style="margin:0"><div id="card" style="width:200px;height:100px;background:${card}"></div>`);
+      }
       res.writeHead(req.url === '/checkout' ? 200 : 404, { 'content-type': 'text/html' });
       res.end(req.url === '/checkout' ? page() : 'Not found');
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    adapters = createDefaultAdapters({ web: parseWebConfig({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, actionTimeout: '2s', screenshots: 'off' }) });
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    adapters = createDefaultAdapters({ web: parseWebConfig({ baseUrl: base, actionTimeout: '2s', screenshots: 'off', figmaApiUrl: base }) });
     root = await mkdtemp(join(tmpdir(), 'cw-visual-'));
   });
 
@@ -127,5 +150,58 @@ steps:
     const none = await runFlow(flow('expect: { screenshot: checkout }'), { adapters });
     assert.equal(none.steps[0]?.status, 'error', 'a run that cannot compare is not a failed check');
     assert.match(none.steps[0]?.message ?? '', /This run keeps no baseline screenshots, so "checkout" cannot be compared/);
+  });
+
+  describe('against a Figma frame (build plan 16.3)', () => {
+    const cardFlow = (check: string): Flow => {
+      const { flow: f, issues } = parseFlow(`flow: Card looks like its design
+id: test.visual.card
+steps:
+  - id: look
+    channel: web
+    actions:
+      - goto: /card
+      - ${check}
+`);
+      assert.ok(f, JSON.stringify(issues));
+      return f;
+    };
+    const CHECK = `expect: { screenshot: card, target: { css: "#card" }, figma: { frame: "${FRAME}", token: "\${secrets.figma_token}" } }`;
+    const runCard = (check = CHECK, token = 'figd_test') => runFlow(cardFlow(check), { adapters, secrets: { figma_token: token } });
+
+    it('passes a page that matches its frame, with no stored baseline (the 16.3 done-when, part 1)', async () => {
+      figmaRequests.length = 0;
+      const same = await runCard();
+      assert.equal(same.status, 'passed', same.steps[0]?.message);
+      assert.match(same.steps[0]?.evidence.find((e) => e.kind === 'transcript')?.content ?? '', /matches Figma frame 1:2/);
+      assert.deepEqual(figmaRequests, [{ path: '/v1/images/CardFile1234?ids=1%3A2&format=png&scale=1', token: 'figd_test' }], 'the frame is rendered at 1x with the token from the secret');
+    });
+
+    it('fails a changed colour with the design, the screenshot and a difference image (the 16.3 done-when, part 2)', async () => {
+      card = '#cf222e';
+      try {
+        const changed = await runCard();
+        assert.equal(changed.status, 'failed');
+        const step = changed.steps[0];
+        assert.match(step?.message ?? '', /Screenshot "card" differs from Figma frame 1:2: 100% of pixels changed \(20000\), 0% allowed\. Look at the difference image \(changes in red\), then fix the page or update the design/);
+        const shots = step?.evidence.filter((e) => e.kind === 'screenshot') ?? [];
+        assert.deepEqual(shots.map((e) => e.label), ['Screenshot: card', 'Design: card (Figma frame 1:2)', 'Difference: card']);
+        const diff = decodePng(Buffer.from(shots[2]?.content ?? '', 'base64'));
+        assert.deepEqual([...diff.data.slice(0, 4)], [255, 0, 0, 255], 'changed pixels are red');
+        assert.equal(step?.visual, undefined, 'a design check opens no screenshot review');
+        assert.doesNotMatch(JSON.stringify(changed), /figd_test/, 'the token is not in the results');
+      } finally {
+        card = '#00aa77';
+      }
+    });
+
+    it('explains a size that differs from the frame, and a token Figma refuses', async () => {
+      const whole = await runCard(`expect: { screenshot: card, figma: { frame: "${FRAME}", token: "\${secrets.figma_token}" } }`);
+      assert.equal(whole.status, 'failed');
+      assert.match(whole.steps[0]?.message ?? '', /Screenshot "card" is \d+×\d+ pixels, but Figma frame 1:2 is 200×100\. Check a target the size of the frame, or set web\.viewport/);
+      const refused = await runCard(CHECK, 'wrong');
+      assert.equal(refused.steps[0]?.status, 'error');
+      assert.match(refused.steps[0]?.message ?? '', /Figma refused the token \(HTTP 403\)\. Use a personal access token/);
+    });
   });
 });

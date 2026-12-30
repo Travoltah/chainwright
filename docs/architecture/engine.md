@@ -122,7 +122,11 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   `StepResult.visual` (`VisualFailure`: name, browser, `missing` or `changed`, and the share of pixels that differ),
   and a store can say how to approve (`howToApprove`, `howToUpdate`), which the message uses. The control plane's store
   is `StoredBaselines` (`packages/runs`, the project's approved baselines, ADR 0057), and `saveScreenshotReview`
-  opens a review from a step's `visual` and pictures.
+  opens a review from a step's `visual` and pictures. With `figma: { frame, token }` (slice 16.3, ADR 0059) the
+  expected picture is the frame instead: `fetchFigmaFrame` (`packages/engine/src/figma.ts`) asks Figma's images API
+  for a 1x PNG (`web.figmaApiUrl`, default `https://api.figma.com`) and downloads it; the same comparison runs,
+  `ctx.baselines` is not needed or written, and a failure has the screenshot, the design and the difference but no
+  `visual`, so no review opens.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.

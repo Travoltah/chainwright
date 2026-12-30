@@ -3,6 +3,7 @@
  * The file comes from Figma's REST API with a personal access token; its screens (top-level frames), their texts,
  * components and prototype links become a short outline the model reads like a page snapshot.
  */
+import { figmaLink } from '@chainwright/flow-schema';
 
 export const FIGMA_API_URL = 'https://api.figma.com';
 /** The outline sent to the model stops here, with a note, so a large file cannot crowd out the rest. */
@@ -54,25 +55,11 @@ export class FigmaError extends Error {
   }
 }
 
-/**
- * The file key and, if the link has one, the chosen frame, from a Figma link (design, file or proto) or a bare key.
- * Links write node ids with a dash (`node-id=12-34`); the API uses a colon (`12:34`).
- */
+/** The file key and, if the link has one, the chosen frame (see `figmaLink` in the flow schema). */
 export function parseFigmaLink(link: string): { fileKey: string; nodeId?: string } {
-  const text = link.trim();
-  if (/^[A-Za-z0-9]{10,}$/.test(text)) return { fileKey: text };
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    throw new FigmaError(`"${link}" is not a Figma link. Copy the link from Figma (Share, Copy link), for example https://www.figma.com/design/<key>/<name>.`);
-  }
-  const m = /^\/(?:design|file|proto|board)\/([A-Za-z0-9]+)/.exec(url.pathname);
-  if (!/(^|\.)figma\.com$/.test(url.hostname) || !m?.[1]) {
-    throw new FigmaError(`"${link}" is not a link to a Figma file. It should look like https://www.figma.com/design/<key>/<name>.`);
-  }
-  const node = url.searchParams.get('node-id') ?? url.searchParams.get('starting-point-node-id');
-  return { fileKey: m[1], ...(node ? { nodeId: node.replace('-', ':') } : {}) };
+  const parsed = figmaLink(link);
+  if (typeof parsed === 'string') throw new FigmaError(parsed);
+  return parsed;
 }
 
 /** Fetches a file through the Figma REST API and outlines its prototype for the Author. */

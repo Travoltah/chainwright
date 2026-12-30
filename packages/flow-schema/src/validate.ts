@@ -9,7 +9,7 @@
 import { collectGenerators, collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
 import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, isDataQuery, type Flow, type Phase, type Step } from './schema.js';
 import { findNamedParams, isReadStatement } from './sql.js';
-import { parseWebAction, WebActionError } from './web.js';
+import { FIGMA_TOKEN_REFERENCE, parseWebAction, WebActionError } from './web.js';
 import { describeMissingDataKey, findMissingDataKeys, referencedDataKeys } from './dataset.js';
 import { findDataSecretProblems } from './secret-names.js';
 
@@ -113,6 +113,16 @@ export function validateFlow(flow: Flow): Issue[] {
         (step.actions ?? []).forEach((action, j) => {
           try {
             const parsed = parseWebAction(action);
+            // A Figma token is a secret: the flow names it and never holds it (ADR 0059).
+            if (parsed.type === 'expectScreenshot' && parsed.figma && !FIGMA_TOKEN_REFERENCE.test(parsed.figma.token.trim())) {
+              issues.push(
+                issue(
+                  'error',
+                  [...at, 'actions', j, 'expect', 'figma', 'token'],
+                  `Action ${j + 1}: "token" must name a secret, such as "\${secrets.figma_token}"; never write the Figma token itself in the flow`,
+                ),
+              );
+            }
             // A literal value typed into a password or PIN field is a secret in plain text.
             if (parsed.type === 'fill' && !parsed.value.includes('${') && typeof parsed.target === 'object') {
               const described = [parsed.target.label, parsed.target.placeholder, parsed.target.name, parsed.target.testId].join(' ');

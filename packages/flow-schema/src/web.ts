@@ -10,12 +10,14 @@
  *   - waitFor: { text: Welcome }         - waitFor: { target: ..., state: hidden }
  *   - expect: { target: ..., text | contains | visible | value | count }
  *   - expect: { screenshot: checkout, target?, mask?: [...], tolerance?: 0.01, fullPage? }   a visual check
+ *   - expect: { screenshot: checkout, figma: { frame: <link>, token: "${secrets.figma_token}" } }   against a design
  *   - read: { name: status, target: ..., attribute: href }
  *   - screenshot: after login
  *
  * Targets find elements the way a person describes them (role and name, label, text, test id),
  * with CSS as a fallback, or a Playwright selector string. Documented in docs/guides/web.md.
  */
+import { figmaFrameLink } from './figma.js';
 
 export interface TargetObject {
   role?: string;
@@ -61,6 +63,8 @@ export type WebAction =
       /** The share of pixels that may differ, from 0 to 1. */
       tolerance: number;
       fullPage: boolean;
+      /** Compare with this Figma frame instead of a stored baseline (build plan 16.3, ADR 0059). */
+      figma?: { frame: string; token: string };
     }
   | { type: 'read'; name: string; target: Target; attribute?: string }
   | { type: 'screenshot'; label: string };
@@ -79,6 +83,8 @@ const ARIA_ROLES = new Set([
 ]);
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Screenshot names, used in baseline file names: letters, digits, "-" and "_". */
+/** How a flow names the Figma token of a visual check: only as a secret (ADR 0059). */
+export const FIGMA_TOKEN_REFERENCE = /^\$\{\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*\}$/;
 export const SCREENSHOT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 
 export class WebActionError extends Error {
@@ -245,9 +251,9 @@ export function parseWebAction(raw: unknown): WebAction {
   }
 }
 
-/** `expect: { screenshot: name, target?, mask?, tolerance?, fullPage? }`: a visual check. */
+/** `expect: { screenshot: name, target?, mask?, tolerance?, fullPage?, figma? }`: a visual check. */
 function parseScreenshotCheck(v: Record<string, unknown>, at: (string | number)[]): WebAction {
-  requireKeys(v, ['screenshot', 'target', 'mask', 'tolerance', 'fullPage'], at);
+  requireKeys(v, ['screenshot', 'target', 'mask', 'tolerance', 'fullPage', 'figma'], at);
   const name = v['screenshot'];
   // A name with ${...} is checked once it is filled in, when the step runs.
   if (typeof name !== 'string' || (!name.includes('${') && !SCREENSHOT_NAME.test(name))) {
@@ -271,7 +277,29 @@ function parseScreenshotCheck(v: Record<string, unknown>, at: (string | number)[
     if (out.target) throw new WebActionError('"fullPage" is for the whole page; leave it out with a target', [...at, 'fullPage']);
     out.fullPage = v['fullPage'];
   }
+  if (v['figma'] !== undefined) out.figma = parseFigmaCheck(v['figma'], [...at, 'figma']);
   return out;
+}
+
+/** `figma: { frame: <link to a frame>, token: "${secrets.figma_token}" }`. The token is never written in the flow. */
+function parseFigmaCheck(raw: unknown, at: (string | number)[]): { frame: string; token: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new WebActionError('figma needs { frame: <link to a Figma frame>, token: "${secrets.figma_token}" }', at);
+  }
+  const v = raw as Record<string, unknown>;
+  requireKeys(v, ['frame', 'token'], at);
+  const frame = v['frame'];
+  if (typeof frame !== 'string' || !frame.trim()) throw new WebActionError('"frame" is the link to a Figma frame (right-click it in Figma, Copy link to selection)', [...at, 'frame']);
+  if (!frame.includes('${')) {
+    const link = figmaFrameLink(frame);
+    if (typeof link === 'string') throw new WebActionError(link, [...at, 'frame']);
+  }
+  const token = v['token'];
+  // Validation also requires a secret reference here (FIGMA_TOKEN_REFERENCE); at run time it holds the value.
+  if (typeof token !== 'string' || !token.trim()) {
+    throw new WebActionError('"token" names the secret holding a Figma token, such as "${secrets.figma_token}"', [...at, 'token']);
+  }
+  return { frame, token };
 }
 
 /** Readable form of a target for logs and messages: button "Log in", label "Username", css .row. */
