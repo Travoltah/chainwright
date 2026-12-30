@@ -680,6 +680,84 @@ describe('cw', () => {
       assert.match(again.lines.join('\n'), /Nothing to compile/);
     });
 
+    it('--figma writes a valid web flow from a Figma prototype before the page exists (build plan 16.2)', async () => {
+      // A stand-in for Figma's REST API that answers with a recorded file.
+      const recorded = await readFile(fileURLToPath(new URL('../../../packages/author/fixtures/agent-portal.figma.json', import.meta.url)), 'utf8');
+      const tokens: (string | undefined)[] = [];
+      const figma = createServer((req, res) => {
+        tokens.push(req.headers['x-figma-token'] as string | undefined);
+        if (req.url !== '/v1/files/AbCdEf1234567890') return void res.writeHead(404).end('{"status":404,"err":"Not found"}');
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(recorded);
+      });
+      await new Promise<void>((r) => figma.listen(0, '127.0.0.1', r));
+      try {
+        const env = { CW_SECRET_FIGMA_TOKEN: 'figd_test', CW_FIGMA_API_URL: `http://127.0.0.1:${(figma.address() as AddressInfo).port}` };
+        const flow = [
+          'flow: Agent cash-out from the design',
+          'id: cli.figma',
+          'steps:',
+          '  - id: sign_in',
+          '    channel: web',
+          '    intent: Sign in to the agent portal as agent 40211',
+          '  - id: cash_out',
+          '    channel: web',
+          '    intent: Cash out 50 and confirm it',
+          '',
+        ].join('\n');
+        await writeFile(join(dir, 'figma.flow.yaml'), flow);
+        const link = 'https://www.figma.com/design/AbCdEf1234567890/Agent-portal?node-id=1-2';
+        const answers = [
+          {
+            stepYaml: [
+              'actions:',
+              '  - goto: /sign-in',
+              '  - fill: { target: { label: Agent ID }, value: "40211" }',
+              '  - click: { role: button, name: Log in }',
+              '  - expect: { target: { text: Signed in }, visible: true }',
+            ].join('\n'),
+            confidence: 0.75,
+          },
+          {
+            stepYaml: [
+              'actions:',
+              '  - click: { role: button, name: Cash out }',
+              '  - fill: { target: { label: Amount }, value: "50" }',
+              '  - click: { role: button, name: Confirm }',
+              '  - click: { role: button, name: "Yes, cash out" }',
+            ].join('\n'),
+            confidence: 0.75,
+          },
+        ];
+        const author = scripted(answers);
+        const io = { ...fakeIo(dir, env), makeCompiler: author.factory };
+        assert.equal(await main(['author', 'figma.flow.yaml', '--figma', link, '--write'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+        assert.deepEqual(tokens, ['figd_test'], 'one request, with the token from the secret');
+        assert.match(io.lines.join('\n'), /Reading the Figma design to ground web steps in it…/);
+        // Each web step saw the design, starting from the linked frame.
+        for (const asked of author.asked) {
+          assert.match(asked, /<design source="figma:AbCdEf1234567890\?node-id=1:2" name="Agent portal">/);
+          assert.match(asked, /- "Log in" \(component "Button\/Primary"\): on click goes to screen "Home"/);
+        }
+        const saved = await readFile(join(dir, 'figma.flow.yaml'), 'utf8');
+        assert.match(saved, /name: Log in/);
+        assert.match(saved, /name: "?Yes, cash out"?\n/);
+        const check = fakeIo(dir);
+        assert.equal(await main(['validate', 'figma.flow.yaml'], check), EXIT.ok, [...check.lines, ...check.errors].join('\n'));
+
+        // Without a token, or with a wrong link, it says what to do.
+        const noToken = { ...fakeIo(dir), makeCompiler: scripted([]).factory };
+        await writeFile(join(dir, 'figma.flow.yaml'), flow);
+        assert.equal(await main(['author', 'figma.flow.yaml', '--figma', link], noToken), EXIT.usage);
+        assert.match(noToken.errors.join('\n'), /--figma needs a Figma personal access token in CW_SECRET_FIGMA_TOKEN/);
+        const wrong = { ...fakeIo(dir, env), makeCompiler: scripted([]).factory };
+        assert.equal(await main(['author', 'figma.flow.yaml', '--figma', 'https://www.figma.com/design/ZZZZZZZZZZZZ/x'], wrong), EXIT.usage);
+        assert.match(wrong.errors.join('\n'), /Figma has no file ZZZZZZZZZZZZ, or the token's account cannot open it/);
+      } finally {
+        figma.close();
+      }
+    });
+
     it('--explore runs the earlier steps and grounds the next web step in the page they reach', { skip: browserInstalled ? false : 'Chromium is not installed' }, async () => {
       const site = createServer((req, res) => {
         res.writeHead(200, { 'content-type': 'text/html' });

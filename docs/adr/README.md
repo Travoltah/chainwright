@@ -63,3 +63,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0055](0055-xray-results.md) | Each finished run imports its mapped tests' results into Xray as a new test execution | Accepted |
 | [0056](0056-visual-checks.md) | Visual checks compare a screenshot with a baseline kept next to the flow | Accepted |
 | [0057](0057-screenshot-reviews.md) | Server runs compare screenshots with approved baselines, and failed checks open reviews | Accepted |
+| [0058](0058-figma-grounding.md) | The Author reads Figma prototypes as an outline of screens | Accepted |

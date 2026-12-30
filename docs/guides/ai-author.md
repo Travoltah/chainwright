@@ -64,12 +64,40 @@ below 0.6. Give it the real thing whenever you can:
 |---|---|---|
 | `--page /login` (or a full URL) | Web and mobile steps | Opens the page (with the `web:` settings from `--env-file`) and gives the Author its accessibility tree: the roles and names a person sees, such as `button "Log in"` and `textbox "Username"` |
 | `--explore` | Web steps after the first page | Runs the flow's earlier steps for real, in one browser, and gives each web step the page it starts on (see below) |
+| `--figma <link>` | Web steps for pages not built yet | Reads the Figma prototype and gives the Author an outline of its screens: their texts, components such as `Text field`, and what each linked button does (see below) |
 | `--spec openapi.yaml` | API steps | Gives the Author your API definition (up to 400,000 characters; pass a smaller file with just the endpoints the flow uses if yours is bigger) |
 | `--explore` with a `ussd:` section | USSD steps | Dials the USSD code once (the step's `session`, or `ussd.serviceCode`) and gives the Author the first screen, so it chooses the right menu numbers. Nothing is replied; the session is left open, as when a person dials and hangs up |
 | `--env-file env/qa.yaml` | All steps | Tells the Author which `env.` names exist, and the `data.` columns your environment provides |
 
 The Author also knows your flow's context values, the dataset's columns, what each earlier step saves, and the
 environment's USSD service code and phone number, so USSD steps leave them out when the environment has them.
+
+### Writing tests from a Figma design
+
+When the page is still a design, point the Author at it. Copy the link from Figma (**Share**, **Copy link**, or the
+link to one frame to start there) and give it a personal access token with **File content: read** access, made in
+Figma under **Settings**, **Security**. The token is a secret: put it in `CW_SECRET_FIGMA_TOKEN`, never on the
+command line.
+
+```bash
+export CW_SECRET_FIGMA_TOKEN=...            # from your secret manager
+cw author flows/payments/cash-out.flow.yaml --figma "https://www.figma.com/design/AbCd1234/Agent-portal?node-id=1-2"
+```
+
+The Author sees each screen in the order the prototype's links reach it, for example:
+
+```text
+Screen "Sign in" (start)
+  - text "Agent sign-in"
+  - component "Text field" named "Agent ID"
+    - text "Agent ID"
+  - "Log in" (component "Button/Primary"): on click goes to screen "Home"
+```
+
+It uses the texts as the names people see (`{ role: button, name: Log in }`, `{ label: Agent ID }`) and keeps its
+confidence below 0.8, because the built page may name things differently. Run the test against the page once it
+exists, or author again with `--explore`; with both `--figma` and `--page`, the real page wins. Hidden layers,
+shapes and styles are not sent. See [ADR 0058](../adr/0058-figma-grounding.md).
 
 ### Exploring a flow that visits several pages
 
@@ -145,6 +173,7 @@ answer is added to the sentence and the Author tries again. Nothing is saved unt
 | `--page <url or /path>` | Ground web steps in the real page |
 | `--explore` | Run the earlier steps for real to ground each web step in the page it starts on |
 | `--spec <file>` | Ground API steps in an API definition |
+| `--figma <link>` | Ground web steps in a Figma prototype; reads the token from `CW_SECRET_FIGMA_TOKEN` |
 | `--gateway <url>` | Send every request through the [LLM gateway](../operations/llm-gateway.md); it chooses the model. Needs `CW_GATEWAY_TOKEN`, not a provider key |
 | `--api-key-env <NAME>` | With `--provider openai-compatible`: the environment variable holding the key (default `OPENAI_API_KEY`), e.g. `NVIDIA_API_KEY` |
 | `--project <slug>` | With `--gateway`: the project the calls count against, for its token budget and the audit log |

@@ -302,7 +302,7 @@ steps:
     const prompt = compiler.requests[0]?.userText ?? '';
     assert.match(prompt, /USSD defaults: service code \*123# \(so session can be left out\), phone number 254700000001 \(so msisdn can be left out\)/);
     assert.match(prompt, /<ussd_menu code="\*123#">\nDemo Money\n1\. My balance\n2\. Withdraw cash\n<\/ussd_menu>/);
-    assert.match(SYSTEM_PROMPT, /<page_snapshot>, <api_spec> and <ussd_menu> tags comes from the system under test/);
+    assert.match(SYSTEM_PROMPT, /<page_snapshot>, <design>, <api_spec> and <ussd_menu> tags comes from the system under test or its design/);
     assert.match(out.source, /inputs:\n\s+- "2"\n\s+- \$\{agent\}\n\s+- \$\{amount\}\n\s+- \$\{secrets\.demo_pin\}/);
     assert.ok(isCompiled(parseFlow(out.source).flow?.steps[0] ?? ({} as never)), 'the written step can run');
   });

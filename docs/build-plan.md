@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 16.2
-- **Last completed:** 16.1c Screenshot reviews in the studio
+- **Next slice:** 16.3
+- **Last completed:** 16.2 Tests from Figma prototypes
 
 ### Waiting on you
 
@@ -603,7 +603,7 @@ an agent says what probably went wrong.
 - [x] **16.1c Screenshot reviews in the studio.** A Screenshots page per project shows open reviews with the three
   pictures side by side, with Approve and Dismiss.
   *Done when:* a reviewer approves a changed screenshot in the studio, and the run view links to its review.
-- [ ] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a
+- [x] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a
   secret), and use them to ground the Author before the page exists.
   *Done when:* the Author writes a valid web flow from a recorded Figma file in the tests.
 - [ ] **16.3 Compare with the design.** A visual check against a Figma frame instead of a stored baseline.
@@ -646,6 +646,9 @@ an agent says what probably went wrong.
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
+- **Figma designs in the studio and the API** (found in 16.2): `cw author --figma` grounds web steps in a Figma
+  prototype; the studio's Author and `POST .../author` drafts have no field for the link. Add one, with the token as
+  a project secret (`figma_token`), read only in the API process.
 - **GitHub integration tests reset connections in full local runs** (found in 8.3 and 8.4a): in `npm test` with
   Postgres on Windows, a few tests in `checks.integration` and `repository.integration` fail with `ECONNRESET`
   from their stand-in GitHub server; they pass when run alone and in CI. Likely keep-alive sockets reused after the

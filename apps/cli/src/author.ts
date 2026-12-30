@@ -4,7 +4,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
-import { authorFlow, createCompiler, type CompilerOptions, type Effort, type Grounding, type StepAuthorResult } from '@chainwright/author';
+import { authorFlow, createCompiler, readFigmaDesign, type CompilerOptions, type Effort, type Grounding, type StepAuthorResult } from '@chainwright/author';
 import { EFFORTS, PROVIDERS, type ProviderName } from '@chainwright/llm';
 import { CHANNEL_LABELS, parseFlow, type Channel } from '@chainwright/flow-schema';
 import { FlowExplorer, WebAdapter } from '@chainwright/engine';
@@ -21,6 +21,7 @@ interface AuthorArgs {
   page?: string;
   explore: boolean;
   spec?: string;
+  figma?: string;
   provider?: ProviderName;
   baseUrl?: string;
   gateway?: string;
@@ -46,6 +47,7 @@ function parseAuthorArgs(args: string[]): AuthorArgs {
     else if (a === '--page') out.page = value('a URL or a path such as /login');
     else if (a === '--explore') out.explore = true;
     else if (a === '--spec') out.spec = value('an API definition file, e.g. openapi.yaml');
+    else if (a === '--figma') out.figma = value('a Figma link, e.g. https://www.figma.com/design/<key>/<name>');
     else if (a === '--model') out.model = value('a model id, e.g. claude-opus-5-5');
     else if (a === '--provider') {
       const v = value(`one of ${PROVIDERS.join(', ')}`);
@@ -116,6 +118,19 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
       throw new UsageError(`${opts.spec} is too large to send (${text.length} characters, limit ${MAX_SPEC_CHARS}). Pass a smaller file with just the endpoints this flow uses.`);
     }
     grounding.apiSpec = { name: basename(opts.spec), text };
+  }
+  if (opts.figma) {
+    // The token is a secret: CW_SECRET_FIGMA_TOKEN, as `${secrets.figma_token}` is for runs (ADR 0058).
+    const token = secretsFromEnv(io.env).figma_token;
+    if (!token) {
+      throw new UsageError('--figma needs a Figma personal access token in CW_SECRET_FIGMA_TOKEN. Create one in Figma (Settings, Security) with "File content: read" access.');
+    }
+    if (!opts.json) io.out(`Reading the Figma design to ground web steps in it…`);
+    try {
+      grounding.design = await readFigmaDesign({ link: opts.figma, token, ...(io.env.CW_FIGMA_API_URL ? { apiUrl: io.env.CW_FIGMA_API_URL } : {}) });
+    } catch (e) {
+      throw new UsageError((e as Error).message);
+    }
   }
 
   const compilerOptions: CompilerOptions = {

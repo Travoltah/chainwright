@@ -126,7 +126,8 @@ channel, name and intent, the names of values earlier steps save, `env.` key nam
 names (not rows), names of secrets already used (never values), and, when you ask for them, the page's
 accessibility snapshot (`--page`), the pages the explorer reaches (`--explore`, or **Explore the real pages** in
 the studio), the first screen of the USSD menu the explorer dials (`--explore` with a `ussd:` section, secret
-values masked), the environment's USSD service code and phone number, and the API definition (`--spec`).
+values masked), the environment's USSD service code and phone number, the API definition (`--spec`), and an
+outline of a Figma design's screens: texts, component and layer names, and links (`--figma`).
 
 **Never sent:** secret values, environment values, dataset rows, database credentials, run results. With
 `--explore`, environment values and the first data row are used to run the earlier steps on your machine, and
@@ -135,7 +136,8 @@ whatever the reached page shows is sent.
 | Control | Status |
 |---|---|
 | Secret values never leave the machine; the model may only write `${secrets.name}` | Built |
-| Page snapshots, API definitions and USSD menus are wrapped as untrusted data; the model is told to ignore instructions inside them | Built |
+| Page snapshots, Figma designs, API definitions and USSD menus are wrapped as untrusted data; the model is told to ignore instructions inside them | Built |
+| `--figma` reads the Figma token only from the secret `figma_token` (`CW_SECRET_FIGMA_TOKEN`), sends it only to the Figma API, and never to the model ([ADR 0058](../adr/0058-figma-grounding.md)) | Built |
 | `--explore` masks secret values (plain and URL-encoded) in the page's address, title and snapshot before sending them; it runs earlier steps against the environment only when asked and says so ([ADR 0039](../adr/0039-author-explorer.md)) | Built |
 | The studio's **Explore the real pages** runs earlier steps in the API process with the chosen environment: only the secrets the environment and the flow name are read, the page is masked the same way, it needs the Author role (which includes starting runs) and an environment, every exploration is in the audit log (`flow.explore`), and at most two run at a time ([ADR 0040](../adr/0040-studio-explores-in-the-api.md)) | Built |
 | Every proposal is validated like a hand-written step; invalid proposals are never written | Built |
