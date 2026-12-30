@@ -614,7 +614,13 @@ an agent says what probably went wrong.
 - [x] **17.1 `cw record`.** Opens a browser, records clicks, typing and navigation as web steps with people-style
   targets (role and name, not CSS), and turns typed values that look like secrets into `${secrets.…}`.
   *Done when:* recording the TodoMVC demo produces a flow that passes when run.
-- [ ] **17.2 Recorder in the studio.** Recording through a browser the API runs, streamed to the studio page.
+- [ ] **17.2 Recording sessions in the API.** The API runs a browser for a recording (Authors, with an
+  environment, a few at a time): a live picture of the page as server-sent events, clicks, typing and keys sent back,
+  the recorded actions as they happen, and on finishing the flow file with the recorded step, for the existing save.
+  *Done when:* an integration test starts a recording, receives a frame, clicks and types through the API, and gets a
+  valid flow with those actions.
+- [ ] **17.2b Recorder in the studio.** A Record page shows the API's browser live, sends clicks and typing to it,
+  lists the recorded actions, and saves them as a step of a new or existing test.
   *Done when:* the studio e2e test records two steps and saves them.
 
 ### M18 Release 0.2
