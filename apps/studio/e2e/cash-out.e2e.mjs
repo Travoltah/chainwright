@@ -698,8 +698,9 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       const latency = results.locator('figure.chart:has-text("Response times") svg');
       assert.match(await latency.getAttribute('aria-label'), /^Response times over \d+ s: p50 from .* to .*; p95 from /);
       assert.ok((await results.locator('table tbody tr').count()) >= 2, 'at least two 5-second slices');
+      // hover() scrolls the chart into view first; the charts sit below the fold.
       const box = await latency.boundingBox();
-      await t.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+      await latency.hover({ position: { x: box.width * 0.4, y: box.height / 2 } });
       assert.match(await results.locator('.chart-tip').first().textContent(), /\d+ s to \d+ s.*p50.*p95/s);
       await shot(t, '11-load-test-run');
       await ctx.close();
