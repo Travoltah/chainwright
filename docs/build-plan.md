@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.5b
-- **Last completed:** 19.5a Healing for mobile
+- **Next slice:** 19.6
+- **Last completed:** 19.5b The Author writes mobile steps
 
 ### Waiting on you
 
@@ -677,7 +677,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   is matched against the screen with the same rules and modes as web (`heal: suggest`, `use`), with a mobile target
   that finds only the candidate.
   *Done when:* in the tests, a mobile step whose button was renamed heals with `heal: use`, and `suggest` names it.
-- [ ] **19.5b The Author writes mobile steps.** The AI Author writes mobile steps grounded by the screen's element
+- [x] **19.5b The Author writes mobile steps.** The AI Author writes mobile steps grounded by the screen's element
   tree: when exploring, it opens the app and reads the first screen's elements as untrusted data.
   *Done when:* the Author writes a valid mobile step from a recorded screen in the tests.
 - [ ] **19.6 Mobile recorder.** `cw record --mobile` turns taps and typing on a device into mobile steps.

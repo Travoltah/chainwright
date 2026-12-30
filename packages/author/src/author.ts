@@ -59,6 +59,11 @@ export interface PageExplorer {
    * Author can choose menu numbers. Undefined, with a reason, when the environment names no USSD application.
    */
   ussdMenu?(serviceCode?: string): Promise<{ menu?: { serviceCode: string; screen: string }; reason?: string }>;
+  /**
+   * Runs the earlier steps like pageBefore, then reads the app screen a mobile step starts on, opening the app when
+   * no earlier step did (build plan 19.5b). No screen, with a reason, when the environment has no mobile: section.
+   */
+  mobileScreenBefore?(flow: Flow, stepId: string): Promise<{ screen?: { app: string; elements: string }; replayed: string[]; stopped?: string }>;
 }
 
 export interface AuthorOptions {
@@ -235,6 +240,9 @@ export async function authorFlow(source: string, options: AuthorOptions): Promis
     if (options.explorer && loc.step.channel === 'web') {
       ({ grounding, note: groundingNote } = await explore(options.explorer, current, id, grounding));
     }
+    if (options.explorer?.mobileScreenBefore && loc.step.channel === 'mobile') {
+      ({ grounding, note: groundingNote } = await exploreMobile(options.explorer, current, id, grounding));
+    }
     if (options.explorer?.ussdMenu && loc.step.channel === 'ussd') {
       ({ grounding, note: groundingNote } = await exploreUssd(options.explorer, loc.step.session, grounding));
     }
@@ -322,6 +330,22 @@ async function exploreUssd(explorer: PageExplorer, session: string | undefined, 
     return { grounding: given, note: `${(found?.reason ?? 'No USSD menu could be read.').trim().replace(/([^.])$/, '$1.')}${fallback}` };
   } catch (e) {
     return { grounding: given, note: `Dialling the USSD menu failed: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}.${fallback}` };
+  }
+}
+
+/** Asks the explorer for the app screen a mobile step starts on. */
+async function exploreMobile(explorer: PageExplorer, flow: Flow, id: string, given: Grounding): Promise<{ grounding: Grounding; note: string }> {
+  const fallback = ' No app screen was available, so element names are guesses.';
+  try {
+    const found = await explorer.mobileScreenBefore?.(flow, id);
+    if (found?.screen) {
+      const ran = found.replayed.length > 0 ? ` after running ${found.replayed.join(', ')}` : '';
+      const reachedBy = found.replayed.length > 0 ? 'the app reached this screen by running the earlier steps of this flow' : 'the app as it opens, since no earlier step used it';
+      return { grounding: { ...given, mobileScreen: { ...found.screen, reachedBy } }, note: `Written against the ${found.screen.app || 'app'} screen${ran}.` };
+    }
+    return { grounding: given, note: `${(found?.stopped ?? 'No app screen could be read.').trim().replace(/([^.])$/, '$1.')}${fallback}` };
+  } catch (e) {
+    return { grounding: given, note: `Exploring the app failed: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}.${fallback}` };
   }
 }
 

@@ -19,7 +19,7 @@ import {
 import { EngineError, StepError } from '../errors.js';
 import { absoluteXPath, appOf, findAll, isEnabled, labelOf, parseScreen, screenTexts, TargetProblem, textOf, type MobilePlatform, type ScreenNode } from './mobile-screen.js';
 import { meaningPool, rankElements, targetKey, type HealMode, type HealResult } from '../heal.js';
-import { describeScreen, findsOnlyNode, mobileFingerprint, mobileTargetsFor, MOBILE_HEALABLE } from './mobile-heal.js';
+import { describeScreen, findsOnlyNode, mobileFingerprint, mobileTargetsFor, MOBILE_HEALABLE, outlineScreen } from './mobile-heal.js';
 import { ACTION_LOG_TYPE, type AdapterContext, type ChannelAdapter, type ElementFingerprint, type Evidence, type StepOutput } from './types.js';
 
 const SECRET_NAME = /^[a-z][a-z0-9_]*$/;
@@ -332,7 +332,7 @@ export class MobileAdapter implements ChannelAdapter {
    * The run's session. In orchestrated runs (`ctx.durable`) its id is kept in the run's memory, so a step on another
    * worker, or a later activity, carries on with the same Appium session (ADR 0061 section 7).
    */
-  private session(ctx: AdapterContext, config: MobileConfig): Promise<Session> {
+  private session(ctx: Pick<AdapterContext, 'runId' | 'signal' | 'durable' | 'memory'>, config: MobileConfig): Promise<Session> {
     let open = this.sessions.get(ctx.runId);
     if (!open) {
       const remembered = ctx.durable ? (ctx.memory?.[SESSION_KEY] as RememberedMobileSession | undefined) : undefined;
@@ -617,6 +617,18 @@ export class MobileAdapter implements ChannelAdapter {
     this.sessions.delete(runId);
     const session = await open.catch(() => undefined);
     if (session) await this.deleteSession(session);
+  }
+
+  /**
+   * The screen the run's session is on, starting the session (which opens the app) when the run has none yet, as the
+   * Author's explorer shows it (build plan 19.5b): the app in front and an outline of its elements. Undefined when
+   * the environment has no mobile: section.
+   */
+  async screenOutline(runId: string, signal: AbortSignal): Promise<{ app: string; elements: string } | undefined> {
+    if (!this.config) return undefined;
+    const session = await this.session({ runId, signal, durable: false }, this.config);
+    const root = parseScreen(await this.source(session));
+    return { app: appOf(root, this.platform) ?? session.app ?? '', elements: outlineScreen(root, this.platform) };
   }
 
   /** Ends the sessions this adapter started, except those an orchestrated run keeps in its memory for later steps. */

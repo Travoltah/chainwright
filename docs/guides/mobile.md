@@ -165,6 +165,22 @@ A healed target is always written in the forms of section 3, most readable first
 hint, then text. A mobile fix in **Proposed fixes** has no before and after pictures yet; its description and what
 matched say which element it is.
 
+## Writing mobile steps with the Author
+
+Write the step in plain English (`intent:`), as for any channel, and let the [AI Author](ai-author.md) fill in the
+actions. With `--explore` and an environment with a `mobile:` section, it runs the flow's earlier steps on the
+device, opening the app when no earlier step did, and reads the screen the step starts on:
+
+```bash
+cw author flows/agent/balance.flow.yaml --env-file env/emulator.yaml --explore
+```
+
+The Author is shown one line per element, such as `button "Log in" (testId login, disabled)` or `text "Balance"
+(text "KES 12,500", testId balance)`, so it writes targets the app really has. Values from secrets are masked
+before it sees them. Without a screen it guesses the names and says so with a lower confidence. Exploring runs the
+earlier steps for real, so use a test device and test accounts. The studio explores the same way when the chosen
+environment has a `mobile:` section.
+
 ## Results and evidence
 
 - **Transcript:** each action with ✓ or ✗ and how long it took.

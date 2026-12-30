@@ -6,7 +6,7 @@
  */
 import { dirname, resolve } from 'node:path';
 import { authorFlow, AuthorError, type StepAuthorResult, type StepCompiler } from '@chainwright/author';
-import { chromiumInstalled, FlowExplorer, loadDataset, parseDatabases, parseSmsConfig, parseUssdConfig, parseWebConfig, secretNamesIn, type SecretProvider } from '@chainwright/engine';
+import { chromiumInstalled, FlowExplorer, loadDataset, parseDatabases, parseMobileConfig, parseSmsConfig, parseUssdConfig, parseWebConfig, secretNamesIn, type SecretProvider } from '@chainwright/engine';
 import { parseFlow } from '@chainwright/flow-schema';
 import { ApiError } from '../errors.js';
 import { checkFlowPath, MAX_FLOW_BYTES } from './flow-file.js';
@@ -21,7 +21,7 @@ export interface DraftRequest {
 
 /** What exploring needs: the chosen environment's stored sections and where its secret values come from. */
 export interface ExploreSetup {
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown };
   secrets: SecretProvider;
 }
 
@@ -96,6 +96,7 @@ export async function authorDraft(
       databases: parseDatabases(explore.environment.databases),
       ussd: parseUssdConfig(explore.environment.ussd),
       sms: parseSmsConfig(explore.environment.sms),
+      mobile: parseMobileConfig(explore.environment.mobile),
       env: explore.environment.env ?? {},
       // The first data row, as `cw author --explore` uses.
       data: { ...(explore.environment.data ?? {}), ...(rows[0] ?? {}) },

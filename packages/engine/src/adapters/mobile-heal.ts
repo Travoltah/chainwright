@@ -138,3 +138,30 @@ export function findsOnlyNode(root: ScreenNode, target: MobileTarget, node: Scre
     return false;
   }
 }
+
+/** The most elements an outline lists. */
+export const OUTLINE_LIMIT = 300;
+
+/**
+ * The screen as the Author is shown it (build plan 19.5b): one line per element a target could mean, with its role
+ * (or class) and name, then what else finds it: text, accessibility label, hint, test id, and whether it is disabled.
+ */
+export function outlineScreen(root: ScreenNode, platform: MobilePlatform): string {
+  const { nodes, elements } = describeScreen(root, platform);
+  const q = (s: string): string => JSON.stringify(s);
+  const lines = elements.slice(0, OUTLINE_LIMIT).map((e, i) => {
+    const what = e.role ?? e.tag.split('.').pop() ?? e.tag;
+    const extra: string[] = [];
+    const label = e.attributes['aria-label'];
+    const hint = e.attributes['placeholder'];
+    const testId = e.attributes['data-testid'];
+    if (e.text && e.text !== e.name) extra.push(`text ${q(e.text)}`);
+    if (label && label !== e.name) extra.push(`label ${q(label)}`);
+    if (hint && hint !== e.name) extra.push(`hint ${q(hint)}`);
+    if (testId) extra.push(`testId ${testId}`);
+    if (nodes[i]?.attributes['enabled'] === 'false') extra.push('disabled');
+    return `- ${e.name ? `${what} ${q(e.name)}` : what}${extra.length ? ` (${extra.join(', ')})` : ''}`;
+  });
+  if (elements.length > OUTLINE_LIMIT) lines.push(`(${elements.length - OUTLINE_LIMIT} more elements not shown)`);
+  return lines.join('\n');
+}

@@ -122,6 +122,14 @@ The two candidates named in the build plan:
 - CI's `mobile-device` job runs on an API 34 emulator through `ReactiveCircus/android-emulator-runner`, pinned by
   commit, with ApiDemos v6.0.18 checked against its SHA-256. The example flows are in `examples/mobile/`.
 
+### As built (slice 19.5b)
+
+- The Author writes mobile steps from the screen: the explorer replays the earlier steps (as ADR 0039 does for web),
+  opening the app when no earlier step did, and gives the step an outline of the screen's elements in a
+  `<mobile_screen>` tag that the system prompt marks as data from the system under test. The outline is text, one line
+  per element, rather than the raw page source: it is far shorter, and it names elements in the forms targets use.
+- The system prompt describes the mobile actions and targets; it had said they were the same as web's.
+
 ### As built (slice 19.5a)
 
 - Mobile elements are fingerprinted and healed with web's rules (ADR 0048): a mobile element is described in web's

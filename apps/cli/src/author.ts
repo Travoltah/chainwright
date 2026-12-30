@@ -160,6 +160,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
         databases: envFile.databases,
         ussd: envFile.ussd,
         sms: envFile.sms,
+        mobile: envFile.mobile,
         env: envFile.env,
         data: { ...envFile.data, ...(loaded.rows?.[0] ?? {}) },
         secrets: secretsFromEnv(io.env),
@@ -167,7 +168,7 @@ export async function authorCommand(args: string[], io: Io): Promise<number> {
     : undefined;
   if (explorer && !opts.json) {
     io.out(
-      paint(io, 33, `Exploring: earlier steps run for real${envFile.web.baseUrl ? ` against ${envFile.web.baseUrl}` : ''} to find each web step's page. Cleanup steps are not run; use a test environment.`),
+      paint(io, 33, `Exploring: earlier steps run for real${envFile.web.baseUrl ? ` against ${envFile.web.baseUrl}` : ''} to find each web step's page and each mobile step's screen. Cleanup steps are not run; use a test environment.`),
     );
   }
   let outcome;

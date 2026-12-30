@@ -62,10 +62,11 @@ below 0.6. Give it the real thing whenever you can:
 
 | Option | For | What it does |
 |---|---|---|
-| `--page /login` (or a full URL) | Web and mobile steps | Opens the page (with the `web:` settings from `--env-file`) and gives the Author its accessibility tree: the roles and names a person sees, such as `button "Log in"` and `textbox "Username"` |
+| `--page /login` (or a full URL) | Web steps | Opens the page (with the `web:` settings from `--env-file`) and gives the Author its accessibility tree: the roles and names a person sees, such as `button "Log in"` and `textbox "Username"` |
 | `--explore` | Web steps after the first page | Runs the flow's earlier steps for real, in one browser, and gives each web step the page it starts on (see below) |
 | `--figma <link>` | Web steps for pages not built yet | Reads the Figma prototype and gives the Author an outline of its screens: their texts, components such as `Text field`, and what each linked button does (see below) |
 | `--spec openapi.yaml` | API steps | Gives the Author your API definition (up to 400,000 characters; pass a smaller file with just the endpoints the flow uses if yours is bigger) |
+| `--explore` with a `mobile:` section | Mobile steps | Runs the flow's earlier steps for real, opening the app through Appium when no earlier step did, and gives each mobile step the screen it starts on: one line per element, such as `button "Log in" (testId login)` or `textbox "Agent ID"`, so it uses the roles, names, hints and test ids the app really has ([Mobile steps](mobile.md#writing-mobile-steps-with-the-author)) |
 | `--explore` with a `ussd:` section | USSD steps | Dials the USSD code once (the step's `session`, or `ussd.serviceCode`) and gives the Author the first screen, so it chooses the right menu numbers. Nothing is replied; the session is left open, as when a person dials and hangs up |
 | `--env-file env/qa.yaml` | All steps | Tells the Author which `env.` names exist, and the `data.` columns your environment provides |
 
@@ -171,7 +172,7 @@ answer is added to the sentence and the Author tries again. Nothing is saved unt
 | `--step <id>` | Compile only this step (repeatable) |
 | `--env-file <file>` | Environment file: `env:` names, `databases:` connection names (so database steps name the right `connection:`), `data:` defaults and `web:` settings for `--page` |
 | `--page <url or /path>` | Ground web steps in the real page |
-| `--explore` | Run the earlier steps for real to ground each web step in the page it starts on |
+| `--explore` | Run the earlier steps for real to ground each web step in the page it starts on, and each mobile step in the app screen it starts on |
 | `--spec <file>` | Ground API steps in an API definition |
 | `--figma <link>` | Ground web steps in a Figma prototype; reads the token from `CW_SECRET_FIGMA_TOKEN` |
 | `--gateway <url>` | Send every request through the [LLM gateway](../operations/llm-gateway.md); it chooses the model. Needs `CW_GATEWAY_TOKEN`, not a provider key |

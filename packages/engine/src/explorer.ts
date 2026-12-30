@@ -2,12 +2,14 @@
  * The Author's explorer (build plan slice 6.8, ADR 0039): runs a flow's earlier steps for real, in one browser
  * session, so each web step can be written against the page it starts on. The Author asks for the page before each
  * web step in run order; the explorer runs every step it has not run yet up to that step, then reads the browser's
- * page. It stops for good at a step that has no channel details yet or does not pass.
+ * page. It stops for good at a step that has no channel details yet or does not pass. Mobile steps are explored
+ * the same way, with the app's screen instead of the page (build plan 19.5b).
  */
 import { randomUUID } from 'node:crypto';
 import { isCompiled, parseDuration, type Flow } from '@chainwright/flow-schema';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import type { DatabaseConfig } from './adapters/db.js';
+import { MobileAdapter, type MobileConfig } from './adapters/mobile.js';
 import type { SmsConfig } from './adapters/sms.js';
 import { callbackProtocol, type UssdConfig } from './adapters/ussd.js';
 import { WebAdapter, type WebConfig } from './adapters/web.js';
@@ -22,13 +24,15 @@ export interface ExplorerOptions {
   ussd?: UssdConfig;
   /** The SMS inbox, for earlier SMS steps. */
   sms?: SmsConfig;
+  /** The Appium server and app, for mobile steps. */
+  mobile?: MobileConfig;
   env?: Record<string, unknown>;
   /** Test data: the environment's data, plus the first dataset row for flows with rows. */
   data?: Record<string, unknown>;
   secrets?: Record<string, string>;
   missingSecretHint?: (name: string) => string;
-  /** Tests: adapters to use instead of the default ones; `web` must be among them. */
-  adapters?: { registry: AdapterRegistry; web: WebAdapter };
+  /** Tests: adapters to use instead of the default ones; `web` (and `mobile`, when given) must be among them. */
+  adapters?: { registry: AdapterRegistry; web: WebAdapter; mobile?: MobileAdapter };
 }
 
 /** A page as the Author is shown it: secret values masked. */
@@ -52,9 +56,27 @@ export interface Exploration {
   stopped?: string;
 }
 
+/** An app screen as the Author is shown it: secret values masked. */
+export interface ExploredScreen {
+  /** The app in front, such as com.demo.agent. */
+  app: string;
+  /** One line per element (see outlineScreen). */
+  elements: string;
+}
+
+export interface MobileExploration {
+  /** The screen the app is on before the step; missing when exploring stopped or there is no mobile: section. */
+  screen?: ExploredScreen;
+  /** Ids of the steps run for this call, in order. */
+  replayed: string[];
+  /** Why there is no screen, in plain words. */
+  stopped?: string;
+}
+
 export class FlowExplorer {
   private readonly registry: AdapterRegistry;
   private readonly web: WebAdapter;
+  private readonly mobile: MobileAdapter | undefined;
   private readonly masker: Masker;
   private state: RunState | undefined;
   private stopped: string | undefined;
@@ -63,10 +85,13 @@ export class FlowExplorer {
     if (options.adapters) {
       this.registry = options.adapters.registry;
       this.web = options.adapters.web;
+      this.mobile = options.adapters.mobile;
     } else {
       // Exploring never records videos or traces.
       this.web = new WebAdapter({ ...options.web, video: 'off', trace: 'off' });
+      this.mobile = options.mobile ? new MobileAdapter(options.mobile, options.secrets ?? {}) : undefined;
       this.registry = createDefaultAdapters({ databases: options.databases ?? {}, secrets: options.secrets ?? {}, ussd: options.ussd, sms: options.sms }).register(this.web);
+      if (this.mobile) this.registry.register(this.mobile);
     }
     // Secrets typed into a form can come back in the address, URL-encoded.
     const values = Object.values(options.secrets ?? {});
@@ -79,11 +104,40 @@ export class FlowExplorer {
    * and ids must stay the same.
    */
   async pageBefore(flow: Flow, stepId: string): Promise<Exploration> {
+    const { state, replayed } = await this.replayTo(flow, stepId);
+    if (this.stopped !== undefined) return { replayed, stopped: this.stopped };
+    const current = await this.web.currentPage(state.runId);
+    // No earlier step opened a page: show the start page, which the first web step usually begins on.
+    const page = current ?? (this.options.web.baseUrl ? await this.web.snapshot(this.options.web.baseUrl) : undefined);
+    if (!page) return { replayed };
+    return {
+      replayed,
+      ...(current ? {} : { start: true }),
+      page: { url: this.masker.mask(page.url), title: this.masker.mask(page.title), snapshot: this.masker.mask(page.snapshot) },
+    };
+  }
+
+  /**
+   * Runs the steps before `stepId` that have not run yet, like pageBefore, then reads the screen the app is on. When
+   * no earlier step used the app, this opens it, as the first mobile step would. Ask for steps in run order.
+   */
+  async mobileScreenBefore(flow: Flow, stepId: string): Promise<MobileExploration> {
+    if (!this.mobile || !this.options.mobile) return { replayed: [], stopped: 'The environment has no mobile: section, so the app could not be opened' };
+    const { state, replayed } = await this.replayTo(flow, stepId);
+    if (this.stopped !== undefined) return { replayed, stopped: this.stopped };
+    const screen = await this.mobile.screenOutline(state.runId, AbortSignal.timeout(120_000));
+    if (!screen) return { replayed };
+    return { replayed, screen: { app: screen.app, elements: this.masker.mask(screen.elements) } };
+  }
+
+  /** Runs the steps before `stepId` that have not run yet; sets `stopped` at a step that cannot run or does not pass. */
+  private async replayTo(flow: Flow, stepId: string): Promise<{ state: RunState; replayed: string[] }> {
     const order = stepsInOrder(flow);
     const target = order.findIndex((p) => p.step.id === stepId);
     if (target < 0) throw new EngineError(`No step with id "${stepId}" in flow ${flow.id}`);
-    if (this.stopped !== undefined) return { replayed: [], stopped: this.stopped };
     let state = this.state ?? startRun(flow);
+    this.state = state;
+    if (this.stopped !== undefined) return { state, replayed: [] };
     const replayed: string[] = [];
     while (state.next < target) {
       const planned = order[state.next];
@@ -109,16 +163,7 @@ export class FlowExplorer {
       }
     }
     this.state = state;
-    if (this.stopped !== undefined) return { replayed, stopped: this.stopped };
-    const current = await this.web.currentPage(state.runId);
-    // No earlier step opened a page: show the start page, which the first web step usually begins on.
-    const page = current ?? (this.options.web.baseUrl ? await this.web.snapshot(this.options.web.baseUrl) : undefined);
-    if (!page) return { replayed };
-    return {
-      replayed,
-      ...(current ? {} : { start: true }),
-      page: { url: this.masker.mask(page.url), title: this.masker.mask(page.title), snapshot: this.masker.mask(page.snapshot) },
-    };
+    return { state, replayed };
   }
 
   /**

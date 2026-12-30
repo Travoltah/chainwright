@@ -10,6 +10,8 @@ import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { chromiumInstalled, parseWebConfig } from './adapters/web.js';
 import { parseUssdConfig } from './adapters/ussd.js';
 import { FlowExplorer } from './explorer.js';
+import { parseMobileConfig } from './adapters/mobile.js';
+import { agentApp, startAppiumStandIn } from './testing.js';
 
 const browserInstalled = await chromiumInstalled();
 
@@ -227,5 +229,62 @@ describe('FlowExplorer.ussdMenu (build plan 8.4b)', () => {
     assert.match((await explorer(undefined).ussdMenu()).reason ?? '', /no ussd: section/);
     assert.match((await explorer({ url, msisdn: '254700000001' }).ussdMenu()).reason ?? '', /No code to dial/);
     assert.match((await explorer({ url, serviceCode: '*123#' }).ussdMenu()).reason ?? '', /no ussd\.msisdn/);
+  });
+});
+
+describe('the Author explorer on a mobile app (build plan 19.5b)', () => {
+  const mobileFlow = flowFrom(`
+flow: Agent balance
+id: test.explore-mobile
+steps:
+  - id: sign_in
+    channel: mobile
+    actions:
+      - fill: { target: { placeholder: Agent ID }, value: "\${secrets.agent_id}" }
+      - fill: { target: { testId: pin }, value: "4321" }
+      - tap: { role: button, name: Log in }
+  - id: balance
+    channel: mobile
+    intent: Check the balance shows 12,500
+`);
+
+  it('opens the app for the first step, runs the earlier steps for later ones, and masks secrets on the screen', async () => {
+    const appium = await startAppiumStandIn(agentApp());
+    const explorer = new FlowExplorer({
+      web: parseWebConfig({}),
+      mobile: parseMobileConfig({ server: appium.url, app: '/builds/agent.apk', actionTimeout: '1s' }),
+      secrets: { agent_id: 'A-204' },
+    });
+    try {
+      const first = await explorer.mobileScreenBefore(mobileFlow, 'sign_in');
+      assert.deepEqual(first.replayed, []);
+      assert.equal(first.screen?.app, 'com.demo.agent');
+      assert.equal(
+        first.screen?.elements,
+        ['- text "Agent sign-in" (testId title)', '- textbox "Agent ID" (testId agent)', '- textbox "PIN" (testId pin)', '- button "Log in" (testId login, disabled)'].join('\n'),
+      );
+
+      const later = await explorer.mobileScreenBefore(mobileFlow, 'balance');
+      assert.deepEqual(later.replayed, ['sign_in']);
+      const elements = later.screen?.elements ?? '';
+      assert.match(elements, /^- text "Welcome, ••••"$/m, 'the agent id came from a secret, so it is masked');
+      assert.match(elements, /^- text "Balance" \(text "KES 12,500", testId balance\)$/m);
+      assert.match(elements, /^- button "Cash out"$/m);
+      assert.match(elements, /^- button "Help"$/m);
+      assert.ok(!elements.includes('A-204'));
+    } finally {
+      await explorer.close();
+    }
+    assert.equal(appium.open(), 0, 'closing the explorer ends the Appium session');
+    await appium.close();
+  });
+
+  it('says why there is no screen without a mobile: section', async () => {
+    const explorer = new FlowExplorer({ web: parseWebConfig({}) });
+    try {
+      assert.deepEqual(await explorer.mobileScreenBefore(mobileFlow, 'balance'), { replayed: [], stopped: 'The environment has no mobile: section, so the app could not be opened' });
+    } finally {
+      await explorer.close();
+    }
   });
 });

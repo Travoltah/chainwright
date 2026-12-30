@@ -549,7 +549,11 @@ channel details or one that does not pass, and returns why (`stopped`). When no 
 first web step), it returns the page at `web.baseUrl`, opened in a separate session, with `start: true`; without a
 base URL, no page. It never records videos or traces;
 `close()` ends the run and closes its adapters without running cleanup steps. `cw author --explore` passes it to
-`authorFlow` as its `PageExplorer`.
+`authorFlow` as its `PageExplorer`. `mobileScreenBefore(flow, stepId)` does the same for mobile steps (build plan
+19.5b): after the earlier steps, it reads the screen of the run's Appium session (`MobileAdapter.screenOutline`,
+which starts the session, opening the app, when no earlier step did) and returns the app and an outline of the
+screen's elements (`outlineScreen`: one line each, with role and name, text, label, hint, test id and whether it is
+disabled), secrets masked.
 
 **USSD** (`adapters/ussd.ts`). The USSD adapter plays the mobile network and gateway for a `ussd` step
 ([ADR 0044](../adr/0044-ussd-runner.md)). It opens a session with the USSD application at the environment's

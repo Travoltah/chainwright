@@ -188,7 +188,9 @@ Authors, Admins and Owners write tests without YAML ([ADR 0027](../adr/0027-stud
    ([ADR 0040](../adr/0040-studio-explores-in-the-api.md)). Each written step then shows **Page used:** with that
    page, or why there was none (for example, an earlier step still has a question). The earlier steps run again
    for every step the Author writes, and cleanup steps are not run, so anything they create stays: use a test
-   environment. Secret values are masked before the Author sees the page.
+   environment. Secret values are masked before the Author sees the page. When the environment has a `mobile:`
+   section, mobile steps are explored the same way: the Author is shown the app screen each step starts on, read
+   through Appium ([Mobile steps](mobile.md#writing-mobile-steps-with-the-author)).
 5. **Answer questions** in the box under the step: the answer is added to the sentence and the Author tries again.
 6. **Save test.** Nothing is saved before this. Saving checks the test is valid and refuses to overwrite a change
    someone else made since you opened it (reload to see theirs).

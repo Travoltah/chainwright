@@ -302,7 +302,7 @@ steps:
     const prompt = compiler.requests[0]?.userText ?? '';
     assert.match(prompt, /USSD defaults: service code \*123# \(so session can be left out\), phone number 254700000001 \(so msisdn can be left out\)/);
     assert.match(prompt, /<ussd_menu code="\*123#">\nDemo Money\n1\. My balance\n2\. Withdraw cash\n<\/ussd_menu>/);
-    assert.match(SYSTEM_PROMPT, /<page_snapshot>, <design>, <api_spec> and <ussd_menu> tags comes from the system under test or its design/);
+    assert.match(SYSTEM_PROMPT, /<page_snapshot>, <mobile_screen>, <design>, <api_spec> and <ussd_menu> tags comes from the system under test or its design/);
     assert.match(out.source, /inputs:\n\s+- "2"\n\s+- \$\{agent\}\n\s+- \$\{amount\}\n\s+- \$\{secrets\.demo_pin\}/);
     assert.ok(isCompiled(parseFlow(out.source).flow?.steps[0] ?? ({} as never)), 'the written step can run');
   });
@@ -313,5 +313,69 @@ steps:
     const out = await authorFlow(USSD_FLOW, { compiler, explorer });
     assert.equal(out.results[0]?.grounding, 'The environment has no ussd: section, so the USSD menu could not be read. No menu was available, so menu numbers are guesses.');
     assert.match(compiler.requests[0]?.userText ?? '', /No USSD menu is available: choose likely menu numbers and keep confidence below 0\.6\./);
+  });
+});
+
+describe('authorFlow for mobile steps (build plan 19.5b)', () => {
+  const MOBILE_FLOW = `flow: Agent balance
+id: mobile.balance
+steps:
+  - id: sign_in
+    channel: mobile
+    actions:
+      - fill: { target: { placeholder: Agent ID }, value: A-204 }
+      - fill: { target: { testId: pin }, value: "\${secrets.agent_pin}" }
+      - tap: { role: button, name: Log in }
+  - id: balance
+    channel: mobile
+    intent: Check the balance shows KES 12,500 and note it
+`;
+  // The home screen of the stand-in agent app, as the explorer outlines it.
+  const HOME = ['- text "Welcome, A-204"', '- text "Balance" (text "KES 12,500", testId balance)', '- button "Cash out"', '- button "Help"', '- text "Row 1: KES 100"'].join('\n');
+
+  it('writes a valid mobile step against the screen the earlier steps reach, shown as untrusted data', async () => {
+    const asked: string[] = [];
+    const explorer = {
+      pageBefore: async () => ({ replayed: [] }),
+      mobileScreenBefore: async (_flow: Flow, stepId: string) => {
+        asked.push(stepId);
+        return { screen: { app: 'com.demo.agent', elements: HOME }, replayed: ['sign_in'] };
+      },
+    };
+    const compiler = new ScriptedCompiler([
+      {
+        stepYaml: [
+          'actions:',
+          '  - expect: { target: { label: Balance }, contains: "KES 12,500" }',
+          '  - read: { name: balance, target: { testId: balance } }',
+          'extract: { balance: values.balance }',
+          'assert: { values.balance: "KES 12,500" }',
+        ].join('\n'),
+      },
+    ]);
+    const out = await authorFlow(MOBILE_FLOW, { compiler, explorer, stepIds: ['balance'] });
+    assert.equal(out.results[0]?.status, 'compiled', JSON.stringify(out.results[0]));
+    assert.deepEqual(asked, ['balance']);
+    assert.equal(out.results[0]?.grounding, 'Written against the com.demo.agent screen after running sign_in.');
+    const prompt = compiler.requests[0]?.userText ?? '';
+    assert.match(prompt, /This is the screen the step starts on: the app reached this screen by running the earlier steps of this flow\./);
+    assert.match(prompt, /<mobile_screen app="com\.demo\.agent">\n- text "Welcome, A-204"\n[\s\S]*- text "Balance" \(text "KES 12,500", testId balance\)[\s\S]*<\/mobile_screen>/);
+    assert.ok(!/No app screen is available/.test(prompt));
+    assert.match(SYSTEM_PROMPT, /<page_snapshot>, <mobile_screen>, <design>, <api_spec> and <ussd_menu> tags comes from the system under test/);
+    assert.match(SYSTEM_PROMPT, /tap: \{ role: button, name: Log in \} \(never tap: \{ target: \.\.\. \}\)/);
+
+    const written = parseFlow(out.source);
+    assert.deepEqual(written.issues.filter((i) => i.level === 'error'), [], 'the written flow is valid');
+    const step = written.flow?.steps[1];
+    assert.ok(step && isCompiled(step), 'the written step can run');
+    assert.deepEqual((step as { actions?: unknown[] } | undefined)?.actions?.[0], { expect: { target: { label: 'Balance' }, contains: 'KES 12,500' } });
+  });
+
+  it('says why there was no screen, and asks for a lower confidence without one', async () => {
+    const explorer = { pageBefore: async () => ({ replayed: [] }), mobileScreenBefore: async () => ({ replayed: [], stopped: 'The environment has no mobile: section, so the app could not be opened' }) };
+    const compiler = new ScriptedCompiler([{ stepYaml: 'actions:\n  - expect: { target: { text: Balance }, visible: true }' }]);
+    const out = await authorFlow(MOBILE_FLOW, { compiler, explorer, stepIds: ['balance'] });
+    assert.equal(out.results[0]?.grounding, 'The environment has no mobile: section, so the app could not be opened. No app screen was available, so element names are guesses.');
+    assert.match(compiler.requests[0]?.userText ?? '', /No app screen is available: choose likely role and name targets and keep confidence below 0\.6\./);
   });
 });
