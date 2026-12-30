@@ -5,7 +5,7 @@
  */
 import { CreateBucketCommand, GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { BINARY_EVIDENCE, USSD_SESSION_TYPE, type Evidence } from '@chainwright/engine';
+import { ACTION_LOG_TYPE, BINARY_EVIDENCE, USSD_SESSION_TYPE, type Evidence } from '@chainwright/engine';
 
 export interface ArtifactSettings {
   /** Where this process reaches the storage, for example http://minio:9000. */
@@ -145,8 +145,8 @@ export class S3ArtifactStore implements ArtifactStore {
 
 /** Evidence kinds kept as files when artifact storage is set up. */
 const FILE_KINDS: ReadonlySet<string> = new Set(['screenshot', 'transcript', ...BINARY_EVIDENCE]);
-/** Transcripts with this content type stay inline: a USSD session is a few short screens, shown on the run page. */
-const INLINE_TYPES: ReadonlySet<string> = new Set([USSD_SESSION_TYPE]);
+/** Transcripts with these content types stay inline: USSD sessions and action logs are short, and the run page shows them. */
+const INLINE_TYPES: ReadonlySet<string> = new Set([USSD_SESSION_TYPE, ACTION_LOG_TYPE]);
 
 const EXTENSIONS: Record<string, string> = {
   'image/png': 'png',

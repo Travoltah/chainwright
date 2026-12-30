@@ -586,7 +586,8 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   `ratio` of changed pixels), so a client can find its review; `null` otherwise.
 - **Evidence files** (built in slice 2.7, [ADR 0018](../adr/0018-evidence-storage.md)): screenshots and
   transcripts (except USSD sessions, `text/x-ussd-session`, which stay inline for the run page's conversation
-  view; slice 8.4b) are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps
+  view, slice 8.4b, and web and mobile action logs, `text/x-action-log`, which stay inline for the run page's list
+  of actions, slice 19.4b) are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps
   `artifact: { key, bytes }` instead of the content. `GET /v1/runs/:runId` adds `download: { url, expiresAt }`
   to each file: a signed link that opens that one file without a token until it expires
   (`CW_ARTIFACTS_LINK_SECONDS`, default 15 minutes). Links are made when the run is read and never stored.

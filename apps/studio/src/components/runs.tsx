@@ -182,6 +182,16 @@ function EvidenceFigure({ evidence }: { evidence: Evidence }) {
           ))}
         </ol>
       ) : null}
+      {v.actions ? (
+        <ol className="actions" aria-label={v.label}>
+          {v.actions.map((a, i) => (
+            <li key={i} className={`action-${a.status}`}>
+              {a.status === 'note' ? null : <span className="action-mark" aria-label={a.status === 'passed' ? 'Passed' : 'Failed'}>{a.status === 'passed' ? '✓' : '✗'}</span>}
+              <span>{a.text}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
       {v.text !== undefined ? <pre className="code">{v.text}</pre> : null}
       {v.note ? <p className="hint">{v.note}</p> : null}
       {v.missing ? <p className="hint">{v.missing}</p> : null}

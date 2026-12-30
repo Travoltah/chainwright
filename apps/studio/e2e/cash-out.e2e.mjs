@@ -5,7 +5,8 @@
  * 11.5) an Author creates a pool of agent accounts and sees the lease a running test holds, and (11.5b) runs a test
  * with generated values again with the same seed, and (12.3e) runs a test whose button was renamed with "Use the
  * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue,
- * after (12.5c) the run page says the test needs updating, and (13.3) makes a test from a template and runs it.
+ * after (12.5c) the run page says the test needs updating, and (13.3) makes a test from a template and runs it, and
+ * (19.4b) runs a mobile test against a stand-in Appium server and sees its actions and screenshots on the run page.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
@@ -15,6 +16,8 @@
  * Needs Postgres (CW_TEST_PG_HOST, CW_TEST_PG_PORT, CW_TEST_PG_USER, CW_TEST_PG_PASSWORD) and Keycloak with the
  * chainwright realm on http://localhost:8080 (KEYCLOAK_ADMIN_PASSWORD), and ports 3000 and 3001 free: the realm
  * sends sign-ins back to http://localhost:3001. Set CW_E2E_SCREENSHOTS to a folder to keep screenshots of each stage.
+ * With CW_TEST_S3_ENDPOINT, CW_TEST_S3_ACCESS_KEY and CW_TEST_S3_SECRET_KEY (CI sets them), the API keeps evidence
+ * files there, so run pages show screenshots.
  */
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -23,6 +26,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import { startStandIns } from './stand-ins.mjs';
 
@@ -131,6 +135,14 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
         CW_OIDC_ISSUER: `${KEYCLOAK}/realms/chainwright`,
         CW_GATEWAY_URL: standIns.url,
         CW_GATEWAY_TOKEN: GATEWAY_TOKEN,
+        ...(process.env.CW_TEST_S3_ENDPOINT
+          ? {
+              CW_ARTIFACTS_ENDPOINT: process.env.CW_TEST_S3_ENDPOINT,
+              CW_ARTIFACTS_ACCESS_KEY: process.env.CW_TEST_S3_ACCESS_KEY ?? '',
+              CW_ARTIFACTS_SECRET_KEY: process.env.CW_TEST_S3_SECRET_KEY ?? '',
+              CW_ARTIFACTS_BUCKET: 'chainwright-e2e-evidence',
+            }
+          : {}),
       },
     });
     start('studio', [join(repo, 'node_modules/next/dist/bin/next'), 'start', '--port', '3001'], {
@@ -564,6 +576,66 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     assert.match(saved, /- fill: \{ target: \{ label: Note \}, value: Call the bank \}\n\s+- click: \{ role: button, name: Save note \}/);
     await ctx.close();
     assert.deepEqual(pageErrors, []);
+  });
+
+  it('runs a mobile test and sees its actions and screenshots on the run page (build plan 19.4b)', async () => {
+    const { agentApp, startAppiumStandIn } = await import(pathToFileURL(join(repo, 'packages/engine/dist/testing.js')).href);
+    const appium = await startAppiumStandIn(agentApp());
+    try {
+      const res = await fetch(`${API}/v1/projects/payments/environments/devices`, {
+        method: 'PUT',
+        headers: H,
+        body: JSON.stringify({ mobile: { server: appium.url, appPackage: 'com.demo.agent', appActivity: '.MainActivity', actionTimeout: '5s' } }),
+      });
+      assert.ok(res.ok, `PUT environments/devices: HTTP ${res.status} ${await res.text()}`);
+      writeFileSync(
+        join(root, 'flows', 'agent-app.flow.yaml'),
+        [
+          'flow: Agent app balance',
+          'id: payments.agent-app',
+          'steps:',
+          '  - id: sign_in',
+          '    channel: mobile',
+          '    actions:',
+          '      - launch',
+          '      - fill: { target: { placeholder: Agent ID }, value: A-204 }',
+          '      - fill: { target: { testId: pin }, value: "4321" }',
+          '      - tap: { role: button, name: Log in }',
+          '  - id: balance',
+          '    channel: mobile',
+          '    actions:',
+          '      - expect: { target: { label: Balance }, contains: "12,500" }',
+          '',
+        ].join('\n'),
+      );
+      const { ctx, page: t } = await signIn('author');
+      await t.goto(`${STUDIO}/projects/payments/tests/agent-app.flow.yaml`);
+      await t.waitForSelector('.outline');
+      await t.selectOption('#run-env', 'devices');
+      await t.click('.runform button:has-text("Run this test")');
+      await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+      await t.waitForSelector('.summary .pill:has-text("Passed"), .summary .pill:has-text("Failed"), .summary .pill:has-text("Could not finish")', { timeout: 90_000 });
+      assert.equal(await t.locator('.summary .pill').first().textContent(), 'Passed', await t.textContent('main'));
+      assert.equal(appium.open(), 0, 'the Appium session ended with the run');
+
+      await t.click('.tl button:has-text("sign_in")');
+      const actions = t.locator('ol.actions[aria-label="Mobile actions"]');
+      await actions.waitFor();
+      assert.equal(await actions.locator('li.action-passed').count(), 4);
+      assert.match(await actions.textContent(), /tap button "Log in"/);
+      const screenshot = t.locator('section[aria-label="Evidence"] img[alt="Screenshot: After the step"]');
+      if (process.env.CW_TEST_S3_ENDPOINT) {
+        await screenshot.waitFor();
+        await t.waitForFunction((img) => img.complete && img.naturalWidth > 0, await screenshot.elementHandle());
+      } else {
+        assert.match(await t.textContent('section[aria-label="Evidence"]'), /Screenshots are kept only when evidence storage is set up/);
+      }
+      await shot(t, '10-mobile-run');
+      await ctx.close();
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await appium.close();
+    }
   });
 
   it('makes a test from a template with a form, and runs it (build plan 13.3)', async () => {

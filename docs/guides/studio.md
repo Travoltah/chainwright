@@ -52,8 +52,9 @@ the same place:
 - **Settings**: name and value rows, used in tests as `${env.name}`. A value that was a number, true or false,
   a list or a map stays one.
 - **Secrets**: names only, such as `login_pin`. The values stay in the secret store; tests use `${secrets.name}`.
-- **Test data, databases, web, USSD and SMS settings**: the `data:`, `databases:`, `web:`, `ussd:` and `sms:`
-  sections as YAML, as in an env file ([USSD steps](ussd.md#the-environment), [SMS steps](sms.md)).
+- **Test data, databases, web, USSD, SMS and mobile settings**: the `data:`, `databases:`, `web:`, `ussd:`, `sms:`
+  and `mobile:` sections as YAML, as in an env file ([USSD steps](ussd.md#the-environment), [SMS steps](sms.md),
+  [Mobile steps](mobile.md#2-configure-it-in-the-environment-file)).
 
 When something is wrong, the studio keeps what you typed and puts each problem next to the row or field it is
 about: a setting that holds a password (move it to Secrets), a secret name with capitals or spaces, two rows with
@@ -251,7 +252,9 @@ Starting a run opens it. The run page updates live while the run goes on, with n
   read), queries, transcripts, logs and screenshots. Screenshots and transcripts come from evidence storage
   through short-lived links; without storage settings the page says so. A USSD step shows its session as a
   conversation: what was dialled and each reply on one side, each screen on the other, and how the session ended,
-  with replies from secrets shown as `••••`. When the environment records web runs
+  with replies from secrets shown as `••••`. A web or mobile step lists its actions, one per line, each marked passed
+  or failed with how long it took, followed by its screenshots (a mobile step takes one after each step unless
+  `mobile.screenshots` says otherwise). When the environment records web runs
   (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
   **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
 - **Why it failed**: a few seconds after a failed run finishes, the summary shows each failing test's triage, with no

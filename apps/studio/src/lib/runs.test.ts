@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, describeHeal, healedLine, targetWords, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, describeHeal, healedLine, targetWords, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, ACTION_LOG_TYPE, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -226,6 +226,18 @@ describe('USSD sessions on the run page (build plan 8.4b)', () => {
     const slow = viewEvidence({ kind: 'transcript', label: 'USSD session *123#', content: 'Dial *123# from 1 (session s)\n> 9\n(no screen)', contentType: USSD_SESSION_TYPE });
     assert.deepEqual(slow.conversation?.turns.at(-1), { from: 'note', text: 'No screen came back in time.' });
     assert.equal(viewEvidence({ kind: 'transcript', label: 'Browser', content: 'goto /' }).text, 'goto /', 'other transcripts stay text');
+  });
+
+  it('shows a web or mobile action log as one line per action, marked passed or failed', () => {
+    const content = ['✓ 1. launch (2.1 s)', '✓ 2. scroll down to text "Row 15" (2 swipes) (900 ms)', '  note: swiped twice', '✗ 3. tap button "Cash out" (10 s)', ''].join('\n');
+    const v = viewEvidence({ kind: 'transcript', label: 'Mobile actions', content, contentType: ACTION_LOG_TYPE });
+    assert.equal(v.text, undefined);
+    assert.deepEqual(v.actions, [
+      { status: 'passed', text: '1. launch (2.1 s)' },
+      { status: 'passed', text: '2. scroll down to text "Row 15" (2 swipes) (900 ms)' },
+      { status: 'note', text: 'note: swiped twice' },
+      { status: 'failed', text: '3. tap button "Cash out" (10 s)' },
+    ]);
   });
 });
 

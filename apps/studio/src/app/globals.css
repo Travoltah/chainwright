@@ -333,6 +333,14 @@ ol.ussd li.turn-phone .turn-said { background: var(--accent-soft); }
 ol.ussd li.turn-note { align-self: center; max-width: 100%; }
 ol.ussd li.turn-note .turn-said { border: 0; padding: 0; font-family: var(--f-body); color: var(--muted); font-size: 0.82em; }
 
+/* A web or mobile step's actions on the run page, one per line, marked passed or failed. */
+ol.actions { list-style: none; margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; font-family: var(--f-mono); font-size: 0.86em; line-height: 1.5; }
+ol.actions li { display: flex; gap: 8px; }
+ol.actions .action-mark { flex: none; width: 1.2em; font-weight: 600; }
+ol.actions li.action-passed .action-mark { color: var(--good); }
+ol.actions li.action-failed { color: var(--bad); }
+ol.actions li.action-note { color: var(--muted); padding-left: 2em; }
+
 /* Test data (build plan 11.5): the release control in the leases table. */
 form.release details summary { list-style: none; display: inline-block; }
 form.release details summary::-webkit-details-marker { display: none; }

@@ -52,6 +52,15 @@ describe('environment form', () => {
     assert.match(placed.fields['advanced'] ?? '', /ussd\.url/);
   });
 
+  it('keeps the mobile: section in the YAML box, and puts its problems there', () => {
+    const mobile = { server: 'http://appium:4723', appPackage: 'com.demo.agent', appActivity: '.MainActivity' };
+    const f = formFromEnvironment({ name: 'devices', mobile, secrets: [] });
+    assert.equal(f.advanced, 'mobile:\n  server: http://appium:4723\n  appPackage: com.demo.agent\n  appActivity: .MainActivity\n');
+    assert.deepEqual(environmentBody(f).body, { env: {}, secrets: [], mobile }, 'round trip');
+    const placed = placeIssues([{ field: 'mobile', message: 'mobile.platform: iOS is not built yet' }], f);
+    assert.match(placed.fields['advanced'] ?? '', /mobile\.platform/);
+  });
+
   it('skips blank rows and stops on rows the API could not make sense of', () => {
     assert.deepEqual(environmentBody(form({ settings: [{ key: '', value: '', kind: 'text' }], secrets: ['', ' '] })).body, { env: {}, secrets: [] });
     const bad = environmentBody(

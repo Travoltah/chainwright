@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { USSD_SESSION_TYPE, type Evidence } from '@chainwright/engine';
+import { ACTION_LOG_TYPE, USSD_SESSION_TYPE, type Evidence } from '@chainwright/engine';
 import { readArtifactSettings, S3ArtifactStore, storeEvidence, withDownloadLinks, type ArtifactStore } from './artifacts.js';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -45,11 +45,12 @@ describe('evidence files', () => {
     assert.equal(store.files.get('runs/r1/step-2/3-transcript.txt')?.body.toString(), 'CON Welcome\n1. Balance');
   });
 
-  it('keeps USSD session transcripts inline, so the run page can show the conversation', async () => {
+  it('keeps USSD sessions and web and mobile action logs inline, so the run page can show them', async () => {
     const store = new MemoryStore();
     const ussd: Evidence = { kind: 'transcript', label: 'USSD session *123#', content: 'Dial *123# from 1 (session s)\n  Menu', contentType: USSD_SESSION_TYPE };
-    const stored = await storeEvidence([ussd], store, 'runs/r1/step-1');
-    assert.deepEqual(stored[0], ussd);
+    const actions: Evidence = { kind: 'transcript', label: 'Mobile actions', content: '✓ 1. tap button "Log in" (120 ms)', contentType: ACTION_LOG_TYPE };
+    const stored = await storeEvidence([ussd, actions], store, 'runs/r1/step-1');
+    assert.deepEqual(stored, [ussd, actions]);
     assert.equal(store.files.size, 0);
   });
 

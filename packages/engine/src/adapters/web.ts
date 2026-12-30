@@ -24,7 +24,7 @@ import { compareImages, decodePng, encodePng, percent, PngError, type Image } fr
 import { fetchFigmaFrame } from '../figma.js';
 import { meaningPool, rankElements, targetKey, targetsFor, type HealMode, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
-import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepBaselines, StepOutput, VisualFailure } from './types.js';
+import { ACTION_LOG_TYPE, type AdapterContext, type ChannelAdapter, type ElementFingerprint, type Evidence, type RunEnding, type StepBaselines, type StepOutput, type VisualFailure } from './types.js';
 
 export const WebConfigSchema = z.strictObject({
   browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
@@ -280,7 +280,7 @@ export class WebAdapter implements ChannelAdapter {
     const log: string[] = [];
     const evidence: Evidence[] = [];
     const fingerprints: ElementFingerprint[] = [];
-    const transcript = (): Evidence => ({ kind: 'transcript', label: 'Browser actions', content: log.join('\n') });
+    const transcript = (): Evidence => ({ kind: 'transcript', label: 'Browser actions', content: log.join('\n'), contentType: ACTION_LOG_TYPE });
     const mode: HealMode = ctx.heal ?? this.config.heal;
     // Targets healed earlier in this flow run (`heal: use`), kept in the run's memory so later steps, retries and
     // orchestrator activities use them too. A new run starts without them.

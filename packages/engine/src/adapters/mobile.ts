@@ -18,7 +18,7 @@ import {
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
 import { absoluteXPath, appOf, findAll, isEnabled, labelOf, parseScreen, screenTexts, TargetProblem, textOf, type MobilePlatform, type ScreenNode } from './mobile-screen.js';
-import type { AdapterContext, ChannelAdapter, Evidence, StepOutput } from './types.js';
+import { ACTION_LOG_TYPE, type AdapterContext, type ChannelAdapter, type Evidence, type StepOutput } from './types.js';
 
 const SECRET_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -228,7 +228,7 @@ export class MobileAdapter implements ChannelAdapter {
     const values: Record<string, unknown> = {};
     const log: string[] = [];
     const evidence: Evidence[] = [];
-    const transcript = (): Evidence => ({ kind: 'transcript', label: 'Mobile actions', content: log.join('\n') });
+    const transcript = (): Evidence => ({ kind: 'transcript', label: 'Mobile actions', content: log.join('\n'), contentType: ACTION_LOG_TYPE });
 
     try {
       for (let i = 0; i < actions.length; i++) {

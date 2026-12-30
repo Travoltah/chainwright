@@ -39,6 +39,12 @@ earlier never started.
    stored. A link opens one object until it expires and needs no API token. The bucket itself stays private.
 6. **The bucket is created on first use** if it does not exist.
 
+### Later changes
+
+- Some transcripts stay inline, because the run page draws them and they are short: USSD sessions
+  (`text/x-ussd-session`, slice 8.4b) and web and mobile action logs (`text/x-action-log`, one masked line per action,
+  slice 19.4b). Other transcripts are still files.
+
 ## Consequences
 
 - Failed web steps show what the browser saw, in both executor modes, and `run_steps` stays small.

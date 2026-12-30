@@ -5,6 +5,12 @@ export type EvidenceKind = 'request' | 'response' | 'transcript' | 'query' | 'me
 /** Evidence kinds whose content is base64 binary data rather than text: never masked, written as files. */
 export const BINARY_EVIDENCE: ReadonlySet<EvidenceKind> = new Set(['screenshot', 'video', 'trace']);
 
+/**
+ * The content type of web and mobile action transcripts: one line per action, marked ✓ or ✗, with values typed from
+ * secrets masked. They are short, so stored runs keep them inline and the run page shows them.
+ */
+export const ACTION_LOG_TYPE = 'text/x-action-log';
+
 export interface Evidence {
   kind: EvidenceKind;
   label: string;

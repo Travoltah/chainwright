@@ -336,6 +336,29 @@ export interface EvidenceView {
   missing?: string;
   /** A USSD session, shown as a conversation between the phone and the application. */
   conversation?: UssdConversation;
+  /** A web or mobile step's actions, one line each. */
+  actions?: ActionLine[];
+}
+
+/** The content type the engine gives web and mobile action transcripts; they stay inline in stored results. */
+export const ACTION_LOG_TYPE = 'text/x-action-log';
+
+export interface ActionLine {
+  /** `passed` (✓), `failed` (✗), or `note` for other lines, such as how a scroll went. */
+  status: 'passed' | 'failed' | 'note';
+  text: string;
+}
+
+/** Reads an action transcript (see ACTION_LOG_TYPE): lines starting with ✓ passed, with ✗ failed. */
+export function actionLines(text: string): ActionLine[] {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '')
+    .map((line) => {
+      const mark = line.trimStart()[0];
+      const rest = line.trimStart().slice(1).trim();
+      return mark === '✓' ? { status: 'passed', text: rest } : mark === '✗' ? { status: 'failed', text: rest } : { status: 'note', text: line.trim() };
+    });
 }
 
 /** The content type the engine gives USSD session transcripts (ADR 0044); they stay inline in stored results. */
@@ -412,6 +435,7 @@ export function viewEvidence(e: Evidence): EvidenceView {
     return { ...base, missing: 'The file is kept in evidence storage, but this API cannot make download links.' };
   }
   if (e.contentType === USSD_SESSION_TYPE && e.content) return { ...base, conversation: ussdConversation(e.content) };
+  if (e.contentType === ACTION_LOG_TYPE && e.content) return { ...base, actions: actionLines(e.content) };
   return { ...base, text: pretty(e.content, e.contentType) };
 }
 
