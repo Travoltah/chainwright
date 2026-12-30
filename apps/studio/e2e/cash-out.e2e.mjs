@@ -766,10 +766,11 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       await t.goto(`${STUDIO}/projects/payments`);
       await t.click('.pagehead a:has-text("Trends")');
       await t.waitForURL(/\/projects\/payments\/trends/);
-      // Runs reach ClickHouse a few seconds after they finish: look again until the test is listed.
+      // Runs reach ClickHouse a few seconds after they finish, one sweep at a time: look again until the test is
+      // listed with all five results (four already make it flaky).
       const flaky = t.locator('ul.flaky li:has-text("shaky-balance.flow.yaml")');
-      for (let i = 0; !(await flaky.count()); i++) {
-        if (i === 30) assert.fail(`the flaky test was not listed: ${await t.textContent('main')}`);
+      for (let i = 0; !(await flaky.count()) || !/ of 5 results/.test(await flaky.textContent()); i++) {
+        if (i === 30) assert.fail(`the flaky test was not listed with five results: ${await t.textContent('main')}`);
         await new Promise((r) => setTimeout(r, 1_000));
         await t.reload();
       }
