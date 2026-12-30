@@ -58,6 +58,23 @@ describe('parseWebAction', () => {
     assert.match(msg({ waitFor: { target: 'x', state: 'gone' } }), /state is one of/);
     assert.match(msg({ read: { name: 'bad name', target: 'x' } }), /read needs a name/);
     assert.match(msg({ click: { text: 'a', nth: -1 } }), /position counting from 0/);
+    assert.match(msg({ expect: { screenshot: 'a/b' } }), /screenshot needs a name of letters, digits/);
+    assert.match(msg({ expect: { screenshot: 'home', tolerance: 5 } }), /share of pixels that may differ, from 0 to 1/);
+    assert.match(msg({ expect: { screenshot: 'home', target: 'x', fullPage: true } }), /leave it out with a target/);
+    assert.match(msg({ expect: { screenshot: 'home', text: 'x' } }), /Unknown key "text"/);
+  });
+
+  it('parses visual checks', () => {
+    assert.deepEqual(parseWebAction({ expect: { screenshot: 'checkout' } }), { type: 'expectScreenshot', name: 'checkout', mask: [], tolerance: 0, fullPage: false });
+    assert.deepEqual(parseWebAction({ expect: { screenshot: 'receipt-${data.id}', target: { testId: 'receipt' }, mask: { css: '.clock' }, tolerance: 0.01 } }), {
+      type: 'expectScreenshot',
+      name: 'receipt-${data.id}',
+      target: { testId: 'receipt' },
+      mask: [{ css: '.clock' }],
+      tolerance: 0.01,
+      fullPage: false,
+    });
+    assert.equal((parseWebAction({ expect: { screenshot: 'all', fullPage: true } }) as { fullPage: boolean }).fullPage, true);
   });
 });
 

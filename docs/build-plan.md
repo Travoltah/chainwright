@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 16.1
-- **Last completed:** 15.3b Xray
+- **Next slice:** 16.1b
+- **Last completed:** 16.1 Visual checks
 
 ### Waiting on you
 
@@ -587,11 +587,13 @@ an agent says what probably went wrong.
 
 ### M16 Figma and visual checks
 
-- [ ] **16.1 Visual checks.** `expect: { screenshot: name }` in a web step compares the page (or one element) with a
+- [x] **16.1 Visual checks.** `expect: { screenshot: name }` in a web step compares the page (or one element) with a
   baseline PNG kept next to the flow, with a tolerance and masked areas. A difference fails the step with the
   baseline, the new screenshot and a difference image. `cw run --update-screenshots` writes new baselines, which are
   reviewed in Git like any other change.
   *Done when:* a changed page fails with a difference image, and the same page passes.
+  *As built (ADR 0056):* PNG reading, writing and comparison in `packages/engine/src/visual.ts` (no new dependency);
+  a `Baselines` store in `RunOptions`, files for `cw run`. Runs through the API end such checks in error until 16.1b.
 - [ ] **16.1b Approving baselines in the studio.** A run's changed or missing screenshot is offered for review in the
   studio; approving it (a review action, in the audit log) makes it the project's baseline for later runs.
   *Done when:* approving a changed screenshot makes the next run of the flow pass.

@@ -13,15 +13,17 @@ import {
   describeTarget,
   parseDuration,
   parseWebAction,
+  SCREENSHOT_NAME,
   WebActionError,
   type Step,
   type Target,
   type WebAction,
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
+import { compareImages, decodePng, encodePng, percent, PngError } from '../visual.js';
 import { meaningPool, rankElements, targetKey, targetsFor, type HealMode, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
-import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepOutput } from './types.js';
+import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepBaselines, StepOutput } from './types.js';
 
 export const WebConfigSchema = z.strictObject({
   browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
@@ -103,6 +105,9 @@ export function parseWebConfig(raw: unknown): WebConfig {
   return parsed.data;
 }
 
+/** The colour masked areas are painted in, the same in baselines and screenshots. */
+const MASK_COLOUR = '#FF00FF';
+
 /** A check inside the page (expect) that did not pass: the step is "failed", not "error". */
 class CheckFailed extends Error {}
 
@@ -157,6 +162,8 @@ export function describeAction(a: WebAction): string {
       return `read ${a.name} from ${describeTarget(a.target)}`;
     case 'screenshot':
       return `screenshot "${a.label}"`;
+    case 'expectScreenshot':
+      return `compare ${a.target ? describeTarget(a.target) : 'the page'} with screenshot "${a.name}"`;
     default:
       return `${a.type} ${describeTarget(a.target)}`;
   }
@@ -258,7 +265,7 @@ export class WebAdapter implements ChannelAdapter {
           if (ctx.fingerprints && !carried && HEALABLE_ACTIONS.has(a.type) && 'target' in a && a.target !== undefined) {
             fingerprints.push(await fingerprintOf(locate(page, a.target), i, a.type, a.target));
           }
-          const note = await this.perform(page, a, values, evidence, actionTimeout);
+          const note = await this.perform(page, a, values, evidence, actionTimeout, ctx.baselines);
           const was = carried ? `healed earlier from ${describeTarget((written as { target: Target }).target)}` : '';
           log.push(`✓ ${i + 1}. ${describeAction(a)}${note || was ? ` (${[note, was].filter(Boolean).join('; ')})` : ''} ${Math.round(performance.now() - started)} ms`);
         } catch (e) {
@@ -273,7 +280,7 @@ export class WebAdapter implements ChannelAdapter {
             const retry = { ...a, target: candidate.target } as WebAction;
             const again = performance.now();
             try {
-              const note = await this.perform(page, retry, values, evidence, actionTimeout);
+              const note = await this.perform(page, retry, values, evidence, actionTimeout, ctx.baselines);
               log.push(`✓ ${i + 1}. ${describeAction(retry)} (healed from ${describeTarget((written as { target: Target }).target)}, match ${candidate.score}${note ? `; ${note}` : ''}) ${Math.round(performance.now() - again)} ms`);
               healedTargets[JSON.stringify((written as { target: Target }).target)] = candidate;
               if (ctx.memory) ctx.memory[HEALED_TARGETS] = healedTargets;
@@ -308,7 +315,7 @@ export class WebAdapter implements ChannelAdapter {
     }
   }
 
-  private async perform(page: Page, a: WebAction, values: Record<string, unknown>, evidence: Evidence[], timeoutMs: number): Promise<string | void> {
+  private async perform(page: Page, a: WebAction, values: Record<string, unknown>, evidence: Evidence[], timeoutMs: number, baselines?: StepBaselines): Promise<string | void> {
     switch (a.type) {
       case 'goto': {
         if (!/^[a-z][a-z0-9+.-]*:/i.test(a.url) && !this.config.baseUrl) {
@@ -351,7 +358,72 @@ export class WebAdapter implements ChannelAdapter {
         return;
       case 'expect':
         return this.expect(page, a, timeoutMs);
+      case 'expectScreenshot':
+        return this.expectScreenshot(page, a, evidence, timeoutMs, baselines);
     }
+  }
+
+  /**
+   * A visual check (build plan 16.1, ADR 0056): screenshots the page or element, with masked areas painted over, and
+   * compares it with its baseline. It tries again until it matches, the page stops changing, or the time is up. With
+   * a store that writes (`--update-screenshots`), a missing or different baseline is written and the check passes.
+   */
+  private async expectScreenshot(page: Page, a: Extract<WebAction, { type: 'expectScreenshot' }>, evidence: Evidence[], timeoutMs: number, baselines?: StepBaselines): Promise<string> {
+    if (!SCREENSHOT_NAME.test(a.name)) throw new Error(`The screenshot name "${a.name}" may use only letters, digits, "-" and "_"`);
+    if (!baselines) {
+      throw new Error(`This run keeps no baseline screenshots, so "${a.name}" cannot be compared. Visual checks run with cw run, which keeps baselines next to the flow file`);
+    }
+    const variant = this.config.channel ?? this.config.browser;
+    const options = {
+      type: 'png' as const,
+      animations: 'disabled' as const,
+      caret: 'hide' as const,
+      scale: 'css' as const,
+      mask: a.mask.map((t) => locate(page, t)),
+      maskColor: MASK_COLOUR,
+      timeout: timeoutMs,
+    };
+    const shoot = async (): Promise<Buffer> => (a.target ? locate(page, a.target).screenshot(options) : page.screenshot({ ...options, fullPage: a.fullPage }));
+    const stored = await baselines.get(a.name, variant);
+    let baseline: ReturnType<typeof decodePng> | undefined;
+    try {
+      baseline = stored ? decodePng(stored) : undefined;
+    } catch (e) {
+      if (!(e instanceof PngError) || !baselines.put) throw new Error(`The baseline for screenshot "${a.name}" could not be read: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const deadline = Date.now() + timeoutMs;
+    let previous: Buffer | undefined;
+    let shot: Buffer;
+    let result: ReturnType<typeof compareImages> | undefined;
+    for (;;) {
+      shot = await shoot();
+      if (baseline) {
+        result = compareImages(baseline, decodePng(shot), a.tolerance);
+        if (result.pass) break;
+      }
+      // A page that no longer changes will not come to match: stop waiting.
+      if ((previous && previous.equals(shot)) || Date.now() >= deadline) break;
+      previous = shot;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    const picture = (label: string, png: Buffer): Evidence => ({ kind: 'screenshot', label, content: png.toString('base64'), contentType: 'image/png' });
+    if (result?.pass) {
+      return result.differentPixels > 0 ? `matches its baseline: ${percent(result.ratio)} of pixels differ, ${percent(a.tolerance)} allowed` : 'matches its baseline';
+    }
+    if (baselines.put) {
+      const where = await baselines.put(a.name, variant, shot);
+      evidence.push(picture(`New baseline: ${a.name}`, shot));
+      return `${stored ? 'baseline updated' : 'baseline written'}: ${where}`;
+    }
+    evidence.push(picture(`Screenshot: ${a.name}`, shot));
+    if (!baseline || !result) {
+      throw new CheckFailed(`There is no baseline for screenshot "${a.name}" yet. Look at the screenshot, then save it as the baseline with cw run --update-screenshots`);
+    }
+    evidence.push(picture(`Baseline: ${a.name}`, stored as Buffer));
+    if (result.diff) evidence.push(picture(`Difference: ${a.name}`, encodePng(result.diff)));
+    const fix = 'Look at the difference image (changes in red); if the change is intended, update the baseline with cw run --update-screenshots';
+    if (result.sizes) throw new CheckFailed(`Screenshot "${a.name}" is ${result.sizes.actual} pixels, but its baseline is ${result.sizes.expected}. ${fix}`);
+    throw new CheckFailed(`Screenshot "${a.name}" differs from its baseline: ${percent(result.ratio)} of pixels changed (${result.differentPixels}), ${percent(a.tolerance)} allowed. ${fix}`);
   }
 
   /**

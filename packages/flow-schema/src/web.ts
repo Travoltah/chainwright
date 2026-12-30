@@ -9,6 +9,7 @@
  *   - press: Enter                       - press: { key: Enter, target: ... }
  *   - waitFor: { text: Welcome }         - waitFor: { target: ..., state: hidden }
  *   - expect: { target: ..., text | contains | visible | value | count }
+ *   - expect: { screenshot: checkout, target?, mask?: [...], tolerance?: 0.01, fullPage? }   a visual check
  *   - read: { name: status, target: ..., attribute: href }
  *   - screenshot: after login
  *
@@ -50,6 +51,17 @@ export type WebAction =
       value?: string;
       count?: number;
     }
+  | {
+      /** A visual check (build plan 16.1): the page, or `target`, compared with the baseline screenshot `name`. */
+      type: 'expectScreenshot';
+      name: string;
+      target?: Target;
+      /** Areas painted over in both the baseline and the screenshot, such as a clock or an ad. */
+      mask: Target[];
+      /** The share of pixels that may differ, from 0 to 1. */
+      tolerance: number;
+      fullPage: boolean;
+    }
   | { type: 'read'; name: string; target: Target; attribute?: string }
   | { type: 'screenshot'; label: string };
 
@@ -66,6 +78,8 @@ const ARIA_ROLES = new Set([
   'contentinfo', 'paragraph', 'separator', 'toolbar',
 ]);
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Screenshot names, used in baseline file names: letters, digits, "-" and "_". */
+export const SCREENSHOT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 
 export class WebActionError extends Error {
   constructor(
@@ -188,7 +202,8 @@ export function parseWebAction(raw: unknown): WebAction {
       return { type, target: parseTarget(v, at), state: 'visible' };
     }
     case 'expect': {
-      if (!isObject(v)) throw new WebActionError('expect needs { target, and one of text, contains, visible, value, count }', at);
+      if (!isObject(v)) throw new WebActionError('expect needs { target, and one of text, contains, visible, value, count }, or { screenshot: name }', at);
+      if (v['screenshot'] !== undefined) return parseScreenshotCheck(v, at);
       requireKeys(v, ['target', 'text', 'contains', 'visible', 'value', 'count'], at);
       const checks = ['text', 'contains', 'visible', 'value', 'count'].filter((k) => v[k] !== undefined);
       if (checks.length === 0) throw new WebActionError('expect needs one of: text, contains, visible, value, count', at);
@@ -228,6 +243,35 @@ export function parseWebAction(raw: unknown): WebAction {
     default:
       throw new WebActionError(`Unknown action "${type}". Use one of: ${WEB_ACTIONS.join(', ')}`);
   }
+}
+
+/** `expect: { screenshot: name, target?, mask?, tolerance?, fullPage? }`: a visual check. */
+function parseScreenshotCheck(v: Record<string, unknown>, at: (string | number)[]): WebAction {
+  requireKeys(v, ['screenshot', 'target', 'mask', 'tolerance', 'fullPage'], at);
+  const name = v['screenshot'];
+  // A name with ${...} is checked once it is filled in, when the step runs.
+  if (typeof name !== 'string' || (!name.includes('${') && !SCREENSHOT_NAME.test(name))) {
+    throw new WebActionError('screenshot needs a name of letters, digits, "-" and "_", such as checkout-summary; it names the baseline file', [...at, 'screenshot']);
+  }
+  const out: Extract<WebAction, { type: 'expectScreenshot' }> = { type: 'expectScreenshot', name, mask: [], tolerance: 0, fullPage: false };
+  if (v['target'] !== undefined) out.target = parseTarget(v['target'], [...at, 'target']);
+  if (v['mask'] !== undefined) {
+    const mask = Array.isArray(v['mask']) ? v['mask'] : [v['mask']];
+    out.mask = mask.map((t, i) => parseTarget(t, [...at, 'mask', i]));
+  }
+  if (v['tolerance'] !== undefined) {
+    const t = v['tolerance'];
+    if (typeof t !== 'number' || !(t >= 0 && t <= 1)) {
+      throw new WebActionError('"tolerance" is the share of pixels that may differ, from 0 to 1, such as 0.01 for 1%', [...at, 'tolerance']);
+    }
+    out.tolerance = t;
+  }
+  if (v['fullPage'] !== undefined) {
+    if (typeof v['fullPage'] !== 'boolean') throw new WebActionError('"fullPage" must be true or false', [...at, 'fullPage']);
+    if (out.target) throw new WebActionError('"fullPage" is for the whole page; leave it out with a target', [...at, 'fullPage']);
+    out.fullPage = v['fullPage'];
+  }
+  return out;
 }
 
 /** Readable form of a target for logs and messages: button "Log in", label "Username", css .row. */

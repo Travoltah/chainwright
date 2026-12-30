@@ -597,6 +597,19 @@ describe('cw', () => {
     assert.match(bad.errors.join('\n'), /--trace needs off, on-failure or on; got "always"/);
   });
 
+  it('--update-screenshots saves visual check baselines next to the flow, and later runs compare with them', { skip: browserInstalled ? false : 'Chromium is not installed' }, async () => {
+    const page = 'data:text/html,<h1 style=color:teal>Welcome</h1>';
+    await writeFile(join(dir, 'look.flow.yaml'), `flow: Look\nid: look.home\nsteps:\n  - id: home\n    channel: web\n    actions:\n      - goto: "${page}"\n      - expect: { screenshot: home }\n`);
+    const first = fakeIo(dir);
+    assert.equal(await main(['run', 'look.flow.yaml'], first), EXIT.failed);
+    assert.match([...first.lines, ...first.errors].join("\n"), /There is no baseline for screenshot "home" yet/);
+    const update = fakeIo(dir);
+    assert.equal(await main(['run', 'look.flow.yaml', '--update-screenshots'], update), EXIT.ok, [...update.lines, ...update.errors].join('\n'));
+    assert.ok((await readFile(join(dir, 'screenshots', 'look.home', 'home-chromium.png'))).length > 100);
+    const again = fakeIo(dir);
+    assert.equal(await main(['run', 'look.flow.yaml'], again), EXIT.ok, [...again.lines, ...again.errors].join('\n'));
+  });
+
   it('writes evidence files with --evidence', async () => {
     const io = fakeIo(dir, { CW_SECRET_PIN: '9876' });
     const code = await main(['run', 'ok.flow.yaml', '--env-file', 'staging.yaml', '--evidence', 'evidence'], io);

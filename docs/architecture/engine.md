@@ -107,6 +107,18 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   `TextEmbedder` (the LLM gateway's `POST /v1/embed`): it embeds the page's names, plus the fingerprint's name the
   first time, stores that vector and its model on the fingerprint's row, and stops asking for the rest of the run
   when the gateway has no embedding model.
+- **Visual checks** ([ADR 0056](../adr/0056-visual-checks.md), slice 16.1). `RunOptions.baselines` (`Baselines`:
+  `get(key)` and, when the run writes new ones, `put(key, png)`; `BaselineKey` is file, flow id, name and browser)
+  reaches the adapter as `ctx.baselines` for the flow's `file`. `fileBaselines(root, { update })`
+  (`packages/engine/src/baselines.ts`) keeps them at `<flow folder>/screenshots/<flow id>/<name>-<browser>.png`;
+  `cw run` uses it, with `update` from `--update-screenshots`. For `expect: { screenshot }`, the web adapter takes a
+  PNG (page, full page or element; animations stopped, caret hidden, `mask` targets painted `#FF00FF`) and compares
+  it with `compareImages` (`packages/engine/src/visual.ts`): a pixel differs when a channel is more than 24 apart,
+  and the check passes when the sizes match and at most `tolerance` of the pixels differ. It tries again every 150 ms
+  until it matches, two screenshots in a row are the same, or `actionTimeout` is up. A difference fails the step with
+  the screenshot, the baseline and a difference image (`encodePng`); no baseline fails it with the screenshot; with
+  `put`, either writes the screenshot and passes. Without `ctx.baselines` the step ends in error. PNGs are read and
+  written by the engine itself (8-bit, not interlaced) with `node:zlib`.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.
@@ -471,6 +483,7 @@ interface AdapterContext {
   similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>; // names compared by meaning (12.3c)
   heal?: HealMode;                 // the run option heal: off, suggest or use (12.3d); wins over the adapter's own setting
   rejectedFor?: (action: number) => Promise<string[]>; // fixes people rejected for this action, as targetKey gives them (12.4)
+  baselines?: StepBaselines;       // the flow's baseline screenshots for visual checks: get(name, browser), put? (16.1)
   env: Record<string, unknown>;
   log(message: string): void;
 }

@@ -60,6 +60,7 @@ Run options
   --fail-fast             Suites: stop after the first flow that fails
   --evidence <folder>     Save screenshots, browser transcripts, requests, queries, videos and traces as files
   --headed                Show the browser while web steps run
+  --update-screenshots    Save the screenshots of visual checks that differ or have no baseline as new baselines
   --video <mode>          Record a video of each browser session: off, on-failure or on (overrides web.video)
   --trace <mode>          Record a Playwright trace of each browser session: off, on-failure or on (overrides web.trace)
   --data <file>           One flow: use this dataset instead of its data: (csv, yaml, json; file.yaml#set)

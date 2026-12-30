@@ -107,8 +107,17 @@ export interface AdapterContext {
   rejectedFor?: (action: number) => Promise<string[]>;
   /** The run option `heal`, which wins over the adapter's own setting (ADR 0048 section 4). */
   heal?: import('../heal.js').HealMode;
+  /** The flow's baseline screenshots for visual checks (build plan 16.1); undefined when the run has none. */
+  baselines?: StepBaselines;
   env: Record<string, unknown>;
   log(message: string): void;
+}
+
+/** A flow's baselines for visual checks, by screenshot name and browser (ADR 0056). */
+export interface StepBaselines {
+  get(name: string, variant: string): Promise<Buffer | undefined>;
+  /** Present when the run writes new baselines (`cw run --update-screenshots`); answers where it wrote it. */
+  put?(name: string, variant: string, png: Buffer): Promise<string>;
 }
 
 /**

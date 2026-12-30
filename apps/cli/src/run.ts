@@ -25,6 +25,7 @@ import {
 import {
   MAX_PARALLEL_FLOWS,
   createDefaultAdapters,
+  fileBaselines,
   isValidSeed,
   SEED_RULE,
   runFlow,
@@ -79,6 +80,8 @@ interface RunArgs {
   excludeTags: string[];
   failFast: boolean;
   headed: boolean;
+  /** Write the screenshots of visual checks that differ or have no baseline as new baselines (build plan 16.1). */
+  updateScreenshots: boolean;
   evidence?: string;
   /** Overrides web.video and web.trace from the environment file. */
   video?: RecordMode;
@@ -98,7 +101,7 @@ function recordMode(option: string, v: string): RecordMode {
 }
 
 export function parseRunArgs(args: string[]): RunArgs {
-  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false, headed: false, dataSets: DEFAULT_DATA_SETS };
+  const out: RunArgs = { paths: [], json: false, tags: [], excludeTags: [], failFast: false, headed: false, updateScreenshots: false, dataSets: DEFAULT_DATA_SETS };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     const value = (what: string): string => {
@@ -138,6 +141,7 @@ export function parseRunArgs(args: string[]): RunArgs {
     else if (a === '--json') out.json = true;
     else if (a === '--fail-fast') out.failFast = true;
     else if (a === '--headed') out.headed = true;
+    else if (a === '--update-screenshots') out.updateScreenshots = true;
     else if (a === '--evidence') out.evidence = value('a folder, e.g. --evidence reports/evidence');
     else if (a === '--video') out.video = recordMode(a, value('off, on-failure or on, e.g. --video on-failure'));
     else if (a === '--trace') out.trace = recordMode(a, value('off, on-failure or on, e.g. --trace on-failure'));
@@ -320,7 +324,16 @@ async function runSingle(
   const onEvent = (e: RunEvent, row?: RowRef): void => {
     if (!quiet && e.type === 'step:end') printer.line(stepLine(e.result, io, indent), row);
   };
-  const common = { env: envFile.env, data: envFile.data, secrets, adapters, onEvent, ...(opts.seed ? { seed: opts.seed } : {}) };
+  const common = {
+    env: envFile.env,
+    data: envFile.data,
+    secrets,
+    adapters,
+    onEvent,
+    file: loaded.rel,
+    baselines: fileBaselines(io.cwd, { update: opts.updateScreenshots }),
+    ...(opts.seed ? { seed: opts.seed } : {}),
+  };
   const generated = flowUsesGenerators(flow);
 
   if (rows) {
@@ -436,6 +449,7 @@ async function runMany(
     else print();
   };
   const result = await runSuite(entries, {
+    baselines: fileBaselines(io.cwd, { update: opts.updateScreenshots }),
     name,
     env: envFile.env,
     data: envFile.data,

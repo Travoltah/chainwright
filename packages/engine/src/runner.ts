@@ -18,7 +18,8 @@ import {
 import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import { DEFAULT_SMS_WAIT, LONG_SMS_WAIT_MS } from './adapters/sms.js';
-import { BINARY_EVIDENCE, type ElementFingerprint, type Evidence, type RunEnding, type StepOutput } from './adapters/types.js';
+import { BINARY_EVIDENCE, type ElementFingerprint, type Evidence, type RunEnding, type StepBaselines, type StepOutput } from './adapters/types.js';
+import type { Baselines } from './baselines.js';
 import { RunContext } from './context.js';
 import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } from './errors.js';
 import { runExtract } from './extract.js';
@@ -106,6 +107,12 @@ export interface RunOptions {
    * the likely element and the step passes, healed; the new target is kept for the rest of the flow run.
    */
   heal?: HealMode;
+  /**
+   * Baseline screenshots for visual checks (`expect: { screenshot }`, build plan 16.1, ADR 0056), found by `file` and
+   * the flow's id. Used only with `file`; without them a visual check ends in error. With `put`, checks that differ
+   * or have no baseline write one and pass.
+   */
+  baselines?: Baselines;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -310,6 +317,7 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
     fingerprints: options.fingerprints === true,
     ...(options.healer && options.file !== undefined ? { healer: options.healer, file: options.file } : {}),
     ...(options.heal ? { heal: options.heal } : {}),
+    ...(options.baselines && options.file !== undefined ? { baselines: stepBaselines(options.baselines, options.file, flow.id) } : {}),
     memory,
     ...(waiting?.waitUntil && !options.cancelled ? { waitUntil: Date.parse(waiting.waitUntil) } : {}),
   });
@@ -406,6 +414,7 @@ async function runStep(
     healer?: Healer;
     file?: string;
     heal?: HealMode;
+    baselines?: StepBaselines;
     memory: Record<string, Record<string, unknown>>;
     /** Continue attempt `previous + 1`'s long wait, which ends at this time. */
     waitUntil?: number;
@@ -441,6 +450,7 @@ async function runStep(
       fingerprints: progress.fingerprints,
       ...(progress.healer && progress.file !== undefined ? lookupFor(progress.healer, progress.file, step.id) : {}),
       ...(progress.heal ? { heal: progress.heal } : {}),
+      ...(progress.baselines ? { baselines: progress.baselines } : {}),
       memory,
       ...(continuing !== undefined ? { waitUntil: continuing } : {}),
     });
@@ -480,6 +490,7 @@ async function attemptStep(
     similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>;
     rejectedFor?: (action: number) => Promise<string[]>;
     heal?: HealMode;
+    baselines?: StepBaselines;
     memory: Record<string, unknown>;
     waitUntil?: number;
   },
@@ -517,6 +528,7 @@ async function attemptStep(
         ...(run.similarityFor ? { similarityFor: run.similarityFor } : {}),
         ...(run.rejectedFor ? { rejectedFor: run.rejectedFor } : {}),
         ...(run.heal ? { heal: run.heal } : {}),
+        ...(run.baselines ? { baselines: run.baselines } : {}),
         ...(run.waitUntil !== undefined ? { waitUntil: run.waitUntil } : {}),
         env: ctx.env,
         log: (m) => logs.push(m),
@@ -564,6 +576,15 @@ async function attemptStep(
   }
   // Only a passing step's elements are known to be the right ones, so only they are remembered (ADR 0048).
   return { ...result, status: 'passed', ...(output.fingerprints?.length ? { fingerprints: output.fingerprints } : {}) };
+}
+
+/** The run's baselines for one flow, as a step sees them. */
+function stepBaselines(baselines: Baselines, file: string, flowId: string): StepBaselines {
+  const put = baselines.put?.bind(baselines);
+  return {
+    get: (name, variant) => baselines.get({ file, flowId, name, variant }),
+    ...(put ? { put: (name: string, variant: string, png: Buffer) => put({ file, flowId, name, variant }, png) } : {}),
+  };
 }
 
 /** A step's fingerprint and meaning lookups. A healer that fails gives nothing: healing never changes how a step ends. */

@@ -97,6 +97,7 @@ Each action is a map with exactly one key.
 | `press: Enter` or `press: { key, target }` | Presses a key (Enter, Tab, Escape, ArrowDown, Control+A …) |
 | `waitFor: <target>` or `waitFor: { target, state }` | Waits until the element is `visible` (default), `hidden`, `attached` or `detached` |
 | `expect: { target, … }` | Checks the page; see below |
+| `expect: { screenshot: name, … }` | Compares the page with a baseline screenshot; see [Visual checks](#visual-checks) |
 | `read: { name, target, attribute? }` | Saves the element's text (or an attribute such as `href`) as `values.<name>` |
 | `screenshot: label` | Adds a screenshot to the evidence |
 
@@ -111,6 +112,50 @@ Each action is a map with exactly one key.
 | `count: 2` | This many elements match |
 
 Several fields can be combined in one `expect`.
+
+## Visual checks
+
+`expect: { screenshot: checkout }` compares what the page looks like with a **baseline**, a screenshot saved
+earlier and kept next to the flow ([ADR 0056](../adr/0056-visual-checks.md)):
+
+```yaml
+  - id: review
+    name: The checkout page looks right
+    channel: web
+    actions:
+      - goto: /checkout
+      - expect: { screenshot: checkout, mask: [{ css: "#clock" }, { testId: ad }] }
+      - expect: { screenshot: pay-button, target: { role: button, name: Pay now }, tolerance: 0.01 }
+```
+
+| Field | Meaning |
+|---|---|
+| `screenshot` | The name, letters, digits, `-` and `_` (it can use `${...}`, such as `receipt-${data.id}`) |
+| `target` | Optional: only this element; without it, what the browser window shows |
+| `fullPage` | Optional, without `target`: the whole page, scrolled, instead of the window |
+| `mask` | Optional: one target or a list; those areas are painted over in pink in both the baseline and the screenshot, so a clock, an ad or a reference number does not count |
+| `tolerance` | Optional: the share of pixels that may differ, from 0 to 1 (`0.01` is 1%); default 0. Tiny colour differences from smoothing never count |
+
+**Making the baselines.** The first run has no baseline, so the check fails with the new screenshot as evidence.
+When it looks right, save it:
+
+```bash
+cw run flows/checkout.flow.yaml --update-screenshots
+```
+
+The baseline goes in `screenshots/<flow id>/<name>-<browser>.png` next to the flow file, for example
+`flows/screenshots/payments.checkout/checkout-chromium.png`. Commit it with the flow: reviewing it in the pull request
+is how a new look is approved. Each browser has its own baselines, because each draws text a little differently;
+for the same reason, make baselines on the kind of machine the tests run on (the same Docker image as CI, say).
+
+**When the page changes.** The check takes screenshots until one matches, or until the page stops changing, at most
+`actionTimeout`. If it still differs, the step **fails** with three pictures: the screenshot, the baseline and a
+**difference image**, the baseline faded with the changed pixels in red:
+`Screenshot "checkout" differs from its baseline: 3.2% of pixels changed (8124), 0% allowed`. If the change is
+intended, run with `--update-screenshots` again: it writes only checks that differ or have none.
+
+Runs through the API and the studio cannot compare screenshots yet (the step ends in error); approving baselines in
+the studio is the next slice.
 
 ## 5. Use the result
 

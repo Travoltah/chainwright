@@ -53,6 +53,7 @@ on every system. Exit code `0`, or `2` when no files are found.
 | `--fail-fast` | Suites: stop after the first failed flow; the rest are listed as not run |
 | `--evidence <folder>` | Save each step's evidence as files: screenshots as `.png`, browser transcripts, requests, responses and queries as `.txt`, in `<folder>/<flow id>[/row-N]/<step>-<n>-<label>`; each run's browser video and trace as `run-<n>-<label>.webm` and `.zip` |
 | `--headed` | Show the browser while web steps run (overrides `web.headless`) |
+| `--update-screenshots` | Visual checks that differ from their baseline, or have none, save the screenshot as the new baseline and pass (see [Web](web.md#visual-checks)) |
 | `--video <mode>` | Record a video of each run's browser: `off`, `on-failure` or `on` (overrides `web.video`; see [Web](web.md#videos-and-traces)) |
 | `--trace <mode>` | Record a Playwright trace of each run's browser: `off`, `on-failure` or `on` (overrides `web.trace`) |
 | `--env-file <file>` | YAML or JSON with `env:`, `data:`, `databases:`, `web:` and `ussd:` sections for this environment |
