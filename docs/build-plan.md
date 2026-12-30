@@ -664,9 +664,15 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   (pinned versions), installs the sample app (ApiDemos, pinned and checked by SHA-256) and runs a mobile flow.
   *Done when:* that job passes on every push, and a flow expecting text the app does not show fails with a plain
   message naming the element.
-- [ ] **19.4 Mobile in the API, the orchestrator and the studio.** Environments take `mobile:`, a `mobile` worker
-  queue, and the run page shows screenshots per step.
-  *Done when:* a mobile flow started through the API runs on the orchestrator in CI and its run page shows them.
+- [ ] **19.4 Mobile in the API and the orchestrator.** Environments stored in the control plane take `mobile:`
+  (checked like the CLI's), both executors pass it to the mobile runner, and orchestrated runs keep the Appium
+  session in the run's memory, so any worker on the `mobile` queue carries on with it; finishing the flow ends it.
+  *Done when:* in CI, a mobile flow started through the API runs on the orchestrator against the stand-in Appium
+  server, its steps on two activities sharing one Appium session, with screenshots stored as evidence.
+- [ ] **19.4b Mobile in the studio.** The environment form takes the `mobile:` section, and the run page shows a
+  mobile step's screenshots and transcript.
+  *Done when:* the studio e2e test runs a mobile flow against the stand-in Appium server and sees its screenshot on
+  the run page.
 - [ ] **19.5 Author and healing for mobile.** The AI Author writes mobile steps grounded by the screen's element tree,
   and fingerprints and healing work for mobile elements.
   *Done when:* the Author writes a valid mobile step from a recorded screen in the tests, and a renamed button heals.
