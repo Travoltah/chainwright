@@ -236,7 +236,7 @@ Runners, Authors, Admins and Owners start runs from the studio:
   share accounts or other test data ([Suites and tags](suites-and-tags.md#running-flows-at-the-same-time)). Broken
   tests are left out until they are fixed.
 - On a test's page, **Run this test**.
-- Either way, **If an element is missing** chooses what web steps do when a button, link or field they use has
+- Either way, **If an element is missing** chooses what web and mobile steps do when a button, link or field they use has
   changed: **As the environment says** (the default), **Suggest a fix, and fail the step**, **Use the likely
   element, and mark the step healed**, or **Do not look** ([Self-healing](web.md#keeping-a-run-going-heal-use)).
 
@@ -286,7 +286,7 @@ target most likely is now, the fix waits here, one card per step, action and new
   test file and step;
 - the match as a percentage, how many runs found it, and a link to the latest of them;
 - **Before**: the element as it was in its last passing run; **After**: the page now, with the likely element
-  outlined;
+  outlined (web steps only: a mobile fix has no pictures yet, [Mobile steps](mobile.md#when-the-app-changes-self-healing));
 - **What matched**: each feature that agreed or differed.
 
 Authors and above **Accept fix** or **Reject** each one. Accepting changes only that target in the test, keeping

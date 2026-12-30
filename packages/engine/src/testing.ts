@@ -158,7 +158,7 @@ export interface AgentAppState {
  * A small agent app for tests: sign in with an agent id and a PIN (the PIN 4321 is right), then a home screen with
  * the balance and a statement of 20 rows, 8 shown at a time.
  */
-export function agentApp(): StandInApp<AgentAppState> {
+export function agentApp(options: { login?: string } = {}): StandInApp<AgentAppState> {
   const P = 'com.demo.agent';
   const node = (cls: string, attrs: Record<string, string>, children = ''): string => {
     const a = Object.entries({ class: cls, package: P, enabled: 'true', displayed: 'true', ...attrs })
@@ -175,7 +175,7 @@ export function agentApp(): StandInApp<AgentAppState> {
               node('android.widget.TextView', { text: 'Agent sign-in', 'resource-id': `${P}:id/title`, bounds: '[0,100][1080,200]' }),
               node('android.widget.EditText', { text: s.agent, hint: 'Agent ID', 'resource-id': `${P}:id/agent`, bounds: '[40,300][1040,400]' }),
               node('android.widget.EditText', { text: '•'.repeat(s.pin.length), hint: 'PIN', password: 'true', 'resource-id': `${P}:id/pin`, bounds: '[40,450][1040,550]' }),
-              node('android.widget.Button', { text: 'Log in', 'resource-id': `${P}:id/login`, enabled: String(s.agent !== ''), bounds: '[40,600][1040,700]' }),
+              node('android.widget.Button', { text: options.login ?? 'Log in', 'resource-id': `${P}:id/login`, enabled: String(s.agent !== ''), bounds: '[40,600][1040,700]' }),
               ...(s.problem ? [node('android.widget.TextView', { text: s.problem, 'resource-id': `${P}:id/problem`, bounds: '[40,750][1040,800]' })] : []),
             ].join('')
           : [

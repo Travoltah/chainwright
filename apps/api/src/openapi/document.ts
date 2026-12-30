@@ -699,7 +699,7 @@ export const ROUTES: RouteDoc[] = [
     tag: 'Healing',
     summary: 'List proposed fixes',
     description:
-      'Fixes self-healing proposed when a web element was missing (ADR 0048), newest first: the target the flow has, the one proposed, the score and what matched, and the before and after pictures. status chooses proposed (default), accepted, rejected, stale or all.',
+      'Fixes self-healing proposed when a web or mobile element was missing (ADR 0048), newest first: the target the flow has, the one proposed, the score and what matched, and the before and after pictures (web only). status chooses proposed (default), accepted, rejected, stale or all.',
     role: 'viewer',
     query: ListProposalsQuery,
     responses: { 200: ok('Proposed fixes', S.HealProposalList) },

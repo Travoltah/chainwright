@@ -56,6 +56,29 @@ describe('applyTargetFix (12.4b)', () => {
     assert.match(out.content, /- click: \{role: button, name: Sign in\} # the main button/);
   });
 
+  it('changes the target of a mobile step, read with the mobile parsers (19.5a)', () => {
+    const app = [
+      'flow: Agent app',
+      'id: test.agent-app',
+      'steps:',
+      '  - id: sign_in',
+      '    channel: mobile',
+      '    actions:',
+      '      - launch',
+      '      - fill: { target: { testId: pin }, value: "4321" }',
+      '      - tap: { role: button, name: Log in }',
+      '      - tap: { role: image, name: Help }',
+      '',
+    ].join('\n');
+    const tap = applyTargetFix(app, { stepId: 'sign_in', action: 2, from: { role: 'button', name: 'Log in' }, to: { role: 'button', name: 'Sign in' } });
+    assert.ok('content' in tap, JSON.stringify(tap));
+    assert.equal(tap.content, app.replace('tap: { role: button, name: Log in }', 'tap: { role: button, name: Sign in }'));
+    const image = applyTargetFix(app, { stepId: 'sign_in', action: 3, from: { role: 'image', name: 'Help' }, to: { label: 'Support' } });
+    assert.ok('content' in image, JSON.stringify(image));
+    assert.match(image.content, /- tap: \{ label: Support \}\n/);
+    assert.deepEqual(applyTargetFix(app, { stepId: 'sign_in', action: 0, from: { text: 'x' }, to: { text: 'y' } }), { stale: 'step "sign_in" no longer has action 1' });
+  });
+
   it('is stale when the file no longer has the old target there', () => {
     const changed = flow.replace('name: Log in', 'name: Continue');
     assert.deepEqual(applyTargetFix(changed, fix), { stale: 'action 3 of step "open" no longer targets {"role":"button","name":"Log in"}' });

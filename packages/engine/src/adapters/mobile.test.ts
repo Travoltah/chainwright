@@ -8,6 +8,7 @@ import { agentApp, startAppiumStandIn, type AppiumStandIn } from '../testing.js'
 import { endRememberedMobileSession, mobileCapabilities, MobileAdapter, parseMobileConfig } from './mobile.js';
 import { absoluteXPath, findAll, findOne, nameOf, parseScreen, roleOf, screenTexts } from './mobile-screen.js';
 import { AdapterRegistry } from './registry.js';
+import type { Healer } from '../heal.js';
 
 const SIGN_IN = agentApp().screen(agentApp().initial());
 
@@ -212,6 +213,69 @@ steps:
     assert.equal(await endRememberedMobileSession(parseMobileConfig(config), {}, memory), true);
     assert.equal(appium.open(), 0, 'finishing the flow ends the session');
     assert.equal(await endRememberedMobileSession(parseMobileConfig(config), {}, undefined), false);
+  });
+
+  it('keeps fingerprints of passing steps, and heals a renamed button: suggest names it, use goes on (ADR 0048)', async () => {
+    const flow = flowFrom(`
+flow: Agent sign-in
+id: test.mobile-heal
+steps:
+  - id: sign_in
+    channel: mobile
+    actions:
+      - fill: { target: { placeholder: Agent ID }, value: A-204 }
+      - fill: { target: { testId: pin }, value: "4321" }
+      - tap: { role: button, name: Log in }
+      - expect: { target: { label: Balance }, visible: true }
+`);
+    const first = await runFlow(flow, { adapters: adapters(), fingerprints: true });
+    assert.equal(first.status, 'passed', first.steps[0]?.message);
+    const stored = first.steps[0]?.fingerprints ?? [];
+    assert.deepEqual(stored.map((f) => [f.action, f.type]), [[0, 'fill'], [1, 'fill'], [2, 'tap']], 'tap and fill are fingerprinted, expect is not');
+    const button = stored[2];
+    assert.equal(button?.role, 'button');
+    assert.equal(button?.name, 'Log in');
+    assert.equal(button?.tag, 'android.widget.Button');
+    assert.equal(button?.attributes['data-testid'], 'login');
+    assert.deepEqual(button?.box, { x: 40 / 1080, y: 600 / 1920, width: 1000 / 1080, height: 100 / 1920 });
+    assert.equal(button?.page.path, 'com.demo.agent');
+    assert.equal(stored[0]?.attributes['placeholder'], 'Agent ID');
+
+    const asked: unknown[] = [];
+    const healer: Healer = {
+      fingerprint: async (place) => {
+        asked.push(place);
+        return stored.find((f) => f.action === place.action);
+      },
+    };
+    const renamed = await startAppiumStandIn(agentApp({ login: 'Sign in' }));
+    try {
+      const onRenamed = (): AdapterRegistry =>
+        new AdapterRegistry().register(new MobileAdapter(parseMobileConfig({ server: renamed.url, app: '/builds/agent.apk', actionTimeout: '1s' })));
+      const suggested = await runFlow(flow, { adapters: onRenamed(), healer, file: 'sign-in.flow.yaml' });
+      const step = suggested.steps[0];
+      assert.equal(step?.status, 'error', 'suggest only proposes: the step still ends in error');
+      assert.deepEqual(asked, [{ file: 'sign-in.flow.yaml', stepId: 'sign_in', action: 2 }]);
+      assert.match(step?.message ?? '', /^Action 3 \(tap button "Log in"\): Could not find button "Log in" on the screen within 1s\. It is probably button "Sign in" now \(match 0\.\d+\); the proposed fix is kept with this run$/);
+      assert.deepEqual(step?.heal?.from, { role: 'button', name: 'Log in' });
+      assert.deepEqual(step?.heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+      assert.ok(step?.heal?.candidate?.evidence.includes('same test id "login"'), step?.heal?.candidate?.evidence.join('; '));
+      assert.equal(step?.heal?.used, undefined);
+
+      const used = await runFlow(flow, { adapters: onRenamed(), healer, heal: 'use', file: 'sign-in.flow.yaml', fingerprints: true });
+      const healed = used.steps[0];
+      assert.equal(healed?.status, 'passed', healed?.message);
+      assert.equal(healed?.heal?.used, true);
+      assert.deepEqual(healed?.heal?.candidate?.target, { role: 'button', name: 'Sign in' });
+      assert.match(healed?.evidence.find((e) => e.kind === 'transcript')?.content ?? '', /✓ 3\. tap button "Sign in" \(healed from button "Log in", match 0\.\d+\)/);
+      assert.deepEqual(healed?.fingerprints?.map((f) => f.action), [0, 1], 'a healed element is not fingerprinted until the fix is reviewed');
+
+      const off = await runFlow(flow, { adapters: onRenamed(), healer, heal: 'off', file: 'sign-in.flow.yaml' });
+      assert.equal(off.steps[0]?.heal, undefined);
+      assert.equal(off.steps[0]?.message, 'Action 3 (tap button "Log in"): Could not find button "Log in" on the screen within 1s');
+    } finally {
+      await renamed.close();
+    }
   });
 
   it('says plainly when the Appium server cannot be reached', async () => {

@@ -498,7 +498,7 @@ interface AdapterContext {
   memory?: Record<string, unknown>;// this adapter's memory for the run, kept in the run state (plain JSON)
   durable?: boolean;               // orchestrated run: a long wait may throw WaitAgain to continue later
   waitUntil?: number;              // continuing a wait handed back with WaitAgain: its deadline (ms)
-  fingerprints?: boolean;          // record ElementFingerprints of the elements web actions use (ADR 0048)
+  fingerprints?: boolean;          // record ElementFingerprints of the elements web and mobile actions use (ADR 0048)
   fingerprintFor?: (action: number) => Promise<ElementFingerprint | undefined>; // this step's stored fingerprint, to heal
   similarityFor?: (action: number, fingerprint: ElementFingerprint, names: readonly string[]) => Promise<number[] | undefined>; // names compared by meaning (12.3c)
   heal?: HealMode;                 // the run option heal: off, suggest or use (12.3d); wins over the adapter's own setting
@@ -578,7 +578,7 @@ does not answer like Telco Sim stops the step with `error`. `parseSmsConfig` che
 one, an SMS step stops with a message saying what to add. In Temporal mode it runs on `chainwright-telco`; a wait
 with more than 30 seconds left checks for 5 seconds and then hands back (`WaitAgain`) for a 10-second durable timer.
 
-**Mobile** (`adapters/mobile.ts`, `adapters/mobile-screen.ts`, [ADR 0061](../adr/0061-mobile-steps-with-appium.md)).
+**Mobile** (`adapters/mobile.ts`, `adapters/mobile-screen.ts`, `adapters/mobile-heal.ts`, [ADR 0061](../adr/0061-mobile-steps-with-appium.md)).
 The mobile adapter sends W3C WebDriver requests with `fetch` (`WebDriverClient`) to the Appium server in the
 environment's `mobile:` section (`parseMobileConfig`; Android with UiAutomator2), with one Appium session per run
 (keyed by `runId`, started at the run's first mobile step, ended in `endRun` or when a step times out). Before each
@@ -591,7 +591,12 @@ action fails. A failed `expect` fails the step; a missing element or an unreacha
 Temporal mode mobile steps run on `chainwright-mobile`, each in its own activity: with `durableRetries` set, the
 adapter keeps the session id in the run's memory (`RunState.memory.mobile.session`), so a step on any worker
 carries on with it, `close()` leaves it open, and the orchestrator's `finishFlow` ends it with
-`endRememberedMobileSession`. Tests drive it against the stand-in Appium server in `@chainwright/engine/testing`.
+`endRememberedMobileSession`. Self-healing works as for web (ADR 0048): with `fingerprints`, `tap`, `fill` and `read`
+return fingerprints of their elements (`mobileFingerprint`, in web's terms so `heal.ts` scores them alike), and a
+missing element is ranked on the screen at the failure (`describeScreen`, `rankElements`); a clear winner gets the
+first mobile target that finds only it (`mobileTargetsFor`). `mobile.heal` or the run's `heal` chooses `suggest`,
+`use` or `off`, and healed targets are kept in the run's memory. Tests drive it against the stand-in Appium server in
+`@chainwright/engine/testing`.
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

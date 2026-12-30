@@ -104,7 +104,7 @@ export default async function FixesPage({
         <section className="card">
           <div className="empty">
             <b>{filter === 'proposed' ? 'No fixes waiting for review' : 'No fixes here'}</b>
-            <span>Runs propose a fix when a web element their test uses has changed, after the test has passed once.</span>
+            <span>Runs propose a fix when a web or mobile element their test uses has changed, after the test has passed once.</span>
           </div>
         </section>
       ) : (

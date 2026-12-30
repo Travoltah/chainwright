@@ -54,7 +54,8 @@ export function parseScreen(xml: string): ScreenNode {
   return root;
 }
 
-function* walk(node: ScreenNode): Generator<ScreenNode> {
+/** Every node under `node`, in document order (not `node` itself). */
+export function* walk(node: ScreenNode): Generator<ScreenNode> {
   for (const child of node.children) {
     yield child;
     yield* walk(child);

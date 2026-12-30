@@ -4,7 +4,7 @@
  * text is replaced, so comments, spacing and the other steps stay exactly as they were.
  */
 import { isDeepStrictEqual } from 'node:util';
-import { parseTarget, parseWebAction, type Target, type WebAction } from '@chainwright/flow-schema';
+import { parseMobileAction, parseMobileTarget, parseTarget, parseWebAction, type MobileAction, type MobileTarget, type Target, type WebAction } from '@chainwright/flow-schema';
 import { Document, isCollection, isMap, isSeq, parseDocument, type Node, type Pair } from 'yaml';
 
 const PHASES = ['setup', 'steps', 'teardown'] as const;
@@ -34,7 +34,7 @@ function shown(target: unknown): string {
 }
 
 /** Where an action keeps its target: the action's value itself (`click: { role: ... }`), or its `target` key. */
-function targetPair(actionValue: Node | null, parsed: WebAction): { holder: 'value' } | { holder: 'key'; pair: Pair } | undefined {
+function targetPair(actionValue: Node | null, parsed: WebAction | MobileAction): { holder: 'value' } | { holder: 'key'; pair: Pair } | undefined {
   if (!('target' in parsed) || parsed.target === undefined) return undefined;
   if (isMap(actionValue)) {
     const pair = actionValue.items.find((p) => (isScalarKey(p.key) ? p.key.value : p.key) === 'target');
@@ -49,7 +49,7 @@ const isScalarKey = (key: unknown): key is { value: unknown } => key !== null &&
  * The text of `to` in the style of the text it replaces: a block map stays a block map at the same indent; otherwise
  * one flow map, with spaces inside the braces when the old one had them (or the file uses them).
  */
-function written(source: string, old: Node, to: Target): string {
+function written(source: string, old: Node, to: Target | MobileTarget): string {
   const [start, end] = old.range ?? [0, 0];
   const before = source.slice(start, end);
   if (isCollection(old) && !old.flow) {
@@ -64,13 +64,6 @@ function written(source: string, old: Node, to: Target): string {
 }
 
 export function applyTargetFix(source: string, fix: TargetFix): FixOutcome {
-  let to: Target;
-  try {
-    // Also puts the keys back in the order the flow format writes them (stored targets come back reordered).
-    to = parseTarget(fix.to, []);
-  } catch {
-    return { stale: `the proposed target ${shown(fix.to)} is not a valid target` };
-  }
   const doc = parseDocument(source);
   if (doc.errors.length > 0) return { stale: 'the flow file is no longer valid YAML' };
   let step: Node | undefined;
@@ -81,15 +74,24 @@ export function applyTargetFix(source: string, fix: TargetFix): FixOutcome {
     if (step) break;
   }
   if (!isMap(step)) return { stale: `the flow no longer has a step "${fix.stepId}"` };
+  // Mobile steps have their own targets and actions (ADR 0061); web steps the rest.
+  const mobile = step.get('channel') === 'mobile';
+  let to: Target | MobileTarget;
+  try {
+    // Also puts the keys back in the order the flow format writes them (stored targets come back reordered).
+    to = mobile ? parseMobileTarget(fix.to, []) : parseTarget(fix.to, []);
+  } catch {
+    return { stale: `the proposed target ${shown(fix.to)} is not a valid target` };
+  }
   const actions = step.get('actions', true);
   const action = isSeq(actions) ? actions.items[fix.action] : undefined;
   if (!isMap(action) || action.items.length !== 1) return { stale: `step "${fix.stepId}" no longer has action ${fix.action + 1}` };
 
-  let parsed: WebAction;
+  let parsed: WebAction | MobileAction;
   try {
-    parsed = parseWebAction(action.toJSON());
+    parsed = mobile ? parseMobileAction(action.toJSON()) : parseWebAction(action.toJSON());
   } catch {
-    return { stale: `action ${fix.action + 1} of step "${fix.stepId}" is no longer a valid web action` };
+    return { stale: `action ${fix.action + 1} of step "${fix.stepId}" is no longer a valid ${mobile ? 'mobile' : 'web'} action` };
   }
   const pair = action.items[0] as Pair<unknown, Node | null>;
   const at = targetPair(pair.value, parsed);

@@ -57,6 +57,7 @@ mobile:
   actionTimeout: 10s              # how long each action waits for its element
   screenshots: every-step         # every-step (default), on-failure or off
   reset: true                     # true (default): the app starts with fresh data for every run
+  heal: suggest                   # suggest (default), use or off: what a run does when an element is missing
   capabilities:                   # optional: more Appium capabilities ("appium:" is added when missing)
     language: sw
   # For a device farm:
@@ -145,6 +146,24 @@ workers that serve the `mobile` queue (`CW_WORKER_QUEUES` including `mobile`, or
 the Appium server or device farm can be reached. Each step may run on a different one of those workers. They share
 the run's session, whose id is kept with the run, and the session ends when the flow finishes. If a worker stops
 mid-run, Appium closes the session after `newCommandTimeout` (300 seconds unless `capabilities` sets it).
+
+## When the app changes: self-healing
+
+Mobile steps heal the way web steps do ([When the page changes](web.md#when-the-page-changes-self-healing)). Runs
+through the API keep a fingerprint of the element each `tap`, `fill` and `read` used in a passing step: its role,
+name and text, its class, its resource-id, hint and accessibility label, the containers around it and where it is
+on the screen. When an element is missing later, the screen at the failure is compared with that fingerprint, and
+only a clear winner counts:
+
+- `heal: suggest` (the default): the step still ends in error, and its message names the likely element, such as
+  `It is probably button "Sign in" now (match 0.87)`. The fix waits in **Proposed fixes** in the studio.
+- `heal: use`: the action is tried on the likely element, and if it works the step passes, marked healed; later
+  steps of the same run use the new target too. The flow file does not change until someone accepts the fix.
+- `heal: off`: no looking.
+
+A healed target is always written in the forms of section 3, most readable first: role and name, label, test id,
+hint, then text. A mobile fix in **Proposed fixes** has no before and after pictures yet; its description and what
+matched say which element it is.
 
 ## Results and evidence
 

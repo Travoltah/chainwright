@@ -122,6 +122,15 @@ The two candidates named in the build plan:
 - CI's `mobile-device` job runs on an API 34 emulator through `ReactiveCircus/android-emulator-runner`, pinned by
   commit, with ApiDemos v6.0.18 checked against its SHA-256. The example flows are in `examples/mobile/`.
 
+### As built (slice 19.5a)
+
+- Mobile elements are fingerprinted and healed with web's rules (ADR 0048): a mobile element is described in web's
+  terms, with its class as the tag, its short resource-id as `data-testid`, its hint as `placeholder` and its
+  accessibility label as `aria-label`, so `heal.ts` scores both alike. `tap`, `fill` and `read` are healed. The
+  screen at the failure is the one compared, and the candidate's target is a mobile target that finds only it.
+- Accepting a fix reads a mobile step with the mobile parsers. Mobile fixes have no before and after pictures:
+  outlining an element on a device screenshot is left for later.
+
 ### As built (slice 19.4)
 
 - Environments stored in the control plane take `mobile:`, checked like `--env-file`; `mobile.passwordSecret`

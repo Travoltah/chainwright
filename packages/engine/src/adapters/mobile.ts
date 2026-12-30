@@ -18,7 +18,9 @@ import {
 } from '@chainwright/flow-schema';
 import { EngineError, StepError } from '../errors.js';
 import { absoluteXPath, appOf, findAll, isEnabled, labelOf, parseScreen, screenTexts, TargetProblem, textOf, type MobilePlatform, type ScreenNode } from './mobile-screen.js';
-import { ACTION_LOG_TYPE, type AdapterContext, type ChannelAdapter, type Evidence, type StepOutput } from './types.js';
+import { meaningPool, rankElements, targetKey, type HealMode, type HealResult } from '../heal.js';
+import { describeScreen, findsOnlyNode, mobileFingerprint, mobileTargetsFor, MOBILE_HEALABLE } from './mobile-heal.js';
+import { ACTION_LOG_TYPE, type AdapterContext, type ChannelAdapter, type ElementFingerprint, type Evidence, type StepOutput } from './types.js';
 
 const SECRET_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -162,6 +164,19 @@ export interface RememberedMobileSession {
 }
 
 const SESSION_KEY = 'session';
+/** Where the run's memory keeps targets healed with `heal: use`, by the old target written as JSON (as for web). */
+const HEALED_TARGETS = 'healedTargets';
+/** The longest a heal attempt may take; the step then ends as it would have without one. */
+const HEAL_BUDGET_MS = 10_000;
+
+type Candidate = NonNullable<HealResult['candidate']>;
+/** The element an action found, and the screen it was found on: for its fingerprint. */
+interface Seen {
+  node?: ScreenNode;
+  root?: ScreenNode;
+}
+const targetOf = (a: MobileAction): MobileTarget | undefined => ('target' in a ? a.target : undefined);
+const asTarget = (t: MobileTarget): HealResult['from'] => t as HealResult['from'];
 
 function basicAuth(config: MobileConfig, secrets: Record<string, string>): string | undefined {
   if (!config.username || !config.passwordSecret) return undefined;
@@ -229,14 +244,33 @@ export class MobileAdapter implements ChannelAdapter {
     const log: string[] = [];
     const evidence: Evidence[] = [];
     const transcript = (): Evidence => ({ kind: 'transcript', label: 'Mobile actions', content: log.join('\n'), contentType: ACTION_LOG_TYPE });
+    const fingerprints: ElementFingerprint[] = [];
+    const mode: HealMode = ctx.heal ?? config.heal;
+    // Targets healed earlier in this flow run (`heal: use`), kept in the run's memory so later steps, retries and
+    // orchestrator activities use them too (ADR 0048).
+    const healedTargets = (ctx.memory?.[HEALED_TARGETS] ?? {}) as Record<string, Candidate>;
+    /** The first heal this step went on with. */
+    let stepHeal: HealResult | undefined;
 
     try {
       for (let i = 0; i < actions.length; i++) {
-        const a = actions[i] as MobileAction;
+        const written = actions[i] as MobileAction;
+        const writtenTarget = targetOf(written);
+        const carried = mode === 'use' && writtenTarget ? healedTargets[JSON.stringify(writtenTarget)] : undefined;
+        const a = carried ? ({ ...written, target: carried.target } as MobileAction) : written;
+        if (carried && writtenTarget) stepHeal ??= { action: i, from: asTarget(writtenTarget), candidate: carried, best: [], used: true, carried: true };
         const started = performance.now();
         try {
-          const note = await this.perform(session, a, values, evidence, actionTimeout, ctx.signal);
-          log.push(`✓ ${i + 1}. ${describeMobileAction(a)}${note ? ` (${note})` : ''} ${Math.round(performance.now() - started)} ms`);
+          const seen: Seen = {};
+          const note = await this.perform(session, a, values, evidence, actionTimeout, ctx.signal, seen);
+          // The element as it was just before the action. A healed target is not reviewed yet, so its element does
+          // not replace the one the flow file names.
+          const target = targetOf(a);
+          if (ctx.fingerprints && !carried && MOBILE_HEALABLE.has(a.type) && target && seen.node && seen.root) {
+            fingerprints.push(mobileFingerprint(seen.node, seen.root, this.platform, i, a.type, target));
+          }
+          const was = carried && writtenTarget ? `healed earlier from ${describeMobileTarget(writtenTarget)}` : '';
+          log.push(`✓ ${i + 1}. ${describeMobileAction(a)}${note || was ? ` (${[note, was].filter(Boolean).join('; ')})` : ''} ${Math.round(performance.now() - started)} ms`);
         } catch (e) {
           if (ctx.signal.aborted) throw e;
           if (session.remembered && e instanceof WebDriverError && e.code === 'invalid session id') {
@@ -251,9 +285,31 @@ export class MobileAdapter implements ChannelAdapter {
           log.push(`✗ ${i + 1}. ${describeMobileAction(a)}: ${message}`);
           const atFailure = config.screenshots === 'off' ? [] : await this.screenshot(session, 'At failure');
           const source = await this.source(session).catch(() => undefined);
-          throw new StepError(`Action ${i + 1} (${describeMobileAction(a)}): ${message}`, {
+          const missing = e instanceof TargetProblem && e.found === 0 && MOBILE_HEALABLE.has(a.type) && !carried;
+          const healed = missing && mode !== 'off' && source ? await this.heal(source, written, i, ctx) : undefined;
+          const candidate = healed?.candidate;
+          let tried = '';
+          if (mode === 'use' && candidate && healed && writtenTarget && !ctx.signal.aborted) {
+            const retry = { ...a, target: candidate.target } as MobileAction;
+            const again = performance.now();
+            try {
+              const note = await this.perform(session, retry, values, evidence, actionTimeout, ctx.signal);
+              log.push(`✓ ${i + 1}. ${describeMobileAction(retry)} (healed from ${describeMobileTarget(writtenTarget)}, match ${candidate.score}${note ? `; ${note}` : ''}) ${Math.round(performance.now() - again)} ms`);
+              healedTargets[JSON.stringify(writtenTarget)] = candidate;
+              if (ctx.memory) ctx.memory[HEALED_TARGETS] = healedTargets;
+              evidence.push(...atFailure);
+              stepHeal ??= { ...healed, used: true };
+              continue;
+            } catch (retryError) {
+              if (ctx.signal.aborted) throw retryError;
+              tried = `, but trying it failed: ${(retryError as Error).message}`;
+            }
+          }
+          const hint = candidate ? `. It is probably ${candidate.description} now (match ${candidate.score})${tried}; the proposed fix is kept with this run` : '';
+          throw new StepError(`Action ${i + 1} (${describeMobileAction(a)}): ${message}${hint}`, {
             failed: e instanceof CheckFailed,
             evidence: [transcript(), ...evidence, ...atFailure, ...(source ? [{ kind: 'response' as const, label: 'Screen at failure (page source)', content: source, contentType: 'application/xml' }] : [])],
+            ...(healed ? { heal: healed } : {}),
           });
         }
       }
@@ -264,6 +320,8 @@ export class MobileAdapter implements ChannelAdapter {
         data: { values, screen: texts, app: appOf(screen, this.platform) ?? null },
         text: texts.join('\n'),
         evidence: [transcript(), ...evidence, ...shots],
+        ...(fingerprints.length > 0 ? { fingerprints } : {}),
+        ...(stepHeal ? { heal: stepHeal } : {}),
       };
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);
@@ -323,19 +381,70 @@ export class MobileAdapter implements ChannelAdapter {
     }
   }
 
+  /**
+   * Looks for the element a missing target most likely means now (ADR 0048), on the screen at the failure: its
+   * elements are ranked against the fingerprint from the last passing run, and a clear winner gets a readable mobile
+   * target that finds only it. Best effort: anything that goes wrong, or takes longer than HEAL_BUDGET_MS, gives none.
+   */
+  private async heal(source: string, a: MobileAction, action: number, ctx: AdapterContext): Promise<HealResult | undefined> {
+    const from = targetOf(a);
+    const lookFor = ctx.fingerprintFor;
+    if (!lookFor || !from || ctx.signal.aborted) return undefined;
+    const attempt = async (): Promise<HealResult | undefined> => {
+      const fp = await lookFor(action);
+      if (!fp) return undefined;
+      const root = parseScreen(source);
+      const { nodes, elements } = describeScreen(root, this.platform);
+      let { ranked, winner, reason } = rankElements(fp, elements);
+      // With an embedding model, the best elements by rules also have their names compared by meaning (12.3c).
+      const pool = ctx.similarityFor ? meaningPool(fp, elements, ranked) : [];
+      if (ctx.similarityFor && pool.length > 0) {
+        const scores = await ctx.similarityFor(action, fp, pool.map((i) => elements[i]?.name ?? ''));
+        if (scores && scores.length === pool.length) {
+          ({ ranked, winner, reason } = rankElements(fp, elements, new Map(pool.map((i, n) => [i, scores[n] as number]))));
+        }
+      }
+      const best = ranked.slice(0, 3).map(({ description, score }) => ({ description, score }));
+      const base = { action, from: asTarget(from), best };
+      if (!winner) return { ...base, ...(reason ? { reason } : {}) };
+      const element = elements[winner.index];
+      const node = nodes[winner.index];
+      if (!element || !node) return undefined;
+      // Keep the old target's `within` when the new one still finds only the element inside it.
+      const tries = mobileTargetsFor(element).flatMap((t) => (from.within ? [{ ...t, within: from.within }, t] : [t]));
+      const target = tries.find((t) => findsOnlyNode(root, t, node, this.platform));
+      if (!target) return { ...base, reason: `${winner.description} matches, but no readable target finds only it` };
+      // A fix a person rejected for this action is neither proposed again nor used (build plan 12.4).
+      if (ctx.rejectedFor && (await ctx.rejectedFor(action)).includes(targetKey(asTarget(target)))) {
+        return { ...base, reason: `${winner.description} is the likely element, but a person rejected it as the fix for this step` };
+      }
+      return { ...base, candidate: { target: asTarget(target), description: winner.description, score: winner.score, evidence: winner.evidence } };
+    };
+    let timer: NodeJS.Timeout | undefined;
+    const budget = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), HEAL_BUDGET_MS);
+    });
+    try {
+      return await Promise.race([attempt().catch(() => undefined), budget]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private script(session: Session, script: string, args: Record<string, unknown> = {}, signal?: AbortSignal): Promise<unknown> {
     return session.client.command('POST', `/session/${session.id}/execute/sync`, { script, args: [args] }, signal);
   }
 
   /** Polls the screen until `ok` holds for the target's elements, or the time is up; returns the last reading. */
-  private async poll(session: Session, target: MobileTarget, ok: (found: ScreenNode[]) => boolean, timeoutMs: number, signal: AbortSignal): Promise<{ pass: boolean; found: ScreenNode[]; problem?: Error }> {
+  private async poll(session: Session, target: MobileTarget, ok: (found: ScreenNode[]) => boolean, timeoutMs: number, signal: AbortSignal): Promise<{ pass: boolean; found: ScreenNode[]; root?: ScreenNode; problem?: Error }> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       let found: ScreenNode[] = [];
       let problem: Error | undefined;
       try {
-        found = findAll(parseScreen(await this.source(session)), target, this.platform);
-        if (ok(found)) return { pass: true, found };
+        const root = parseScreen(await this.source(session));
+        found = findAll(root, target, this.platform);
+        if (ok(found)) return { pass: true, found, root };
       } catch (e) {
         if (signal.aborted || e instanceof WebDriverError) throw e;
         problem = e as Error;
@@ -346,7 +455,7 @@ export class MobileAdapter implements ChannelAdapter {
   }
 
   /** Waits for exactly one element and returns its WebDriver id. */
-  private async element(session: Session, target: MobileTarget, timeoutMs: number, signal: AbortSignal): Promise<{ id: string; node: ScreenNode }> {
+  private async element(session: Session, target: MobileTarget, timeoutMs: number, signal: AbortSignal, seen?: Seen): Promise<{ id: string; node: ScreenNode }> {
     const read = await this.poll(session, target, (found) => found.length === 1, timeoutMs, signal);
     if (!read.pass) {
       if (read.problem) throw read.problem;
@@ -355,6 +464,10 @@ export class MobileAdapter implements ChannelAdapter {
       throw new TargetProblem(`${describeMobileTarget(target)} matches ${read.found.length} elements. Add nth: 0 or within: to pick one`, read.found.length);
     }
     const node = read.found[0] as ScreenNode;
+    if (seen) {
+      seen.node = node;
+      if (read.root) seen.root = read.root;
+    }
     const ref = await session.client.command<Record<string, string>>('POST', `/session/${session.id}/element`, { using: 'xpath', value: absoluteXPath(node) }, signal);
     const id = ref?.[ELEMENT];
     if (!id) throw new Error(`The Appium server could not give ${describeMobileTarget(target)} as an element`);
@@ -393,7 +506,7 @@ export class MobileAdapter implements ChannelAdapter {
     await session.client.command('DELETE', `/session/${session.id}/actions`, undefined, signal).catch(() => undefined);
   }
 
-  private async perform(session: Session, a: MobileAction, values: Record<string, unknown>, evidence: Evidence[], timeoutMs: number, signal: AbortSignal): Promise<string | void> {
+  private async perform(session: Session, a: MobileAction, values: Record<string, unknown>, evidence: Evidence[], timeoutMs: number, signal: AbortSignal, seen?: Seen): Promise<string | void> {
     const path = `/session/${session.id}`;
     switch (a.type) {
       case 'launch': {
@@ -406,12 +519,12 @@ export class MobileAdapter implements ChannelAdapter {
         return;
       }
       case 'tap': {
-        const { id } = await this.element(session, a.target, timeoutMs, signal);
+        const { id } = await this.element(session, a.target, timeoutMs, signal, seen);
         await session.client.command('POST', `${path}/element/${id}/click`, {}, signal);
         return;
       }
       case 'fill': {
-        const { id } = await this.element(session, a.target, timeoutMs, signal);
+        const { id } = await this.element(session, a.target, timeoutMs, signal, seen);
         await session.client.command('POST', `${path}/element/${id}/clear`, {}, signal);
         await session.client.command('POST', `${path}/element/${id}/value`, { text: a.value }, signal);
         return;
@@ -452,7 +565,7 @@ export class MobileAdapter implements ChannelAdapter {
       case 'expect':
         return this.expect(session, a, timeoutMs, signal);
       case 'read': {
-        const { node } = await this.element(session, a.target, timeoutMs, signal);
+        const { node } = await this.element(session, a.target, timeoutMs, signal, seen);
         const value = a.attribute ? node.attributes[a.attribute] : textOf(node, this.platform) || labelOf(node, this.platform);
         if (value === undefined) throw new Error(`${describeMobileTarget(a.target)} has no "${a.attribute}" attribute`);
         values[a.name] = value;

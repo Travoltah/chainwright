@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Self-healing for mobile steps (build plan 19.5a, ADR 0048 and ADR 0061): passing `tap`, `fill` and `read` actions keep fingerprints of their elements, and a missing element is matched against the screen with web's rules: `mobile.heal: suggest` names the likely element and proposes the fix, `use` goes on with it. Accepting a fix for a mobile step changes its target in the flow file.
 - Mobile in the studio (build plan 19.4b): the environment form takes the `mobile:` section, and the run page lists a web or mobile step's actions, each marked passed or failed, above its screenshots. Web and mobile action logs (`text/x-action-log`) now stay inline in stored runs instead of becoming files.
 - Mobile steps run from the API and the orchestrator: environments stored in the control plane take `mobile:` (checked like `--env-file`, with `passwordSecret` added to the secret names), and orchestrated runs keep one Appium session across steps on any `mobile` worker, ended when the flow finishes (build plan 19.4, ADR 0061).
 - A `mobile-device` CI job runs the example mobile flows (`examples/mobile/`) on an Android emulator through Appium 4.1 and the UiAutomator2 driver, against Appium's sample app ApiDemos, pinned and checked by SHA-256 (build plan 19.3). `npm run validate:examples` also checks `examples/mobile`.

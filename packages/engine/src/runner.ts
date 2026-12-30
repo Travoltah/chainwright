@@ -93,12 +93,12 @@ export interface RunOptions {
   /** The data row (1-based) this run is for, which generated values depend on. Set by the dataset runner. */
   row?: number;
   /**
-   * Record the fingerprint of each element a web action uses, on steps that pass (ADR 0048). The control plane sets
-   * it, to heal web steps later; `cw run` does not.
+   * Record the fingerprint of each element a web or mobile action uses, on steps that pass (ADR 0048). The control
+   * plane sets it, to heal those steps later; `cw run` does not.
    */
   fingerprints?: boolean;
   /**
-   * Finds stored fingerprints, so a web action whose element is missing can name the element it most likely moved to
+   * Finds stored fingerprints, so a web or mobile action whose element is missing can name the element it most likely moved to
    * (ADR 0048). Used only with `file`.
    */
   healer?: Healer;

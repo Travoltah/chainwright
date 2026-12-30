@@ -44,7 +44,7 @@ export interface RunStep {
   assertions: Assertion[];
   extracted: Record<string, unknown>;
   evidence: Evidence[];
-  /** What healing found or used when a web element was missing (ADR 0048); null or missing when it did not look. */
+  /** What healing found or used when a web or mobile element was missing (ADR 0048); null or missing when it did not look. */
   heal?: StepHeal | null;
   /** The visual check that failed the step (ADR 0057); null or missing otherwise. */
   visual?: StepVisual | null;
@@ -73,7 +73,7 @@ export interface StepHeal {
   carried?: boolean;
 }
 
-/** What a run does when a web element is missing (ADR 0048). */
+/** What a run does when a web or mobile element is missing (ADR 0048). */
 export const HEAL_MODES = ['off', 'suggest', 'use'] as const;
 export type HealMode = (typeof HEAL_MODES)[number];
 

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.5a
-- **Last completed:** 19.4b Mobile in the studio
+- **Next slice:** 19.5b
+- **Last completed:** 19.5a Healing for mobile
 
 ### Waiting on you
 
@@ -673,7 +673,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   mobile step's screenshots and transcript.
   *Done when:* the studio e2e test runs a mobile flow against the stand-in Appium server and sees its screenshot on
   the run page.
-- [ ] **19.5a Healing for mobile.** Passing mobile steps keep fingerprints of their elements, and a missing element
+- [x] **19.5a Healing for mobile.** Passing mobile steps keep fingerprints of their elements, and a missing element
   is matched against the screen with the same rules and modes as web (`heal: suggest`, `use`), with a mobile target
   that finds only the candidate.
   *Done when:* in the tests, a mobile step whose button was renamed heals with `heal: use`, and `suggest` names it.
