@@ -594,9 +594,13 @@ an agent says what probably went wrong.
   *Done when:* a changed page fails with a difference image, and the same page passes.
   *As built (ADR 0056):* PNG reading, writing and comparison in `packages/engine/src/visual.ts` (no new dependency);
   a `Baselines` store in `RunOptions`, files for `cw run`. Runs through the API end such checks in error until 16.1b.
-- [ ] **16.1b Approving baselines in the studio.** A run's changed or missing screenshot is offered for review in the
-  studio; approving it (a review action, in the audit log) makes it the project's baseline for later runs.
+- [ ] **16.1b Screenshot reviews in the API.** Runs through the API and the orchestrator compare with the project's
+  approved baselines. A changed or missing screenshot opens a review with the screenshot, the baseline and the
+  difference; approving it (a review action, in the audit log) makes it the project's baseline for later runs.
   *Done when:* approving a changed screenshot makes the next run of the flow pass.
+- [ ] **16.1c Screenshot reviews in the studio.** A Screenshots page per project shows open reviews with the three
+  pictures side by side, with Approve and Dismiss.
+  *Done when:* a reviewer approves a changed screenshot in the studio, and the run view links to its review.
 - [ ] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a
   secret), and use them to ground the Author before the page exists.
   *Done when:* the Author writes a valid web flow from a recorded Figma file in the tests.
