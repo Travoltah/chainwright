@@ -14,17 +14,29 @@ trap 'kill "$forward_pid" 2> /dev/null || true' EXIT
 for _ in $(seq 1 30); do curl -fs "$api/health" > /dev/null && break; sleep 2; done
 curl -fs "$api/health" > /dev/null || { echo "The API did not answer through port-forward"; cat "${RUNNER_TEMP:-/tmp}/port-forward.log"; exit 1; }
 
+# Calls the API and prints its answer; on an error status, prints the status and the answer and stops.
+call() {
+  local method=$1 path=$2 token=$3 body=${4:-}
+  local out status
+  out=$(mktemp)
+  status=$(curl -s -o "$out" -w '%{http_code}' -X "$method" "$api$path" -H "Authorization: Bearer $token" \
+    -H 'content-type: application/json' ${body:+--data-binary "$body"})
+  if [ "$status" -ge 400 ]; then
+    echo "$method $path answered $status:" >&2
+    cat "$out" >&2
+    echo >&2
+    exit 1
+  fi
+  cat "$out"
+}
+
 bootstrap=$(kubectl -n "$ns" get secret "$release-chainwright" -o jsonpath='{.data.bootstrap-token}' | base64 -d)
-token=$(curl -fs -X POST "$api/v1/tokens" -H "Authorization: Bearer $bootstrap" -H 'content-type: application/json' \
-  -d '{"name": "kind-check", "role": "admin"}' | jq -r .token)
-auth="Authorization: Bearer $token"
+token=$(call POST /v1/tokens "$bootstrap" '{"name": "kind-check", "role": "admin"}' | jq -r .token)
 
 # A project with its flows in the shared folder, and a flow that calls the API's own health check from the worker.
 kubectl -n "$ns" exec "deploy/$api_service" -c api -- mkdir -p /data/flows/kind
-curl -fs -X POST "$api/v1/projects" -H "$auth" -H 'content-type: application/json' \
-  -d '{"slug": "kind", "name": "Kind check", "flowsPath": "kind"}' > /dev/null
-curl -fs -X PUT "$api/v1/projects/kind/environments/cluster" -H "$auth" -H 'content-type: application/json' \
-  -d "{\"env\": {\"apiUrl\": \"http://$api_service:3000\"}}" > /dev/null
+call POST /v1/projects "$token" '{"slug": "kind", "name": "Kind check", "flowsPath": "kind"}' > /dev/null
+call PUT /v1/projects/kind/environments/cluster "$token" "{\"env\": {\"apiUrl\": \"http://$api_service:3000\"}}" > /dev/null
 flow='flow: Kind check
 id: kind.health
 steps:
@@ -36,12 +48,10 @@ steps:
     assert:
       status: 200
 '
-jq -n --arg c "$flow" '{file: "health.flow.yaml", content: $c}' \
-  | curl -fs -X PUT "$api/v1/projects/kind/flows/source" -H "$auth" -H 'content-type: application/json' -d @- > /dev/null
+call PUT /v1/projects/kind/flows/source "$token" "$(jq -n --arg c "$flow" '{file: "health.flow.yaml", content: $c, hash: null}')" > /dev/null
 
-id=$(curl -fs -X POST "$api/v1/projects/kind/runs" -H "$auth" -H 'content-type: application/json' \
-  -d '{"paths": ["health.flow.yaml"], "environment": "cluster", "wait": true}' | jq -r .id)
-run=$(curl -fs "$api/v1/runs/$id" -H "$auth")
+id=$(call POST /v1/projects/kind/runs "$token" '{"paths": ["health.flow.yaml"], "environment": "cluster", "wait": true}' | jq -r .id)
+run=$(call GET "/v1/runs/$id" "$token")
 echo "$run" | jq '{id, status, steps: [.steps[]? | {stepId, status}]}'
 status=$(echo "$run" | jq -r .status)
 if [ "$status" != passed ]; then
