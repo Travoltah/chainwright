@@ -177,17 +177,18 @@ steps:
 
   it('reports channels that have no runner yet as errors', async () => {
     const flow = flowFrom(`
-flow: Mobile
-id: test.mobile
+flow: Load
+id: test.perf
 steps:
-  - id: tap
-    channel: mobile
-    actions: [{ tap: Login }]
+  - id: load
+    channel: perf
+    profile: { users: 10, duration: 1m }
+    request: { url: "http://127.0.0.1:9/" }
 `);
     const result = await runFlow(flow);
     assert.equal(result.status, 'failed');
     assert.equal(result.steps[0]?.status, 'error');
-    assert.match(result.steps[0]?.message ?? '', /No runner is available for the Mobile channel/);
+    assert.match(result.steps[0]?.message ?? '', /No runner is available for the Performance channel/);
   });
 
   it('retries until the step passes', async () => {

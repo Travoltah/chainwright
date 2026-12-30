@@ -8,6 +8,7 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { CompileResult } from '@chainwright/author';
 import { chromiumInstalled } from '@chainwright/engine';
+import { agentApp, startAppiumStandIn } from '@chainwright/engine/testing';
 import { EXIT, main, secretsFromEnv, type Io } from './main.js';
 
 const browserInstalled = await chromiumInstalled();
@@ -117,6 +118,39 @@ describe('cw', () => {
     assert.match(io.errors.at(-1) ?? '', /unknown section "envs"/);
     assert.equal(await main(['run', 'ok.flow.yaml', '--env-file', 'pw.yaml'], io), EXIT.usage);
     assert.match(io.errors.at(-1) ?? '', /do not put the password in the file/);
+  });
+
+  it("runs a mobile step against the Appium server named in the environment file's mobile: section (ADR 0061)", async () => {
+    const appium = await startAppiumStandIn(agentApp());
+    try {
+      await writeFile(join(dir, 'mobile.yaml'), ['mobile:', `  server: ${appium.url}`, '  app: /builds/agent.apk', '  actionTimeout: 1s'].join('\n'));
+      await writeFile(
+        join(dir, 'mobile.flow.yaml'),
+        [
+          'flow: M',
+          'id: m',
+          'steps:',
+          '  - id: sign_in',
+          '    channel: mobile',
+          '    actions:',
+          '      - fill: { target: { placeholder: Agent ID }, value: A-204 }',
+          '      - fill: { target: { testId: pin }, value: "${secrets.pin}" }',
+          '      - tap: { role: button, name: Log in }',
+          '      - expect: { target: { label: Balance }, contains: "12,500" }',
+        ].join('\n'),
+      );
+      const io = fakeIo(dir, { CW_SECRET_PIN: '4321' });
+      assert.equal(await main(['run', 'mobile.flow.yaml', '--env-file', 'mobile.yaml'], io), EXIT.ok, io.lines.join('\n'));
+      const noSection = fakeIo(dir, { CW_SECRET_PIN: '4321' });
+      assert.equal(await main(['run', 'mobile.flow.yaml'], noSection), EXIT.failed);
+      assert.match(noSection.lines.join('\n'), /Mobile steps need a mobile: section/);
+      await writeFile(join(dir, 'mobile-bad.yaml'), ['mobile:', `  server: ${appium.url}`].join('\n'));
+      const bad = fakeIo(dir);
+      assert.equal(await main(['run', 'mobile.flow.yaml', '--env-file', 'mobile-bad.yaml'], bad), EXIT.usage);
+      assert.match(bad.errors.at(-1) ?? '', /mobile-bad\.yaml: mobile\.app: Name the app/);
+    } finally {
+      await appium.close();
+    }
   });
 
   it("runs a USSD step against the application named in the environment file's ussd: section", async () => {

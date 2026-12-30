@@ -104,6 +104,16 @@ The two candidates named in the build plan:
    pinned versions for that job only, and runs a mobile flow against Appium's sample app, ApiDemos, downloaded at a
    pinned version and checked against its SHA-256. A Demo Money app can replace it later.
 
+### As built (slice 19.2)
+
+- The engine reads page sources with a small parser of its own (elements and attributes only), and the `xpath`
+  fallback reads a subset of XPath: paths of class names or `*`, with `[@attr="value"]`, `[contains(@attr,
+  "value")]` and positions. Appium's own XPath engine is used only for the absolute paths the engine builds.
+- `platform: ios` is refused with a message until iOS is built. `hideKeyboard` with no keyboard showing does
+  nothing. `launch` needs the app's package, from `appPackage` or the session Appium starts.
+- `@chainwright/engine/testing` has a stand-in Appium server that plays a scripted app (`startAppiumStandIn`,
+  `agentApp`), for the engine's and the CLI's tests.
+
 ## Consequences
 
 - Any Appium server or device farm works, and iOS needs a new capability set and role map rather than a new runner.

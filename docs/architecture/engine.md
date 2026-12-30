@@ -578,13 +578,18 @@ does not answer like Telco Sim stops the step with `error`. `parseSmsConfig` che
 one, an SMS step stops with a message saying what to add. In Temporal mode it runs on `chainwright-telco`; a wait
 with more than 30 seconds left checks for 5 seconds and then hands back (`WaitAgain`) for a 10-second durable timer.
 
-**Mobile (designed, [ADR 0061](../adr/0061-mobile-steps-with-appium.md); runner in build plan 19.2).** The mobile
-adapter will send W3C WebDriver requests with `fetch` to the Appium server in the environment's `mobile:` section,
-with one Appium session per run (keyed by `runId`, ended in `endRun`, like the browser). Before each action it reads
-the page source and resolves the target in the engine, the same way on Android and iOS (one match required, as
-for web), then acts on that node through its absolute XPath. Evidence is a screenshot per step (per
-`mobile.screenshots`), and the page source with a screenshot when an action fails; values typed from secrets are
-masked. In Temporal mode it runs on `chainwright-mobile`.
+**Mobile** (`adapters/mobile.ts`, `adapters/mobile-screen.ts`, [ADR 0061](../adr/0061-mobile-steps-with-appium.md)).
+The mobile adapter sends W3C WebDriver requests with `fetch` (`WebDriverClient`) to the Appium server in the
+environment's `mobile:` section (`parseMobileConfig`; Android with UiAutomator2), with one Appium session per run
+(keyed by `runId`, started at the run's first mobile step, ended in `endRun` or when a step times out). Before each
+action it reads the page source, parses it (`parseScreen`) and finds the target in the engine (`findAll`, `findOne`:
+roles from classes, names from the accessibility label or text, one match required as for web), then asks Appium
+for that node by its absolute XPath and acts on it. It polls the screen every 250 ms until `mobile.actionTimeout`.
+Output is `values`, `screen` (the screen's texts) and `app`; regex extraction reads the texts. Evidence is the
+action transcript, a screenshot per step (per `mobile.screenshots`), and the page source with a screenshot when an
+action fails. A failed `expect` fails the step; a missing element or an unreachable server is an `error`. In
+Temporal mode it will run on `chainwright-mobile` (build plan 19.4). Tests drive it against the stand-in Appium
+server in `@chainwright/engine/testing`.
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

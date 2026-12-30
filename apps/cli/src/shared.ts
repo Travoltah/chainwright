@@ -9,6 +9,7 @@ import {
   FlowSourceError,
   parseDatabases,
   parseSmsConfig,
+  parseMobileConfig,
   parseUssdConfig,
   parseWebConfig,
   type DatabaseConfig,
@@ -18,6 +19,7 @@ import {
   type SmsConfig,
   type StepResult,
   type StepStatus,
+  type MobileConfig,
   type UssdConfig,
   type WebConfig,
 } from '@chainwright/engine';
@@ -100,14 +102,16 @@ export interface EnvFile {
   ussd?: UssdConfig;
   /** The sms: section, when the file has one. */
   sms?: SmsConfig;
+  /** The mobile: section, when the file has one (ADR 0061). */
+  mobile?: MobileConfig;
 }
 
 export function emptyEnvFile(): EnvFile {
   return { env: {}, data: {}, databases: {}, web: parseWebConfig({}) };
 }
 
-const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web', 'ussd', 'sms']);
-const SECTIONS = 'env:, data:, databases:, web:, ussd: or sms:';
+const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile']);
+const SECTIONS = 'env:, data:, databases:, web:, ussd:, sms: or mobile:';
 
 /** Reads an environment file: env:, data: and databases: sections. */
 export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
@@ -127,7 +131,7 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
   if (unknown.length) {
     throw new UsageError(`${file}: unknown section ${unknown.map((k) => `"${k}"`).join(', ')}. Use ${SECTIONS}`);
   }
-  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
+  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown };
   try {
     return {
       env: sections.env ?? {},
@@ -136,6 +140,7 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
       web: parseWebConfig(sections.web),
       ussd: parseUssdConfig(sections.ussd),
       sms: parseSmsConfig(sections.sms),
+      mobile: parseMobileConfig(sections.mobile),
     };
   } catch (e) {
     throw new UsageError(`${file}: ${(e as Error).message}`);

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.2
-- **Last completed:** 19.1 Mobile design (ADR 0061)
+- **Next slice:** 19.3
+- **Last completed:** 19.2 Mobile runner in the engine and CLI
 
 ### Waiting on you
 
@@ -655,7 +655,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   *Done when:* the ADR is accepted and the flow-format reference and engine docs describe mobile steps as designed.
   *As decided (ADR 0061):* Appium 3 over plain WebDriver HTTP (`fetch`, no client library); targets resolved by the
   engine on the page source; one Appium session per run; ApiDemos as the CI sample app.
-- [ ] **19.2 Mobile runner in the engine and CLI.** The mobile adapter, the `mobile:` environment section, validation,
+- [x] **19.2 Mobile runner in the engine and CLI.** The mobile adapter, the `mobile:` environment section, validation,
   screenshots and transcripts as evidence, and masking of typed secrets. It is tested against a stand-in driver
   server in the tests.
   *Done when:* `cw run` passes a mobile flow against the stand-in, and fails with a plain message when an element is

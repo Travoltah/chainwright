@@ -7,6 +7,7 @@ import { createPostgresDriver } from './postgres.js';
 import { createSqlServerDriver } from './sqlserver.js';
 import type { ChannelAdapter, Evidence, RunEnding } from './types.js';
 import { SmsAdapter, type SmsConfig } from './sms.js';
+import { MobileAdapter, type MobileConfig } from './mobile.js';
 import { UssdAdapter, type UssdConfig } from './ussd.js';
 import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
@@ -63,10 +64,12 @@ export interface DefaultAdapterOptions {
   ussd?: UssdConfig;
   /** The SMS inbox from the environment file's sms: section (ADR 0045). Without it, SMS steps say to add one. */
   sms?: SmsConfig;
+  /** The Appium server and app from the environment file's mobile: section (ADR 0061). Without it, mobile steps say to add one. */
+  mobile?: MobileConfig;
 }
 
 /**
- * Adapters available in this build: API, Database, Web, USSD and SMS. Others arrive per the roadmap (docs/roadmap.md).
+ * Adapters available in this build: API, Database, Web, USSD, SMS and Mobile. Others arrive per the roadmap (docs/roadmap.md).
  * Nothing is opened until a step needs it: no database connection or browser starts for flows that do not use them.
  */
 export function createDefaultAdapters(options: DefaultAdapterOptions = {}): AdapterRegistry {
@@ -75,5 +78,6 @@ export function createDefaultAdapters(options: DefaultAdapterOptions = {}): Adap
     .register(new DbAdapter(options.databases ?? {}, options.secrets ?? {}, options.sqlDriverFactory ?? createSqlDriver))
     .register(new WebAdapter(options.web ?? parseWebConfig({})))
     .register(new UssdAdapter(options.ussd))
-    .register(new SmsAdapter(options.sms, options.secrets ?? {}));
+    .register(new SmsAdapter(options.sms, options.secrets ?? {}))
+    .register(new MobileAdapter(options.mobile, options.secrets ?? {}));
 }

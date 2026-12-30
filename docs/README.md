@@ -11,6 +11,7 @@
 - [Web steps](guides/web.md): browser actions, element targets, sessions, screenshots
 - [USSD steps](guides/ussd.md): dialling a USSD menu, replies and screens, the `ussd:` environment section
 - [SMS steps](guides/sms.md): waiting for a receipt or one-time PIN by SMS, the `sms:` environment section
+- [Mobile steps](guides/mobile.md): Android apps through an Appium server, targets in the names people see, the `mobile:` environment section
 - [Telco Sim](guides/telco-sim.md): the stand-in SMS centre that systems under test send SMS to, over SMPP or HTTP
 - [Process templates](guides/templates.md): make a flow for a common process (such as cash-out) with `cw new`
 - [Test data](guides/test-data.md): run a flow once per row of a CSV, YAML or JSON dataset

@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Mobile steps run (build plan 19.2, [ADR 0061](docs/adr/0061-mobile-steps-with-appium.md)): `cw run` drives an Android app through an Appium 3 server named in the environment file's new `mobile:` section, with actions (`launch`, `tap`, `fill`, `press`, `scroll`, `swipe`, `hideKeyboard`, `waitFor`, `expect`, `read`, `screenshot`) and targets in the names people see (role and name, label, text, hint, test id, or XPath). One Appium session per run; screenshots, a transcript and the screen at failure as evidence; typed secrets masked. See [Mobile steps](docs/guides/mobile.md).
 - Design for mobile steps ([ADR 0061](docs/adr/0061-mobile-steps-with-appium.md), build plan 19.1): they will drive an Appium 3 server over WebDriver, one action at a time, with targets in the names people see and a `mobile:` environment section. The [flow-format reference](docs/reference/flow-format.md) describes them as designed.
 
 ## [0.2.0] - 2026-12-29

@@ -9,6 +9,7 @@
 import { collectGenerators, collectPaths, ExpressionError, findTemplates, parseExpression, type PathSegment } from './expression.js';
 import { CHANNEL_LABELS, COMPILED_FIELDS, isCompiled, isDataQuery, type Flow, type Phase, type Step } from './schema.js';
 import { findNamedParams, isReadStatement } from './sql.js';
+import { parseMobileAction } from './mobile.js';
 import { FIGMA_TOKEN_REFERENCE, parseWebAction, WebActionError } from './web.js';
 import { describeMissingDataKey, findMissingDataKeys, referencedDataKeys } from './dataset.js';
 import { findDataSecretProblems } from './secret-names.js';
@@ -125,6 +126,24 @@ export function validateFlow(flow: Flow): Issue[] {
             }
             // A literal value typed into a password or PIN field is a secret in plain text.
             if (parsed.type === 'fill' && !parsed.value.includes('${') && typeof parsed.target === 'object') {
+              const described = [parsed.target.label, parsed.target.placeholder, parsed.target.name, parsed.target.testId].join(' ');
+              if (/password|passcode|\bpin\b|secret|token/i.test(described)) {
+                issues.push(
+                  issue('warning', [...at, 'actions', j, 'fill', 'value'], `Action ${j + 1} types a password or PIN in plain text. Use \${secrets.name} instead.`),
+                );
+              }
+            }
+          } catch (e) {
+            if (!(e instanceof WebActionError)) throw e;
+            issues.push(issue('error', [...at, 'actions', j, ...e.at], `Action ${j + 1}: ${e.message}`));
+          }
+        });
+      }
+      if (step.channel === 'mobile') {
+        (step.actions ?? []).forEach((action, j) => {
+          try {
+            const parsed = parseMobileAction(action);
+            if (parsed.type === 'fill' && !parsed.value.includes('${')) {
               const described = [parsed.target.label, parsed.target.placeholder, parsed.target.name, parsed.target.testId].join(' ');
               if (/password|passcode|\bpin\b|secret|token/i.test(described)) {
                 issues.push(

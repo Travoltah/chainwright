@@ -195,7 +195,8 @@ export const WebStepSchema = z.strictObject({
 export const MobileStepSchema = z.strictObject({
   ...common,
   channel: z.literal('mobile'),
-  actions: z.array(UiAction).optional(),
+  /** Single-key maps, or the bare words launch and hideKeyboard (ADR 0061). */
+  actions: z.array(z.union([z.string(), UiAction])).optional(),
 });
 
 export const PerfStepSchema = z.strictObject({

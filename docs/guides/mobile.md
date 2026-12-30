@@ -1,0 +1,146 @@
+# Mobile steps
+
+A `mobile` step uses an Android app the way a person does: it taps, types, scrolls and checks what the screen shows.
+Chainwright drives the app through an [Appium](https://appium.io) server, one action at a time
+([ADR 0061](../adr/0061-mobile-steps-with-appium.md)), so a flow can sign in to an agent app, cash out, then check
+the API and the database in the steps after.
+
+Status: Android, with `cw run`. Runs through the API and the orchestrator, the AI Author, self-healing and recording
+for mobile steps are on the [build plan](../build-plan.md) (M19). iOS follows Android.
+
+```yaml
+- id: cash_out_in_app
+  channel: mobile
+  actions:
+    - launch
+    - fill: { target: { placeholder: Agent ID }, value: "${data.agent}" }
+    - fill: { target: { testId: pin }, value: "${secrets.agent_pin}" }
+    - tap: { role: button, name: Log in }
+    - expect: { target: { label: Balance }, contains: "KES" }
+    - read: { name: balance, target: { testId: balance } }
+  extract: { balance: values.balance }
+```
+
+## 1. Start an Appium server
+
+Chainwright talks to an Appium 3 server over HTTP; it does not start one. On the machine with the emulator or
+phone (Node.js 20.19 or later, and the Android SDK with `adb`):
+
+```sh
+npm install -g appium
+appium driver install uiautomator2
+emulator -avd Pixel_8 &          # or plug in a phone with USB debugging on
+appium                            # listens on http://127.0.0.1:4723
+```
+
+Keep Appium's insecure features off (do not start it with `--allow-insecure`): with them, capabilities can run
+commands on that machine.
+
+A device farm (BrowserStack, Sauce Labs, TestingBot and others) works the same way: use its WebDriver address as
+`server`, and its user name and key as below.
+
+## 2. Configure it in the environment file
+
+```yaml
+mobile:
+  server: http://127.0.0.1:4723   # the Appium server; no user name or password in the address
+  app: /builds/agent-app.apk      # a path or URL the Appium server can read
+  # or, for an app already installed:
+  # appPackage: com.demo.agent
+  # appActivity: .MainActivity
+  device: emulator-5554           # optional: which device, when several are attached
+  actionTimeout: 10s              # how long each action waits for its element
+  screenshots: every-step         # every-step (default), on-failure or off
+  reset: true                     # true (default): the app starts with fresh data for every run
+  capabilities:                   # optional: more Appium capabilities ("appium:" is added when missing)
+    language: sw
+  # For a device farm:
+  # username: my-farm-user
+  # passwordSecret: farm_key      # the secret holding the key; for cw run, CW_SECRET_FARM_KEY
+```
+
+`platform` is `android`, the default; `ios` is refused until it is built. Unknown settings are rejected, so typos
+are caught, and an address with a password in it is refused with a message saying to use `passwordSecret`.
+
+## 3. Find elements the way a person would
+
+| Target | Finds | Example |
+|---|---|---|
+| `{ role, name }` | An element by its role and name (its accessibility label, else its text) | `{ role: button, name: Log in }` |
+| `{ label }` | By accessibility label (Android `content-desc`) | `{ label: Balance }` |
+| `{ text }` | By visible text | `{ text: Transaction successful }` |
+| `{ placeholder }` | A field by its hint | `{ placeholder: Agent ID }` |
+| `{ testId }` | By `resource-id`, with or without the package prefix | `{ testId: pin }` |
+| `{ xpath }` | An XPath over the screen (fallback) | `{ xpath: '//android.widget.Button[@text="Pay"]' }` |
+
+Roles: `button`, `textbox`, `checkbox`, `switch`, `radio`, `image`, `text`, `link`, worked out from the element's
+class (an `EditText` is a `textbox`, an `ImageButton` a `button`).
+
+`exact: true`, `nth: 0` and `within: <target>` work as for [web steps](web.md#3-find-elements-the-way-a-person-would).
+Names and texts match without regard to case, as part of the text, unless `exact: true`. Only elements on the screen
+count. If a target matches several elements, the step stops with
+`button "Pay" matches 2 elements. Add nth: 0 or within: to pick one` rather than guessing.
+
+The `xpath` fallback reads paths of class names (or `*`) with `[@attribute="value"]`, `[contains(@attribute,
+"value")]` and positions such as `[2]`.
+
+## 4. Actions
+
+Each action is a map with one key, or one of the words `launch` and `hideKeyboard`.
+
+| Action | Does |
+|---|---|
+| `launch` | Brings the app to the front |
+| `launch: fresh` | Closes the app, clears its data and starts it again |
+| `tap: <target>` | Taps |
+| `fill: { target, value }` | Clears a field and types the value |
+| `press: back` | Presses `back`, `enter`, `home` or `search` |
+| `scroll: { to: <target>, direction: down }` | Swipes until the element is on the screen, up to 10 times (`direction`: `down` by default, or `up`, `left`, `right`) |
+| `swipe: up` | One swipe: `up`, `down`, `left` or `right` (the way the finger moves) |
+| `hideKeyboard` | Closes the on-screen keyboard (nothing happens when none is showing) |
+| `waitFor: <target>` or `waitFor: { target, state: hidden }` | Waits until the element is on the screen, or gone |
+| `expect: { target, … }` | Checks the screen; see below |
+| `read: { name, target, attribute? }` | Saves the element's text (or an attribute such as `content-desc`) as `values.<name>` |
+| `screenshot: label` | Adds a screenshot to the evidence |
+
+`expect` waits up to `actionTimeout` for the screen to match, then fails the step:
+
+| Field | Passes when |
+|---|---|
+| `text: Completed` | The element's text (else its label) is exactly this, spaces normalised |
+| `contains: Completed` | Its text contains this |
+| `visible: true` / `false` | It is on the screen / not on it |
+| `value: "500"` | A field holds this |
+| `count: 2` | This many elements match |
+| `enabled: true` / `false` | It can / cannot be used |
+
+## 5. Use the result
+
+A mobile step's output, for `extract` and `assert`:
+
+- `values`: everything saved with `read`;
+- `screen`: the texts on the last screen, in order;
+- `app`: the package of the app in front, such as `com.demo.agent`.
+
+Regex extraction reads the screen's texts, one per line.
+
+## How sessions work
+
+The first mobile step of a run starts an Appium session (which installs or opens the app; with `reset: true` its
+data starts fresh), and later mobile steps of the same run use it. It ends when the run ends. Each data row is its
+own run, with its own session. A step that times out ends the session, so the next step starts clean.
+
+## Results and evidence
+
+- **Transcript:** each action with ✓ or ✗ and how long it took.
+- **Screenshots:** after each step (`screenshots: every-step`), and when an action fails (unless `off`).
+- **The screen at failure:** the page source (XML), to see what was on the screen.
+
+A failed check (`expect`) fails the step; a missing element, or an Appium server that cannot be reached, stops it
+with `error` and a message saying what to fix.
+
+## Secrets
+
+Type secrets with `${secrets.name}`: the value is masked as `••••` in the transcript, messages and reports.
+Validation warns when a literal value is typed into a field named like a PIN or password. Screenshots are not
+masked (Android shows password fields as dots), so use test accounts.

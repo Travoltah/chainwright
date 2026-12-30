@@ -130,6 +130,7 @@ databases:
 | `databases` | Named connections for database steps; see [Database steps](databases.md) |
 | `web` | Browser settings for web steps (base URL, browser, headless, timeouts, screenshots); see [Web steps](web.md) |
 | `sms` | The SMS inbox for SMS steps: `inbox` (Telco Sim's address), `tokenSecret` (the secret holding its token), `pollInterval` (default `1s`); see [SMS steps](sms.md) |
+| `mobile` | The Appium server and app for mobile steps: `server`, `app` (or `appPackage` and `appActivity`), `device`, `actionTimeout`, `screenshots`, `reset`, `capabilities`, and `username` with `passwordSecret` for device farms; see [Mobile steps](mobile.md) |
 | `ussd` | The USSD application for USSD steps: its callback `url`, default `serviceCode` and `msisdn`, `networkCode`, `screenTimeout`; see [USSD steps](ussd.md) |
 
 Any other top-level section is rejected, so typos such as `envs:` are caught. Never put secrets here;
