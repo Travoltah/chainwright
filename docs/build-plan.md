@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M22 Kubernetes (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 22.1
+- **Next slice:** 22.1a
 - **Last completed:** 21.3 Trends in the studio (M21 complete)
 
 ### Waiting on you
@@ -724,8 +724,12 @@ Goal: see how tests behave across many runs.
 
 Goal: run Chainwright on Kubernetes, with workers that scale with the work waiting.
 
-- [ ] **22.1 Helm chart.** API, studio, orchestrator workers, gateway and MCP server, with Postgres, Temporal,
-  storage and Keycloak as settings for existing services (or optional dependencies for trying it).
+- [ ] **22.1a Helm chart.** API, studio, orchestrator workers, gateway and MCP server, with Postgres, Temporal,
+  storage, Keycloak and ClickHouse as settings for services that already exist, and secrets from Kubernetes Secrets.
+  *Done when:* CI lints the chart, renders it with the default and a full set of values, and every rendered object
+  passes Kubernetes schema validation.
+- [ ] **22.1b Trying it on kind.** Optional in-chart Postgres, Temporal, storage and Keycloak for trying the chart,
+  and a CI job that installs it on kind with images built from the branch.
   *Done when:* CI installs the chart on kind and a flow run through the API passes.
 - [ ] **22.2 Autoscaling workers.** KEDA scales each worker queue (web, telco, mobile, perf) on Temporal's backlog,
   down to zero where allowed.
