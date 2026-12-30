@@ -732,7 +732,7 @@ describe('cw', () => {
         await writeFile(join(dir, 'record-mobile-env.yaml'), `mobile:\n  server: ${appium.url}\n  app: /builds/agent.apk\n  actionTimeout: 1s\n  screenshots: off\n`);
         const scripted = (answers: string[]): NonNullable<Io['readLine']> => async () => answers.shift();
         // 2 is the Agent ID field, 3 the PIN field and 4 the Log in button on the stand-in's sign-in screen.
-        const io = { ...fakeIo(dir), readLine: scripted(['type 2 A-204', 'tap 9', 'jump', 'type 3 4321', '4', 'swipe up', 'done']) };
+        const io = { ...fakeIo(dir), readLine: scripted(['type 2 A-204', 'tap 9', 'tap Nowhere', 'jump', 'type PIN 4321', 'tap "Log in"', 'swipe up', 'done']) };
         assert.equal(await main(['record', 'agent-app.flow.yaml', '--mobile', '--env-file', 'record-mobile-env.yaml'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
         const out = io.lines.join('\n');
         assert.match(out, /On the screen of com\.demo\.agent:\n {4}1\. text "Agent sign-in" \(testId title\)\n {4}2\. textbox "Agent ID"/);
@@ -741,8 +741,9 @@ describe('cw', () => {
         assert.match(out, /✓ Saved 5 actions as step "recorded" in agent-app\.flow\.yaml\.\n.*Set CW_SECRET_PIN before running it\./);
         assert.match(io.errors.join('\n'), /There is no element 9 on the screen; pick a number from 1 to 4/);
         assert.match(io.errors.join('\n'), /"jump" is not something the recorder does; type help to see what it does/);
+        assert.match(io.errors.join('\n'), /Nothing on the screen is called "Nowhere"; use a number from the list/);
         const saved = await readFile(join(dir, 'agent-app.flow.yaml'), 'utf8');
-        assert.match(saved, / {4}channel: mobile\n {4}actions:\n {6}- launch\n {6}- fill: \{ target: \{ placeholder: Agent ID \}, value: A-204 \}\n {6}- fill: \{ target: \{ placeholder: PIN \}, value: "\$\{secrets\.pin\}" \}\n {6}- tap: \{ role: button, name: Log in \}\n {6}- swipe: up\n$/);
+        assert.match(saved, / {4}channel: mobile\n {4}timeout: 2m\n {4}actions:\n {6}- launch\n {6}- fill: \{ target: \{ placeholder: Agent ID \}, value: A-204 \}\n {6}- fill: \{ target: \{ placeholder: PIN \}, value: "\$\{secrets\.pin\}" \}\n {6}- tap: \{ role: button, name: Log in \}\n {6}- swipe: up\n$/);
         assert.equal(appium.open(), 0, 'the Appium session is ended');
 
         const run = fakeIo(dir, { CW_SECRET_PIN: '4321' });

@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.6b
-- **Last completed:** 19.6a Mobile recorder
+- **Milestone:** M20 Load tests (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** 20.1
+- **Last completed:** 19.6b Recording the sample app in CI (M19 complete)
 
 ### Waiting on you
 
@@ -684,7 +684,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   cannot see a person's own touches, so the recorder lists the screen's elements and does what the person picks
   (tap, type, back, scroll), recording each with a people-style target; typed secrets are never written (ADR 0062).
   *Done when:* in the tests, recording against the stand-in Appium server writes a flow that passes when run.
-- [ ] **19.6b Recording the sample app in CI.** The `mobile-device` job records ApiDemos with a scripted recording
+- [x] **19.6b Recording the sample app in CI.** The `mobile-device` job records ApiDemos with a scripted recording
   and runs the result.
   *Done when:* recording the sample app on the emulator produces a flow that passes when run.
 

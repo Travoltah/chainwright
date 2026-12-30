@@ -6,8 +6,7 @@ Chainwright drives the app through an [Appium](https://appium.io) server, one ac
 the API and the database in the steps after.
 
 Status: Android: `cw run`, runs through the API and the orchestrator, the AI Author, self-healing and
-`cw record --mobile`. Recording the sample app in CI is on the [build plan](../build-plan.md) (M19). iOS follows
-Android.
+`cw record --mobile`, each checked on an Android emulator in CI. iOS follows Android.
 
 ```yaml
 - id: cash_out_in_app
@@ -43,7 +42,8 @@ A device farm (BrowserStack, Sauce Labs, TestingBot and others) works the same w
 To try it, install Appium's sample app, ApiDemos (from the
 [android-apidemos releases](https://github.com/appium/android-apidemos/releases)), with `adb install
 ApiDemos-debug.apk`, then run the example: `cw run examples/mobile/api-demos.flow.yaml --env-file
-examples/mobile/emulator.yaml`. CI runs the same on an emulator for every push.
+examples/mobile/emulator.yaml`. CI runs the same on an emulator for every push, and also records that journey with
+`cw record --mobile` from a script and runs the recording (see [Recording mobile steps](#recording-mobile-steps)).
 
 ## 2. Configure it in the environment file
 
@@ -208,6 +208,7 @@ record> done
 | --- | --- |
 | `tap <n>`, or just `<n>` | taps element n |
 | `type <n> <text>` | types the text into field n, replacing what it holds |
+| `tap Views`, `tap "1. Light Theme"`, `type edit Chainwright` | the same, naming the element instead: its name, text, label, hint or test id, exactly (case ignored), else the one element that contains it |
 | `back`, `enter`, `home`, `search` | presses that key |
 | `swipe <up\|down\|left\|right>` | swipes the screen; the finger moves that way |
 | `hide` | hides the keyboard |
@@ -222,9 +223,25 @@ record> done
 - Text typed into a password field, or a field named like a PIN, password, token or one-time code, is written as
   `${secrets.<name>}`, and cw says which `CW_SECRET_...` variable to set. The terminal still shows what you type, so
   record with test accounts.
-- The step starts with `launch` and has actions only: add `expect` checks afterwards. A new file gets a flow with one
-  step; an existing flow gets a new step at the end of `steps:`.
+- After each action the recorder waits, up to 5 seconds, for the screen to stop changing before it lists it.
+- The step starts with `launch`, gets `timeout: 2m` (starting the app can take a minute on an emulator), and has
+  actions only: add `expect` checks afterwards. A new file gets a flow with one step; an existing flow gets a new step
+  at the end of `steps:`.
 - Lines can be piped in (`cw record ... --mobile < script.txt`) for scripted recordings; the end of the input saves.
+  Name the elements in a script rather than numbering them, since numbers depend on what else is on the screen. CI
+  records ApiDemos this way in `scripts/mobile-device-check.sh`:
+
+```text
+tap Views
+tap Controls
+tap "1. Light Theme"
+type edit Chainwright
+hide
+tap "Checkbox 1"
+back
+back
+done
+```
 
 ## Results and evidence
 

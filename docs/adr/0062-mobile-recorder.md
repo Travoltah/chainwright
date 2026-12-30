@@ -35,6 +35,18 @@ Appium Inspector's way: the person acts through the tool and the tool records it
   flow, or a step added at the end of `steps:`, starting with `launch`, actions only.
 - Recording takes no screenshots and does not heal; the Appium session ends when the recording does.
 
+### As built (19.6b)
+
+- Elements can be picked by name instead of number: the one whose name, text, label, hint or test id is exactly what
+  was typed (case ignored), else the one that contains it; several give a message listing their numbers. Scripts
+  name elements, since numbers depend on the rest of the screen.
+- After an action the screen is listed once two reads in a row agree (up to 5 seconds), so a screen still moving
+  is not listed half-drawn.
+- A recorded mobile step gets `timeout: 2m`, as the example flows have: it starts with `launch`, and starting the app
+  can take a minute on an emulator.
+- The CI job `mobile-device` records the ApiDemos journey from a script on an Android emulator, checks that all nine
+  actions were saved, and runs the recorded flow.
+
 ## Consequences
 
 - Recorded mobile steps read like hand-written ones and replay the way they were recorded.

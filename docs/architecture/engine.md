@@ -144,7 +144,9 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   (screenshots and healing off), and records it only when it passes. `start()` records `launch`; `screen()` reads
   the screen through `MobileAdapter.screen()` and numbers its elements (`outlineLine`), each with the first target
   from `mobileTargetsFor` that finds only it (fields: hint first), else with `nth`, else its `xpath`; `tap`, `type`,
-  `press`, `swipe` and `hideKeyboard` pick from that list. Typed values that `looksSecret` (password fields, fields
+  `press`, `swipe` and `hideKeyboard` pick from that list, by number or through `numberOf(name)` (exact name, text,
+  label, hint or test id, else the one that contains it); `screen()` waits up to 5 s for two equal page sources
+  after an action. Typed values that `looksSecret` (password fields, fields
   named like a PIN) become `${secrets.<name>}`. `finish()` ends the Appium session and returns the `Recording`.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so

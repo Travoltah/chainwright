@@ -66,6 +66,12 @@ describe('the mobile recorder (ADR 0062)', () => {
     const screen = await r.screen();
     await assert.rejects(() => r.tap(99), /There is no element 99 on the screen; pick a number from 1 to 4/);
     await assert.rejects(() => r.type(1, ''), MobileRecordingError);
+    // Elements can be called by name, text, hint or test id instead of their number.
+    assert.equal(r.numberOf('log in'), 4);
+    assert.equal(r.numberOf('agent'), 2, 'the test id "agent" is exact; "Agent sign-in" only contains it');
+    assert.equal(r.numberOf('pin'), 3);
+    assert.throws(() => r.numberOf('a'), /"a" could be 1, 2; use the number/);
+    assert.throws(() => r.numberOf('Cash out'), /Nothing on the screen is called "Cash out"/);
     // A wrong PIN keeps the person on the sign-in screen; the tap itself still passes and is recorded.
     await r.type(pick(screen, /Agent ID/), 'A-1');
     await r.screen();

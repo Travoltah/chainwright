@@ -20,8 +20,8 @@ describe('recorded steps as flow text', () => {
 
   it('writes mobile steps, with bare words such as launch (ADR 0062)', () => {
     const mobile = ['launch', { fill: { target: { placeholder: 'PIN' }, value: '${secrets.pin}' } }, { tap: { role: 'button', name: 'Log in' } }];
-    const { text } = recordedFlowText({ file: 'agent.flow.yaml', channel: 'mobile', actions: mobile, today: '2026-12-30' });
-    assert.match(text, /    channel: mobile\n    actions:\n      - launch\n      - fill: \{ target: \{ placeholder: PIN \}, value: "\$\{secrets\.pin\}" \}\n      - tap: \{ role: button, name: Log in \}\n$/);
+    const { text } = recordedFlowText({ file: 'agent.flow.yaml', channel: 'mobile', timeout: '2m', actions: mobile, today: '2026-12-30' });
+    assert.match(text, /    channel: mobile\n    timeout: 2m\n    actions:\n      - launch\n      - fill: \{ target: \{ placeholder: PIN \}, value: "\$\{secrets\.pin\}" \}\n      - tap: \{ role: button, name: Log in \}\n$/);
     const parsed = parseFlow(text);
     assert.ok(parsed.flow, JSON.stringify(parsed.issues));
   });

@@ -21,6 +21,8 @@ export interface MobileChoice {
   target: MobileTarget;
   /** True for text fields, which can be typed into. */
   field: boolean;
+  /** What a person can call it instead of its number: its name, text, label, hint and test id. */
+  names: string[];
 }
 
 export interface MobileScreen {
@@ -42,6 +44,8 @@ export class MobileRecordingError extends Error {
 /** The first steps' session start installs and opens the app, which can take a while on an emulator. */
 const FIRST_ACTION_MS = 120_000;
 const ACTION_MS = 30_000;
+/** How long the screen may keep changing after an action before it is listed anyway. */
+const SETTLE_MS = 5_000;
 
 /** Field targets prefer the hint: a field's name becomes the typed text once something is typed into it. */
 function targetsFor(e: Parameters<typeof mobileTargetsFor>[0], field: boolean): MobileTarget[] {
@@ -66,6 +70,9 @@ export class MobileRecorder {
     this.adapter = new MobileAdapter({ ...config, screenshots: 'off', heal: 'off' }, secrets, fetchImpl);
   }
 
+  /** Mobile recordings start with `launch`, which starts the Appium session: on an emulator that can take a minute. */
+  static readonly FIRST_STEP_TIMEOUT = '2m';
+
   /** Starts the app (a new Appium session) and records `launch`. */
   async start(): Promise<void> {
     await this.run('launch', 'launch');
@@ -74,8 +81,17 @@ export class MobileRecorder {
 
   /** Reads the screen and numbers its elements; later taps and typing pick from this list. */
   async screen(): Promise<MobileScreen> {
-    const read = await this.adapter.screen(this.runId, this.abort.signal);
+    let read = await this.adapter.screen(this.runId, this.abort.signal);
     if (!read) throw new MobileRecordingError('The environment has no mobile: section');
+    // After a tap the app may still be moving to the next screen: list it once two reads in a row agree.
+    for (const until = Date.now() + SETTLE_MS; Date.now() < until; ) {
+      await new Promise((r) => setTimeout(r, 300));
+      const again = await this.adapter.screen(this.runId, this.abort.signal);
+      if (!again) break;
+      const same = again.source === read.source;
+      read = again;
+      if (same) break;
+    }
     const { root, platform } = read;
     const { nodes, elements } = describeScreen(root, platform);
     const choices: MobileChoice[] = [];
@@ -99,7 +115,8 @@ export class MobileRecorder {
       // Nothing readable finds it: its place in the screen, as the web recorder falls back to a CSS path.
       target ??= { xpath: absoluteXPath(node) };
       kept.push(node);
-      choices.push({ number: choices.length + 1, line: outlineLine(e, node), target, field });
+      const names = [e.name, e.text, e.attributes['aria-label'], e.attributes['placeholder'], e.attributes['data-testid']].filter((x): x is string => Boolean(x));
+      choices.push({ number: choices.length + 1, line: outlineLine(e, node), target, field, names: [...new Set(names)] });
     });
     this.screenRead = { root, nodes: kept, choices };
     return { app: read.app, choices };
@@ -110,6 +127,23 @@ export class MobileRecorder {
     const c = this.screenRead.choices[n - 1];
     if (!c) throw new MobileRecordingError(`There is no element ${n} on the screen; pick a number from 1 to ${this.screenRead.choices.length}`);
     return c;
+  }
+
+  /**
+   * The number of the element a person calls by a name instead of its number: the one whose name, text, label, hint
+   * or test id is exactly that (case ignored), else the one that contains it. Scripted recordings use names, because
+   * numbers depend on what else the screen shows.
+   */
+  numberOf(name: string): number {
+    if (!this.screenRead) throw new MobileRecordingError('Read the screen first');
+    const want = name.trim().toLowerCase();
+    const choices = this.screenRead.choices;
+    for (const test of [(x: string) => x.toLowerCase() === want, (x: string) => x.toLowerCase().includes(want)]) {
+      const found = choices.filter((c) => c.names.some(test));
+      if (found.length === 1) return (found[0] as MobileChoice).number;
+      if (found.length > 1) throw new MobileRecordingError(`"${name}" could be ${found.map((c) => c.number).join(', ')}; use the number`);
+    }
+    throw new MobileRecordingError(`Nothing on the screen is called "${name}"; use a number from the list, or list to read the screen again`);
   }
 
   /** Taps element `n` of the last screen read. Returns what was recorded, in words. */

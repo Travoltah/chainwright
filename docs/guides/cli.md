@@ -179,10 +179,11 @@ Add checks (`expect`) afterwards; the recorder writes actions only. See [Web ste
 
 With `--mobile` it records a mobile step instead, from the app named in the `mobile:` section of `--env-file`
 (`--url` does not apply). Appium cannot see your own touches, so cw lists the elements on the device's screen,
-numbered, and does what you type: `tap <n>` (or just the number), `type <n> <text>`, `back`, `enter`, `home`,
+numbered, and does what you type: `tap <n>` (or just the number), `type <n> <text>` (instead of `<n>`, a name,
+text, hint or test id, quoted when it has spaces: `tap "Log in"`), `back`, `enter`, `home`,
 `search`, `swipe <up|down|left|right>`, `hide` (the keyboard), `list` (read the screen again), `done` to save and
 `cancel` to stop without saving. It reads these lines from the terminal or from piped input, and the end of piped
-input saves. The step starts with `launch`. Targets and secrets work as for web; typed text shows in a terminal,
+input saves. The step starts with `launch` and gets `timeout: 2m`. Targets and secrets work as for web; typed text shows in a terminal,
 so record with test accounts. See [Mobile steps](mobile.md#recording-mobile-steps) and
 [ADR 0062](../adr/0062-mobile-recorder.md).
 

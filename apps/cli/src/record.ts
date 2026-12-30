@@ -118,7 +118,7 @@ export async function recordCommand(args: string[], io: Io): Promise<number> {
   let text: string;
   let stepId: string;
   try {
-    ({ text, stepId } = recordedFlowText({ ...(existing !== undefined ? { existing } : {}), file: opts.file, ...(opts.step ? { stepId: opts.step } : {}), ...(opts.mobile ? { channel: 'mobile' as const } : {}), actions: recording.actions, today: new Date().toISOString().slice(0, 10) }));
+    ({ text, stepId } = recordedFlowText({ ...(existing !== undefined ? { existing } : {}), file: opts.file, ...(opts.step ? { stepId: opts.step } : {}), ...(opts.mobile ? { channel: 'mobile' as const, timeout: MobileRecorder.FIRST_STEP_TIMEOUT } : {}), actions: recording.actions, today: new Date().toISOString().slice(0, 10) }));
   } catch (e) {
     if (!(e instanceof RecordedFlowError)) throw e;
     io.err(e.message);
@@ -141,6 +141,7 @@ const MOBILE_HELP = [
   'What to do, one per line:',
   '  tap <n>            tap element n (or just type the number)',
   '  type <n> <text>    type text into field n, replacing what it holds',
+  '  instead of <n>, a name, text, hint or test id works too: tap Views, tap "1. Light Theme", type edit hello',
   '  back, enter, home, search   press that key',
   '  swipe <up|down|left|right>  swipe the screen; the finger moves that way',
   '  hide               hide the keyboard',
@@ -148,6 +149,13 @@ const MOBILE_HELP = [
   '  done               save the recording',
   '  cancel             stop without saving',
 ];
+
+const unquote = (s: string): string => s.replace(/^"(.*)"$/, '$1');
+
+/** An element by its number on the list, or by what it is called. */
+function pickNumber(recorder: MobileRecorder, which: string): number {
+  return /^\d+$/.test(which) ? Number(which) : recorder.numberOf(which);
+}
 
 function showScreen(screen: MobileScreen, io: Io): void {
   io.out('');
@@ -202,15 +210,14 @@ async function recordMobile(recorder: MobileRecorder, readLine: NonNullable<Io['
       let done: string;
       try {
         if (/^\d+$/.test(command) || command === 'tap') {
-          const n = Number(command === 'tap' ? rest[0] : command);
-          if (!Number.isInteger(n) || n < 1) throw new MobileRecordingError('Say which element to tap by its number: tap 3');
-          done = await recorder.tap(n);
+          const which = command === 'tap' ? answer.trim().slice(word.length).trim() : command;
+          if (!which) throw new MobileRecordingError('Say which element to tap, by its number or name: tap 3, or tap "Log in"');
+          done = await recorder.tap(pickNumber(recorder, unquote(which)));
         } else if (command === 'type') {
-          const n = Number(rest[0]);
-          if (!Number.isInteger(n) || n < 1) throw new MobileRecordingError('Say which field to type into, then the text: type 2 hello');
-          // The text is everything after the number, spaces kept.
-          const text = answer.trim().replace(/^\S+\s+\S+\s?/, '');
-          done = await recorder.type(n, text);
+          // type <n | name | "a name"> <text>: the text is everything after, spaces kept.
+          const m = /^\S+\s+("([^"]*)"|\S+)\s(.*)$/.exec(answer.trim());
+          if (!m) throw new MobileRecordingError('Say which field to type into, then the text: type 2 hello, or type "Agent ID" A-204');
+          done = await recorder.type(pickNumber(recorder, m[2] ?? (m[1] as string)), m[3] as string);
         } else if (command === 'back' || command === 'enter' || command === 'home' || command === 'search') {
           done = await recorder.press(command);
         } else if (command === 'swipe') {

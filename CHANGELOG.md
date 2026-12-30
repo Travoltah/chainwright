@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- `cw record --mobile` picks elements by name as well as number (`tap Views`, `type edit Chainwright`), waits for
+  the screen to settle after each action, and gives the recorded step `timeout: 2m`. CI records the ApiDemos
+  journey on an Android emulator from a script and runs the recording (build plan 19.6b).
 - `cw record --mobile` records a mobile step: it lists the elements on the device's screen, does what you pick (tap,
   type, press a key, swipe) through Appium, and writes each action with a target in the names people see. Typed
   secrets are written as `${secrets.<name>}`. Lines can be piped in for scripted recordings (build plan 19.6a,

@@ -81,11 +81,12 @@ export function recordedStepId(existing: string | undefined, file: string, wante
   return id;
 }
 
-function stepText(id: string, channel: RecordedChannel, actions: readonly RecordedAction[], indent: string, today: string): string {
+function stepText(id: string, channel: RecordedChannel, actions: readonly RecordedAction[], indent: string, today: string, timeout?: string): string {
   return [
     `${indent}# Recorded on ${today}. Add checks (expect) for what should be true afterwards.`,
     `${indent}- id: ${id}`,
     `${indent}  channel: ${channel}`,
+    ...(timeout ? [`${indent}  timeout: ${timeout}`] : []),
     `${indent}  actions:`,
     actionsYaml(actions, `${indent}    `),
   ].join('\n');
@@ -95,14 +96,23 @@ function stepText(id: string, channel: RecordedChannel, actions: readonly Record
  * The flow file with a recorded web step: a new flow when `existing` is undefined, else the step added at the end of
  * `steps:`, indented like the others, with everything else as it was. The result is validated.
  */
-export function recordedFlowText(options: { existing?: string; file: string; stepId?: string; channel?: RecordedChannel; actions: readonly RecordedAction[]; today: string }): { text: string; stepId: string } {
+export function recordedFlowText(options: {
+  existing?: string;
+  file: string;
+  stepId?: string;
+  channel?: RecordedChannel;
+  /** The step's timeout, such as 2m for a mobile step that starts the app. */
+  timeout?: string;
+  actions: readonly RecordedAction[];
+  today: string;
+}): { text: string; stepId: string } {
   const { existing, file, actions, today } = options;
   const channel = options.channel ?? 'web';
   const stepId = recordedStepId(existing, file, options.stepId);
   let text: string;
   if (existing === undefined) {
     const { id, title } = recordedFlowNames(file);
-    text = [`flow: ${title}`, `id: ${id}`, 'steps:', stepText(stepId, channel, actions, '  ', today), ''].join('\n');
+    text = [`flow: ${title}`, `id: ${id}`, 'steps:', stepText(stepId, channel, actions, '  ', today, options.timeout), ''].join('\n');
   } else {
     const doc = parseDocument(existing);
     const steps = isMap(doc.contents) ? doc.contents.get('steps', true) : undefined;
@@ -114,7 +124,7 @@ export function recordedFlowText(options: { existing?: string; file: string; ste
     const indent = ' '.repeat(Math.max(0, existing.indexOf('-', lineStart) - lineStart));
     const at = steps.range[1];
     const before = existing.slice(0, at).replace(/\s*$/, '');
-    text = `${before}\n${stepText(stepId, channel, actions, indent, today)}\n${existing.slice(at).replace(/^\s*\n?/, '')}`;
+    text = `${before}\n${stepText(stepId, channel, actions, indent, today, options.timeout)}\n${existing.slice(at).replace(/^\s*\n?/, '')}`;
     if (!text.endsWith('\n')) text += '\n';
   }
   const check = parseFlow(text);
