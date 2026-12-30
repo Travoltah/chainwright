@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Load tests run through the API and the orchestrator: environments take a `perf:` section (`perf.k6` is refused;
+  workers choose their k6 with `CW_K6`), the orchestrator image includes k6 v2.4.0 for the `chainwright-perf`
+  queue, and runs keep the load test summary and requests over time inline (build plan 20.3a, ADR 0063).
 - Load tests run with `cw run`: a `perf` step sends its request from many virtual users with k6 and passes when its
   thresholds are met, naming any it missed in plain words. The environment's new `perf:` section lists the hosts load
   tests may call and caps users and duration. Evidence has a summary, requests over time, the k6 script (with nothing

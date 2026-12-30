@@ -74,8 +74,8 @@ makes its own, so it works on any stack.
 
 ## 4. Add an environment
 
-An environment holds what an `--env-file` holds (`env`, `data`, `databases`, `web`) plus the names of the
-secrets it needs. `PUT` creates it or replaces all of it:
+An environment holds what an `--env-file` holds (`env`, `data`, `databases`, `web`, `ussd`, `sms`, `mobile`, `perf`)
+plus the names of the secrets it needs. `perf.k6` is refused: the workers that run load tests choose their k6 program. `PUT` creates it or replaces all of it:
 
 ```bash
 curl -s -X PUT $API/v1/projects/walkthrough/environments/public -H "$AUTH" -H 'content-type: application/json' \

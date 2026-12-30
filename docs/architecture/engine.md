@@ -206,7 +206,8 @@ built in milestone M2. The engine's part is the step API above; everything else 
   Flows, `RunState` and results stay in Postgres; secrets stay in the worker's secrets folder.
 - **Queues per channel:** `chainwright-api` (API and database), `chainwright-web`, `chainwright-telco`,
   `chainwright-mobile`, `chainwright-perf`. A step goes to the queue of its channel (USSD steps to
-  `chainwright-telco`). A step that no worker takes from its queue within 10 minutes (`queueWaitMs` on the
+  `chainwright-telco`; load tests to `chainwright-perf`, whose workers need k6: the orchestrator image has it, `CW_K6`
+  names another program, and the environment's `perf.k6` is never used). A step that no worker takes from its queue within 10 minutes (`queueWaitMs` on the
   workflow input) ends in `error` with a message naming the queue and the `CW_WORKER_QUEUES` value that serves
   it; the run goes on to its cleanup. The error is recorded by a worker on `chainwright-flows`.
 - **One worker owns a run's browser.** After the first web step, every later web step and `endRun` of that flow

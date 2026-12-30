@@ -9,6 +9,7 @@ import {
   Masker,
   parseDatabases,
   parseMobileConfig,
+  parsePerfConfigForRuns,
   parseSmsConfig,
   parseUssdConfig,
   parseWebConfig,
@@ -62,7 +63,7 @@ export interface RunJob {
   /** The run option `heal` (ADR 0048), when the request set it. */
   heal?: HealMode;
   /** The environment's stored sections; empty when the run has no environment. */
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown; perf?: unknown };
   secretNames: string[];
 }
 
@@ -250,6 +251,7 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
       ussd: parseUssdConfig(job.environment.ussd),
       sms: parseSmsConfig(job.environment.sms),
       mobile: parseMobileConfig(job.environment.mobile),
+      perf: parsePerfConfigForRuns(job.environment.perf),
       secrets,
     });
     let suite: SuiteRunResult;

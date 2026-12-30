@@ -113,6 +113,16 @@ the message says which setting to change. Without a `perf:` section, `perf` step
 - Tests use a stand-in k6 (`fakeK6` in `@chainwright/engine/testing`) where k6 is not installed; CI installs k6
   v2.4.0, checked against its published SHA-256, and runs the same tests with the real k6.
 
+### As built (20.3a)
+
+- Environments in the API take a `perf:` section, checked like `--env-file`. `perf.k6` is refused there:
+  environments are edited through the API and the studio, and the program they named would run on the worker. Runs
+  through the API use the worker's `CW_K6` (default `k6` on the PATH), in process and in the orchestrator.
+- The orchestrator image downloads the k6 v2.4.0 release archive for its architecture with `ADD --checksum`, so a
+  changed file stops the build, and keeps k6's licence in `/usr/share/doc/k6`.
+- The summary transcript has its own content type (`text/x-load-test-summary`) and, like the time series, stays
+  inline in stored runs.
+
 ## Consequences
 
 - A flow can check a journey works and, in the same run, that one of its calls holds up under load, using the same

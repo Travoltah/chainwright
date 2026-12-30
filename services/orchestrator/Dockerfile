@@ -2,6 +2,19 @@
 #   docker build -f services/orchestrator/Dockerfile -t chainwright/orchestrator .
 # Debian slim, not Alpine: Temporal's native core is built for glibc.
 
+# ---------- k6, for load test steps on the perf queue (ADR 0063) ----------
+# The release archive for the build's architecture, checked against the SHA-256 Grafana publishes. k6 is AGPL-3.0;
+# it is run unmodified as a separate program, and its licence is kept in /usr/share/doc/k6.
+FROM node:24-bookworm-slim AS k6
+ARG TARGETARCH
+ADD --checksum=sha256:5a5ecf23529ccf93135bc7e5b0c1cd5126ecf5f2672e22eed1556a0ab74abb87 https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-amd64.tar.gz /tmp/k6-amd64.tar.gz
+ADD --checksum=sha256:7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-arm64.tar.gz /tmp/k6-arm64.tar.gz
+RUN arch="${TARGETARCH:-amd64}" \
+  && tar -xzf "/tmp/k6-$arch.tar.gz" -C /tmp \
+  && install "/tmp/k6-v2.4.0-linux-$arch/k6" /usr/local/bin/k6 \
+  && mkdir -p /usr/share/doc/k6 \
+  && (cp /tmp/k6-v2.4.0-linux-$arch/LICENSE* /usr/share/doc/k6/ 2>/dev/null || echo "k6 v2.4.0 is AGPL-3.0: https://github.com/grafana/k6/blob/v2.4.0/LICENSE.md" > /usr/share/doc/k6/LICENSE)
+
 # ---------- build ----------
 FROM node:24-bookworm-slim AS build
 WORKDIR /repo
@@ -73,6 +86,8 @@ COPY --from=build /repo/packages/store/dist packages/store/dist
 COPY --from=build /repo/packages/runs/dist packages/runs/dist
 COPY --from=build /repo/packages/llm/dist packages/llm/dist
 COPY --from=build /repo/services/orchestrator/dist services/orchestrator/dist
+COPY --from=k6 /usr/local/bin/k6 /usr/local/bin/k6
+COPY --from=k6 /usr/share/doc/k6 /usr/share/doc/k6
 # Checkouts of linked repositories, shared with the API (ADR 0030); owned by node whichever service mounts it first.
 ENV CW_REPOS_DIR=/repos
 RUN mkdir -p /repos && chown node:node /repos

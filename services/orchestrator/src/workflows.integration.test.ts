@@ -4,12 +4,14 @@
  */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { CancelledFailure, WorkflowFailedError } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import { CANCELLED_MESSAGE } from '@chainwright/engine';
-import { agentApp, startAppiumStandIn, type AppiumStandIn } from '@chainwright/engine/testing';
+import { CANCELLED_MESSAGE, PERF_SERIES_TYPE, PERF_SUMMARY_TYPE } from '@chainwright/engine';
+import { agentApp, k6Installed, startAppiumStandIn, type AppiumStandIn } from '@chainwright/engine/testing';
 import type { ArtifactStore } from '@chainwright/runs';
 import { startFlowRun } from './client.js';
 import { createTestDb, createTestRun, EXAMPLE_FILE, exampleFlowSource, flowFrom, startFakeApi, temporalSkip, type FakeApi, type TestDb } from './test-support.js';
@@ -254,6 +256,53 @@ describe('mobile steps on the mobile queue (integration)', { skip: temporalSkip 
       assert.ok(shot.artifact.key.startsWith(`runs/${runId}/${id}/step-${i + 1}/`));
       assert.equal(stored.get(shot.artifact.key), 'image/png');
     }
+  });
+});
+
+describe('load tests on the perf queue (integration)', { skip: temporalSkip || (k6Installed() ? false : 'k6 is not installed (CI installs it)') }, () => {
+  let env: TestWorkflowEnvironment;
+  let t: TestDb;
+  let target: Server;
+  let url = '';
+  let workers: RunningWorkers;
+  let running: Promise<void>;
+
+  before(async () => {
+    t = await createTestDb();
+    target = createServer((_req, res) => res.end('ok'));
+    await new Promise<void>((r) => target.listen(0, '127.0.0.1', r));
+    url = `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
+    env = await TestWorkflowEnvironment.createLocal();
+    // Only the flows and perf queues: the load test cannot run anywhere else.
+    workers = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId: 'perf', queues: ['flows', 'perf'] });
+    running = workers.run();
+  });
+
+  after(async () => {
+    workers?.shutdown();
+    await running;
+    await env?.teardown();
+    target?.closeAllConnections();
+    await new Promise((r) => target?.close(r));
+    await t?.close();
+  });
+
+  it('runs a perf step with k6 on the perf queue and keeps its summary and requests over time', async () => {
+    const loadFlow = flow('t.load', [
+      'steps:',
+      '  - id: load',
+      '    channel: perf',
+      '    request: { url: "${env.target}/" }',
+      '    profile: { users: 2, duration: 3s, thresholds: { errors: 1% } }',
+    ]);
+    const { runFlowIds } = await createTestRun(t.db, [{ file: 'load.flow.yaml', flow: loadFlow }], { env: { target: url }, perf: { hosts: ['127.0.0.1'] } });
+    const id = runFlowIds[0] ?? '';
+    const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id })).result();
+    const steps = await stepsOf(t, id);
+    assert.equal(result.status, 'passed', JSON.stringify(steps.map((s) => s.message)));
+    const evidence = steps[0]?.evidence as { contentType?: string; content: string }[];
+    assert.match(evidence.find((e) => e.contentType === PERF_SUMMARY_TYPE)?.content ?? '', /requests from 2 users/);
+    assert.ok((JSON.parse(evidence.find((e) => e.contentType === PERF_SERIES_TYPE)?.content ?? '[]') as unknown[]).length >= 1);
   });
 });
 

@@ -161,7 +161,7 @@ export async function createTestDb(): Promise<TestDb> {
 export async function createTestRun(
   db: Db,
   flows: { file: string; flow: Flow }[],
-  environment: { env?: Record<string, unknown>; web?: Record<string, unknown>; ussd?: Record<string, unknown>; sms?: Record<string, unknown>; mobile?: Record<string, unknown> } = {},
+  environment: { env?: Record<string, unknown>; web?: Record<string, unknown>; ussd?: Record<string, unknown>; sms?: Record<string, unknown>; mobile?: Record<string, unknown>; perf?: Record<string, unknown> } = {},
   secretNames: string[] = [],
 ): Promise<{ runId: string; runFlowIds: string[] }> {
   const slug = `p-${randomBytes(3).toString('hex')}`;

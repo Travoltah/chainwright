@@ -1,8 +1,8 @@
 /**
- * What an environment holds: the env:, data:, databases:, web:, ussd:, sms: and mobile: sections of an `--env-file`, plus the
+ * What an environment holds: the env:, data:, databases:, web:, ussd:, sms:, mobile: and perf: sections of an `--env-file`, plus the
  * names of the secrets it needs. Secret values are refused (build plan slice 1.5, ADR 0016).
  */
-import { parseDatabases, parseMobileConfig, parseSmsConfig, parseUssdConfig, parseWebConfig, type MobileConfig, type SmsConfig } from '@chainwright/engine';
+import { parseDatabases, parseMobileConfig, parsePerfConfig, parseSmsConfig, parseUssdConfig, parseWebConfig, type MobileConfig, type SmsConfig } from '@chainwright/engine';
 import { isSecretKey, SECRET_NAME, suggestSecretName } from '@chainwright/flow-schema';
 import { z } from 'zod';
 import type { FieldIssue } from '../validation.js';
@@ -21,18 +21,20 @@ export const EnvironmentBody = z.strictObject(
     sms: Section.optional(),
     /** The Appium server and the app for mobile steps (ADR 0061). */
     mobile: Section.optional(),
+    /** The hosts load tests may call, and their limits (ADR 0063). */
+    perf: Section.optional(),
     /** Names of the secrets this environment needs, for example `login_pin`. Never the values. */
     secrets: z
       .array(z.string().regex(SECRET_NAME, 'secret names use lowercase letters, digits and underscores, for example login_pin'))
       .max(200)
       .optional(),
   },
-  { message: 'An environment has env, data, databases, web, ussd, sms, mobile and secrets sections only' },
+  { message: 'An environment has env, data, databases, web, ussd, sms, mobile, perf and secrets sections only' },
 );
 export type EnvironmentBody = z.infer<typeof EnvironmentBody>;
 
 /** The sections stored in `environments.config`. */
-export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd' | 'sms' | 'mobile'>;
+export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd' | 'sms' | 'mobile' | 'perf'>;
 
 export const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 
@@ -98,7 +100,7 @@ function scan(value: unknown, path: string[], key: string, out: FieldIssue[]): v
 /** Every place where the environment holds a secret value instead of a secret name. */
 export function findSecretValues(body: EnvironmentConfig): FieldIssue[] {
   const out: FieldIssue[] = [];
-  for (const section of ['env', 'data', 'web', 'ussd', 'sms', 'mobile'] as const) {
+  for (const section of ['env', 'data', 'web', 'ussd', 'sms', 'mobile', 'perf'] as const) {
     const content = body[section];
     if (content) scan(content, [section], section, out);
   }
@@ -137,7 +139,7 @@ export type EnvironmentCheck =
  */
 export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
   const config: EnvironmentConfig = {};
-  for (const section of ['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile'] as const) {
+  for (const section of ['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile', 'perf'] as const) {
     const content = body[section];
     if (content !== undefined) config[section] = content;
   }
@@ -173,6 +175,15 @@ export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
     mobile = parseMobileConfig(config.mobile);
   } catch (e) {
     issues.push({ field: 'mobile', message: (e as Error).message });
+  }
+  try {
+    parsePerfConfig(config.perf);
+    // The k6 program runs on the worker, so the worker chooses it (CW_K6), not whoever edits the environment.
+    if (config.perf && 'k6' in config.perf) {
+      issues.push({ field: 'perf.k6', message: 'perf.k6 is not set in an environment here: the workers that run load tests choose their k6 program (CW_K6). Remove it.' });
+    }
+  } catch (e) {
+    issues.push({ field: 'perf', message: (e as Error).message });
   }
   if (issues.length > 0) return { ok: false, code: 'invalid_environment', issues };
 

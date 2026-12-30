@@ -4,7 +4,7 @@ A `perf` step checks that one call of a journey holds up when many people use it
 request again and again from many virtual users with [k6](https://k6.io), measures response times, failures and
 throughput, and passes the step when they stay within the thresholds you set ([ADR 0063](../adr/0063-load-tests-with-k6.md)).
 
-Status: `cw run`. Runs through the API, the orchestrator and the studio (with charts on the run page) are on the
+Status: `cw run`, and runs through the API and the orchestrator. Charts on the studio's run page are on the
 [build plan](../build-plan.md) (M20).
 
 ## 1. Install k6
@@ -83,3 +83,13 @@ All fields are in the [flow format reference](../reference/flow-format.md#load-t
   evidence holds nothing from the flow.
 
 Load comes from the one machine running k6, so very large tests are limited by it. Raw samples are not kept.
+
+## Through the API and the orchestrator
+
+Give the project's environment a `perf:` section like the one above (`PUT .../environments/<name>`). Load tests then
+run like any step: in the API's process, or on the orchestrator's `chainwright-perf` queue.
+
+- The orchestrator image includes k6 v2.4.0. A worker started another way needs k6 on its PATH, or `CW_K6` set to
+  it. The API's own process needs the same when runs execute in process (`CW_RUN_EXECUTOR=in-process`).
+- **`perf.k6` is refused in environments**: the program would run on the worker, so the worker chooses it.
+- The run keeps the summary and the requests over time with the step, inline, so the run page can show them.

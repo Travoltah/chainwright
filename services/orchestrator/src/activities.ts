@@ -10,6 +10,7 @@ import {
   parseDatabases,
   endRememberedMobileSession,
   parseMobileConfig,
+  parsePerfConfigForRuns,
   parseSmsConfig,
   parseUssdConfig,
   parseWebConfig,
@@ -96,7 +97,7 @@ interface LoadedFlowRun {
   heal: HealMode | undefined;
   flow: Flow;
   state: RunState;
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown; perf?: unknown };
   secretNames: string[];
   rowNumber: number | null;
   rowLabel: string | null;
@@ -273,6 +274,7 @@ export function createActivities(deps: ActivityDeps): Activities {
             ussd: parseUssdConfig(loaded.environment.ussd),
             sms: parseSmsConfig(loaded.environment.sms),
             mobile: parseMobileConfig(loaded.environment.mobile),
+            perf: parsePerfConfigForRuns(loaded.environment.perf),
             secrets,
           });
         const adapters = web ? pool.get(input.runFlowId, create) : create();

@@ -140,4 +140,17 @@ describe('checkEnvironment', () => {
     assert.equal(invalid.issues[0]?.field, 'mobile');
     assert.match(invalid.issues[0]?.message ?? '', /^mobile\.platform: iOS is not built yet/);
   });
+
+  it('keeps a perf: section checked like --env-file, and refuses perf.k6, which workers choose (ADR 0063)', () => {
+    const perf = { hosts: ['api.staging.example.com'], maxUsers: 50 };
+    const kept = checkEnvironment({ perf });
+    assert.ok(kept.ok);
+    assert.deepEqual(kept.value.config, { perf });
+    const k6 = checkEnvironment({ perf: { ...perf, k6: '/bin/sh' } });
+    assert.ok(!k6.ok);
+    assert.deepEqual(k6.issues.map((i) => i.field), ['perf.k6']);
+    const hosts = checkEnvironment({ perf: { hosts: ['https://x.example.com'] } });
+    assert.ok(!hosts.ok);
+    assert.match(hosts.issues[0]?.message ?? '', /^perf\.hosts\.0: List host names .* without http:\/\//);
+  });
 });

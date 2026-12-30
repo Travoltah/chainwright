@@ -41,6 +41,16 @@ export function parsePerfConfig(raw: unknown): PerfConfig | undefined {
   return parsed.data;
 }
 
+/**
+ * The perf: section for runs through the API and the orchestrator. The k6 program is the worker's own setting
+ * (CW_K6, default k6 on the PATH), never the environment's: environments are edited in the studio, and the program
+ * they named would run on the worker.
+ */
+export function parsePerfConfigForRuns(raw: unknown, k6: string | undefined = process.env['CW_K6']): PerfConfig | undefined {
+  const config = parsePerfConfig(raw);
+  return config && { ...config, k6: k6 || 'k6' };
+}
+
 type PerfStep = Extract<Step, { channel: 'perf' }>;
 type Thresholds = NonNullable<NonNullable<PerfStep['profile']>['thresholds']>;
 type HttpRequest = Exclude<NonNullable<PerfStep['request']>, { from: string }>;
@@ -79,6 +89,8 @@ export interface PerfBucket {
 }
 
 export const PERF_SERIES_TYPE = 'application/x-perf-series+json';
+/** The summary transcript's type: kept inline with stored runs, like the series, so the run page can show both. */
+export const PERF_SUMMARY_TYPE = 'text/x-load-test-summary';
 const BUCKET_MS = 5_000;
 
 /** Durations as people read them: 850 ms, 1.2 s. */
@@ -357,7 +369,7 @@ export class PerfAdapter implements ChannelAdapter {
       ];
       const summary = lines.join('\n');
       const evidence: Evidence[] = [
-        { kind: 'transcript', label: 'Load test summary', content: summary },
+        { kind: 'transcript', label: 'Load test summary', content: summary, contentType: PERF_SUMMARY_TYPE },
         { kind: 'log', label: 'k6 script', content: script, contentType: 'text/javascript' },
         { kind: 'response', label: 'Requests over time (5-second buckets)', content: JSON.stringify(m.series), contentType: PERF_SERIES_TYPE },
         ...(run.stdout.trim() ? [{ kind: 'log' as const, label: 'k6 output', content: run.stdout.trim().slice(-16_000) }] : []),
