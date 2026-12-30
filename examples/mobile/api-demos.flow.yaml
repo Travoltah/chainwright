@@ -28,7 +28,7 @@ steps:
       - read: { name: typed, target: { testId: edit } }
       - screenshot: form filled in
     extract: { typed: values.typed }
-    assert: { typed: Chainwright, app: io.appium.android.apis }
+    assert: { values.typed: Chainwright, app: io.appium.android.apis }
   - id: back_to_menu
     name: Go back to the menu
     channel: mobile
