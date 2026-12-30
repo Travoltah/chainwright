@@ -84,6 +84,34 @@ Common roles: `button`, `link`, `textbox`, `checkbox`, `radio`, `combobox`, `hea
 If a target matches more than one element when only one is expected, the step stops with
 `... matches 3 elements. Add nth: 0 or within: to pick one`, rather than guessing.
 
+### Recording steps
+
+Rather than writing actions by hand, record them ([CLI guide](cli.md#cw-record-file-options)):
+
+```bash
+cw record flows/todo.flow.yaml --url https://demo.playwright.dev/todomvc
+```
+
+A browser opens; use the site, then close the window. The step is written with the targets above, chosen so each
+finds only the element you used:
+
+```yaml
+    actions:
+      - goto: https://demo.playwright.dev/todomvc
+      - fill: { target: { placeholder: "What needs to be done?" }, value: Buy milk }
+      - press: { key: Enter, target: { placeholder: "What needs to be done?" } }
+      - check: { role: checkbox, nth: 1 }
+      - click: { role: link, name: Completed }
+```
+
+- A field is found by its label, else its placeholder; buttons, links and boxes by role and name. When a name is
+  shared, the recorder adds `exact: true`, then `nth`. An element with no name at all, like the tick box of a to-do
+  above, gets its position (`nth`): give it a label or a `data-testid` in the page for a target that lasts.
+- Typing in a field becomes one `fill` with the final text; the click that put the cursor there is left out.
+- Values typed into password fields, fields named like a PIN, password, token or API key, and values shaped like keys
+  are never written: the step uses `${secrets.password}` (named from the field's label) instead.
+- The recorder writes actions only. Add `expect` checks for what should be true, then run it with `cw run`.
+
 ## 4. Actions
 
 Each action is a map with exactly one key.

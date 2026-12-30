@@ -624,6 +624,75 @@ describe('cw', () => {
     assert.ok(!request.includes('9876'));
   });
 
+  describe('cw record', () => {
+    it('records a person in a browser into a new flow file that cw run passes (build plan 17.1)', { skip: browserInstalled ? false : 'Chromium is not installed' }, async () => {
+      const site = createServer((_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.end(
+          '<!doctype html><title>Notes</title><label>Note <input name="note"></label><button onclick="document.querySelector(\'#out\').textContent = \'Saved: \' + document.querySelector(\'input\').value">Save note</button><p id="out"></p>',
+        );
+      });
+      await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+      try {
+        const siteUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+        await writeFile(join(dir, 'record-env.yaml'), `web:\n  baseUrl: ${siteUrl}\n  screenshots: off\n`);
+        const { recordInBrowser } = await import('@chainwright/engine');
+        const io = {
+          ...fakeIo(dir),
+          recordBrowser: (o: Parameters<NonNullable<Io['recordBrowser']>>[0]) =>
+            recordInBrowser({
+              ...o,
+              headless: true,
+              drive: async (page) => {
+                await page.getByLabel('Note').fill('Call the bank');
+                await page.getByRole('button', { name: 'Save note' }).click();
+                await page.getByText('Saved: Call the bank').waitFor();
+              },
+            }),
+        };
+        assert.equal(await main(['record', 'notes-app.flow.yaml', '--env-file', 'record-env.yaml'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+        const out = io.lines.join('\n');
+        assert.match(out, /Recording in a new browser window, starting at http:\/\/127\.0\.0\.1:\d+\./);
+        assert.match(out, /type into label "Note"\n {2}click button "Save note"/);
+        assert.match(out, /✓ Saved 3 actions as step "recorded" in notes-app\.flow\.yaml\./);
+        const saved = await readFile(join(dir, 'notes-app.flow.yaml'), 'utf8');
+        assert.match(saved, /^flow: Notes app\nid: recorded\.notes-app\nsteps:\n {2}# Recorded with cw record on \d{4}-\d{2}-\d{2}\./);
+        assert.match(saved, / {6}- goto: \/\n {6}- fill: \{ target: \{ label: Note \}, value: Call the bank \}\n {6}- click: \{ role: button, name: Save note \}\n$/);
+        const run = fakeIo(dir);
+        assert.equal(await main(['run', 'notes-app.flow.yaml', '--env-file', 'record-env.yaml'], run), EXIT.ok, [...run.lines, ...run.errors].join('\n'));
+      } finally {
+        site.close();
+      }
+    });
+
+    it('adds a step to an existing flow, keeps the file as it was, and names the secrets to set', async () => {
+      const original = ['# Payments team: keep this comment', 'flow: Sign in', 'id: cli.record', 'steps:', '    - id: recorded', '      channel: api', '      request: { url: "https://example.test/health" }', 'teardown:', '    - id: tidy', '      channel: api', '      request: { url: "https://example.test/tidy" }', ''].join('\n');
+      await writeFile(join(dir, 'record-into.flow.yaml'), original);
+      const recording = {
+        actions: [{ goto: '/login' }, { fill: { target: { label: 'Password' }, value: '${secrets.password}' } }, { click: { role: 'button', name: 'Log in' } }],
+        secrets: ['password'],
+      };
+      const io = { ...fakeIo(dir), recordBrowser: async () => recording };
+      assert.equal(await main(['record', 'record-into.flow.yaml', '--url', 'https://example.test/login'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+      const saved = await readFile(join(dir, 'record-into.flow.yaml'), 'utf8');
+      assert.ok(saved.startsWith(original.split('teardown:')[0] ?? 'x'), 'everything before the new step is unchanged');
+      assert.match(saved, /request: \{ url: "https:\/\/example\.test\/health" \}\n {4}# Recorded with cw record on [\d-]+\. Add checks \(expect\) for what should be true afterwards\.\n {4}- id: recorded_2\n {6}channel: web\n {6}actions:\n {8}- goto: \/login\n {8}- fill: \{ target: \{ label: Password \}, value: "\$\{secrets\.password\}" \}\n {8}- click: \{ role: button, name: Log in \}\nteardown:\n {4}- id: tidy/);
+      assert.match(io.lines.join('\n'), /the step uses \$\{secrets\.password\}\. Set CW_SECRET_PASSWORD before running it\./);
+      const check = fakeIo(dir);
+      assert.equal(await main(['validate', 'record-into.flow.yaml'], check), EXIT.ok, [...check.lines, ...check.errors].join('\n'));
+
+      const taken = { ...fakeIo(dir), recordBrowser: async () => recording };
+      assert.equal(await main(['record', 'record-into.flow.yaml', '--url', 'https://example.test/', '--step', 'tidy'], taken), EXIT.usage);
+      assert.match(taken.errors.join('\n'), /already has a step "tidy"\. Choose another id with --step\./);
+      const nowhere = fakeIo(dir);
+      assert.equal(await main(['record', 'new.flow.yaml'], nowhere), EXIT.usage);
+      assert.match(nowhere.errors.join('\n'), /cw record needs a page to start on: --url/);
+      const empty = { ...fakeIo(dir), recordBrowser: async () => ({ actions: [{ goto: '/' }], secrets: [] }) };
+      assert.equal(await main(['record', 'empty.flow.yaml', '--url', 'https://example.test/'], empty), EXIT.ok);
+      assert.match(empty.lines.join('\n'), /Nothing was recorded after opening the page; empty\.flow\.yaml was not changed\./);
+    });
+  });
+
   describe('cw author', () => {
     const FLOW = [
       'flow: Author demo',

@@ -127,6 +127,14 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   for a 1x PNG (`web.figmaApiUrl`, default `https://api.figma.com`) and downloads it; the same comparison runs,
   `ctx.baselines` is not needed or written, and a failure has the screenshot, the design and the difference but no
   `visual`, so no review opens.
+- **Recorder** ([ADR 0060](../adr/0060-web-recorder.md), slice 17.1, `packages/engine/src/recorder.ts`).
+  `Recorder.attach(context)` exposes a binding and adds `RECORDER_SCRIPT` to every page of a Playwright context. In
+  the page, capture-phase listeners for trusted clicks, input, changes and Enter or Escape work out a target at that
+  moment, using the same matching as `locate` (case-insensitive substrings for names): label, then placeholder for
+  fields, then role and name, `exact`, `data-testid`, role with `nth`, text, and a CSS path last. `toRecording`
+  merges typing into one `fill`, turns values that `looksSecret` into `${secrets.<name>}` (the value is dropped), and
+  starts with `goto`, relative to `web.baseUrl` when under it; `actionsYaml` writes one action per line.
+  `recordInBrowser` opens a headed browser with the `web:` settings and returns the recording when the window closes.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.

@@ -163,6 +163,19 @@ default `OPENAI_API_KEY`, e.g. `NVIDIA_API_KEY`), `--model <id>` (default `claud
 `ANTHROPIC_API_KEY` or an `ant auth login` profile; an OpenAI-compatible server reads `OPENAI_API_KEY` when set. Exit codes: `0` compiled or nothing to do, `1` a step
 failed, `2` usage error, `3` a step needs information. Full guide: [AI Author](ai-author.md).
 
+## `cw record <file> [options]`
+
+Opens a browser window and records what you do as a web step: clicks, typing, Enter and Escape, ticking boxes and
+choosing from lists, with targets a person would write (a field's label or placeholder, a button's role and name),
+never CSS unless nothing else finds the element. Close the window, or press Ctrl+C in the terminal, to finish. A new
+file gets a flow with one step; an existing flow gets a new step at the end of `steps:`, and the rest of the file is
+left as it was. Typed values that look like secrets (password fields, fields named like a PIN, token or API key, and
+values shaped like keys) are written as `${secrets.<name>}`, and cw says which `CW_SECRET_...` variables to set.
+Options: `--url <url or /path>` (the page to start on; default `web.baseUrl`), `--env-file <file>` (`web:`
+settings: base URL, browser, channel, viewport, locale), `--step <id>` (default `recorded`, then `recorded_2`, …).
+Add checks (`expect`) afterwards; the recorder writes actions only. See [Web steps](web.md#recording-steps) and
+[ADR 0060](../adr/0060-web-recorder.md).
+
 ## `cw new [--template <name>] [options]`
 
 Makes a flow from a process template. Without `--template` it lists the templates. Options: `--set <name=value>`

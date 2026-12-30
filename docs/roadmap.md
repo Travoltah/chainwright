@@ -41,7 +41,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Excel import/export, TestRail, Zephyr Scale and Xray: `cw export` and `cw import`, and each run's results sent to a test run, test cycle or test execution ([Excel](guides/excel.md), [TestRail](guides/testrail.md), [Zephyr Scale](guides/zephyr.md), [Xray](guides/xray.md))
 - [x] Slack and Microsoft Teams notifications: rules for failures, recoveries or every run, set in Project settings ([Notifications in Slack and Teams](guides/notifications.md), [ADR 0051](adr/0051-run-notifications.md))
 - [x] Figma: tests from prototypes (`cw author --figma`, [AI Author guide](guides/ai-author.md#writing-tests-from-a-figma-design)), visual checks against baselines approved in `cw run` or on the studio's Screenshots page, and against Figma frames ([Web guide](guides/web.md#visual-checks))
-- [ ] Web recorder
+- [ ] Web recorder (done: `cw record`, [Web guide](guides/web.md#recording-steps); next: recording in the studio)
 
 ## Phase 3: Scale
 

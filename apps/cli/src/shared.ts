@@ -12,6 +12,8 @@ import {
   parseUssdConfig,
   parseWebConfig,
   type DatabaseConfig,
+  type RecordedEvent,
+  type Recording,
   type RunStatus,
   type SmsConfig,
   type StepResult,
@@ -34,6 +36,8 @@ export interface Io {
   ask?: (question: string) => Promise<string | undefined>;
   /** Creates the AI Author's model client. Tests inject a scripted one; the default is createCompiler (Claude unless --provider says otherwise). */
   makeCompiler?: (options: CompilerOptions) => StepCompiler;
+  /** Opens the browser cw record uses. Tests inject one that drives a headless browser; the default is recordInBrowser. */
+  recordBrowser?: (options: { url: string; web: WebConfig; until?: Promise<unknown>; onEvent?: (e: RecordedEvent) => void }) => Promise<Recording>;
 }
 
 /** A mistake in how cw was called; reported without a stack trace, exit code 2. */

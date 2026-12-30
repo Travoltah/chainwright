@@ -1,0 +1,52 @@
+# 0060: The web recorder works out people-style targets in the page, as each event happens
+
+- Status: Accepted
+- Date: 2026-12-30
+
+## Context
+
+Writing web steps by hand means finding each element's label or role and name. Build plan slice 17.1 asks for
+`cw record`: a browser that records clicks, typing and navigation as web steps with people-style targets (role and
+name, not CSS), and that never writes typed secrets.
+
+Playwright's own code generator is not part of `playwright-core`'s public API, writes its own locator syntax, and
+uses CSS or test ids where ours prefers labels. A target must also be worked out while the element still exists: a
+click often removes or replaces what was clicked (a to-do's checkbox re-renders, a link navigates).
+
+## Decision
+
+- A script added to every page of the browser context listens in the capture phase, before the page's own handlers,
+  for trusted clicks, `input`, `change`, and Enter and Escape. For each event it works out the target in the page,
+  synchronously, and sends it to Node through an exposed binding.
+- Targets use the forms people write, in this order: for fields, the label, then the placeholder; then role and
+  accessible name; the same with `exact: true`; `data-testid`; the role with `nth`; text; and a CSS path only when
+  nothing else exists. Each is kept only if it finds just that element under the engine's matching (names as
+  case-insensitive substrings, hidden elements left out). Long names are cut at a word, which still matches.
+- Clicks that only focus a field, and clicks on labels or boxes that change a control, are left out: the `fill`,
+  `check` or `select` that follows says what happened. Typing in one field becomes one `fill` with the final text.
+  Scripted events are ignored, except a dropdown's `change`, which some browsers and drivers send as scripted.
+- A value is a secret when it is typed into a password field, a field whose label, name, id or placeholder reads like
+  a password, PIN, token, API key, one-time code or card code, a field with such an `autocomplete`, or when it has the
+  shape of a known key. It becomes `${secrets.<name>}`, named from the field's label, and the value is dropped.
+- `cw record` writes a new flow, or adds a step at the end of `steps:` in an existing one by inserting text, so the
+  rest of the file, comments included, is unchanged. The result is validated before it is written. It records
+  actions only; people add `expect` checks.
+- The recording starts with `goto` the start page; later page changes come from the recorded actions, so they are
+  not recorded as `goto`.
+
+## Consequences
+
+- Recorded steps read like hand-written ones and survive restyling better than CSS.
+- Elements with no name (an unlabelled checkbox in a list) get `nth`, which breaks when the order changes. The guide
+  says to give them a label or a `data-testid`.
+- The name computation is a simplified accessible-name algorithm; a page that names elements in unusual ways may get
+  a target that the engine's locator does not match the same way. The recorded flow is validated, but not replayed,
+  before it is saved.
+- Typing a URL into the address bar is not recorded; start a new step with `--url` instead.
+
+## Alternatives considered
+
+- **Playwright's code generator (`codegen`).** Not public in `playwright-core`, and its locators would need
+  translating.
+- **Working out targets in Node after each event.** The element is often gone by then.
+- **Recording a `goto` for every navigation.** Most navigations follow a click, which replays them already.

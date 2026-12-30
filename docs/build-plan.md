@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 17.1
-- **Last completed:** 16.3 Compare with the design
+- **Next slice:** 17.2
+- **Last completed:** 17.1 `cw record`
 
 ### Waiting on you
 
@@ -611,7 +611,7 @@ an agent says what probably went wrong.
 
 ### M17 Web recorder
 
-- [ ] **17.1 `cw record`.** Opens a browser, records clicks, typing and navigation as web steps with people-style
+- [x] **17.1 `cw record`.** Opens a browser, records clicks, typing and navigation as web steps with people-style
   targets (role and name, not CSS), and turns typed values that look like secrets into `${secrets.…}`.
   *Done when:* recording the TodoMVC demo produces a flow that passes when run.
 - [ ] **17.2 Recorder in the studio.** Recording through a browser the API runs, streamed to the studio page.

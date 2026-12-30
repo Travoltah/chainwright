@@ -3,6 +3,7 @@
  * Commands live in validate.ts, list.ts, run.ts, author.ts, new.ts, export.ts and import.ts; shared helpers in shared.ts and flows.ts.
  */
 import { authorCommand } from './author.js';
+import { recordCommand } from './record.js';
 import { exportCommand } from './export.js';
 import { importCommand } from './import.js';
 import { listCommand } from './list.js';
@@ -21,9 +22,15 @@ Usage
   cw run <file> [options]             Run one flow
   cw run <files | folders> [options]  Run several flows as a suite with one summary and report
   cw author <file> [author options]   Turn plain-English steps into runnable steps with AI (Claude)
+  cw record <file> [record options]   Record what you do in a browser as a web step (a new file, or a step added)
   cw new [--template <name>] [new options]  Make a flow from a process template (no name: list them)
   cw export [paths...] --out <file.xlsx>    Write the flows as an Excel sheet, one row per step
   cw import <file.xlsx> --out <folder>      Make flows with plain-English steps from such a sheet
+
+Record options
+  --url <url | /path>     The page to start on (default: web.baseUrl from --env-file)
+  --env-file <file>       Environment file: web: settings (baseUrl, browser, channel, viewport, locale)
+  --step <id>             The new step's id (default recorded, then recorded_2, …)
 
 Export options
   --out <file.xlsx>       Where to write the sheet (required)
@@ -104,6 +111,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await runCommand(rest, io);
       case 'author':
         return await authorCommand(rest, io);
+      case 'record':
+        return await recordCommand(rest, io);
       case 'new':
         return await newCommand(rest, io);
       case 'export':
