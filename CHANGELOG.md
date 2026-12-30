@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Load test steps are designed (ADR 0063): a `perf` step's `request` can be copied from an API step
+  (`request: { from: <step id> }`), its profile takes `thinkTime`, its thresholds are `avg`, `p50`, `p90`, `p95`,
+  `p99`, `max`, `errors` and `throughput`, and `expect: { status }` says what a good response is. Validation checks
+  them; the runner follows (build plan 20.1).
 - `cw record --mobile` picks elements by name as well as number (`tap Views`, `type edit Chainwright`), waits for
   the screen to settle after each action, and gives the recorded step `timeout: 2m`. CI records the ApiDemos
   journey on an Android emulator from a script and runs the recording (build plan 19.6b).

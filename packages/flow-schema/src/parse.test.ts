@@ -198,6 +198,26 @@ describe('parseFlow', () => {
     assert.match(issues[0]?.message ?? '', /Reply 2 contains "\*"/);
   });
 
+  it('reads load test steps: a profile, thresholds, and a request written out or copied from an API step (ADR 0063)', () => {
+    const flow = (perf: string[]): string =>
+      ['flow: X', 'id: x', 'steps:', '  - id: balance', '    channel: api', '    request: { url: "${env.api}/balance" }', '  - id: load', '    channel: perf', ...perf.map((l) => `    ${l}`)].join('\n');
+    const good = parseFlow(
+      flow(['request: { from: balance }', 'profile: { users: 50, rampUp: 30s, duration: 2m, thinkTime: 1s, thresholds: { p95: 800ms, errors: 1%, throughput: 20/s } }', 'expect: { status: [200, 202] }']),
+    );
+    assert.ok(good.flow, JSON.stringify(good.issues));
+    assert.deepEqual(good.issues, []);
+    assert.ok(parseFlow(flow(['request: { method: POST, url: "${env.api}/pay", body: { amount: 5 } }', 'profile: { users: 1, duration: 10s }'])).flow);
+
+    const errorsOf = (perf: string[]): string[] => parseFlow(flow(perf)).issues.filter((i) => i.level === 'error').map((i) => i.message);
+    assert.match(errorsOf(['request: { from: nowhere }', 'profile: { users: 5, duration: 1m }']).join(), /There is no step "nowhere" to copy the request from/);
+    assert.match(errorsOf(['request: { from: load }', 'profile: { users: 5, duration: 1m }']).join(), /"load" is not an API step with a request/);
+    assert.match(errorsOf(['request: { from: balance }', 'profile: { users: 5, duration: 1m, thresholds: { errors: 1 } }']).join(), /errors|percentage|string/i);
+    assert.match(errorsOf(['request: { from: balance }', 'profile: { users: 5, duration: 1m, thresholds: { throughput: "20 per second" } }']).join(), /requests a second, such as 20\/s/);
+    assert.match(errorsOf(['request: { from: balance }', 'profile: { users: 5, duration: 1m, thresholds: { p95: fast } }']).join(), /Use a duration/);
+    assert.match(errorsOf(['request: { from: balance }', 'profile: { users: 5, duration: 1m, thresholds: { p75: 1s } }']).join(), /p75|Unrecognized|unknown/i);
+    assert.match(errorsOf(['request: { from: balance }']).join(), /needs an intent in plain English or a profile and a request/);
+  });
+
   it('warns about secrets written in plain text', () => {
     const src = [
       'flow: X',

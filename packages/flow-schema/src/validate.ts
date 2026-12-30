@@ -167,6 +167,14 @@ export function validateFlow(flow: Flow): Issue[] {
           }
         });
       }
+      if (step.channel === 'perf' && step.request && 'from' in step.request) {
+        const from = step.request.from;
+        const source = phases.flatMap(([, s]) => s).find((s) => s.id === from);
+        if (!source) issues.push(issue('error', [...at, 'request', 'from'], `There is no step "${from}" to copy the request from`));
+        else if (source.channel !== 'api' || !source.request) {
+          issues.push(issue('error', [...at, 'request', 'from'], `"${from}" is not an API step with a request; a load test copies the request of an API step`));
+        }
+      }
       if (step.channel === 'db' && step.query) {
         const params = step.params ?? {};
         for (const name of findNamedParams(step.query)) {

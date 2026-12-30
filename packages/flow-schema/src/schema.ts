@@ -199,18 +199,56 @@ export const MobileStepSchema = z.strictObject({
   actions: z.array(z.union([z.string(), UiAction])).optional(),
 });
 
+/** The limits a load test must stay within (ADR 0063): response times at most, errors at most, throughput at least. */
+const PerfThresholds = z.strictObject(
+  {
+    avg: Duration.optional(),
+    p50: Duration.optional(),
+    p90: Duration.optional(),
+    p95: Duration.optional(),
+    p99: Duration.optional(),
+    max: Duration.optional(),
+    errors: z
+      .string({ error: 'Write errors as a percentage of requests, such as 1% or 0.5%' })
+      .regex(/^\d+(\.\d+)?%$/, 'Write errors as a percentage of requests, such as 1% or 0.5%')
+      .optional(),
+    throughput: z
+      .string({ error: 'Write throughput as requests a second, such as 20/s' })
+      .regex(/^\d+(\.\d+)?\/s$/, 'Write throughput as requests a second, such as 20/s')
+      .optional(),
+  },
+  {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? `Thresholds are avg, p50, p90, p95, p99 and max (response times), errors (a percentage) and throughput (requests a second); "${issue.keys.join('", "')}" is not one of them`
+        : undefined,
+  },
+);
+
 export const PerfStepSchema = z.strictObject({
   ...common,
   channel: z.literal('perf'),
   profile: z
     .strictObject({
-      users: z.number().int().min(1),
+      /** Virtual users at the peak, each sending the request again and again. */
+      users: z.number().int().min(1).max(10_000),
+      /** How long the peak lasts. */
       duration: Duration,
+      /** How long it takes to go from no users to `users`. */
       rampUp: Duration.optional(),
-      thresholds: z.record(z.string(), z.string()).optional(),
+      /** Each user's pause between requests. */
+      thinkTime: Duration.optional(),
+      thresholds: PerfThresholds.optional(),
     })
     .optional(),
-  request: HttpRequest.optional(),
+  /** The request each user sends, written out or copied from an API step of the flow: { from: <step id> }. */
+  request: z
+    .union([HttpRequest, z.strictObject({ from: z.string().regex(STEP_ID_PATTERN, 'from names an API step of this flow by its id') })])
+    .optional(),
+  /** A response with another status counts as an error. Without it, statuses of 400 and above do. */
+  expect: z
+    .strictObject({ status: z.union([z.number().int().min(100).max(599), z.array(z.number().int().min(100).max(599)).min(1)]) })
+    .optional(),
 });
 
 export const StepSchema = z.discriminatedUnion(

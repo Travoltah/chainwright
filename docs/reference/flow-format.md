@@ -62,7 +62,7 @@ Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
 | `sms` | `waitFor: { to, from, contains, timeout }`: wait for an SMS to `to` (the phone number) that arrived after the run started and that no earlier SMS step of the run matched, optionally from the sender id `from` and containing `contains`, for up to `timeout` (default 30s). Phone numbers and sender ids are compared without spaces, dashes or a leading `+`; `contains` is case-sensitive. See [SMS steps](../guides/sms.md). | Available |
 | `web` | `actions`: list of single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`) with element targets; `expect: { screenshot: name }` is a visual check against a baseline, or against a Figma frame with `figma: { frame, token: "${secrets.name}" }`. See [Web steps](../guides/web.md). | Available (Playwright) |
 | `mobile` | `actions`: list of single-key actions (`launch`, `tap`, `fill`, `press`, `scroll`, `swipe`, `hideKeyboard`, `waitFor`, `expect`, `read`, `screenshot`) with element targets in the names people see (`{ role, name }`, `{ label }`, `{ text }`, `{ placeholder }`, `{ testId }`, `{ xpath }`), run through an Appium server named in the environment's `mobile:` section ([ADR 0061](../adr/0061-mobile-steps-with-appium.md)). The words `launch` and `hideKeyboard` can be written alone. See [Mobile steps](../guides/mobile.md). | Available (Android, `cw run`) |
-| `perf` | `profile: { users, duration, rampUp, thresholds }` and `request` | Planned |
+| `perf` | A load test: `request` (written out, or `{ from: <api step id> }`), `profile: { users, duration, rampUp, thinkTime, thresholds }` and optionally `expect: { status }`. See [Load test steps](#load-test-steps-perf) below. | Designed ([ADR 0063](../adr/0063-load-tests-with-k6.md)); the runner is planned |
 
 What each channel returns as output (and so what `extract` and `assert` can read):
 
@@ -77,6 +77,42 @@ What each channel returns as output (and so what `extract` and `assert` can read
 | `sms` | `id` (the inbox's message id), `text`, `from`, `to`, `receivedAt` (ISO time), `waitedMs` (how long the attempt waited for it). Regex extraction reads `text`. No matching message within the timeout fails the step, with the latest messages to that number as evidence. |
 
 | `mobile` | `values` (everything saved with `read` actions), `screen` (the visible texts of the last screen, in order), `app` (the package or bundle in front). Regex extraction reads `screen`. |
+
+| `perf` | `requests`, `failed` (requests), `errorRate` (0 to 1), `throughput` (requests a second), `latency: { avg, p50, p90, p95, p99, max }` (milliseconds), `users` (at the peak), `durationMs`, `thresholds` (each `{ name, limit, actual, passed }`). Regex extraction reads k6's summary text. |
+
+### Load test steps (`perf`)
+
+A `perf` step sends one request again and again from many virtual users with [k6](https://k6.io), and passes when
+the thresholds are met ([ADR 0063](../adr/0063-load-tests-with-k6.md)):
+
+```yaml
+- id: balance_under_load
+  name: The balance stays fast with 50 agents
+  channel: perf
+  request: { from: check_balance }        # copy the request of an API step of this flow, or write one out
+  profile:
+    users: 50                             # virtual users at the peak (1 to 10,000)
+    rampUp: 30s                           # optional: from none to 50 users
+    duration: 2m                          # how long the peak lasts
+    thinkTime: 1s                         # optional: each user's pause between requests
+    thresholds:
+      p95: 800ms                          # 95% of responses within 800 ms
+      errors: 1%                          # at most 1% of requests fail
+      throughput: 20/s                    # at least 20 requests a second
+  expect: { status: 200 }                 # optional: a number or a list
+```
+
+| Field | Meaning |
+|---|---|
+| `request` | As for `api` steps (`method`, `url`, `headers`, `query`, `body`), or `{ from: <step id> }` to copy an API step's request; validation checks that step exists and is an API step with a request. `${...}` values are filled in once, when the step starts. |
+| `profile.users`, `duration` | Required. Users ramp up over `rampUp`, stay for `duration`, then stop. |
+| `profile.thresholds` | `avg`, `p50`, `p90`, `p95`, `p99`, `max`: response times at most (durations). `errors`: failed requests at most, as a percentage (`1%`, `0.5%`). `throughput`: requests a second at least (`20/s`). Without thresholds, the step has `errors: 1%`. |
+| `expect.status` | A response with another status counts as failed. Without it, no response or a status of 400 and above does. |
+
+A missed threshold fails the step, with each one named in plain words. The default `timeout` is
+`rampUp + duration + 1m`. Load tests run only against the hosts listed in the environment's `perf:` section, within
+its `maxUsers` and `maxDuration`; without that section, `perf` steps do not run. Secret values in the request reach
+k6 as environment variables and are never written into the generated script.
 
 Output for the other planned channels is documented here as each runner ships.
 

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M20 Load tests (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 20.1
-- **Last completed:** 19.6b Recording the sample app in CI (M19 complete)
+- **Next slice:** 20.2
+- **Last completed:** 20.1 Load test design (ADR 0063)
 
 ### Waiting on you
 
@@ -692,7 +692,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
 
 Goal: a flow's API steps run as a load test with k6, with thresholds that pass or fail it.
 
-- [ ] **20.1 Design and ADR.** How a `perf` step becomes a k6 script (profile: users, duration, ramp-up,
+- [x] **20.1 Design and ADR.** How a `perf` step becomes a k6 script (profile: users, duration, ramp-up,
   thresholds; the request from the flow's API steps), where k6 runs, and what results are kept.
   *Done when:* the ADR is accepted and the flow-format reference describes `perf` steps as designed.
 - [ ] **20.2 `perf` steps in the engine and CLI.** The script is generated, k6 runs it, and its summary becomes the
