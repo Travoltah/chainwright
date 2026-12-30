@@ -27,6 +27,8 @@ import {
   recordingRow,
   saveFingerprints,
   saveHealProposal,
+  saveScreenshotReview,
+  StoredBaselines,
   StoredFingerprints,
   releaseRunLeases,
   resolveQueryRows,
@@ -139,6 +141,12 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
       projectId,
       new GatewayClient({ url, ...(token ? { token } : {}), ...(project ? { project: project.slug } : {}), timeoutMs: 8_000 }),
     );
+  }
+
+  /** The project's approved baseline screenshots, for visual checks (build plan 16.1b). */
+  private async baselinesFor(projectId: string): Promise<StoredBaselines> {
+    const project = await this.db.selectFrom('projects').select('slug').where('id', '=', projectId).executeTakeFirstOrThrow();
+    return new StoredBaselines(this.db, projectId, project.slug);
   }
 
   /** Lets running flows finish and store their results before the database pool closes. */
@@ -261,6 +269,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
         fingerprints: true,
         // A web action whose element is missing names the element it most likely is now (web.heal, ADR 0048).
         healer: await this.healerFor(job.projectId),
+        // Visual checks compare with the project's approved baselines (build plan 16.1b).
+        baselines: await this.baselinesFor(job.projectId),
         // Pool rows are leased in Postgres, so other runs, API instances and workers never get the same row.
         leaser: new PostgresPoolLeaser(this.db, { projectId: job.projectId, runId: job.runId }),
         onFlow: (e) => {
@@ -314,6 +324,8 @@ export class InProcessRunExecutor implements RunExecutor, BeforeApplicationShutd
             if (r.status === 'passed') await saveFingerprints(this.db, { runId: job.runId, file: flow.file, stepId: r.id }, r.fingerprints);
             // A heal candidate becomes a proposed fix for review (build plan 12.4).
             await saveHealProposal(this.db, { runId: job.runId, file: flow.file, stepId: r.id }, r.heal, evidence);
+            // A failed visual check opens a screenshot review (build plan 16.1b).
+            await saveScreenshotReview(this.db, { runId: job.runId, file: flow.file, flowId: flow.flowId, stepId: r.id }, r.visual, r.evidence);
           });
         },
       });

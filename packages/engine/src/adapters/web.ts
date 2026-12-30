@@ -23,7 +23,7 @@ import { EngineError, StepError } from '../errors.js';
 import { compareImages, decodePng, encodePng, percent, PngError } from '../visual.js';
 import { meaningPool, rankElements, targetKey, targetsFor, type HealMode, type HealResult } from '../heal.js';
 import { describePage, findsOnly, fingerprintOf, HEALABLE_ACTIONS } from './fingerprint.js';
-import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepBaselines, StepOutput } from './types.js';
+import type { AdapterContext, ChannelAdapter, ElementFingerprint, Evidence, RunEnding, StepBaselines, StepOutput, VisualFailure } from './types.js';
 
 export const WebConfigSchema = z.strictObject({
   browser: z.enum(['chromium', 'firefox', 'webkit']).default('chromium'),
@@ -109,7 +109,15 @@ export function parseWebConfig(raw: unknown): WebConfig {
 const MASK_COLOUR = '#FF00FF';
 
 /** A check inside the page (expect) that did not pass: the step is "failed", not "error". */
-class CheckFailed extends Error {}
+class CheckFailed extends Error {
+  constructor(
+    message: string,
+    /** For a visual check: which screenshot, for review. */
+    readonly visual?: VisualFailure,
+  ) {
+    super(message);
+  }
+}
 
 interface Session {
   context: BrowserContext;
@@ -296,6 +304,7 @@ export class WebAdapter implements ChannelAdapter {
             : '';
           throw new StepError(`Action ${i + 1} (${describeAction(a)}): ${message}${hint}`, {
             failed: e instanceof CheckFailed,
+            ...(e instanceof CheckFailed && e.visual ? { visual: e.visual } : {}),
             evidence: [transcript(), ...evidence, ...shots, ...(healed.evidence ?? [])],
             ...(healed.result ? { heal: healed.result } : {}),
           });
@@ -417,13 +426,19 @@ export class WebAdapter implements ChannelAdapter {
     }
     evidence.push(picture(`Screenshot: ${a.name}`, shot));
     if (!baseline || !result) {
-      throw new CheckFailed(`There is no baseline for screenshot "${a.name}" yet. Look at the screenshot, then save it as the baseline with cw run --update-screenshots`);
+      throw new CheckFailed(`There is no baseline for screenshot "${a.name}" yet. ${baselines.howToApprove ?? 'Look at the screenshot, then save it as the baseline with cw run --update-screenshots'}`, {
+        name: a.name,
+        variant,
+        outcome: 'missing',
+        ratio: null,
+      });
     }
     evidence.push(picture(`Baseline: ${a.name}`, stored as Buffer));
     if (result.diff) evidence.push(picture(`Difference: ${a.name}`, encodePng(result.diff)));
-    const fix = 'Look at the difference image (changes in red); if the change is intended, update the baseline with cw run --update-screenshots';
-    if (result.sizes) throw new CheckFailed(`Screenshot "${a.name}" is ${result.sizes.actual} pixels, but its baseline is ${result.sizes.expected}. ${fix}`);
-    throw new CheckFailed(`Screenshot "${a.name}" differs from its baseline: ${percent(result.ratio)} of pixels changed (${result.differentPixels}), ${percent(a.tolerance)} allowed. ${fix}`);
+    const fix = `Look at the difference image (changes in red); if the change is intended, ${baselines.howToUpdate ?? 'update the baseline with cw run --update-screenshots'}`;
+    const visual: VisualFailure = { name: a.name, variant, outcome: 'changed', ratio: result.ratio };
+    if (result.sizes) throw new CheckFailed(`Screenshot "${a.name}" is ${result.sizes.actual} pixels, but its baseline is ${result.sizes.expected}. ${fix}`, visual);
+    throw new CheckFailed(`Screenshot "${a.name}" differs from its baseline: ${percent(result.ratio)} of pixels changed (${result.differentPixels}), ${percent(a.tolerance)} allowed. ${fix}`, visual);
   }
 
   /**

@@ -19,15 +19,23 @@ export class StepError extends EngineError {
   readonly failed: boolean;
   /** What a heal attempt found when the step's element was missing (ADR 0048). */
   readonly heal: import('./heal.js').HealResult | undefined;
+  /** The visual check that did not pass (build plan 16.1b). */
+  readonly visual: import('./adapters/types.js').VisualFailure | undefined;
 
   constructor(
     message: string,
-    options: { evidence?: import('./adapters/types.js').Evidence[]; failed?: boolean; heal?: import('./heal.js').HealResult } = {},
+    options: {
+      evidence?: import('./adapters/types.js').Evidence[];
+      failed?: boolean;
+      heal?: import('./heal.js').HealResult;
+      visual?: import('./adapters/types.js').VisualFailure;
+    } = {},
   ) {
     super(message);
     this.evidence = options.evidence ?? [];
     this.failed = options.failed ?? false;
     this.heal = options.heal;
+    this.visual = options.visual;
   }
 }
 

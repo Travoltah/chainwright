@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 16.1b
-- **Last completed:** 16.1 Visual checks
+- **Next slice:** 16.1c
+- **Last completed:** 16.1b Screenshot reviews in the API
 
 ### Waiting on you
 
@@ -594,10 +594,12 @@ an agent says what probably went wrong.
   *Done when:* a changed page fails with a difference image, and the same page passes.
   *As built (ADR 0056):* PNG reading, writing and comparison in `packages/engine/src/visual.ts` (no new dependency);
   a `Baselines` store in `RunOptions`, files for `cw run`. Runs through the API end such checks in error until 16.1b.
-- [ ] **16.1b Screenshot reviews in the API.** Runs through the API and the orchestrator compare with the project's
+- [x] **16.1b Screenshot reviews in the API.** Runs through the API and the orchestrator compare with the project's
   approved baselines. A changed or missing screenshot opens a review with the screenshot, the baseline and the
   difference; approving it (a review action, in the audit log) makes it the project's baseline for later runs.
   *Done when:* approving a changed screenshot makes the next run of the flow pass.
+  *As built (ADR 0057):* `screenshot_baselines` and `screenshot_reviews`; `StoredBaselines` and `saveScreenshotReview`
+  in `packages/runs`; the step result's `visual` says which check failed. The server does not read committed files.
 - [ ] **16.1c Screenshot reviews in the studio.** A Screenshots page per project shows open reviews with the three
   pictures side by side, with Approve and Dismiss.
   *Done when:* a reviewer approves a changed screenshot in the studio, and the run view links to its review.

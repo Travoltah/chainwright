@@ -20,6 +20,7 @@ import * as m0018 from './0018_notifications.js';
 import * as m0019 from './0019_testrail.js';
 import * as m0020 from './0020_zephyr.js';
 import * as m0021 from './0021_xray.js';
+import * as m0022 from './0022_screenshots.js';
 
 /**
  * Every migration, in order. Listed here instead of read from a folder, so the compiled app needs no
@@ -47,6 +48,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   '0019_testrail': m0019,
   '0020_zephyr': m0020,
   '0021_xray': m0021,
+  '0022_screenshots': m0022,
 };
 
 export const migrationProvider: MigrationProvider = {

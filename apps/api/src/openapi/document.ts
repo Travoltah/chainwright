@@ -8,6 +8,7 @@ import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
 import { DataSetBody } from '../data-sets/content.js';
 import { ListProposalsQuery } from '../heal/proposals.controller.js';
+import { ListScreenshotReviewsQuery } from '../heal/screenshots.controller.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody, ValidateFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
@@ -724,6 +725,43 @@ export const ROUTES: RouteDoc[] = [
       404: ok('No such proposal', S.ErrorResponse),
       409: ok('Already accepted, the file no longer fits the fix (proposal_stale), or the file changed while saving', S.ErrorResponse),
     },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/screenshot-reviews',
+    tag: 'Healing',
+    summary: 'List screenshot reviews',
+    description:
+      'Visual checks (expect: { screenshot }) that failed in runs through the API or the orchestrator (ADR 0057), newest first, one per flow, screenshot and browser: the new screenshot, the baseline and the difference. status chooses open (default), approved, dismissed or all.',
+    role: 'viewer',
+    query: ListScreenshotReviewsQuery,
+    responses: { 200: ok('Screenshot reviews', S.ScreenshotReviewList) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/screenshot-reviews/:reviewId',
+    tag: 'Healing',
+    summary: 'Read a screenshot review',
+    role: 'viewer',
+    responses: { 200: ok('The review', S.ScreenshotReview), 404: ok('No such review', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/screenshot-reviews/:reviewId/approve',
+    tag: 'Healing',
+    summary: 'Approve a screenshot as the baseline',
+    description: 'Later runs of the flow compare that screenshot (same name and browser) with this picture. Audited as screenshot.approve.',
+    role: 'author',
+    responses: { 200: ok('Approved', S.ScreenshotReview), 404: ok('No such review', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/screenshot-reviews/:reviewId/dismiss',
+    tag: 'Healing',
+    summary: 'Dismiss a screenshot review',
+    description: 'Closes it and keeps the baseline; a later run that still differs opens it again. Audited as screenshot.dismiss.',
+    role: 'author',
+    responses: { 200: ok('Dismissed', S.ScreenshotReview), 404: ok('No such review', S.ErrorResponse), 409: ok('Already approved', S.ErrorResponse) },
   },
 ];
 

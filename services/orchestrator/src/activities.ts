@@ -33,6 +33,8 @@ import {
   renewLease,
   saveFingerprints,
   saveHealProposal,
+  saveScreenshotReview,
+  StoredBaselines,
   StoredFingerprints,
   type TextEmbedder,
   stepRow,
@@ -291,6 +293,8 @@ export function createActivities(deps: ActivityDeps): Activities {
             // With the gateway's embedding model, names are compared by meaning too (build plan 12.3c).
             healer: new StoredFingerprints(db, loaded.projectId, deps.embedderFor?.(loaded.projectSlug)),
             file: loaded.file,
+            // Visual checks compare with the project's approved baselines (build plan 16.1b).
+            baselines: new StoredBaselines(db, loaded.projectId, loaded.projectSlug),
             ...(loaded.heal ? { heal: loaded.heal } : {}),
           });
           if (next === null) throw invalidState(`Flow run ${input.runFlowId} has no step left to run.`);
@@ -376,6 +380,8 @@ export function createActivities(deps: ActivityDeps): Activities {
         if (result.status === 'passed') await saveFingerprints(trx, { runId: loaded.runId, file: loaded.file, stepId: result.id }, result.fingerprints);
         // A heal candidate becomes a proposed fix for review (build plan 12.4).
         await saveHealProposal(trx, { runId: loaded.runId, file: loaded.file, stepId: result.id }, result.heal, evidence);
+        // A failed visual check opens a screenshot review (build plan 16.1b).
+        await saveScreenshotReview(trx, { runId: loaded.runId, file: loaded.file, flowId: flow.id, stepId: result.id }, result.visual, result.evidence);
         await trx
           .updateTable('run_flows')
           .set({ state: JSON.stringify(newState), updated_at: sql<Date>`now()` })

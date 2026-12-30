@@ -118,7 +118,11 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   until it matches, two screenshots in a row are the same, or `actionTimeout` is up. A difference fails the step with
   the screenshot, the baseline and a difference image (`encodePng`); no baseline fails it with the screenshot; with
   `put`, either writes the screenshot and passes. Without `ctx.baselines` the step ends in error. PNGs are read and
-  written by the engine itself (8-bit, not interlaced) with `node:zlib`.
+  written by the engine itself (8-bit, not interlaced) with `node:zlib`. A failed check also sets
+  `StepResult.visual` (`VisualFailure`: name, browser, `missing` or `changed`, and the share of pixels that differ),
+  and a store can say how to approve (`howToApprove`, `howToUpdate`), which the message uses. The control plane's store
+  is `StoredBaselines` (`packages/runs`, the project's approved baselines, ADR 0057), and `saveScreenshotReview`
+  opens a review from a step's `visual` and pictures.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.

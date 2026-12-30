@@ -201,6 +201,10 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     // ping.flow.yaml has no such step, so accepting finds the proposal stale (12.4b).
     assert.equal((await call('POST', `/v1/projects/demo/heal-proposals/${proposal.id}/accept`)).status, 409);
     assert.equal((await call('POST', '/v1/projects/demo/heal-proposals/00000000-0000-4000-8000-000000000000/reject')).status, 404);
+    assert.equal((await call('GET', '/v1/projects/demo/screenshot-reviews?status=all')).status, 200);
+    assert.equal((await call('POST', '/v1/projects/demo/screenshot-reviews/00000000-0000-4000-8000-000000000000/approve')).status, 404);
+    assert.equal((await call('GET', '/v1/projects/demo/screenshot-reviews/00000000-0000-4000-8000-000000000000')).status, 404);
+    assert.equal((await call('POST', '/v1/projects/demo/screenshot-reviews/00000000-0000-4000-8000-000000000000/dismiss')).status, 404);
 
     await call('POST', '/v1/projects', { slug: 'linked', name: 'Linked', flowsPath: 'flows' });
     assert.equal((await call('GET', '/v1/projects/linked/repository')).status, 404);

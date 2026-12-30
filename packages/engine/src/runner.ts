@@ -18,7 +18,7 @@ import {
 import { checkAssertions, type AssertionResult } from './assert.js';
 import { createDefaultAdapters, type AdapterRegistry } from './adapters/registry.js';
 import { DEFAULT_SMS_WAIT, LONG_SMS_WAIT_MS } from './adapters/sms.js';
-import { BINARY_EVIDENCE, type ElementFingerprint, type Evidence, type RunEnding, type StepBaselines, type StepOutput } from './adapters/types.js';
+import { BINARY_EVIDENCE, type ElementFingerprint, type Evidence, type RunEnding, type StepBaselines, type StepOutput, type VisualFailure } from './adapters/types.js';
 import type { Baselines } from './baselines.js';
 import { RunContext } from './context.js';
 import { EngineError, errorMessage, StepError, StepTimeoutError, WaitAgain } from './errors.js';
@@ -47,6 +47,8 @@ export interface StepResult {
   fingerprints?: ElementFingerprint[];
   /** What healing found when a web action's element was missing (ADR 0048): the likely element, or why none. */
   heal?: HealResult;
+  /** The visual check that failed the step (build plan 16.1b): its screenshot is offered for review. */
+  visual?: VisualFailure;
 }
 
 export interface RunResult {
@@ -543,7 +545,8 @@ async function attemptStep(
     const evidence = [...(e instanceof StepError ? e.evidence : []), ...logEvidence(logs)];
     const status = e instanceof StepError && e.failed && !controller.signal.aborted ? 'failed' : 'error';
     const heal = e instanceof StepError && e.heal && !controller.signal.aborted ? { heal: e.heal } : {};
-    return { ...result, status, message: errorMessage(reason), evidence, ...heal };
+    const visual = e instanceof StepError && e.visual && !controller.signal.aborted ? { visual: e.visual } : {};
+    return { ...result, status, message: errorMessage(reason), evidence, ...heal, ...visual };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
@@ -583,6 +586,8 @@ function stepBaselines(baselines: Baselines, file: string, flowId: string): Step
   const put = baselines.put?.bind(baselines);
   return {
     get: (name, variant) => baselines.get({ file, flowId, name, variant }),
+    ...(baselines.howToApprove ? { howToApprove: baselines.howToApprove } : {}),
+    ...(baselines.howToUpdate ? { howToUpdate: baselines.howToUpdate } : {}),
     ...(put ? { put: (name: string, variant: string, png: Buffer) => put({ file, flowId, name, variant }, png) } : {}),
   };
 }

@@ -61,7 +61,7 @@ export function stepRow(result: StepResult, place: StepPlace, evidence: Record<s
     started_at: place.startedAt,
     duration_ms: Math.round(result.durationMs),
     message: result.message ?? null,
-    outputs: JSON.stringify({ assertions: result.assertions, extracted: result.extracted, ...(result.heal ? { heal: result.heal } : {}) }),
+    outputs: JSON.stringify({ assertions: result.assertions, extracted: result.extracted, ...(result.heal ? { heal: result.heal } : {}), ...(result.visual ? { visual: result.visual } : {}) }),
     evidence: JSON.stringify(evidence),
     run_flow_id: place.runFlowId ?? null,
     flow_step: place.flowStep ?? null,
@@ -142,7 +142,7 @@ export function summarise(suite: SuiteRunResult): Record<string, unknown> {
 }
 
 function storedStep(s: RunStep): StepResult {
-  const outputs = s.outputs as { assertions?: StepResult['assertions']; extracted?: Record<string, unknown>; heal?: StepResult['heal'] };
+  const outputs = s.outputs as { assertions?: StepResult['assertions']; extracted?: Record<string, unknown>; heal?: StepResult['heal']; visual?: StepResult['visual'] };
   const result: StepResult = {
     id: s.step_id,
     phase: s.phase,
@@ -157,6 +157,7 @@ function storedStep(s: RunStep): StepResult {
   if (s.label !== null) result.label = s.label;
   if (s.message !== null) result.message = s.message;
   if (outputs.heal) result.heal = outputs.heal;
+  if (outputs.visual) result.visual = outputs.visual;
   return result;
 }
 

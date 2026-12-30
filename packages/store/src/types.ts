@@ -255,6 +255,53 @@ export interface HealProposalsTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+/** An approved baseline screenshot of a project (build plan 16.1b, ADR 0057). */
+export interface ScreenshotBaselinesTable {
+  id: Generated<string>;
+  project_id: string;
+  flow_file: string;
+  flow_id: string;
+  /** The screenshot's name in `expect: { screenshot }`. */
+  name: string;
+  /** The browser it was taken in, such as chromium. */
+  variant: string;
+  /** The PNG, base64. */
+  png: string;
+  /** Who approved it, as `user:<name>` or `token:<name>`. */
+  approved_by: string;
+  approved_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  /** The review it was approved from. */
+  review_id: string | null;
+}
+
+/** A visual check that failed, for review: one per project, flow, screenshot and browser (ADR 0057). */
+export interface ScreenshotReviewsTable {
+  id: Generated<string>;
+  project_id: string;
+  flow_file: string;
+  flow_id: string;
+  step_id: string;
+  name: string;
+  variant: string;
+  /** `missing`: there was no baseline; `changed`: the screenshot differs from it. */
+  outcome: 'missing' | 'changed';
+  /** The share of pixels that differ; null when there was no baseline. */
+  ratio: number | null;
+  /** PNGs, base64: the new screenshot, the baseline it was compared with, and the difference image. */
+  screenshot: string;
+  baseline: string | null;
+  difference: string | null;
+  status: ColumnType<'open' | 'approved' | 'dismissed', 'open' | 'approved' | 'dismissed' | undefined>;
+  /** How many runs failed this way while it was open. */
+  seen: Generated<number>;
+  first_run_id: string | null;
+  last_run_id: string | null;
+  decided_by: string | null;
+  decided_at: Date | null;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface RunsTable {
   id: Generated<string>;
   project_id: string;
@@ -511,6 +558,8 @@ export interface Database {
   pool_leases: PoolLeasesTable;
   element_fingerprints: ElementFingerprintsTable;
   heal_proposals: HealProposalsTable;
+  screenshot_baselines: ScreenshotBaselinesTable;
+  screenshot_reviews: ScreenshotReviewsTable;
   run_triage: RunTriageTable;
   runs: RunsTable;
   run_steps: RunStepsTable;
@@ -531,6 +580,8 @@ export type DataSet = Selectable<DataSetsTable>;
 export type PoolLease = Selectable<PoolLeasesTable>;
 export type ElementFingerprintRow = Selectable<ElementFingerprintsTable>;
 export type HealProposalRow = Selectable<HealProposalsTable>;
+export type ScreenshotBaselineRow = Selectable<ScreenshotBaselinesTable>;
+export type ScreenshotReviewRow = Selectable<ScreenshotReviewsTable>;
 export type RunTriageRow = Selectable<RunTriageTable>;
 export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;

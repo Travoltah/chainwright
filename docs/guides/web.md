@@ -154,8 +154,19 @@ for the same reason, make baselines on the kind of machine the tests run on (the
 `Screenshot "checkout" differs from its baseline: 3.2% of pixels changed (8124), 0% allowed`. If the change is
 intended, run with `--update-screenshots` again: it writes only checks that differ or have none.
 
-Runs through the API and the studio cannot compare screenshots yet (the step ends in error); approving baselines in
-the studio is the next slice.
+**Runs through the API and the studio** ([ADR 0057](../adr/0057-screenshot-reviews.md)) compare with the project's
+**approved** baselines instead, kept by the server. A check with no approved baseline, or one that differs, fails and
+opens a **screenshot review** with the screenshot, the baseline and the difference, one per flow, screenshot and
+browser; later runs that fail the same way update it. Approving the review makes its screenshot the baseline, and the
+next run passes:
+
+```bash
+curl -s $API/v1/projects/payments/screenshot-reviews -H "$AUTH"                 # open reviews, with the pictures
+curl -s -X POST $API/v1/projects/payments/screenshot-reviews/<id>/approve -H "$AUTH"
+```
+
+Approving needs the Author role and is in the audit log (`screenshot.approve`); `.../dismiss` closes a review and
+keeps the baseline. Baseline files committed next to the flow are for `cw run`; the server does not read them.
 
 ## 5. Use the result
 

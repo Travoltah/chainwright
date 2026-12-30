@@ -26,7 +26,7 @@ does not use; it drives `playwright-core`.
   browser because each renders text differently. `cw run --update-screenshots` writes the checks that differ or have
   none, and they are committed with the flow: the pull request review approves a new look, as for any change.
 - **A store interface** (`Baselines` in `RunOptions`, `ctx.baselines` for the adapter) keeps the engine free of where
-  baselines live. `cw run` uses the files; the API will add a store approved in the studio (slice 16.1b). A run with
+  baselines live. `cw run` uses the files; the API adds approved baselines and reviews (slice 16.1b, ADR 0057). A run with
   no store ends the step in error rather than passing it unchecked.
 - **Evidence**: a failed check carries the screenshot, the baseline and the difference image as screenshot evidence,
   so the studio, `--evidence` and JUnit show them without changes.

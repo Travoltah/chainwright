@@ -113,11 +113,25 @@ export interface AdapterContext {
   log(message: string): void;
 }
 
+/** A visual check that did not pass (build plan 16.1b): which screenshot, and whether it differed or had no baseline. */
+export interface VisualFailure {
+  name: string;
+  /** The browser it was taken in, as in the baseline's key. */
+  variant: string;
+  outcome: 'missing' | 'changed';
+  /** The share of pixels that differ; null when there was no baseline. */
+  ratio: number | null;
+}
+
 /** A flow's baselines for visual checks, by screenshot name and browser (ADR 0056). */
 export interface StepBaselines {
   get(name: string, variant: string): Promise<Buffer | undefined>;
   /** Present when the run writes new baselines (`cw run --update-screenshots`); answers where it wrote it. */
   put?(name: string, variant: string, png: Buffer): Promise<string>;
+  /** How to make a new baseline when there is none, as a sentence; default: with cw run --update-screenshots. */
+  howToApprove?: string;
+  /** How to replace a baseline that differs, as the end of a sentence ("if the change is intended, ..."). */
+  howToUpdate?: string;
 }
 
 /**

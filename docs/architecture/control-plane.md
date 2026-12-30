@@ -57,6 +57,10 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/heal-proposals` | Proposed fixes from self-healing, newest first; `?status=` proposed (default), accepted, rejected, stale or all (built) | Viewer | 12.4 |
 | `POST /projects/:projectId/heal-proposals/:proposalId/reject` | Reject a proposed fix: not proposed again, not used by `heal: use`; audited as `heal.reject` (built) | Author | 12.4 |
 | `POST /projects/:projectId/heal-proposals/:proposalId/accept` | Accept a proposed fix: only that target changes in the flow file, written directly or as a pull request for a linked project; 409 `proposal_stale` when the file no longer has the old target; audited as `heal.accept` (built) | Author | 12.4b |
+| `GET /projects/:projectId/screenshot-reviews` | Failed visual checks waiting for a decision, newest first, with the screenshot, the baseline and the difference as base64 PNGs; `?status=` open (default), approved, dismissed or all (built) | Viewer | 16.1b |
+| `GET /projects/:projectId/screenshot-reviews/:reviewId` | One screenshot review (built) | Viewer | 16.1b |
+| `POST /projects/:projectId/screenshot-reviews/:reviewId/approve` | Make the screenshot the project's baseline for that flow, screenshot and browser; audited as `screenshot.approve` (built) | Author | 16.1b |
+| `POST /projects/:projectId/screenshot-reviews/:reviewId/dismiss` | Close it and keep the baseline; a later run that still differs opens it again; 409 `review_decided` once approved; audited as `screenshot.dismiss` (built) | Author | 16.1b |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
 
@@ -123,7 +127,7 @@ expiry; anything else is treated as an API token, as before.
 | `projects.create`, `projects.update` | admin | `POST /v1/projects`, `PATCH /v1/projects/:projectId` |
 | `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
 | `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
-| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source`, `POST .../heal-proposals/:proposalId/reject` and `/accept` |
+| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source`, `POST .../heal-proposals/:proposalId/reject` and `/accept`, `POST .../screenshot-reviews/:reviewId/approve` and `/dismiss` |
 | `dataSets.write` | author | `PUT` and `DELETE /v1/projects/:projectId/data-sets/:name`, `DELETE .../leases/:leaseId` |
 | `flows.author` | author | `POST /v1/projects/:projectId/flows/author` |
 | `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |

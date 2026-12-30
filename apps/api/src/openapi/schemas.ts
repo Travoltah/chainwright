@@ -560,6 +560,34 @@ export const HealProposal = z
 
 export const HealProposalList = z.strictObject({ proposals: z.array(HealProposal) });
 
+/** A failed visual check for review (build plan 16.1b, ADR 0057). */
+export const ScreenshotReview = z
+  .strictObject({
+    id: z.string(),
+    file: z.string(),
+    flowId: z.string(),
+    stepId: z.string(),
+    name: z.string().describe('The screenshot name in expect: { screenshot }'),
+    browser: z.string().describe('The browser it was taken in, such as chromium'),
+    outcome: z.enum(['missing', 'changed']).describe('missing: there was no baseline; changed: the screenshot differs from it'),
+    ratio: z.number().nullable().describe('The share of pixels that differ, from 0 to 1; null when there was no baseline'),
+    status: z.enum(['open', 'approved', 'dismissed']),
+    seen: z.number().int().describe('How many runs failed this way while it was open'),
+    firstRunId: z.string().nullable(),
+    lastRunId: z.string().nullable(),
+    pictures: z.strictObject({
+      screenshot: z.string().describe('The new screenshot, PNG as base64'),
+      baseline: z.string().nullable().describe('The baseline it was compared with'),
+      difference: z.string().nullable().describe('The baseline faded, with the changed pixels in red'),
+    }),
+    decidedBy: z.string().nullable(),
+    decidedAt: Timestamp.nullable(),
+    createdAt: Timestamp,
+    updatedAt: Timestamp,
+  })
+  .describe('A visual check that failed, waiting for a decision: approving makes its screenshot the baseline');
+export const ScreenshotReviewList = z.strictObject({ reviews: z.array(ScreenshotReview) });
+
 /** Accepting a proposed fix (build plan 12.4b): the proposal and where the change went. */
 export const AcceptedProposal = z.strictObject({
   proposal: HealProposal,

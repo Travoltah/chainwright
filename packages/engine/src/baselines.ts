@@ -19,6 +19,10 @@ export interface Baselines {
   get(key: BaselineKey): Promise<Buffer | undefined>;
   /** Present when the run writes new baselines (`cw run --update-screenshots`); answers where it wrote it. */
   put?(key: BaselineKey, png: Buffer): Promise<string>;
+  /** How to make a new baseline when there is none, as a sentence; default: with cw run --update-screenshots. */
+  howToApprove?: string;
+  /** How to replace a baseline that differs, as the end of a sentence ("if the change is intended, ..."). */
+  howToUpdate?: string;
 }
 
 /** The baseline file for a key, under `root` (the folder flow files are relative to). */

@@ -81,6 +81,7 @@ steps:
     assert.equal(first.status, 'failed');
     assert.match(first.steps[0]?.message ?? '', /There is no baseline for screenshot "checkout" yet\..*cw run --update-screenshots/);
     assert.deepEqual(first.steps[0]?.evidence.filter((e) => e.kind === 'screenshot').map((e) => e.label), ['Screenshot: checkout']);
+    assert.deepEqual(first.steps[0]?.visual, { name: 'checkout', variant: 'chromium', outcome: 'missing', ratio: null }, 'the step says which screenshot, for review');
 
     const update = await run(MASKED, true);
     assert.equal(update.status, 'passed', update.steps[0]?.message);
@@ -102,6 +103,8 @@ steps:
       assert.match(changed.steps[0]?.message ?? '', /Screenshot "checkout" differs from its baseline: [\d.]+% of pixels changed \(\d+\), 0% allowed\. Look at the difference image/);
       const shots = changed.steps[0]?.evidence.filter((e) => e.kind === 'screenshot') ?? [];
       assert.deepEqual(shots.map((e) => e.label), ['Screenshot: checkout', 'Baseline: checkout', 'Difference: checkout']);
+      assert.equal(changed.steps[0]?.visual?.outcome, 'changed');
+      assert.ok((changed.steps[0]?.visual?.ratio ?? 0) > 0);
       const diff = decodePng(Buffer.from(shots[2]?.content ?? '', 'base64'));
       let red = 0;
       for (let i = 0; i < diff.data.length; i += 4) if (diff.data[i] === 255 && diff.data[i + 1] === 0 && diff.data[i + 2] === 0) red++;

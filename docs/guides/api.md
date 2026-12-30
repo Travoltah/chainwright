@@ -143,6 +143,10 @@ element instead: the step then passes with `heal.used: true`, and `summary.steps
 `GET /v1/projects/walkthrough/heal-proposals`, and reject one with `POST .../heal-proposals/<id>/reject` so it is not
 proposed or used again, or accept one with `POST .../heal-proposals/<id>/accept`, which changes that target in the flow
 file (or opens a pull request for a project linked to GitHub).
+A web step with a visual check (`expect: { screenshot }`, [Web guide](web.md#visual-checks)) that has no approved
+baseline, or differs from it, fails and opens a screenshot review: list them with
+`GET /v1/projects/walkthrough/screenshot-reviews` (each with the screenshot, the baseline and the difference) and approve
+one with `POST .../screenshot-reviews/<id>/approve` to make it the baseline later runs compare with.
 A failed run is also triaged a few seconds after it finishes: `triage` lists each failing test with what its failure
 most likely is (`product_bug`, `test_needs_update`, `environment` or `flaky`, from a rule or, with the LLM gateway
 set up, the model; or not classified, with why), a one-line `summary`, the
