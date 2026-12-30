@@ -42,7 +42,7 @@ Optional profiles:
 |---|---|---|
 | `demo` | Demo Money, the system the [end-to-end demo](../guides/demo.md) tests (cash-out API, USSD menu and agent portal on 8070, its own `demo_money` database; it sends receipt SMS to Telco Sim), Demo Jira, where its failures are filed (8071), and Telco Sim (below) | `--profile demo`, or `npm run demo:seed` |
 | `telco` | [Telco Sim](../guides/telco-sim.md), the stand-in SMS centre (SMPP on 2775, HTTP API and inbox page on 8072; secrets `telco_sim_token` and `telco_sim_smpp_password`), and Mailpit email test server (UI on 8025, SMTP on 1025) | `--profile telco` |
-| `analytics` | ClickHouse for results analytics | `--profile analytics` |
+| `analytics` | ClickHouse 26.8 (LTS), where the API copies finished runs for trends when `CW_CLICKHOUSE_HOST=clickhouse` and `CLICKHOUSE_PASSWORD` are set in `.env` ([ADR 0064](../adr/0064-run-results-in-clickhouse.md)); data in the `ch-data` volume, no port on this machine | `--profile analytics` |
 | `observability` | Grafana on 3002 | `--profile observability` |
 
 ## Configuration
@@ -53,6 +53,8 @@ Optional profiles:
 | `POSTGRES_PORT` | postgres | Optional. The database's port on this machine (default 5432); only the port mapping changes |
 | `EVIDENCE_ACCESS_KEY`, `EVIDENCE_SECRET_KEY` | evidence, api, orchestrator | S3 credentials of the evidence service; the API and orchestrator receive them as `CW_ARTIFACTS_ACCESS_KEY` and `CW_ARTIFACTS_SECRET_KEY` |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | api, orchestrator | Optional. The evidence service's address in download links (default `http://127.0.0.1:8333`); change it when browsers reach the stack by another name |
+| `CW_CLICKHOUSE_HOST` | api | Optional. `clickhouse` copies finished runs to the `analytics` profile's ClickHouse; unset, nothing is copied |
+| `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | clickhouse, api | ClickHouse's login (user default `chainwright`), created with the `chainwright` database on first start; the API receives them as `CW_CLICKHOUSE_USER` and `CW_CLICKHOUSE_PASSWORD` |
 | `KEYCLOAK_ADMIN_PASSWORD` | keycloak | Admin user is `admin`. `npm run keycloak:dev-users` uses it to create local test users |
 | `CW_STUDIO_SESSION_SECRET` | studio | At least 32 random characters; encrypts the studio's sign-in cookie |
 | `CW_GATEWAY_TOKEN` | llm-gateway, api, orchestrator | At least 24 random characters. Callers of the gateway send it; `cw author --gateway` reads it from `CW_GATEWAY_TOKEN` |

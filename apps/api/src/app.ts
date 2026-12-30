@@ -37,6 +37,7 @@ import { TestRailController, TestRailReporter } from './projects/testrail.js';
 import { XrayController, XrayReporter } from './projects/xray.js';
 import { ZephyrController, ZephyrReporter } from './projects/zephyr.js';
 import { RunTriager } from './runs/triage.js';
+import { RunCopier } from './trends/copy.js';
 import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
 import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
@@ -128,6 +129,7 @@ class AppModule {
         ZephyrReporter,
         XrayReporter,
         RunTriager,
+        RunCopier,
         ...(temporal !== undefined
           ? [{ provide: TEMPORAL_CLIENT, useValue: temporal }, TemporalRunExecutor, { provide: RUN_EXECUTOR, useExisting: TemporalRunExecutor }]
           : [InProcessRunExecutor, { provide: RUN_EXECUTOR, useExisting: InProcessRunExecutor }]),

@@ -34,6 +34,9 @@ function run(overrides: Partial<Run> = {}): Run {
     testrail_at: null,
     zephyr_at: null,
     xray_at: null,
+    commit: null,
+    trends_at: null,
+    trends_failures: 0,
     ...overrides,
   };
 }

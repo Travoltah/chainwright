@@ -489,6 +489,30 @@ not classified (`category` null, `source` `none`) with a summary saying why. One
 `test`, `stepId`, `category`, `confidence`, `summary`, `evidence`, `nextStep`, `source` and `rule`. Triage never
 changes a run's status, summary or exit code.
 
+### Copying runs to ClickHouse (built in slice 21.1, [ADR 0064](../adr/0064-run-results-in-clickhouse.md))
+
+With `CW_CLICKHOUSE_HOST` set, `RunCopier` in the API looks for finished runs with no `trends_at`, whichever executor
+ran them, every poll interval, oldest first, 50 at a time. Each run becomes rows in four ClickHouse tables, created
+at the first copy (`CREATE TABLE IF NOT EXISTS`, in `CW_CLICKHOUSE_DATABASE`):
+
+| Table | One row per | Columns besides the run's `run_id`, `project_id`, `project`, `environment`, `commit`, `finished_at` and `copied_at` |
+|---|---|---|
+| `runs` | finished run | `trigger`, `status`, `queued_at`, `started_at`, `duration_ms`, `tests`, `steps`, `failed_steps` (no `finished_at` repeat) |
+| `tests` | test (flow file, else flow id) and data row | `test`, `flow_id`, `row_number` (0 without rows), `row_label`, `status` (`failed`, `error`, `passed` or `skipped`, from its steps), `steps`, `duration_ms` |
+| `steps` | step | `test`, `flow_id`, `row_number`, `step_id`, `position`, `phase`, `channel`, `status`, `attempts`, `duration_ms` |
+| `load_slices` | 5-second slice of a `perf` step | `test`, `step_id`, `position`, `at`, `requests`, `failed`, `throughput`, `p50`, `p95`, `max` |
+
+No messages, outputs or evidence are copied. The tables are `ReplacingMergeTree(copied_at)`, so a run copied again
+replaces its rows; read them with `FINAL`. The run row is written last, so a run in `runs` has all its other rows.
+The run then gets `trends_at`. When ClickHouse cannot be reached or cannot take the rows, the sweep stops, logs
+once, and tries again later, waiting twice as long each time up to five minutes; runs wait in Postgres meanwhile.
+Only when ClickHouse refuses a run's rows themselves (400 or 413) is the run counted in `trends_failures`; after 5 it
+gets `trends_at` and is left out. Runs that finished before ClickHouse was set up are copied too. Clearing
+`trends_at` copies a run again.
+
+A run records `commit` when it starts: the pull request's commit for a pull request check, else the commit a linked
+project was last pulled at (null for projects reading a plain folder).
+
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 
 `PUT /v1/projects/:projectId/flows/source` (Author role) saves a flow file from the studio's editor. Body: `file`
@@ -742,6 +766,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 ([ADR 0048](../adr/0048-self-healing-and-triage.md)), so the database must have pgvector (below).
 `0016_heal_proposals` (slice 12.4) adds `heal_proposals`.
 `0017_run_triage` (slice 12.5) adds `run_triage` and `runs.triaged_at`; runs that finished before it count as triaged.
+`0023_run_trends` (slice 21.1) adds `runs.commit`, `runs.trends_at` and `runs.trends_failures` ([ADR 0064](../adr/0064-run-results-in-clickhouse.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
 log is kept. Deleting an environment keeps its runs, which still show the environment's name.
@@ -757,7 +782,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `heal_proposals` | `id`, `project_id`, `flow_file`, `step_id`, `action_index`, `to_key` (unique together), `from_target`, `to_target` (jsonb), `description`, `score`, `evidence`, `best` (jsonb), `before_picture` (base64 PNG), `after_screenshot` (stored evidence), `status` (`proposed`, `accepted`, `rejected`, `stale`), `seen`, `first_run_id`, `last_run_id`, `decided_by`, `decided_at`, `created_at`, `updated_at` | Fixes self-healing proposed (ADR 0048 section 5), written by runs in either executor for each heal candidate except carried ones. The same fix found again updates its row: an open one counts the run in `seen`, an accepted or stale one opens again, a rejected one stays rejected. `before_picture` is the element from its fingerprint; `after_screenshot` is the step's "Likely fix outlined" screenshot. Deleted with the project |
 | `run_triage` | `id`, `run_id`, `test` (unique together), `step_id`, `category` (`product_bug`, `test_needs_update`, `environment`, `flaky`, or null), `confidence`, `summary`, `evidence` (jsonb), `next_step`, `source` (`rule`, `model`, `none`), `rule`, `created_at` | What each failing test of a run most likely failed for (ADR 0048 section 6), written once by `RunTriager`. Deleted with the run |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
-| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued |
+| `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at`, `commit`, `trends_at`, `trends_failures` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued; `commit` the commit its tests came from; `trends_at` when it was copied to ClickHouse |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
 | `run_recordings` | `id`, `run_id`, `run_flow_id` (unique), `flow_id`, `flow_file`, `row_number`, `row_label`, `evidence` (jsonb), `created_at` | Browser videos and traces of one flow run or data row, as evidence entries with file keys; deleted with the run |
@@ -818,4 +843,8 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_OIDC_ISSUER` | Optional. Turns on single sign-on: the issuer every Keycloak token must name, e.g. `http://localhost:8080/realms/chainwright` |
 | `CW_OIDC_JWKS_URL` | Where the API reads the issuer's signing keys (default: Keycloak's `/protocol/openid-connect/certs` under the issuer; in Compose, the `keycloak:8080` address) |
 | `CW_OIDC_AUDIENCE` | The audience tokens must carry, and the Keycloak client whose roles count (default `chainwright-api`) |
+| `CW_CLICKHOUSE_HOST` | Optional. ClickHouse's host name, to copy finished runs there for trends (`clickhouse` in Compose with `--profile analytics`). Without it nothing is copied, and the other `CW_CLICKHOUSE_*` settings are unused |
+| `CW_CLICKHOUSE_PORT`, `CW_CLICKHOUSE_TLS` | Its HTTP port (default `8123`) and `true` for https (default `false`) |
+| `CW_CLICKHOUSE_USER`, `CW_CLICKHOUSE_PASSWORD` | Its login (default user `default`), as separate settings |
+| `CW_CLICKHOUSE_DATABASE` | The database the tables go in (default `chainwright`); it must exist |
 | `CW_TEMPORAL_ADDRESS`, `CW_TEMPORAL_NAMESPACE` | Temporal frontend (`host:port`, default `localhost:7233`; `temporal:7233` in Compose) and namespace (default `default`), in `temporal` mode. The API retries for about a minute at start, then exits with a plain message |

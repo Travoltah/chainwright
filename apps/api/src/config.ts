@@ -51,10 +51,23 @@ export interface ApiConfig {
   oidcKeys?: JWTVerifyGetKey;
   /** The LLM gateway the studio's plain-English editor uses for the AI Author (CW_GATEWAY_URL, ADR 0027). */
   gatewayUrl?: string;
+  /** ClickHouse, where finished runs are copied for trends (CW_CLICKHOUSE_*, ADR 0064). Unset: nothing is copied. */
+  clickhouse?: ClickHouseSettings;
   /** How often the connector outbox delivers and finished runs are looked at for statuses and defects, in milliseconds. Tests only. */
   checksPollMs?: number;
   /** The Author's compiler for a project, instead of one through the gateway. Tests only. */
   makeCompiler?: (project: string) => StepCompiler;
+}
+
+/** Where ClickHouse is. Separate fields, never a connection URL with credentials in it. */
+export interface ClickHouseSettings {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  /** https instead of http. */
+  tls: boolean;
 }
 
 /** Thrown when environment variables are missing or invalid; lists every problem at once. */
@@ -90,6 +103,24 @@ function readRequired(env: Env, name: string, hint: string, problems: string[]):
 function readOptional(env: Env, name: string): string | undefined {
   const value = env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
+}
+
+/** The ClickHouse settings, when CW_CLICKHOUSE_HOST is set (ADR 0064). */
+function readClickHouse(env: Env, problems: string[]): ClickHouseSettings | undefined {
+  const host = readOptional(env, 'CW_CLICKHOUSE_HOST');
+  // Without a host the other settings are unused: Compose passes them whether or not the analytics profile is on.
+  if (host === undefined) return undefined;
+  if (/[/:@\s]/.test(host)) problems.push(`CW_CLICKHOUSE_HOST is "${host.replace(/\/\/[^@/]*@/, '//…@')}"; set it to the host name only, such as clickhouse, and the port, user and password in their own variables.`);
+  const tls = readOptional(env, 'CW_CLICKHOUSE_TLS') ?? 'false';
+  if (tls !== 'true' && tls !== 'false') problems.push(`CW_CLICKHOUSE_TLS is "${tls}"; set it to true (https) or false (http).`);
+  return {
+    host,
+    port: readPort(env, 'CW_CLICKHOUSE_PORT', 8123, problems),
+    user: readOptional(env, 'CW_CLICKHOUSE_USER') ?? 'default',
+    password: env['CW_CLICKHOUSE_PASSWORD'] ?? '',
+    database: readOptional(env, 'CW_CLICKHOUSE_DATABASE') ?? 'chainwright',
+    tls: tls === 'true',
+  };
 }
 
 /** The GitHub App settings, when CW_GITHUB_APP_ID is set. The private key is read from a file, never from a variable. */
@@ -196,6 +227,8 @@ export function loadConfig(env: Env): ApiConfig {
     if (sampleData === 'on' || sampleData === 'off') config.sampleData = sampleData === 'on';
     else problems.push(`CW_SAMPLE_DATA is "${sampleData}"; set it to on or off.`);
   }
+  const clickhouse = readClickHouse(env, problems);
+  if (clickhouse) config.clickhouse = clickhouse;
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);
   if (artifacts.settings) config.artifacts = artifacts.settings;

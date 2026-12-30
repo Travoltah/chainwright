@@ -227,6 +227,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         triggerKey: key,
         triggerDetails: { repository: `${report.owner}/${report.repo}`, number: pr.number, title: pr.title, url: pr.url, commit: report.sha, author: pr.author },
         reportTo: { ...report, installationId },
+        commit: report.sha,
       });
       if (!started) return;
       started.finished.catch(() => undefined);

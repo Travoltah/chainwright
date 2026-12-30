@@ -144,6 +144,26 @@ describe('loadConfig', () => {
     assert.equal(config.secretsDir, '/run/secrets');
   });
 
+  it('reads the ClickHouse settings as separate fields, and turns copying off without a host', () => {
+    assert.equal(loadConfig(baseEnv).clickhouse, undefined);
+    assert.deepEqual(loadConfig({ ...baseEnv, CW_CLICKHOUSE_HOST: 'clickhouse', CW_CLICKHOUSE_PASSWORD: 'test-only' }).clickhouse, {
+      host: 'clickhouse',
+      port: 8123,
+      user: 'default',
+      password: 'test-only',
+      database: 'chainwright',
+      tls: false,
+    });
+    const set = loadConfig({ ...baseEnv, CW_CLICKHOUSE_HOST: 'ch.internal', CW_CLICKHOUSE_PORT: '8443', CW_CLICKHOUSE_USER: 'cw', CW_CLICKHOUSE_DATABASE: 'results', CW_CLICKHOUSE_TLS: 'true' });
+    assert.deepEqual(set.clickhouse, { host: 'ch.internal', port: 8443, user: 'cw', password: '', database: 'results', tls: true });
+    assert.throws(() => loadConfig({ ...baseEnv, CW_CLICKHOUSE_HOST: 'http://clickhouse:8123', CW_CLICKHOUSE_TLS: 'yes' }), (e: Error) => {
+      assert.match(e.message, /CW_CLICKHOUSE_HOST is "http:\/\/clickhouse:8123"; set it to the host name only/);
+      assert.match(e.message, /CW_CLICKHOUSE_TLS is "yes"; set it to true \(https\) or false \(http\)/);
+      return true;
+    });
+    assert.equal(loadConfig({ ...baseEnv, CW_CLICKHOUSE_USER: 'cw', CW_CLICKHOUSE_PASSWORD: 'x' }).clickhouse, undefined, 'no host: nothing is copied');
+  });
+
   it('reads the GitHub App and repository settings, with the key from a file', () => {
     const plain = loadConfig(baseEnv);
     assert.equal(plain.github, undefined);

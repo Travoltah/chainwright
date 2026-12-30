@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M21 Trends and flakiness (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 21.1
-- **Last completed:** 20.3b Load test results in the studio (M20 complete)
+- **Next slice:** 21.2
+- **Last completed:** 21.1 Design and ADR, and ClickHouse
 
 ### Waiting on you
 
@@ -711,7 +711,7 @@ Goal: a flow's API steps run as a load test with k6, with thresholds that pass o
 
 Goal: see how tests behave across many runs.
 
-- [ ] **21.1 Design and ADR, and ClickHouse.** Which results go to ClickHouse (steps, durations, outcomes, load
+- [x] **21.1 Design and ADR, and ClickHouse.** Which results go to ClickHouse (steps, durations, outcomes, load
   test samples), how they are written (after each run, retried), and ClickHouse in Compose and CI.
   *Done when:* the ADR is accepted and finished runs appear in ClickHouse in an integration test.
 - [ ] **21.2 Trends and flakiness in the API.** Pass rate and duration over time per test, step and environment, and

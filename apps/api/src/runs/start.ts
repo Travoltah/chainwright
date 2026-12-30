@@ -23,6 +23,8 @@ export interface StartRun {
   triggerDetails?: Record<string, unknown>;
   /** Where the result is reported when the run finishes (slice 5.4). */
   reportTo?: Record<string, unknown>;
+  /** The commit the flows come from: a pull request's, or the one a linked project was pulled at (ADR 0064). */
+  commit?: string | null;
 }
 
 export interface StartedRun {
@@ -57,6 +59,7 @@ export async function startRun(db: Db, executor: RunExecutor, input: StartRun): 
       trigger_key: input.triggerKey ?? null,
       trigger_details: input.triggerDetails ? JSON.stringify(input.triggerDetails) : null,
       report_to: input.reportTo ? JSON.stringify(input.reportTo) : null,
+      commit: input.commit ?? null,
     })
     .onConflict((oc) => oc.columns(['project_id', 'trigger_key']).where('trigger_key', 'is not', null).doNothing())
     .returningAll()

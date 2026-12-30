@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Finished runs are copied to ClickHouse for trends and flakiness: the API writes each run, its tests, steps and
+  load test slices to four tables a few seconds after it finishes, from either executor, and retries while ClickHouse
+  is down; a run copied again replaces its rows. Turned on with `CW_CLICKHOUSE_HOST` (and `CW_CLICKHOUSE_PORT`,
+  `_USER`, `_PASSWORD`, `_DATABASE`, `_TLS`); in Compose with `--profile analytics`, whose ClickHouse is now pinned to
+  26.8.66.20 with a health check. Runs record the commit their tests came from (build plan 21.1, ADR 0064).
 - The studio shows load test results on the run page: the numbers (requests a second, failures, average, p50, p95,
   p99, slowest), each threshold met or missed, and charts of response times and requests a second over the test,
   with values on hover and a table of every 5-second slice. The environment form takes the `perf:` section. A load

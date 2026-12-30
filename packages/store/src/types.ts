@@ -349,6 +349,12 @@ export interface RunsTable {
   zephyr_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   /** When the finished run's results were handed to the outbox for Xray (build plan 15.3b); null until then. */
   xray_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** The commit the run's tests came from: the pull request's, or the one a linked project was pulled at (ADR 0064). */
+  commit: ColumnType<string | null, string | null | undefined, string | null>;
+  /** When the finished run was copied to ClickHouse (build plan 21.1); null until then. */
+  trends_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** How many times ClickHouse refused the run's rows; after 5 the run is marked copied anyway. */
+  trends_failures: ColumnType<number, number | undefined, number>;
 }
 
 export const TRIAGE_CATEGORIES = ['product_bug', 'test_needs_update', 'environment', 'flaky'] as const;

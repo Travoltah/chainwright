@@ -75,6 +75,7 @@ export async function startScheduledRun(
       environment_config: JSON.stringify(environment?.config ?? {}),
       secret_names: environment?.secret_names ?? [],
       schedule_id: schedule.id,
+      commit: schedule.repo_commit,
     })
     .onConflict((oc) => oc.column('id').doNothing())
     .execute();

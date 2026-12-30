@@ -203,6 +203,7 @@ export class ProjectRunsController {
       flows,
       trigger: client?.trim().toLowerCase() === 'mcp' ? 'mcp' : 'api',
       createdBy: principal.actor,
+      commit: project.repo_commit,
     });
     // Runs started over HTTP have no trigger key, so one is always started.
     if (!started) throw new Error('The run was not stored.');

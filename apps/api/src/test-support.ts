@@ -17,7 +17,8 @@ import { GatewayClient } from '@chainwright/llm';
 import { createWorkers, type RunningWorkers } from '@chainwright/orchestrator';
 import { S3ArtifactStore, type ArtifactStore } from '@chainwright/runs';
 import { createApp } from './app.js';
-import type { ApiConfig } from './config.js';
+import type { ApiConfig, ClickHouseSettings } from './config.js';
+import { ClickHouse } from './trends/clickhouse.js';
 import { createDatabase, migrateToLatest, type Db } from './db/database.js';
 
 const env = process.env;
@@ -44,6 +45,25 @@ export function testArtifactStore(): S3ArtifactStore {
     linkSeconds: 300,
   });
 }
+/** ClickHouse for the trends tests (CI starts one); CW_TEST_CH_HOST, _PORT, _USER, _PASSWORD. Needs Postgres too. */
+export const chEnabled = pgEnabled && Boolean(env['CW_TEST_CH_HOST']);
+export const chSkip = chEnabled ? false : 'set CW_TEST_PG_HOST and CW_TEST_CH_HOST to run';
+
+/** A fresh ClickHouse database on the test server, for one test file. */
+export async function testClickHouse(): Promise<ClickHouseSettings> {
+  const server: ClickHouseSettings = {
+    host: env['CW_TEST_CH_HOST'] ?? 'localhost',
+    port: Number(env['CW_TEST_CH_PORT'] ?? 8123),
+    user: env['CW_TEST_CH_USER'] ?? 'default',
+    password: env['CW_TEST_CH_PASSWORD'] ?? '',
+    database: 'default',
+    tls: false,
+  };
+  const name = `cw_trends_test_${randomBytes(4).toString('hex')}`;
+  await new ClickHouse(server).command(`CREATE DATABASE ${name}`);
+  return { ...server, database: name };
+}
+
 export const RUN_MODES: RunMode[] = ['in-process', ...(pgEnabled && env['CW_TEST_TEMPORAL'] === '1' ? (['temporal'] as const) : [])];
 
 export const pgServer: ApiConfig['db'] = {
@@ -91,6 +111,8 @@ export async function startTestApi(
     artifacts?: ArtifactStore;
     /** CW_GATEWAY_URL, for example a stand-in gateway's; both executors use it for healing by meaning. */
     gatewayUrl?: string;
+    /** CW_CLICKHOUSE_*: finished runs are copied there (ADR 0064). */
+    clickhouse?: ClickHouseSettings;
   } = {},
 ): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
@@ -116,6 +138,7 @@ export async function startTestApi(
   if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
   if (options.gatewayUrl !== undefined) config.gatewayUrl = options.gatewayUrl;
+  if (options.clickhouse !== undefined) config.clickhouse = options.clickhouse;
   config.checksPollMs = options.checksPollMs ?? 200;
 
   // Temporal mode: a local Temporal server and orchestrator workers in this process, sharing the database

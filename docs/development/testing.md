@@ -26,6 +26,15 @@ CW_TEST_PG_HOST=127.0.0.1 CW_TEST_PG_PORT=55432 CW_TEST_PG_USER=postgres CW_TEST
 docker rm -f cw-test-pg
 ```
 
+The trends tests also need ClickHouse (`CW_TEST_CH_HOST`, `_PORT`, `_USER`, `_PASSWORD`); each test file makes its
+own database there:
+
+```bash
+docker run -d --name cw-test-ch -e CLICKHOUSE_USER=chainwright -e CLICKHOUSE_PASSWORD=local-test-only -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 -p 127.0.0.1:58123:8123 clickhouse/clickhouse-server:26.8.66.20
+CW_TEST_CH_HOST=127.0.0.1 CW_TEST_CH_PORT=58123 CW_TEST_CH_USER=chainwright CW_TEST_CH_PASSWORD=local-test-only CW_TEST_PG_HOST=... npm test
+docker rm -f cw-test-ch
+```
+
 ## Where tests live
 
 Next to the code, as `*.test.ts`:
@@ -100,6 +109,7 @@ Next to the code, as `*.test.ts`:
 | `apps/api/src/runs/runs.integration.test.ts` | Runs in both modes (in-process, and Temporal when `CW_TEST_TEMPORAL=1`). Real Postgres and a local HTTP server: a dataset flow run through the API gives the same steps and status as `cw run --json`; background runs store every step and a summary; no secret value in `runs` or `run_steps`; tag and row selection; selections refused before a run is created; JUnit download; paging; roles and scope; unfinished runs marked `error` after a restart; the dashboard's pass rate by flow and failing flows with their first failed step (skipped unless `CW_TEST_PG_HOST` is set) |
 | `apps/api/src/runs/events.test.ts` | Event ids, replaying stored runs without evidence, the in-process event hub |
 | `apps/api/src/runs/events.integration.test.ts` | Both modes. Real Postgres: a client that connects mid-run gets every event in order and the stream ends after `run:finished`; no secret value in the stream; replay after the run equals the live stream; `Last-Event-ID`; 404 and 401 (skipped unless `CW_TEST_PG_HOST` is set) |
+| `apps/api/src/trends/copy.integration.test.ts` | Copying runs to ClickHouse (21.1), both modes. Real Postgres and ClickHouse (`CW_TEST_CH_HOST`): a finished run appears in `runs`, `tests` and `steps`; a run that finished while ClickHouse answered 503 (a stand-in in front of it) waits uncounted and is copied once it answers; a run copied again replaces its rows; with k6, a load test's slices appear in `load_slices`. `clickhouse.test.ts` checks the HTTP client against a stand-in: the password only in a header, JSONEachRow inserts, and which errors count against a run |
 | `apps/api/src/runs/evidence.integration.test.ts` | Both modes. Real Postgres, S3 storage (`CW_TEST_S3_ENDPOINT`) and Chromium: a web flow's screenshots are stored and download through signed links |
 | `connectors/github/src/github.test.ts` | The GitHub App's JWT (checked with the public key), plain errors (bad key, not installed, missing branch, wrong app id, unreachable), the installation token reused; against a stand-in GitHub and local bare repositories: each commit checked out into its own folder, a new commit pulled, the token never written into the mirror, the newest three checkouts kept, another branch, a symbolic link written as a plain file, and the writes saves use: reading a file on a branch, creating a branch, committing a file (refused when it changed meanwhile), opening, labelling and reading pull requests (needs `git`) |
 | `apps/api/src/projects/flow-pull-requests.integration.test.ts` | Real Postgres and a stand-in GitHub (5.3): a save opens a pull request on the person's own branch labelled `chainwright` and `ai-authored`, `version=mine` returns their open version, a second save adds a commit to the same pull request, saves based on an older version or on a file changed on GitHub are refused, a merged pull request leads to a new one, new files, `flow_exists` and invalid flows (skipped unless `CW_TEST_PG_HOST` is set). `flow-pull-requests.test.ts` checks branch names |

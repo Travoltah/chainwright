@@ -25,6 +25,20 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Throwaway ClickHouse for the trends integration tests (ADR 0064), the image Compose pins.
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.8.66.20
+        env:
+          CLICKHOUSE_USER: chainwright
+          CLICKHOUSE_PASSWORD: ci-only-not-secret
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://127.0.0.1:8123/ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
       # Throwaway MySQL for the MySQL driver's integration tests.
       mysql:
         image: mysql:8.4
@@ -65,7 +79,7 @@ jobs:
         # Started early so it is ready by the time the test runs.
         run: |
           docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=ci-only-not-secret -e KC_HOSTNAME=http://localhost:8080             -v "$PWD/deploy/compose/keycloak:/opt/keycloak/data/import:ro"             quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
-      - name: Build and test (including Postgres, MySQL and browser integration tests)
+      - name: Build and test (including Postgres, MySQL, ClickHouse and browser integration tests)
         run: npm test
         env:
           CW_TEST_MYSQL_HOST: 127.0.0.1
@@ -83,6 +97,10 @@ jobs:
           CW_TEST_S3_ENDPOINT: http://127.0.0.1:8333
           CW_TEST_S3_ACCESS_KEY: ci
           CW_TEST_S3_SECRET_KEY: ci-only-not-secret
+          CW_TEST_CH_HOST: 127.0.0.1
+          CW_TEST_CH_PORT: 8123
+          CW_TEST_CH_USER: chainwright
+          CW_TEST_CH_PASSWORD: ci-only-not-secret
       - name: Validate example flows
         run: npm run validate:examples
       - name: Build the web studio (Next.js, including its type check)

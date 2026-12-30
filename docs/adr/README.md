@@ -69,3 +69,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0061](0061-mobile-steps-with-appium.md) | Mobile steps drive Appium over WebDriver, one action at a time | Accepted |
 | [0062](0062-mobile-recorder.md) | The mobile recorder lists the screen and does what the person picks | Accepted |
 | [0063](0063-load-tests-with-k6.md) | Load tests are `perf` steps that the engine turns into a k6 script | Accepted |
+| [0064](0064-run-results-in-clickhouse.md) | Finished runs are copied to ClickHouse by the API, for trends and flakiness | Accepted |
