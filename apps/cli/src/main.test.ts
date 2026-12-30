@@ -8,7 +8,7 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { CompileResult } from '@chainwright/author';
 import { chromiumInstalled } from '@chainwright/engine';
-import { agentApp, startAppiumStandIn } from '@chainwright/engine/testing';
+import { agentApp, k6Installed, startAppiumStandIn } from '@chainwright/engine/testing';
 import { EXIT, main, secretsFromEnv, type Io } from './main.js';
 
 const browserInstalled = await chromiumInstalled();
@@ -656,6 +656,32 @@ describe('cw', () => {
     const request = await readFile(join(dir, 'evidence', 'cli-run', files[0] ?? ''), 'utf8');
     assert.ok(request.includes('x-pin: ••••') || request.includes('••••'), request);
     assert.ok(!request.includes('9876'));
+  });
+
+  describe('load tests with cw run (ADR 0063)', () => {
+    it('explains mistakes in the perf: section', async () => {
+      await writeFile(join(dir, 'perf-bad-env.yaml'), 'perf:\n  hosts: []\n');
+      const io = fakeIo(dir);
+      assert.equal(await main(['run', 'perf-any.flow.yaml', '--env-file', 'perf-bad-env.yaml'], io), EXIT.usage);
+      assert.match(io.errors.join('\n'), /perf-bad-env\.yaml: perf\.hosts: List at least one host that load tests may call/);
+    });
+
+    it('runs a load test against an allowed host with k6', { skip: k6Installed() ? false : 'k6 is not installed (CI installs it)' }, async () => {
+      const target = createServer((_req, res) => res.end('ok'));
+      await new Promise<void>((r) => target.listen(0, '127.0.0.1', r));
+      try {
+        const port = (target.address() as AddressInfo).port;
+        await writeFile(join(dir, 'perf-env.yaml'), `env:\n  target: http://127.0.0.1:${port}\nperf:\n  hosts: ["127.0.0.1"]\n  maxUsers: 5\n`);
+        await writeFile(
+          join(dir, 'perf-ok.flow.yaml'),
+          ['flow: Load', 'id: cli.perf', 'steps:', '  - id: load', '    channel: perf', '    request: { url: "${env.target}/" }', '    profile: { users: 2, duration: 3s, thresholds: { p95: 2s, errors: 1% } }', ''].join('\n'),
+        );
+        const io = fakeIo(dir);
+        assert.equal(await main(['run', 'perf-ok.flow.yaml', '--env-file', 'perf-env.yaml'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+      } finally {
+        target.close();
+      }
+    });
   });
 
   describe('cw record', () => {

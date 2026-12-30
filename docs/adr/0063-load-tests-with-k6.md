@@ -101,6 +101,18 @@ the message says which setting to change. Without a `perf:` section, `perf` step
 - The step's output data (above) is the summary kept with the run. Raw samples are not kept: a test can make
   millions. Sending samples to a store for trends is for M21 (ClickHouse).
 
+### As built (20.2)
+
+- `PerfAdapter` (`packages/engine/src/adapters/perf.ts`) checks the host and limits, writes the script, runs
+  `k6 run --quiet --no-color --out json=<file>`, and works out every number itself from k6's JSON output
+  (`http_req_duration` and `http_req_failed` points), streamed line by line. Exit code 99 (k6's "thresholds missed")
+  is expected; the engine judges the thresholds. Not relying on k6's end-of-test summary keeps results the same
+  across k6 versions (k6 v1 changed that summary).
+- The runner copies `request: { from }` before filling in values, and gives `perf` steps their default timeout.
+- Throughput is requests divided by the time from the first to the last request.
+- Tests use a stand-in k6 (`fakeK6` in `@chainwright/engine/testing`) where k6 is not installed; CI installs k6
+  v2.4.0, checked against its published SHA-256, and runs the same tests with the real k6.
+
 ## Consequences
 
 - A flow can check a journey works and, in the same run, that one of its calls holds up under load, using the same

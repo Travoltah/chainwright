@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Load tests run with `cw run`: a `perf` step sends its request from many virtual users with k6 and passes when its
+  thresholds are met, naming any it missed in plain words. The environment's new `perf:` section lists the hosts load
+  tests may call and caps users and duration. Evidence has a summary, requests over time, the k6 script (with nothing
+  from the flow in it) and k6's output (build plan 20.2, ADR 0063).
 - Load test steps are designed (ADR 0063): a `perf` step's `request` can be copied from an API step
   (`request: { from: <step id> }`), its profile takes `thinkTime`, its thresholds are `avg`, `p50`, `p90`, `p95`,
   `p99`, `max`, `errors` and `throughput`, and `expect: { status }` says what a good response is. Validation checks

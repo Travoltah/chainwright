@@ -6,6 +6,7 @@ import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow, type RunEvent } from './runner.js';
 import { toJUnitXml } from './report/junit.js';
 import { MASK } from './mask.js';
+import { AdapterRegistry } from './adapters/registry.js';
 
 /** A tiny fake core-banking API used by the tests. */
 let server: Server;
@@ -175,7 +176,7 @@ steps:
     assert.match(result.steps[0]?.message ?? '', /Add the Web details to run it, or have the AI Author write them: cw author, or "Ask the Author to write the steps"/);
   });
 
-  it('reports channels that have no runner yet as errors', async () => {
+  it('reports channels that have no runner as errors', async () => {
     const flow = flowFrom(`
 flow: Load
 id: test.perf
@@ -185,10 +186,13 @@ steps:
     profile: { users: 10, duration: 1m }
     request: { url: "http://127.0.0.1:9/" }
 `);
-    const result = await runFlow(flow);
+    const result = await runFlow(flow, { adapters: new AdapterRegistry() });
     assert.equal(result.status, 'failed');
     assert.equal(result.steps[0]?.status, 'error');
     assert.match(result.steps[0]?.message ?? '', /No runner is available for the Performance channel/);
+    // With the default runners, a load test without a perf: section sends nothing and says what to add.
+    const unconfigured = await runFlow(flow);
+    assert.match(unconfigured.steps[0]?.message ?? '', /Load tests run only against hosts the environment allows\. Add a perf: section/);
   });
 
   it('retries until the step passes', async () => {

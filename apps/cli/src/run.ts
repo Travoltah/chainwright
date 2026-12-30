@@ -169,7 +169,7 @@ export async function runCommand(args: string[], io: Io): Promise<number> {
     ...(opts.video ? { video: opts.video } : {}),
     ...(opts.trace ? { trace: opts.trace } : {}),
   };
-  const adapters = createDefaultAdapters({ databases: envFile.databases, secrets, web, ussd: envFile.ussd, sms: envFile.sms, mobile: envFile.mobile });
+  const adapters = createDefaultAdapters({ databases: envFile.databases, secrets, web, ussd: envFile.ussd, sms: envFile.sms, mobile: envFile.mobile, perf: envFile.perf });
   try {
     return single
       ? await runSingle(opts, envFile, secrets, adapters, io)

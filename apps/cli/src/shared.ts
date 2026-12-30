@@ -10,9 +10,11 @@ import {
   parseDatabases,
   parseSmsConfig,
   parseMobileConfig,
+  parsePerfConfig,
   parseUssdConfig,
   parseWebConfig,
   type DatabaseConfig,
+  type PerfConfig,
   type RecordedEvent,
   type Recording,
   type RunStatus,
@@ -106,14 +108,16 @@ export interface EnvFile {
   sms?: SmsConfig;
   /** The mobile: section, when the file has one (ADR 0061). */
   mobile?: MobileConfig;
+  /** The perf: section, when the file has one: the hosts and limits for load tests (ADR 0063). */
+  perf?: PerfConfig;
 }
 
 export function emptyEnvFile(): EnvFile {
   return { env: {}, data: {}, databases: {}, web: parseWebConfig({}) };
 }
 
-const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile']);
-const SECTIONS = 'env:, data:, databases:, web:, ussd:, sms: or mobile:';
+const ENV_FILE_KEYS = new Set(['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile', 'perf']);
+const SECTIONS = 'env:, data:, databases:, web:, ussd:, sms:, mobile: or perf:';
 
 /** Reads an environment file: env:, data: and databases: sections. */
 export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
@@ -133,7 +137,7 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
   if (unknown.length) {
     throw new UsageError(`${file}: unknown section ${unknown.map((k) => `"${k}"`).join(', ')}. Use ${SECTIONS}`);
   }
-  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown };
+  const sections = loaded as { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown; perf?: unknown };
   try {
     return {
       env: sections.env ?? {},
@@ -143,6 +147,7 @@ export async function loadEnvFile(file: string, cwd: string): Promise<EnvFile> {
       ussd: parseUssdConfig(sections.ussd),
       sms: parseSmsConfig(sections.sms),
       mobile: parseMobileConfig(sections.mobile),
+      perf: parsePerfConfig(sections.perf),
     };
   } catch (e) {
     throw new UsageError(`${file}: ${(e as Error).message}`);

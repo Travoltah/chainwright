@@ -8,6 +8,7 @@ import { createSqlServerDriver } from './sqlserver.js';
 import type { ChannelAdapter, Evidence, RunEnding } from './types.js';
 import { SmsAdapter, type SmsConfig } from './sms.js';
 import { MobileAdapter, type MobileConfig } from './mobile.js';
+import { PerfAdapter, type PerfConfig } from './perf.js';
 import { UssdAdapter, type UssdConfig } from './ussd.js';
 import { parseWebConfig, WebAdapter, type WebConfig } from './web.js';
 
@@ -66,10 +67,12 @@ export interface DefaultAdapterOptions {
   sms?: SmsConfig;
   /** The Appium server and app from the environment file's mobile: section (ADR 0061). Without it, mobile steps say to add one. */
   mobile?: MobileConfig;
+  /** The hosts and limits for load tests from the environment file's perf: section (ADR 0063). Without it, perf steps say to add one. */
+  perf?: PerfConfig;
 }
 
 /**
- * Adapters available in this build: API, Database, Web, USSD, SMS and Mobile. Others arrive per the roadmap (docs/roadmap.md).
+ * Adapters available in this build: API, Database, Web, USSD, SMS, Mobile and Performance (k6). Others arrive per the roadmap (docs/roadmap.md).
  * Nothing is opened until a step needs it: no database connection or browser starts for flows that do not use them.
  */
 export function createDefaultAdapters(options: DefaultAdapterOptions = {}): AdapterRegistry {
@@ -79,5 +82,6 @@ export function createDefaultAdapters(options: DefaultAdapterOptions = {}): Adap
     .register(new WebAdapter(options.web ?? parseWebConfig({})))
     .register(new UssdAdapter(options.ussd))
     .register(new SmsAdapter(options.sms, options.secrets ?? {}))
-    .register(new MobileAdapter(options.mobile, options.secrets ?? {}));
+    .register(new MobileAdapter(options.mobile, options.secrets ?? {}))
+    .register(new PerfAdapter(options.perf));
 }

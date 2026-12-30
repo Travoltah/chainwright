@@ -4,7 +4,10 @@
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { absoluteXPath, parseScreen, type ScreenNode } from './adapters/mobile-screen.js';
+import type { K6Command } from './adapters/perf.js';
 
 /** A scripted app: draws its screen from its state, and changes state when an element is tapped or typed into. */
 export interface StandInApp<S> {
@@ -213,4 +216,12 @@ export function agentApp(options: { login?: string } = {}): StandInApp<AgentAppS
       if (key === 'back' && s.screen === 'home') s.screen = 'sign-in';
     },
   };
+}
+
+/** Runs the stand-in k6 (fake-k6.ts) instead of k6, for tests on machines without k6 (ADR 0063). */
+export const fakeK6: K6Command = () => ({ command: process.execPath, args: [fileURLToPath(new URL('./fake-k6.js', import.meta.url))] });
+
+/** True when the real k6 is on the PATH; tests that need it skip otherwise. CI installs it. */
+export function k6Installed(): boolean {
+  return spawnSync('k6', ['version'], { stdio: 'ignore' }).status === 0;
 }

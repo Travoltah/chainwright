@@ -252,7 +252,8 @@ export async function runNextStep(flow: Flow, state: RunState, options: StepRunO
   if (state.flowId !== flow.id) {
     throw new EngineError(`This run state belongs to flow "${state.flowId}", not "${flow.id}".`);
   }
-  const { phase, step } = planned;
+  const { phase } = planned;
+  const step = withCopiedRequest(planned.step, flow);
   const emit = options.onEvent ?? (() => undefined);
   const secrets = options.secrets ?? {};
   const generator = state.seed !== undefined ? new ValueGenerator({ seed: state.seed, flowId: flow.id, row: state.row ?? null }) : undefined;
@@ -666,8 +667,25 @@ export function stepTimeBudget(step: Step, defaultTimeoutMs = DEFAULT_TIMEOUT_MS
   return attempts * perAttempt + (attempts - 1) * delayMs;
 }
 
+/**
+ * A load test that copies an API step's request (`request: { from: <step id> }`, ADR 0063) gets that request as
+ * written, before values are filled in, so its `${...}` values are read when the load test runs.
+ */
+function withCopiedRequest(step: Step, flow: Flow): Step {
+  if (step.channel !== 'perf' || !step.request || !('from' in step.request)) return step;
+  const from = step.request.from;
+  const source = stepsInOrder(flow).find((s) => s.step.id === from)?.step;
+  return source?.channel === 'api' && source.request ? { ...step, request: source.request } : step;
+}
+
+/** A load test's own length, plus a minute for k6 to start and finish. */
+const PERF_MARGIN_MS = 60_000;
+
 function stepTimeout(step: Step, fallback: number): number {
   if (step.timeout) return parseDuration(step.timeout);
+  if (step.channel === 'perf' && step.profile) {
+    return parseDuration(step.profile.duration) + (step.profile.rampUp ? parseDuration(step.profile.rampUp) : 0) + PERF_MARGIN_MS;
+  }
   // An SMS step waits for its message, then has 5 seconds more to report what it found.
   if (step.channel === 'sms') return parseDuration(step.waitFor?.timeout ?? DEFAULT_SMS_WAIT) + 5_000;
   return fallback;

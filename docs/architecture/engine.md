@@ -314,9 +314,11 @@ flowchart TD
   attempt. A value that is exactly one `${...}` keeps its type. A missing value is an `error`
   with a message such as `"env.coreApi" has no value`, and the channel is not called. A missing secret says
   how to provide it: `Secret "pin" is not set.` followed by `RunOptions.missingSecretHint(name)` (default:
-  `Set the CW_SECRET_PIN environment variable.`).
+  `Set the CW_SECRET_PIN environment variable.`). A `perf` step with `request: { from: <step id> }` first gets that
+  API step's request as written, so its values are filled in like the step's own (ADR 0063).
 - **Timeouts.** Each attempt gets the step's `timeout`, else 30 seconds. SMS steps without a `timeout` get
-  their wait (`waitFor.timeout`, default 30 seconds) plus 5 seconds. On timeout the adapter's abort signal fires and
+  their wait (`waitFor.timeout`, default 30 seconds) plus 5 seconds; `perf` steps get `rampUp` plus `duration` plus a
+  minute. On timeout the adapter's abort signal fires and
   the step is an `error` with `Timed out after N ms`.
 - **Why a step could not run.** An adapter's error becomes the step's message. A network failure keeps its cause
   (`fetch failed: connect ECONNREFUSED 127.0.0.1:8081`, `fetch failed: getaddrinfo ENOTFOUND core.example`), so the
@@ -529,7 +531,7 @@ interface StepOutput {
 Adapters receive the step with values already filled in. They throw only for problems that stop the
 step (connection refused, invalid URL) and must stop work when `signal` fires. They never decide
 pass or fail; the engine does that from `assert`. Register adapters with `AdapterRegistry`;
-`createDefaultAdapters({ databases, secrets, web, ussd, sms, mobile })` returns the adapters available in this build (API, Database, Web, USSD, SMS and Mobile).
+`createDefaultAdapters({ databases, secrets, web, ussd, sms, mobile, perf })` returns the adapters available in this build (API, Database, Web, USSD, SMS, Mobile and Performance). `PerfAdapter` (ADR 0063, `adapters/perf.ts`) checks the request's host against `perf.hosts` and the profile against `maxUsers` and `maxDuration`, writes a k6 script that reads the request from `CW_REQUEST`, runs k6 with `--out json`, and judges the thresholds from that output itself (`measure`, `judge`); a missed threshold is a `failed` step. `fakeK6` in `@chainwright/engine/testing` stands in for k6 in tests.
 
 **Errors with evidence.** An adapter that stops part-way can throw `StepError(message, { evidence, failed })`.
 Its evidence (for example a screenshot of the page) is kept on the step. With `failed: true` the step is

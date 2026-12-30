@@ -47,6 +47,16 @@ jobs:
       - run: npm ci
       - name: Install Chromium and ffmpeg (video) for the Web-channel tests
         run: npx playwright-core install --with-deps chromium chromium-headless-shell ffmpeg
+      - name: Install k6 for the load test tests (ADR 0063)
+        env:
+          K6_VERSION: v2.4.0
+          K6_SHA256: 5a5ecf23529ccf93135bc7e5b0c1cd5126ecf5f2672e22eed1556a0ab74abb87
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/k6.tar.gz" "https://github.com/grafana/k6/releases/download/$K6_VERSION/k6-$K6_VERSION-linux-amd64.tar.gz"
+          echo "$K6_SHA256  $RUNNER_TEMP/k6.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/k6.tar.gz" -C "$RUNNER_TEMP"
+          sudo install "$RUNNER_TEMP/k6-$K6_VERSION-linux-amd64/k6" /usr/local/bin/k6
+          k6 version
       - name: Start S3-compatible storage for the evidence tests
         run: |
           docker run -d --name evidence -p 8333:8333 -e AWS_ACCESS_KEY_ID=ci -e AWS_SECRET_ACCESS_KEY=ci-only-not-secret chrislusf/seaweedfs:4.52 server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=1024

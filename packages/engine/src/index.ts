@@ -20,6 +20,7 @@ export * from './adapters/web.js';
 export * from './adapters/ussd.js';
 export * from './adapters/mobile.js';
 export * from './adapters/mobile-screen.js';
+export * from './adapters/perf.js';
 export * from './adapters/sms.js';
 export * from './report/junit.js';
 export * from './flow-source.js';
