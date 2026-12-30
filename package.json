@@ -1,6 +1,6 @@
 {
   "name": "chainwright",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "AI-driven, cross-channel test automation platform that tests whole business processes (USSD, API, DB, SMS, web, mobile, performance).",
   "type": "module",

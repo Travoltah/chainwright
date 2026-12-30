@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/slack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Slack connector: posts run notifications to a Slack channel through an incoming webhook or a bot token, through the connector outbox.",
   "type": "module",
@@ -23,6 +23,6 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@chainwright/connector-sdk": "0.1.0"
+    "@chainwright/connector-sdk": "0.2.0"
   }
 }

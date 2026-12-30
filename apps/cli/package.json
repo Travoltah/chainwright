@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The cw command: validate and run Chainwright flow files from a terminal or CI pipeline.",
   "type": "module",
@@ -16,10 +16,10 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@chainwright/engine": "0.1.0",
-    "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/engine": "0.2.0",
+    "@chainwright/flow-schema": "0.2.0",
     "yaml": "^2.9.1",
-    "@chainwright/author": "0.1.0",
-    "@chainwright/llm": "0.1.0"
+    "@chainwright/author": "0.2.0",
+    "@chainwright/llm": "0.2.0"
   }
 }

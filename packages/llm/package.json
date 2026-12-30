@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/llm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "One provider-neutral interface for every AI call in Chainwright, with a Claude provider and an OpenAI-compatible provider.",
   "type": "module",

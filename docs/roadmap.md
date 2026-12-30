@@ -30,7 +30,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Git sync (GitHub first), Jira defects
 - [x] Full stack with sample data, an end-to-end demo, a security pass, and release 0.1.0
 
-## Phase 2: Process power
+## Phase 2: Process power (done: [v0.2.0](releases/v0.2.0.md), 2026-12-29)
 
 - [x] USSD channel: runner, Demo Money menu, API, orchestrator, studio and Author ([USSD steps](guides/ussd.md))
 - [x] SMS channel with an SMPP simulator: Telco Sim, runner, API, orchestrator and the whole cash-out demo ([SMS steps](guides/sms.md))

@@ -49,9 +49,10 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M18 Release 0.2 (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 18.2
-- **Last completed:** 18.1 Security pass
+- **Milestone:** none yet: Phase 3 (Scale) needs planning into milestones and slices (Phase 1 was released as
+  v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** plan Phase 3's milestones (M19 onwards) from the Phase 3 list below, with the user
+- **Last completed:** 18.2 Release 0.2
 
 ### Waiting on you
 
@@ -630,7 +631,7 @@ an agent says what probably went wrong.
   notifications, test management, Figma, and recording in the API's browser.
   *Done when:* the audit and the scan find nothing open, and the security model covers each addition with a dated
   review log entry.
-- [ ] **18.2 Release 0.2.** Tag `v0.2.0` with release notes from the changelog (`docs/releases/v0.2.0.md`), as for
+- [x] **18.2 Release 0.2.** Tag `v0.2.0` with release notes from the changelog (`docs/releases/v0.2.0.md`), as for
   0.1.0.
   *Done when:* the tag and the GitHub release exist and the changelog has a `[0.2.0]` section.
 
@@ -658,6 +659,9 @@ an agent says what probably went wrong.
 
 Work noticed during a slice that belongs somewhere else. Move each item into a milestone when it is planned.
 
+- **The studio's healed-step e2e test is flaky** (found in 18.1): "runs a test whose button was renamed with \"Use
+  the likely element\"" (12.3e) once read the run summary as "1 passed" without "(1 healed)" and passed on a rerun
+  of the same commit. The summary may be read before the healed count is stored; wait for it in the test.
 - **Figma designs in the studio and the API** (found in 16.2): `cw author --figma` grounds web steps in a Figma
   prototype; the studio's Author and `POST .../author` drafts have no field for the link. Add one, with the token as
   a project secret (`figma_token`), read only in the API process.

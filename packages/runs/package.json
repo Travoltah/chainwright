@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/runs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Run records shared by the API and the orchestrator: flow snapshots, stored step results, summaries, JUnit from stored results, and the workflow names both sides use.",
   "type": "module",
@@ -25,9 +25,9 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1165.0",
     "@aws-sdk/s3-request-presigner": "3.1165.0",
-    "@chainwright/engine": "0.1.0",
-    "@chainwright/flow-schema": "0.1.0",
-    "@chainwright/store": "0.1.0",
+    "@chainwright/engine": "0.2.0",
+    "@chainwright/flow-schema": "0.2.0",
+    "@chainwright/store": "0.2.0",
     "kysely": "^0.29.9"
   }
 }

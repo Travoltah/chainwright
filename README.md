@@ -8,7 +8,7 @@ USSD *123#  →  API GET /transactions  →  DB wallet balance  →  SMS receipt
 
 Testers write steps in plain English or record them. AI agents turn them into runnable tests, keep them working when the app changes, and explain failures. A deterministic engine runs them, so runs are fast, cheap and repeatable.
 
-> **Status: v0.1.0, the first release** ([release notes](docs/releases/v0.1.0.md)). The API, Database and Web channels, the `cw` CLI, the AI Author, the control-plane API with Temporal orchestration, the web studio, GitHub and Jira work today. USSD, SMS, Mobile and Performance channels and more AI agents are on the [roadmap](docs/roadmap.md). "Chainwright" is a working title.
+> **Status: v0.2.0** ([release notes](docs/releases/v0.2.0.md)). The API, Database, Web, USSD and SMS channels, the `cw` CLI, the AI Author, the control-plane API with Temporal orchestration, the web studio, self-healing and triage, test data, process templates, the web recorder, an MCP server, GitHub, Jira, Slack, Teams, TestRail, Zephyr Scale and Xray work today. Mobile and Performance channels and Kubernetes are on the [roadmap](docs/roadmap.md). "Chainwright" is a working title.
 
 ## What works today
 

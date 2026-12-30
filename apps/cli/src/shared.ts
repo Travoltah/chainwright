@@ -22,7 +22,7 @@ import {
   type WebConfig,
 } from '@chainwright/engine';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, incomplete: 3 } as const;
 

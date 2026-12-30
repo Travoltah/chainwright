@@ -5,8 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+Phase 2, "Process power" (build plan milestones M8 to M18). Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).
+
 ### Added
 
+- Release 0.2.0 (build plan 18.2): every package, `cw --version`, the MCP server and the OpenAPI document say 0.2.0.
 - Security pass for Phase 2 (build plan 18.1): the secret scan also finds Figma tokens, Slack and Teams webhook URLs
   and signed workflow URLs, and the [security model](docs/security/security-model.md) covers the telco channels,
   the MCP server, the Triage agent, test data, notifications, test management, Figma and recording.
@@ -387,5 +392,6 @@ The first release: the MVP of build plan Phase 1 (milestones M1 to M7). Release 
 
 - OpenAI-compatible servers: a retired model (HTTP 410) now says "... no longer offers model ... Choose another model", and errors include the `detail` of problem+json bodies such as NVIDIA's.
 
-[Unreleased]: https://github.com/Travoltah/chainwright/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Travoltah/chainwright/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Travoltah/chainwright/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Travoltah/chainwright/releases/tag/v0.1.0

@@ -6,7 +6,7 @@ import { registerRunTools, type RunToolOptions } from './runs.js';
 import { registerReadTools } from './tools.js';
 
 export const SERVER_NAME = 'chainwright';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
 
 const INSTRUCTIONS = [
   'Chainwright tests whole business processes across channels (API, database, web, USSD, SMS).',

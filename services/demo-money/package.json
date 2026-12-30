@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/demo-money",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Demo Money: a small mobile-money system to test in the end-to-end demo (cash-out API, USSD menu, wallets database, agent portal).",
   "type": "module",
@@ -17,11 +17,11 @@
   "dependencies": {
     "pg": "^8.23.1",
     "yaml": "^2.9.1",
-    "@chainwright/telco-sim": "0.1.0"
+    "@chainwright/telco-sim": "0.2.0"
   },
   "devDependencies": {
-    "@chainwright/engine": "0.1.0",
-    "@chainwright/flow-schema": "0.1.0",
-    "@chainwright/jira": "0.1.0"
+    "@chainwright/engine": "0.2.0",
+    "@chainwright/flow-schema": "0.2.0",
+    "@chainwright/jira": "0.2.0"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/engine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Deterministic flow runner for Chainwright: chaining, extraction, assertions, retries, timeouts, secret masking and reports.",
   "type": "module",
@@ -19,7 +19,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@chainwright/flow-schema": "0.1.0",
+    "@chainwright/flow-schema": "0.2.0",
     "mssql": "12.7.14",
     "mysql2": "3.25.0",
     "oracledb": "26.0.0",

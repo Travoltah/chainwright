@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/telco-sim",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Telco Sim: a stand-in SMS centre. Systems under test send SMS to it over SMPP 3.4 or HTTP, and Chainwright reads its inbox (ADR 0045).",
   "type": "module",

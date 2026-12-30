@@ -1,6 +1,6 @@
 {
   "name": "@chainwright/author",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "AI Author for Chainwright: compiles plain-English step intents into runnable channel details with a model through @chainwright/llm, validated before use.",
   "type": "module",
@@ -19,8 +19,8 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@chainwright/flow-schema": "0.1.0",
-    "@chainwright/llm": "0.1.0",
+    "@chainwright/flow-schema": "0.2.0",
+    "@chainwright/llm": "0.2.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
