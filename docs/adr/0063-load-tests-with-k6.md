@@ -123,6 +123,18 @@ the message says which setting to change. Without a `perf:` section, `perf` step
 - The summary transcript has its own content type (`text/x-load-test-summary`) and, like the time series, stays
   inline in stored runs.
 
+### As built (20.3b)
+
+- The time series became the step's **results** evidence (`application/x-load-test-results+json`):
+  `{ result, series }`, the output data and the 5-second slices together, so the run page reads its numbers and
+  charts from one piece of evidence. It is not released yet, so the earlier series-only type was replaced, not kept.
+- A slice's rate is over the part of it the test ran in: the first and last slices are usually partial, and
+  dividing them by 5 seconds made throughput look like it fell at the end.
+- The run page draws two line charts in SVG with no chart library: response times (p50, p95) and requests a second
+  (all, failed). Each has one axis, a legend, the lines named at their ends, a crosshair with the slice's values on
+  hover, and a table of every slice. The two series colours were checked for colour-blind separation and contrast on
+  the light and dark surfaces. The studio's environment form takes the `perf:` section.
+
 ## Consequences
 
 - A flow can check a journey works and, in the same run, that one of its calls holds up under load, using the same

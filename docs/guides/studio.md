@@ -52,9 +52,10 @@ the same place:
 - **Settings**: name and value rows, used in tests as `${env.name}`. A value that was a number, true or false,
   a list or a map stays one.
 - **Secrets**: names only, such as `login_pin`. The values stay in the secret store; tests use `${secrets.name}`.
-- **Test data, databases, web, USSD, SMS and mobile settings**: the `data:`, `databases:`, `web:`, `ussd:`, `sms:`
-  and `mobile:` sections as YAML, as in an env file ([USSD steps](ussd.md#the-environment), [SMS steps](sms.md),
-  [Mobile steps](mobile.md#2-configure-it-in-the-environment-file)).
+- **Test data, databases, web, USSD, SMS, mobile and load test settings**: the `data:`, `databases:`, `web:`,
+  `ussd:`, `sms:`, `mobile:` and `perf:` sections as YAML, as in an env file ([USSD steps](ussd.md#the-environment),
+  [SMS steps](sms.md), [Mobile steps](mobile.md#2-configure-it-in-the-environment-file),
+  [Load tests](load-tests.md#2-allow-the-hosts-in-the-environment)). `perf.k6` is refused here: the workers choose it.
 
 When something is wrong, the studio keeps what you typed and puts each problem next to the row or field it is
 about: a setting that holds a password (move it to Secrets), a secret name with capitals or spaces, two rows with
@@ -259,6 +260,11 @@ Starting a run opens it. The run page updates live while the run goes on, with n
   `mobile.screenshots` says otherwise). When the environment records web runs
   (`web.video`, `web.trace`), **Browser recording of this test** follows: the test's video plays on the page, and
   **Download trace** gets its Playwright trace, with how to open it ([ADR 0038](../adr/0038-stored-run-recordings.md)).
+  A load test step shows how many requests it sent from how many users, its numbers (requests a second, failures,
+  average, p50, p95, p99 and the slowest response), each threshold met or missed with what was measured, and two
+  charts over the test in 5-second slices: response times (p50 and p95) and requests a second (all and failed).
+  Pointing at a chart shows the values for that slice; **Show as a table** lists every slice
+  ([Load tests](load-tests.md#4-read-the-result)).
 - **Why it failed**: a few seconds after a failed run finishes, the summary shows each failing test's triage, with no
   need to reload: **Product bug**, **Test needs updating**, **Environment problem** or **Flaky test** (or **Not
   classified**), how sure and whether a rule or the model said so, one sentence, the evidence and a next step. The

@@ -338,6 +338,117 @@ export interface EvidenceView {
   conversation?: UssdConversation;
   /** A web or mobile step's actions, one line each. */
   actions?: ActionLine[];
+  /** A load test's results: the numbers, the thresholds and the requests over time. */
+  loadTest?: LoadTestView;
+}
+
+/** The content type of a load test's results (ADR 0063): `{ result, series }` as JSON, inline in stored results. */
+export const PERF_RESULTS_TYPE = 'application/x-load-test-results+json';
+
+/** One headline number of a load test. */
+export interface LoadTestNumber {
+  label: string;
+  value: string;
+}
+
+export interface LoadTestThreshold {
+  name: string;
+  limit: string;
+  /** What the test measured, in the threshold's unit. */
+  actual: string;
+  passed: boolean;
+}
+
+/** One 5-second slice of a load test. */
+export interface LoadTestSlice {
+  /** Seconds from the start. */
+  at: number;
+  requests: number;
+  failed: number;
+  /** Requests a second. */
+  throughput: number;
+  /** Failed requests a second. */
+  failedPerSecond: number;
+  p50: number;
+  p95: number;
+  max: number;
+}
+
+export interface LoadTestView {
+  /** For example "1,240 requests from 20 users in 1m 2s". */
+  heading: string;
+  numbers: LoadTestNumber[];
+  thresholds: LoadTestThreshold[];
+  slices: LoadTestSlice[];
+}
+
+/** Milliseconds as people read them: 85 ms, 1.24 s. */
+export function millis(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms * 10) / 10} ms`;
+  return `${Math.round(ms / 10) / 100} s`;
+}
+
+const plural = (n: number, word: string): string => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** Reads a load test's results (see PERF_RESULTS_TYPE); undefined when they cannot be read. */
+export function loadTestView(content: string): LoadTestView | undefined {
+  let parsed: { result?: Record<string, unknown>; series?: unknown };
+  try {
+    parsed = JSON.parse(content) as typeof parsed;
+  } catch {
+    return undefined;
+  }
+  const r = parsed.result;
+  if (!r || typeof r !== 'object' || !Array.isArray(parsed.series)) return undefined;
+  const latency = (r.latency ?? {}) as Record<string, unknown>;
+  const requests = num(r.requests);
+  const errorPercent = Math.round(num(r.errorRate) * 10_000) / 100;
+  const thresholds = (Array.isArray(r.thresholds) ? r.thresholds : []).map((t: Record<string, unknown>) => {
+    const name = String(t.name ?? '');
+    const actual = num(t.actual);
+    return {
+      name,
+      limit: String(t.limit ?? ''),
+      actual: name === 'errors' ? `${actual}%` : name === 'throughput' ? `${actual}/s` : millis(actual),
+      passed: t.passed === true,
+    };
+  });
+  const slices = (parsed.series as Record<string, unknown>[]).map((b) => ({
+    at: num(b.at),
+    requests: num(b.requests),
+    failed: num(b.failed),
+    throughput: num(b.throughput),
+    failedPerSecond: Math.round((num(b.failed) / 5) * 10) / 10,
+    p50: num(b.p50),
+    p95: num(b.p95),
+    max: num(b.max),
+  }));
+  return {
+    heading: `${plural(requests, 'request')} from ${plural(num(r.users), 'user')} in ${formatDuration(num(r.durationMs))}`,
+    numbers: [
+      { label: 'Requests a second', value: String(num(r.throughput)) },
+      { label: 'Failed', value: `${num(r.failed).toLocaleString('en')} (${errorPercent}%)` },
+      { label: 'Average', value: millis(num(latency.avg)) },
+      { label: 'Half within (p50)', value: millis(num(latency.p50)) },
+      { label: '95% within (p95)', value: millis(num(latency.p95)) },
+      { label: '99% within (p99)', value: millis(num(latency.p99)) },
+      { label: 'Slowest', value: millis(num(latency.max)) },
+    ],
+    thresholds,
+    slices,
+  };
+}
+
+/** Round axis ticks from 0 to just above `max`: 4 or 5 steps of 1, 2 or 5 times a power of ten. */
+export function axisTicks(max: number): number[] {
+  if (!(max > 0)) return [0, 1];
+  const rough = max / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = ([1, 2, 5, 10].find((m) => m * power >= rough) ?? 10) * power;
+  const ticks: number[] = [];
+  for (let t = 0; t < max + step; t += step) ticks.push(Math.round(t * 1e6) / 1e6);
+  return ticks;
 }
 
 /** The content type the engine gives web and mobile action transcripts; they stay inline in stored results. */
@@ -436,6 +547,10 @@ export function viewEvidence(e: Evidence): EvidenceView {
   }
   if (e.contentType === USSD_SESSION_TYPE && e.content) return { ...base, conversation: ussdConversation(e.content) };
   if (e.contentType === ACTION_LOG_TYPE && e.content) return { ...base, actions: actionLines(e.content) };
+  if (e.contentType === PERF_RESULTS_TYPE && e.content) {
+    const loadTest = loadTestView(e.content);
+    if (loadTest) return { ...base, loadTest };
+  }
   return { ...base, text: pretty(e.content, e.contentType) };
 }
 

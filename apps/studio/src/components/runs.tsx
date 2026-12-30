@@ -32,6 +32,7 @@ import {
   startedBy,
   defectText,
 } from '../lib/runs';
+import { LoadTestResults } from './load-test';
 import { likelyFixLine, proposalForStep, proposalHref, type HealProposal } from '../lib/heal';
 import { reviewForStep, reviewHref, visualLine, type ScreenshotReview } from '../lib/screenshots';
 import { awaitingTriage, triageCategory, triageForStep, triageSource, type TriageView } from '../lib/triage';
@@ -192,6 +193,7 @@ function EvidenceFigure({ evidence }: { evidence: Evidence }) {
           ))}
         </ol>
       ) : null}
+      {v.loadTest ? <LoadTestResults view={v.loadTest} /> : null}
       {v.text !== undefined ? <pre className="code">{v.text}</pre> : null}
       {v.note ? <p className="hint">{v.note}</p> : null}
       {v.missing ? <p className="hint">{v.missing}</p> : null}

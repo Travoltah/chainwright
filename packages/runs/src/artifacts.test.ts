@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { ACTION_LOG_TYPE, PERF_SERIES_TYPE, PERF_SUMMARY_TYPE, USSD_SESSION_TYPE, type Evidence } from '@chainwright/engine';
+import { ACTION_LOG_TYPE, PERF_RESULTS_TYPE, PERF_SUMMARY_TYPE, USSD_SESSION_TYPE, type Evidence } from '@chainwright/engine';
 import { readArtifactSettings, S3ArtifactStore, storeEvidence, withDownloadLinks, type ArtifactStore } from './artifacts.js';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -50,7 +50,7 @@ describe('evidence files', () => {
     const ussd: Evidence = { kind: 'transcript', label: 'USSD session *123#', content: 'Dial *123# from 1 (session s)\n  Menu', contentType: USSD_SESSION_TYPE };
     const actions: Evidence = { kind: 'transcript', label: 'Mobile actions', content: '✓ 1. tap button "Log in" (120 ms)', contentType: ACTION_LOG_TYPE };
     const summary: Evidence = { kind: 'transcript', label: 'Load test summary', content: '120 requests from 2 users', contentType: PERF_SUMMARY_TYPE };
-    const series: Evidence = { kind: 'response', label: 'Requests over time (5-second buckets)', content: '[]', contentType: PERF_SERIES_TYPE };
+    const series: Evidence = { kind: 'response', label: 'Load test results', content: '{"result":{},"series":[]}', contentType: PERF_RESULTS_TYPE };
     const stored = await storeEvidence([ussd, actions, summary, series], store, 'runs/r1/step-1');
     assert.deepEqual(stored, [ussd, actions, summary, series]);
     assert.equal(store.files.size, 0);

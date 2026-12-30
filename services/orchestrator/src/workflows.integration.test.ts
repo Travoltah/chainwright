@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { CancelledFailure, WorkflowFailedError } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import { CANCELLED_MESSAGE, PERF_SERIES_TYPE, PERF_SUMMARY_TYPE } from '@chainwright/engine';
+import { CANCELLED_MESSAGE, PERF_RESULTS_TYPE, PERF_SUMMARY_TYPE } from '@chainwright/engine';
 import { agentApp, k6Installed, startAppiumStandIn, type AppiumStandIn } from '@chainwright/engine/testing';
 import type { ArtifactStore } from '@chainwright/runs';
 import { startFlowRun } from './client.js';
@@ -302,7 +302,7 @@ describe('load tests on the perf queue (integration)', { skip: temporalSkip || (
     assert.equal(result.status, 'passed', JSON.stringify(steps.map((s) => s.message)));
     const evidence = steps[0]?.evidence as { contentType?: string; content: string }[];
     assert.match(evidence.find((e) => e.contentType === PERF_SUMMARY_TYPE)?.content ?? '', /requests from 2 users/);
-    assert.ok((JSON.parse(evidence.find((e) => e.contentType === PERF_SERIES_TYPE)?.content ?? '[]') as unknown[]).length >= 1);
+    assert.ok((JSON.parse(evidence.find((e) => e.contentType === PERF_RESULTS_TYPE)?.content ?? '{"series":[]}') as { series: unknown[] }).series.length >= 1);
   });
 });
 

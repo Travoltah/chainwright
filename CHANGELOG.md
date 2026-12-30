@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The studio shows load test results on the run page: the numbers (requests a second, failures, average, p50, p95,
+  p99, slowest), each threshold met or missed, and charts of response times and requests a second over the test,
+  with values on hover and a table of every 5-second slice. The environment form takes the `perf:` section. A load
+  test's results are now one piece of evidence (`application/x-load-test-results+json`, the output data and the
+  slices), and the first and last slices' rates are over the time the test ran in them (build plan 20.3b, ADR 0063).
 - Load tests run through the API and the orchestrator: environments take a `perf:` section (`perf.k6` is refused;
   workers choose their k6 with `CW_K6`), the orchestrator image includes k6 v2.4.0 for the `chainwright-perf`
   queue, and runs keep the load test summary and requests over time inline (build plan 20.3a, ADR 0063).

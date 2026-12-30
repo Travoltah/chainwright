@@ -8,7 +8,7 @@ import { after, before, describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { runFlow } from '../runner.js';
 import { fakeK6, k6Installed } from '../testing.js';
-import { hostAllowed, judge, k6Script, measure, parsePerfConfig, percentile, PERF_SERIES_TYPE, PerfAdapter, type K6Command, type PerfConfig } from './perf.js';
+import { hostAllowed, judge, k6Script, measure, parsePerfConfig, percentile, PERF_RESULTS_TYPE, PerfAdapter, type K6Command, type LoadTestResults, type PerfConfig } from './perf.js';
 import { HttpAdapter } from './http.js';
 import { AdapterRegistry } from './registry.js';
 
@@ -73,7 +73,8 @@ describe('load tests: the parts (ADR 0063)', () => {
       assert.equal(m.failed, 10);
       assert.equal(m.durationMs, 9_900);
       assert.deepEqual(m.latency, { avg: 50.5, p50: 50.5, p90: 90.1, p95: 95.1, p99: 99, max: 100 });
-      assert.deepEqual(m.series.map((b) => [b.at, b.requests, b.failed, b.throughput]), [[0, 50, 5, 10], [5, 50, 5, 10]]);
+      // The last slice ran for 4.9 seconds (to the last point), so its rate is over 4.9 seconds, not 5.
+      assert.deepEqual(m.series.map((b) => [b.at, b.requests, b.failed, b.throughput]), [[0, 50, 5, 10], [5, 50, 5, 10.2]]);
       const { results, missed } = judge({ p95: '50ms', errors: '1%', throughput: '20/s', max: '1s' }, m, 10.1);
       assert.deepEqual(results.map((r) => [r.name, r.passed]), [['p95', false], ['max', true], ['errors', false], ['throughput', false]]);
       assert.deepEqual(missed, [
@@ -138,8 +139,10 @@ ${perf}
       const script = load?.evidence.find((e) => e.label === 'k6 script')?.content ?? '';
       assert.doesNotMatch(script, /s3cret|balance|127\.0\.0\.1/, 'the script holds nothing from the flow');
       assert.match(load?.evidence.find((e) => e.label === 'Load test summary')?.content ?? '', /requests from 3 users in .*\n.*\n✓ p95 2s\n✓ errors 1%/);
-      const series = JSON.parse(load?.evidence.find((e) => e.contentType === PERF_SERIES_TYPE)?.content ?? '[]') as { requests: number }[];
-      assert.ok(series.length >= 1 && series.reduce((n, b) => n + b.requests, 0) > 0);
+      const { result: numbers, series } = JSON.parse(load?.evidence.find((e) => e.contentType === PERF_RESULTS_TYPE)?.content ?? '{}') as LoadTestResults;
+      assert.ok(series.length >= 1 && series.reduce((n, b) => n + b.requests, 0) === numbers.requests, 'the buckets hold every request');
+      assert.equal(numbers.users, 3);
+      assert.deepEqual(numbers.thresholds.map((t) => [t.name, t.limit, t.passed]), [['p95', '2s', true], ['errors', '1%', true]]);
     });
 
     it('fails when a threshold is missed, saying which in plain words', async () => {

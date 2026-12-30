@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M20 Load tests (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 20.3b
-- **Last completed:** 20.3a Load tests through the API and the orchestrator
+- **Milestone:** M21 Trends and flakiness (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** 21.1
+- **Last completed:** 20.3b Load test results in the studio (M20 complete)
 
 ### Waiting on you
 
@@ -703,7 +703,7 @@ Goal: a flow's API steps run as a load test with k6, with thresholds that pass o
   time series are stored with the run.
   *Done when:* a load test run through the API passes, in process and in the orchestrator's integration test, and
   its stored evidence has the summary and the time series.
-- [ ] **20.3b Load test results in the studio.** A run page section with latency percentiles, throughput and errors,
+- [x] **20.3b Load test results in the studio.** A run page section with latency percentiles, throughput and errors,
   and charts over time; environments' `perf:` section in the studio's form.
   *Done when:* a load test started in the studio shows its results on the run page in the e2e test.
 

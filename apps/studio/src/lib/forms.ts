@@ -47,7 +47,7 @@ export interface EnvironmentForm {
   name: string;
   settings: SettingRow[];
   secrets: string[];
-  /** The data:, databases:, web:, ussd:, sms: and mobile: sections, as YAML. */
+  /** The data:, databases:, web:, ussd:, sms:, mobile: and perf: sections, as YAML. */
   advanced: string;
 }
 
@@ -60,10 +60,11 @@ export interface EnvironmentView {
   ussd?: Record<string, unknown>;
   sms?: Record<string, unknown>;
   mobile?: Record<string, unknown>;
+  perf?: Record<string, unknown>;
   secrets: string[];
 }
 
-const ADVANCED = ['data', 'databases', 'web', 'ussd', 'sms', 'mobile'] as const;
+const ADVANCED = ['data', 'databases', 'web', 'ussd', 'sms', 'mobile', 'perf'] as const;
 /** The API's rule for secret names, checked here too so one save reports every problem. */
 const SECRET_NAME = /^[a-z0-9_]+$/;
 
@@ -131,11 +132,11 @@ export function environmentBody(form: EnvironmentForm): { body?: Record<string, 
     }
     if (parsed !== undefined && parsed !== null) {
       if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-        errors.fields['advanced'] = 'Write the sections as a map, starting with data:, databases:, web:, ussd:, sms: or mobile:.';
+        errors.fields['advanced'] = 'Write the sections as a map, starting with data:, databases:, web:, ussd:, sms:, mobile: or perf:.';
       } else {
         for (const [section, content] of Object.entries(parsed)) {
           if ((ADVANCED as readonly string[]).includes(section)) body[section] = content;
-          else errors.fields['advanced'] = `"${section}" is not a section here. Use data:, databases:, web:, ussd:, sms: or mobile: (settings and secrets have their own fields).`;
+          else errors.fields['advanced'] = `"${section}" is not a section here. Use data:, databases:, web:, ussd:, sms:, mobile: or perf: (settings and secrets have their own fields).`;
         }
       }
     }
@@ -146,7 +147,7 @@ export function environmentBody(form: EnvironmentForm): { body?: Record<string, 
 
 /**
  * Puts each API issue next to its field. `env.<key>` goes to that setting's row, `secrets.<n>` to that secret,
- * data/databases/web/ussd/sms/mobile to the advanced box, and project fields (`name`, `slug`, `flowsPath`) to themselves.
+ * data/databases/web/ussd/sms/mobile/perf to the advanced box, and project fields (`name`, `slug`, `flowsPath`) to themselves.
  */
 export function placeIssues(issues: FieldIssue[], form?: EnvironmentForm): FormErrors {
   const out = noErrors();

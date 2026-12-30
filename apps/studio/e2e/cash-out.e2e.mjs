@@ -6,13 +6,15 @@
  * with generated values again with the same seed, and (12.3e) runs a test whose button was renamed with "Use the
  * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue,
  * after (12.5c) the run page says the test needs updating, and (13.3) makes a test from a template and runs it, and
- * (19.4b) runs a mobile test against a stand-in Appium server and sees its actions and screenshots on the run page.
+ * (19.4b) runs a mobile test against a stand-in Appium server and sees its actions and screenshots on the run page, and
+ * (20.3b) runs a load test with k6 and reads its numbers, thresholds and charts on the run page.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
  *
  *   npm run test:e2e
  *
+ * The load test needs k6 on the PATH (CI installs it); without it, and outside CI, that test is skipped.
  * Needs Postgres (CW_TEST_PG_HOST, CW_TEST_PG_PORT, CW_TEST_PG_USER, CW_TEST_PG_PASSWORD) and Keycloak with the
  * chainwright realm on http://localhost:8080 (KEYCLOAK_ADMIN_PASSWORD), and ports 3000 and 3001 free: the realm
  * sends sign-ins back to http://localhost:3001. Set CW_E2E_SCREENSHOTS to a folder to keep screenshots of each stage.
@@ -20,9 +22,10 @@
  * files there, so run pages show screenshots.
  */
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -635,6 +638,74 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       assert.deepEqual(pageErrors, []);
     } finally {
       await appium.close();
+    }
+  });
+
+  const hasK6 = (() => {
+    try {
+      execFileSync(process.env.CW_K6 ?? 'k6', ['version'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  it('runs a load test and reads its numbers, thresholds and charts on the run page (build plan 20.3b)', { skip: !hasK6 && !process.env.CI ? 'k6 is not installed' : false }, async () => {
+    const target = createServer((_req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end('{"balance":12500}');
+    });
+    await new Promise((r) => target.listen(0, '127.0.0.1', r));
+    try {
+      const res = await fetch(`${API}/v1/projects/payments/environments/load`, {
+        method: 'PUT',
+        headers: H,
+        body: JSON.stringify({ env: { target: `http://127.0.0.1:${target.address().port}` }, perf: { hosts: ['127.0.0.1'], maxUsers: 5 } }),
+      });
+      assert.ok(res.ok, `PUT environments/load: HTTP ${res.status} ${await res.text()}`);
+      writeFileSync(
+        join(root, 'flows', 'balance-load.flow.yaml'),
+        [
+          'flow: Balance under load',
+          'id: payments.balance-load',
+          'steps:',
+          '  - id: load',
+          '    channel: perf',
+          '    request: { method: GET, url: "${env.target}/balance" }',
+          '    profile:',
+          '      users: 3',
+          '      duration: 7s',
+          '      thresholds: { p95: 2s, errors: 1% }',
+          '',
+        ].join('\n'),
+      );
+      const { ctx, page: t } = await signIn('author');
+      await t.goto(`${STUDIO}/projects/payments/tests/balance-load.flow.yaml`);
+      await t.waitForSelector('.outline');
+      await t.selectOption('#run-env', 'load');
+      await t.click('.runform button:has-text("Run this test")');
+      await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+      await t.waitForSelector('.summary .pill:has-text("Passed"), .summary .pill:has-text("Failed"), .summary .pill:has-text("Could not finish")', { timeout: 120_000 });
+      assert.equal(await t.locator('.summary .pill').first().textContent(), 'Passed', await t.textContent('main'));
+
+      const results = t.locator('section[aria-label="Load test results"]');
+      await results.waitFor();
+      assert.match(await results.locator('p').first().textContent(), /^[\d,]+ requests from 3 users in /);
+      assert.match(await results.locator('.stat:has-text("95% within (p95)") b').textContent(), /^[\d.]+ (ms|s)$/);
+      const thresholds = results.locator('ol[aria-label="Thresholds"] li');
+      assert.deepEqual(await thresholds.evaluateAll((items) => items.map((li) => li.className)), ['action-passed', 'action-passed']);
+      assert.match(await thresholds.first().textContent(), /p95 2s: measured [\d.]+ (ms|s)/);
+      const latency = results.locator('figure.chart:has-text("Response times") svg');
+      assert.match(await latency.getAttribute('aria-label'), /^Response times over \d+ s: p50 from .* to .*; p95 from /);
+      assert.ok((await results.locator('table tbody tr').count()) >= 2, 'at least two 5-second slices');
+      const box = await latency.boundingBox();
+      await t.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+      assert.match(await results.locator('.chart-tip').first().textContent(), /\d+ s to \d+ s.*p50.*p95/s);
+      await shot(t, '11-load-test-run');
+      await ctx.close();
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await new Promise((r) => target.close(r));
     }
   });
 

@@ -46,7 +46,7 @@ The order of work and the definition of done for each piece are in the [build pl
 ## Phase 3: Scale
 
 - [x] Mobile channel and mobile recorder: Android mobile steps through Appium, run with `cw run`, the API, the orchestrator and the studio, self-healing, written by the AI Author and recorded with `cw record --mobile`, checked on an Android emulator in CI ([Mobile steps](guides/mobile.md), [ADR 0061](adr/0061-mobile-steps-with-appium.md), [ADR 0062](adr/0062-mobile-recorder.md)); iOS follows
-- [ ] Flows as load tests (k6) (done: `perf` steps with `cw run` and through the API and the orchestrator, [Load tests](guides/load-tests.md), [ADR 0063](adr/0063-load-tests-with-k6.md); next: results in the studio)
+- [x] Flows as load tests (k6): `perf` steps with `cw run`, through the API and the orchestrator, and their results and charts on the studio's run page ([Load tests](guides/load-tests.md), [ADR 0063](adr/0063-load-tests-with-k6.md))
 - [ ] ClickHouse dashboards
 - [ ] Kubernetes with Helm and KEDA runner autoscaling
 - [ ] SSO, RBAC and audit hardening

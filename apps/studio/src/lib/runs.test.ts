@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEvent, describeHeal, healedLine, targetWords, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, ACTION_LOG_TYPE, type RunDetail, type RunStep } from './runs.js';
+import { applyEvent, describeHeal, healedLine, targetWords, mergeRun, runTitle, describeParallelFlows, describeSelection, firstToShow, PARALLEL_CHOICES, parseParallelFlows, formatDuration, groupSteps, runStatus, startedBy, rerunBody, startRunBody, stepCounts, viewEvidence, recordingsFor, TRACE_NOTE, USSD_SESSION_TYPE, ACTION_LOG_TYPE, PERF_RESULTS_TYPE, axisTicks, millis, type RunDetail, type RunStep } from './runs.js';
 
 const step = (position: number, over: Partial<RunStep> = {}): RunStep => ({
   position,
@@ -286,5 +286,67 @@ describe('healed steps (build plan 12.3e)', () => {
     assert.equal(describeHeal({ heal: null }), undefined);
     const run = { steps: [healed, step(2)], summary: null } as unknown as RunDetail;
     assert.equal(stepCounts(run).healed, 1);
+  });
+});
+
+describe('load test results', () => {
+  const results = {
+    result: {
+      requests: 1240,
+      failed: 3,
+      errorRate: 0.0024,
+      throughput: 20.3,
+      latency: { avg: 92.4, p50: 85, p90: 140, p95: 180.5, p99: 1240, max: 2310 },
+      users: 20,
+      durationMs: 61_000,
+      thresholds: [
+        { name: 'p95', limit: '800ms', actual: 180.5, passed: true },
+        { name: 'errors', limit: '0.1%', actual: 0.24, passed: false },
+        { name: 'throughput', limit: '10/s', actual: 20.3, passed: true },
+      ],
+    },
+    series: [
+      { at: 0, requests: 90, failed: 0, throughput: 18, p50: 80, p95: 150, max: 300 },
+      { at: 5, requests: 105, failed: 3, throughput: 21, p50: 88, p95: 190, max: 2310 },
+    ],
+  };
+
+  it('shows the numbers, the thresholds and the requests over time', () => {
+    const v = viewEvidence({ kind: 'response', label: 'Load test results', content: JSON.stringify(results), contentType: PERF_RESULTS_TYPE });
+    assert.equal(v.text, undefined);
+    assert.equal(v.loadTest?.heading, '1,240 requests from 20 users in 1 min 01 s');
+    assert.deepEqual(v.loadTest?.numbers.map((n) => `${n.label}: ${n.value}`), [
+      'Requests a second: 20.3',
+      'Failed: 3 (0.24%)',
+      'Average: 92.4 ms',
+      'Half within (p50): 85 ms',
+      '95% within (p95): 180.5 ms',
+      '99% within (p99): 1.24 s',
+      'Slowest: 2.31 s',
+    ]);
+    assert.deepEqual(v.loadTest?.thresholds, [
+      { name: 'p95', limit: '800ms', actual: '180.5 ms', passed: true },
+      { name: 'errors', limit: '0.1%', actual: '0.24%', passed: false },
+      { name: 'throughput', limit: '10/s', actual: '20.3/s', passed: true },
+    ]);
+    assert.deepEqual(v.loadTest?.slices[1], { at: 5, requests: 105, failed: 3, throughput: 21, failedPerSecond: 0.6, p50: 88, p95: 190, max: 2310 });
+  });
+
+  it('shows results it cannot read as text', () => {
+    const v = viewEvidence({ kind: 'response', label: 'Load test results', content: '{"oops"', contentType: PERF_RESULTS_TYPE });
+    assert.equal(v.loadTest, undefined);
+    assert.equal(v.text, '{"oops"');
+  });
+
+  it('writes milliseconds as people read them', () => {
+    assert.deepEqual([0.4, 85, 999.9, 1000, 1240, 12_345].map(millis), ['0.4 ms', '85 ms', '999.9 ms', '1 s', '1.24 s', '12.35 s']);
+  });
+
+  it('picks round axis ticks from zero to just above the largest value', () => {
+    assert.deepEqual(axisTicks(190), [0, 50, 100, 150, 200]);
+    assert.deepEqual(axisTicks(21), [0, 10, 20, 30]);
+    assert.deepEqual(axisTicks(20), [0, 5, 10, 15, 20]);
+    assert.deepEqual(axisTicks(0.6), [0, 0.2, 0.4, 0.6]);
+    assert.deepEqual(axisTicks(0), [0, 1]);
   });
 });

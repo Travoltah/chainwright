@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { PERF_SERIES_TYPE, PERF_SUMMARY_TYPE } from '@chainwright/engine';
+import { PERF_RESULTS_TYPE, PERF_SUMMARY_TYPE, type LoadTestResults } from '@chainwright/engine';
 import { k6Installed } from '@chainwright/engine/testing';
 import { pgEnabled, RUN_MODES, startTestApi, type TestApi } from '../test-support.js';
 import type { RunDetail, RunView } from './runs.controller.js';
@@ -80,9 +80,9 @@ for (const mode of RUN_MODES) describe(`load tests (integration, ${mode})`, { sk
     const evidence = (load?.evidence ?? []) as StepEvidence[];
     const summary = evidence.find((e) => e.contentType === PERF_SUMMARY_TYPE);
     assert.match(summary?.content ?? '', /^\d+ requests from 2 users in .+\nResponse times: .+\n✓ p95 2s\n✓ errors 1%$/);
-    const series = JSON.parse(evidence.find((e) => e.contentType === PERF_SERIES_TYPE)?.content ?? '[]') as { at: number; requests: number; p95: number }[];
+    const { result, series } = JSON.parse(evidence.find((e) => e.contentType === PERF_RESULTS_TYPE)?.content ?? '{}') as LoadTestResults;
     assert.ok(series.length >= 1, 'requests over time');
-    assert.equal(series.reduce((n, b) => n + b.requests, 0) > 0, true);
+    assert.equal(series.reduce((n, b) => n + b.requests, 0), result.requests);
   });
 
   it('refuses perf.k6 in an environment, and checks the perf: section like --env-file', async () => {

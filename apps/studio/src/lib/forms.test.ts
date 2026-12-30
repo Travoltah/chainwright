@@ -61,6 +61,16 @@ describe('environment form', () => {
     assert.match(placed.fields['advanced'] ?? '', /mobile\.platform/);
   });
 
+  it('keeps the perf: section in the YAML box, and puts its problems there', () => {
+    const perf = { hosts: ['api.staging.internal'], maxUsers: 200, maxDuration: '15m' };
+    const f = formFromEnvironment({ name: 'staging', perf, secrets: [] });
+    assert.equal(f.advanced, 'perf:\n  hosts:\n    - api.staging.internal\n  maxUsers: 200\n  maxDuration: 15m\n');
+    assert.deepEqual(environmentBody(f).body, { env: {}, secrets: [], perf }, 'round trip');
+    const placed = placeIssues([{ field: 'perf', message: 'perf.k6 is not set in an environment here' }], f);
+    assert.match(placed.fields['advanced'] ?? '', /perf\.k6/);
+    assert.match(environmentBody({ ...f, advanced: 'load:\n  users: 3\n' }).errors.fields['advanced'] ?? '', /mobile: or perf:/);
+  });
+
   it('skips blank rows and stops on rows the API could not make sense of', () => {
     assert.deepEqual(environmentBody(form({ settings: [{ key: '', value: '', kind: 'text' }], secrets: ['', ' '] })).body, { env: {}, secrets: [] });
     const bad = environmentBody(

@@ -81,14 +81,30 @@ export interface PerfBucket {
   at: number;
   requests: number;
   failed: number;
-  /** Requests a second in this slice. */
+  /** Requests a second in this slice (over the part of it the test ran in, for the first and last). */
   throughput: number;
   p50: number;
   p95: number;
   max: number;
 }
 
-export const PERF_SERIES_TYPE = 'application/x-perf-series+json';
+/** The results evidence: `{ result, series }`, the step's output data and the requests over time (LoadTestResults). */
+export const PERF_RESULTS_TYPE = 'application/x-load-test-results+json';
+
+/** What the results evidence holds: the run page reads it for its numbers and charts. */
+export interface LoadTestResults {
+  result: {
+    requests: number;
+    failed: number;
+    errorRate: number;
+    throughput: number;
+    latency: PerfMeasurements['latency'];
+    users: number;
+    durationMs: number;
+    thresholds: ThresholdResult[];
+  };
+  series: PerfBucket[];
+}
 /** The summary transcript's type: kept inline with stored runs, like the series, so the run page can show both. */
 export const PERF_SUMMARY_TYPE = 'text/x-load-test-summary';
 const BUCKET_MS = 5_000;
@@ -248,11 +264,13 @@ export async function measure(file: string): Promise<PerfMeasurements> {
     .sort(([a], [b]) => a - b)
     .map(([key, b]) => {
       const times = b.times.sorted();
+      // The first and last slices cover part of 5 seconds: divide by the time the test ran in them (at least a second).
+      const span = Math.max(1000, Math.min((key + 1) * BUCKET_MS, last) - Math.max(key * BUCKET_MS, first));
       return {
         at: (key - start) * (BUCKET_MS / 1000),
         requests: times.length,
         failed: b.failed,
-        throughput: round(times.length / (BUCKET_MS / 1000)),
+        throughput: round(times.length / (span / 1000)),
         p50: round(percentile(times, 50)),
         p95: round(percentile(times, 95)),
         max: round(times.length ? (times[times.length - 1] as number) : 0),
@@ -368,13 +386,13 @@ export class PerfAdapter implements ChannelAdapter {
         ...results.map((r) => `${r.passed ? '✓' : '✗'} ${r.name} ${r.limit}`),
       ];
       const summary = lines.join('\n');
+      const data: LoadTestResults['result'] = { requests: m.requests, failed: m.failed, errorRate, throughput, latency: m.latency, users: profile.users, durationMs: m.durationMs, thresholds: results };
       const evidence: Evidence[] = [
         { kind: 'transcript', label: 'Load test summary', content: summary, contentType: PERF_SUMMARY_TYPE },
         { kind: 'log', label: 'k6 script', content: script, contentType: 'text/javascript' },
-        { kind: 'response', label: 'Requests over time (5-second buckets)', content: JSON.stringify(m.series), contentType: PERF_SERIES_TYPE },
+        { kind: 'response', label: 'Load test results', content: JSON.stringify({ result: data, series: m.series } satisfies LoadTestResults), contentType: PERF_RESULTS_TYPE },
         ...(run.stdout.trim() ? [{ kind: 'log' as const, label: 'k6 output', content: run.stdout.trim().slice(-16_000) }] : []),
       ];
-      const data = { requests: m.requests, failed: m.failed, errorRate, throughput, latency: m.latency, users: profile.users, durationMs: m.durationMs, thresholds: results };
       if (missed.length) throw new StepError(`The load test missed ${missed.length === 1 ? 'a threshold' : `${missed.length} thresholds`}: ${missed.join('; ')}`, { failed: true, evidence });
       return { data, text: summary, evidence };
     } finally {
