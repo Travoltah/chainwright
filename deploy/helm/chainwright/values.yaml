@@ -168,12 +168,29 @@ studio:
   extraEnv: []
 
 orchestrator:
+  # Scale each worker with the work waiting, with KEDA (2.17 or later, installed in the cluster): up while its queues
+  # have a backlog, at least one while any run is in progress, and down to minReplicas (zero by default) once runs
+  # are over. replicas is then ignored. See docs/operations/kubernetes.md, "Autoscaling".
+  autoscaling:
+    enabled: false
+    # How often KEDA asks Temporal, in seconds.
+    pollingInterval: 15
+    # How long a worker stays after the last run before it scales to zero, in seconds.
+    cooldownPeriod: 300
+    # How long fewer workers must be enough before any are stopped, in seconds. A web worker stopped during a run ends
+    # that run's later web steps in error (its browser is gone), so keep this long.
+    scaleDownStabilizationSeconds: 600
   # One Deployment per worker. queues lists the Temporal queues it serves: flows, api, web, telco, mobile and perf.
   # An empty list serves every queue. Split them to size and scale each kind of work on its own.
   workers:
     - name: worker
       queues: []
       replicas: 1
+      # With orchestrator.autoscaling.enabled: the fewest and most workers, and the steps waiting per worker.
+      autoscaling:
+        minReplicas: 0
+        maxReplicas: 5
+        targetQueueSize: 5
       resources: {}
       nodeSelector: {}
       tolerations: []

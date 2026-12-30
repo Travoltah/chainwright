@@ -23,13 +23,16 @@ CI checks the chart with Helm 4.3.3 and validates what it renders against Kubern
 the chainwright realm imported) inside the release, for any of `postgres.host`, `temporal.address`,
 `storage.endpoint` and `oidc.issuer` left empty. They have no backups and no high availability, and people added to
 that Keycloak are lost when its pod restarts, so use them only to try Chainwright. CI installs the chart this way on
-kind for every commit.
+kind for every commit, with KEDA, and checks that a run wakes the worker from zero and that it scales back down.
 
 On kind, with the images built as in step 1 (no registry needed):
 
 ```bash
 kind create cluster --name chainwright
 for name in api studio orchestrator llm-gateway mcp; do kind load docker-image chainwright/$name:dev --name chainwright; done
+# kind-values.yaml turns on autoscaling, which needs KEDA:
+helm repo add kedacore https://kedacore.github.io/charts
+helm install keda kedacore/keda --version 2.21.1 -n keda --create-namespace --wait
 helm install cw deploy/helm/chainwright -n chainwright --create-namespace \
   -f deploy/helm/chainwright/ci/kind-values.yaml --wait --timeout 15m
 ```
@@ -176,16 +179,43 @@ orchestrator:
 Every queue needs at least one worker; a step whose queue has none fails with a message naming the queue. A step
 cut off because its worker stopped (a rollout, a node drained) runs again on another worker.
 
+## Autoscaling
+
+With [KEDA](https://keda.sh) 2.17 or later installed in the cluster, `orchestrator.autoscaling.enabled: true` gives
+each worker a ScaledObject with KEDA's Temporal scaler, one trigger per queue it serves:
+
+- it adds workers while its queues have more than `targetQueueSize` steps waiting per worker, up to `maxReplicas`;
+- it keeps at least one while any run is in progress, because a step is only queued once its run reaches it, and a
+  web worker keeps its runs' browsers between steps;
+- once no run is in progress it scales down to `minReplicas`: zero by default, after `cooldownPeriod` (5 minutes).
+
+```yaml
+orchestrator:
+  autoscaling:
+    enabled: true
+  workers:
+    - name: worker
+      queues: [flows, api, telco]
+      autoscaling: { minReplicas: 1, maxReplicas: 3 }
+    - name: web
+      queues: [web]
+      autoscaling: { minReplicas: 0, maxReplicas: 10, targetQueueSize: 2 }
+```
+
+A run started while its workers are at zero waits for one to start (steps wait up to 10 minutes for a worker), so the
+first run after a quiet spell is slower; keep `minReplicas: 1` where that matters. Scaling past one worker follows the
+backlog Temporal reports for each queue; a Temporal server that reports no task queue statistics (the trial's 1.25.2
+among them) still wakes a worker for each run and lets it go afterwards, but never adds a second. Stopping a web
+worker while a run is using its browser ends that run's later web steps in error, so fewer workers must be enough for
+`scaleDownStabilizationSeconds` (10 minutes) before any is stopped. With autoscaling on, each worker's `replicas` is
+ignored.
+
 ## Shared storage
 
 The API and the workers share one volume (`sharedStorage`): the flow folder (`/data/flows`, where the studio saves
 flows of projects not linked to Git) and the checkouts of linked repositories (`/data/repos`). It defaults to a
 `ReadWriteMany` claim. On a single node, or with the API and workers kept on one node, `ReadWriteOnce` works too.
 The claim, and the gateway's volume for budgets and its audit log, are kept when the release is uninstalled.
-
-## What is not in the chart yet
-
-- Workers that scale with the runs waiting (build plan 22.2).
 
 Projects get their flows from Git on Kubernetes ([GitHub guide](../guides/github.md)); the Examples project is off
 (`api.sampleData: false`), because its flows are not in the shared folder.

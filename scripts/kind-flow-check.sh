@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Run by the CI job "kubernetes" (build plan 22.1b) once the Helm chart is installed on kind with
-# deploy/helm/chainwright/ci/kind-values.yaml: saves a flow through the API, runs it in the orchestrator's worker and
-# requires it to pass. Needs kubectl, curl and jq. NAMESPACE and RELEASE name the install (chainwright, cw).
+# Run by the CI job "kubernetes" (build plans 22.1b and 22.2) once KEDA and the Helm chart are installed on kind with
+# deploy/helm/chainwright/ci/kind-values.yaml: waits for the worker to scale to zero, saves a flow through the API and
+# runs it, which must scale the worker up and pass, then waits for the worker to scale back to zero.
+# Needs kubectl, curl and jq. NAMESPACE and RELEASE name the install (chainwright, cw).
 set -euo pipefail
 ns=${NAMESPACE:-chainwright}
 release=${RELEASE:-cw}
 api_service="$release-chainwright-api"
+worker="$release-chainwright-worker"
 api=http://127.0.0.1:3000
 
 kubectl -n "$ns" port-forward "svc/$api_service" 3000:3000 > "${RUNNER_TEMP:-/tmp}/port-forward.log" 2>&1 &
@@ -50,8 +52,27 @@ steps:
 '
 call PUT /v1/projects/kind/flows/source "$token" "$(jq -n --arg c "$flow" '{file: "health.flow.yaml", content: $c, hash: null}')" > /dev/null
 
-id=$(call POST /v1/projects/kind/runs "$token" '{"paths": ["health.flow.yaml"], "environment": "cluster", "wait": true}' | jq -r .id)
-run=$(call GET "/v1/runs/$id" "$token")
+replicas() { kubectl -n "$ns" get deploy "$worker" -o jsonpath='{.spec.replicas}'; }
+ready() { kubectl -n "$ns" get deploy "$worker" -o jsonpath='{.status.readyReplicas}'; }
+# Waits up to $2 seconds for the worker to have no replicas; $1 says when.
+wait_for_zero() {
+  for _ in $(seq 1 $(($2 / 5))); do [ "$(replicas)" = 0 ] && { echo "The worker scaled to zero $1."; return; }; sleep 5; done
+  kubectl -n "$ns" get scaledobject,hpa,deploy -o wide
+  echo "The worker did not scale to zero $1 (it has $(replicas) replicas)."
+  exit 1
+}
+
+wait_for_zero "with no runs" 300
+id=$(call POST /v1/projects/kind/runs "$token" '{"paths": ["health.flow.yaml"], "environment": "cluster"}' | jq -r .id)
+most=0
+for _ in $(seq 1 120); do
+  r=$(ready); [ "${r:-0}" -gt "$most" ] && most=$r
+  run=$(call GET "/v1/runs/$id" "$token")
+  case $(echo "$run" | jq -r .status) in queued | running) sleep 5 ;; *) break ;; esac
+done
+r=$(ready); [ "${r:-0}" -gt "$most" ] && most=$r
+echo "Ready workers while the run went on: at most $most."
+[ "$most" -ge 1 ] || { echo "No worker became ready for the run."; exit 1; }
 echo "$run" | jq '{id, status, steps: [.steps[]? | {stepId, status}]}'
 status=$(echo "$run" | jq -r .status)
 if [ "$status" != passed ]; then
@@ -60,3 +81,4 @@ if [ "$status" != passed ]; then
   exit 1
 fi
 echo "The flow run through the API on kind passed."
+wait_for_zero "after the run" 300

@@ -13,6 +13,13 @@ secrets:
     studio-session-secret: ci-only-not-secret-session-secret-0123456789
     bootstrap-token: ci-only-not-secret-bootstrap-token-0123456789
     keycloak-admin-password: ci-only-not-secret
+# KEDA is installed in the kind cluster: the worker scales to zero soon after runs end (build plan 22.2).
+orchestrator:
+  autoscaling:
+    enabled: true
+    pollingInterval: 5
+    cooldownPeriod: 30
+    scaleDownStabilizationSeconds: 30
 # kind has one node and a ReadWriteOnce storage class.
 sharedStorage:
   accessModes: [ReadWriteOnce]

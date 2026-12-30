@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Workers that scale with the work waiting on Kubernetes: the Helm chart's `orchestrator.autoscaling` scales each
+  worker with KEDA on its Temporal queues, keeps it while runs are in progress and lets it go to zero afterwards. See
+  [Kubernetes](docs/operations/kubernetes.md#autoscaling).
 - The Helm chart's `trial.enabled`: small PostgreSQL, Temporal, storage and Keycloak inside the release for trying
   Chainwright on kind or a test cluster. CI installs the chart on kind for every commit and runs a flow through the
   API. See [Kubernetes](docs/operations/kubernetes.md#try-it).

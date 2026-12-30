@@ -117,6 +117,9 @@ Where each service is. With trial.enabled, a setting left empty points at the sm
 {{- $queues := list "flows" "api" "web" "telco" "mobile" "perf" -}}
 {{- $names := list -}}
 {{- range .Values.orchestrator.workers -}}
+{{- if not .name -}}
+{{- fail "orchestrator.workers has a worker without a name; give each worker a name, such as web." -}}
+{{- end -}}
 {{- if not (regexMatch "^[a-z0-9]([-a-z0-9]{0,30}[a-z0-9])?$" (toString .name)) -}}
 {{- fail (printf "orchestrator.workers has a worker named %q; use lowercase letters, digits and dashes (at most 32)." (toString .name)) -}}
 {{- end -}}
@@ -124,6 +127,13 @@ Where each service is. With trial.enabled, a setting left empty points at the sm
 {{- fail (printf "orchestrator.workers has two workers named %q; give each its own name." .name) -}}
 {{- end -}}
 {{- $names = append $names .name -}}
+{{- with .autoscaling -}}
+{{- $min := int (.minReplicas | default 0) -}}
+{{- $max := int (.maxReplicas | default 5) -}}
+{{- if or (lt $min 0) (lt $max 1) (gt $min $max) -}}
+{{- fail (printf "orchestrator.workers has autoscaling for a worker with minReplicas %d and maxReplicas %d; use a minReplicas from 0 to maxReplicas, and a maxReplicas of at least 1." $min $max) -}}
+{{- end -}}
+{{- end -}}
 {{- range .queues -}}
 {{- if not (has . $queues) -}}
 {{- fail (printf "orchestrator.workers has the queue %q; use any of: %s." . (join ", " $queues)) -}}

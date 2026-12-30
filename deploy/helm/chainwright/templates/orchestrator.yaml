@@ -11,7 +11,9 @@ metadata:
   labels:
     {{- include "chainwright.labels" $labels | nindent 4 }}
 spec:
+  {{- if not $.Values.orchestrator.autoscaling.enabled }}
   replicas: {{ $worker.replicas | default 1 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "chainwright.selectorLabels" $labels | nindent 6 }}
@@ -48,4 +50,45 @@ spec:
           {{- end }}
       volumes:
         {{- include "chainwright.sharedVolumes" $ | nindent 8 }}
+{{- if $.Values.orchestrator.autoscaling.enabled }}
+{{- $as := $.Values.orchestrator.autoscaling }}
+{{- $scale := merge (dict) ($worker.autoscaling | default (dict)) (dict "minReplicas" 0 "maxReplicas" 5 "targetQueueSize" 5) }}
+{{- $queues := $worker.queues | default (list "flows" "api" "web" "telco" "mobile" "perf") }}
+---
+# Scales the worker with its queues' backlog, keeping it while any run is in progress (KEDA's temporal scaler).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ $name }}
+  pollingInterval: {{ $as.pollingInterval }}
+  cooldownPeriod: {{ $as.cooldownPeriod }}
+  minReplicaCount: {{ $scale.minReplicas }}
+  maxReplicaCount: {{ $scale.maxReplicas }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: {{ $as.scaleDownStabilizationSeconds }}
+  triggers:
+    {{- range $queues }}
+    - type: temporal
+      metadata:
+        endpoint: {{ include "chainwright.temporalAddress" $ | quote }}
+        namespace: {{ $.Values.temporal.namespace | quote }}
+        taskQueue: {{ printf "chainwright-%s" . | quote }}
+        # Runs and their own work wait on the flows queue as workflow and activity tasks; steps as activity tasks.
+        queueTypes: {{ ternary "workflow,activity" "activity" (eq . "flows") | quote }}
+        targetQueueSize: {{ $scale.targetQueueSize | quote }}
+        activationTargetQueueSize: "0"
+        # Keep the worker while any run is in progress: a step is only queued once its run reaches it, and a web
+        # worker holds its runs' browsers between steps.
+        includeRunningWorkflowCount: "true"
+        workflowTaskQueueForCount: chainwright-flows
+    {{- end }}
+{{- end }}
 {{- end }}

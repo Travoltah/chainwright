@@ -49,6 +49,20 @@ databases tend to be left in place for production by accident.
   installs the chart with `ci/kind-values.yaml` and runs `scripts/kind-flow-check.sh`: a flow saved through the API
   runs in the orchestrator's worker and must pass.
 
+## As built (22.2)
+
+- `orchestrator.autoscaling` gives each worker a KEDA ScaledObject with the Temporal scaler (KEDA 2.17+), one trigger
+  per queue it serves (`workflow,activity` tasks for `flows`, `activity` for step queues). Every trigger keeps the
+  worker while any run is in progress (`includeRunningWorkflowCount` on the `chainwright-flows` queue): steps are only
+  queued when their run reaches them, web workers hold browsers between steps, and Temporal servers that report no
+  backlog (1.25.2, the trial's) would otherwise never wake a worker at zero.
+- Scale-down waits `scaleDownStabilizationSeconds` (10 minutes by default), because stopping a web worker mid-run
+  loses that run's browser.
+- In CI the `kubernetes` job installs KEDA 2.21.1 on kind and checks that the worker is at zero, that a run through the
+  API scales it up and passes, and that it scales back to zero.
+- Rejected: one ScaledJob per run (a pod for every run is slow to start and loses the shared browser pool); scaling on
+  CPU (workers wait on systems under test, not on CPU).
+
 ## Consequences
 
 - Installing needs the infrastructure first; the guide ([Kubernetes](../operations/kubernetes.md)) lists what each

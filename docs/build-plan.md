@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M22 Kubernetes (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 22.2
-- **Last completed:** 22.1b Trying it on kind
+- **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** 23.1
+- **Last completed:** 22.2 Autoscaling workers (M22 complete)
 
 ### Waiting on you
 
@@ -731,7 +731,7 @@ Goal: run Chainwright on Kubernetes, with workers that scale with the work waiti
 - [x] **22.1b Trying it on kind.** Optional in-chart Postgres, Temporal, storage and Keycloak for trying the chart,
   and a CI job that installs it on kind with images built from the branch.
   *Done when:* CI installs the chart on kind and a flow run through the API passes.
-- [ ] **22.2 Autoscaling workers.** KEDA scales each worker queue (web, telco, mobile, perf) on Temporal's backlog,
+- [x] **22.2 Autoscaling workers.** KEDA scales each worker queue (web, telco, mobile, perf) on Temporal's backlog,
   down to zero where allowed.
   *Done when:* in CI on kind, queued runs scale a worker up and it scales down afterwards.
 

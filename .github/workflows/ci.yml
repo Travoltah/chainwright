@@ -299,8 +299,9 @@ jobs:
         run: npm run compose:check
 
   kubernetes:
-    # Build plan 22.1b: install the Helm chart on kind, with PostgreSQL, Temporal, storage and Keycloak inside it and
-    # images built from this commit, then run a flow through the API (scripts/kind-flow-check.sh).
+    # Build plans 22.1b and 22.2: install KEDA and the Helm chart on kind, with PostgreSQL, Temporal, storage and
+    # Keycloak inside it and images built from this commit, then run a flow through the API, which scales the worker
+    # up from zero and back down (scripts/kind-flow-check.sh).
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -329,6 +330,11 @@ jobs:
           done
           docker image prune -af > /dev/null
           df -h /
+      - name: Install KEDA
+        # Scales the workers on Temporal's queues (build plan 22.2).
+        run: |
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm install keda kedacore/keda --version 2.21.1 -n keda --create-namespace --wait --timeout 5m
       - name: Install the chart
         run: |
           helm install cw deploy/helm/chainwright -n chainwright --create-namespace \
@@ -340,6 +346,8 @@ jobs:
         if: failure()
         run: |
           kubectl -n chainwright get pods -o wide || true
+          kubectl -n chainwright get scaledobject,hpa -o wide || true
+          kubectl -n keda logs deploy/keda-operator --tail=60 || true
           kubectl -n chainwright get events --sort-by=.lastTimestamp | tail -60 || true
           for d in $(kubectl -n chainwright get deploy -o name); do
             echo "===== $d"

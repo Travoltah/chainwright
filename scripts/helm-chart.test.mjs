@@ -10,6 +10,8 @@ import { parseAllDocuments } from 'yaml';
 const HELM_IMAGE = 'alpine/helm:4.3.3';
 const KUBECONFORM_IMAGE = 'ghcr.io/yannh/kubeconform:v0.8.0';
 const KUBERNETES_VERSION = '1.34.12';
+// Schemas for KEDA's ScaledObject, at a fixed commit of the community CRD catalog.
+const CRD_SCHEMAS = 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/a5b3d7a6b882caf19bebcbf67daa70e1ad7dc934/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json';
 
 const chart = fileURLToPath(new URL('../deploy/helm/chainwright', import.meta.url));
 const skip = process.env.CW_TEST_HELM ? false : 'set CW_TEST_HELM=1 with Docker running to check the Helm chart';
@@ -52,7 +54,7 @@ describe('the Helm chart', { skip }, () => {
     for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml', 'ci/kind-values.yaml']) {
       const rendered = render([values]);
       assert.equal(rendered.status, 0, rendered.stderr);
-      const r = docker(['run', '--rm', '-i', KUBECONFORM_IMAGE, '-strict', '-summary', '-kubernetes-version', KUBERNETES_VERSION, '-'], rendered.stdout);
+      const r = docker(['run', '--rm', '-i', KUBECONFORM_IMAGE, '-strict', '-summary', '-kubernetes-version', KUBERNETES_VERSION, '-schema-location', 'default', '-schema-location', CRD_SCHEMAS, '-'], rendered.stdout);
       assert.equal(r.status, 0, `${values}: ${r.stdout}${r.stderr}`);
       assert.match(r.stdout, /Invalid: 0, Errors: 0, Skipped: 0/);
     }
@@ -235,5 +237,34 @@ describe('the Helm chart', { skip }, () => {
     const r = render([], ['trial.enabled=true', 'secrets.values.db-password=x']);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /add keycloak-admin-password to secrets\.values/);
+  });
+
+  it('scales each worker with KEDA on its queues, keeping it while runs are in progress', () => {
+    const { objects } = render(['ci/full-values.yaml'], ['orchestrator.autoscaling.enabled=true', 'orchestrator.workers[1].autoscaling.maxReplicas=8']);
+    const scaled = objects.filter((o) => o.kind === 'ScaledObject');
+    assert.deepEqual(scaled.map((o) => o.metadata.name), ['cw-chainwright-worker', 'cw-chainwright-web', 'cw-chainwright-perf']);
+    const web = find(objects, 'ScaledObject', 'cw-chainwright-web').spec;
+    assert.equal(web.scaleTargetRef.name, 'cw-chainwright-web');
+    assert.deepEqual([web.minReplicaCount, web.maxReplicaCount, web.cooldownPeriod], [0, 8, 300]);
+    assert.equal(web.advanced.horizontalPodAutoscalerConfig.behavior.scaleDown.stabilizationWindowSeconds, 600);
+    assert.deepEqual(web.triggers, [{
+      type: 'temporal',
+      metadata: {
+        endpoint: 'temporal-frontend.temporal:7233', namespace: 'chainwright', taskQueue: 'chainwright-web', queueTypes: 'activity',
+        targetQueueSize: '5', activationTargetQueueSize: '0', includeRunningWorkflowCount: 'true', workflowTaskQueueForCount: 'chainwright-flows',
+      },
+    }]);
+    const worker = find(objects, 'ScaledObject', 'cw-chainwright-worker').spec;
+    assert.deepEqual(worker.triggers.map((t) => [t.metadata.taskQueue, t.metadata.queueTypes]), [['chainwright-flows', 'workflow,activity'], ['chainwright-api', 'activity']]);
+    assert.equal(find(objects, 'Deployment', 'cw-chainwright-web').spec.replicas, undefined, 'KEDA sets the replicas');
+    const every = render(['ci/minimal-values.yaml'], ['orchestrator.autoscaling.enabled=true']).objects;
+    assert.equal(find(every, 'ScaledObject', 'cw-chainwright-worker').spec.triggers.length, 6, 'a worker serving every queue watches all six');
+    assert.equal(render(['ci/minimal-values.yaml']).objects.filter((o) => o.kind === 'ScaledObject').length, 0, 'off by default');
+  });
+
+  it('refuses worker sizes that cannot work', () => {
+    const r = render(['ci/minimal-values.yaml'], ['orchestrator.autoscaling.enabled=true', 'orchestrator.workers[0].name=w', 'orchestrator.workers[0].autoscaling.minReplicas=4', 'orchestrator.workers[0].autoscaling.maxReplicas=2']);
+    assert.match(r.stderr, /minReplicas 4 and maxReplicas 2; use a minReplicas from 0 to maxReplicas/);
+    assert.match(render(['ci/minimal-values.yaml'], ['orchestrator.workers[0].queues={web}']).stderr, /a worker without a name; give each worker a name/);
   });
 });
