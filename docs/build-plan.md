@@ -49,9 +49,8 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** none yet: Phase 3 (Scale) needs planning into milestones and slices (Phase 1 was released as
-  v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** plan Phase 3's milestones (M19 onwards) from the Phase 3 list below, with the user
+- **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** 19.1
 - **Last completed:** 18.2 Release 0.2
 
 ### Waiting on you
@@ -85,7 +84,9 @@ flowchart LR
   M11 --> M12["M12 Self-healing + Triage"]
   M12 --> M13["M13 Templates"] --> M14["M14 Notifications"] --> M15["M15 Test management"]
   M15 --> M16["M16 Figma + visual"] --> M17["M17 Recorder"] --> M18["M18 Release 0.2"]
-  M18 --> P3["Phase 3"] --> P4["Phase 4"]
+  M18 --> M19["M19 Mobile"] --> M20["M20 Load tests"] --> M21["M21 Trends"]
+  M21 --> M22["M22 Kubernetes"] --> M23["M23 Secrets + identity"] --> M24["M24 Git hosts"]
+  M24 --> M25["M25 Release 0.3"] --> P4["Phase 4"]
 ```
 
 Why this order: everything that runs tests centrally (studio, schedules, Git and Jira) needs the API
@@ -637,12 +638,111 @@ an agent says what probably went wrong.
 
 ## Phase 3: Scale
 
-1. Mobile channel (Appium or Maestro: decide in an ADR) and mobile recorder.
-2. Flows as load tests (k6) with results in ClickHouse.
-3. ClickHouse dashboards: trends and flakiness.
-4. Kubernetes: Helm chart, KEDA runner autoscaling.
-5. Vault and cloud KMS secret providers; SSO, RBAC and audit hardening; SCIM.
-6. GitLab, Bitbucket and Azure DevOps connectors.
+Goal: test native mobile apps and load, see trends across many runs, and run Chainwright on Kubernetes with an
+organisation's own secrets store, sign-in and Git host. Phase 3 ends with release 0.3.0.
+
+The milestones follow the Phase 3 list in the roadmap. Tools that need downloading (Android emulators, Appium
+drivers, k6, kind) run in CI; local work uses stand-ins, as Temporal does today.
+
+### M19 Mobile channel
+
+Goal: `mobile` steps run against an Android app (iOS after), with the same people-style targets as web steps.
+
+- [ ] **19.1 Design and ADR.** Appium or Maestro, decided by what the engine needs: driving one action at a time
+  from TypeScript, reading the screen's element tree (for targets, healing and the Author), screenshots, and
+  Android and iOS. Also covers the `mobile:` environment section (server, platform, app, device), the actions and
+  targets, what CI runs on, and the sample app to test against.
+  *Done when:* the ADR is accepted and the flow-format reference and engine docs describe mobile steps as designed.
+- [ ] **19.2 Mobile runner in the engine and CLI.** The mobile adapter, the `mobile:` environment section, validation,
+  screenshots and transcripts as evidence, and masking of typed secrets. It is tested against a stand-in driver
+  server in the tests.
+  *Done when:* `cw run` passes a mobile flow against the stand-in, and fails with a plain message when an element is
+  missing.
+- [ ] **19.3 A real device in CI.** A CI job starts an Android emulator and the driver, installs the sample app and
+  runs a mobile flow.
+  *Done when:* that job passes on every push and fails when the app's button is renamed.
+- [ ] **19.4 Mobile in the API, the orchestrator and the studio.** Environments take `mobile:`, a `mobile` worker
+  queue, and the run page shows screenshots per step.
+  *Done when:* a mobile flow started through the API runs on the orchestrator in CI and its run page shows them.
+- [ ] **19.5 Author and healing for mobile.** The AI Author writes mobile steps grounded by the screen's element tree,
+  and fingerprints and healing work for mobile elements.
+  *Done when:* the Author writes a valid mobile step from a recorded screen in the tests, and a renamed button heals.
+- [ ] **19.6 Mobile recorder.** `cw record --mobile` turns taps and typing on a device into mobile steps.
+  *Done when:* recording the sample app produces a flow that passes when run.
+
+### M20 Load tests
+
+Goal: a flow's API steps run as a load test with k6, with thresholds that pass or fail it.
+
+- [ ] **20.1 Design and ADR.** How a `perf` step becomes a k6 script (profile: users, duration, ramp-up,
+  thresholds; the request from the flow's API steps), where k6 runs, and what results are kept.
+  *Done when:* the ADR is accepted and the flow-format reference describes `perf` steps as designed.
+- [ ] **20.2 `perf` steps in the engine and CLI.** The script is generated, k6 runs it, and its summary becomes the
+  step's result (thresholds failed means the step failed).
+  *Done when:* a `perf` step passes against a stand-in server in CI and fails when a threshold is missed.
+- [ ] **20.3 Load tests through the API and the orchestrator.** A `perf` worker queue, results stored with the run,
+  and a run page section with latency percentiles, throughput and errors.
+  *Done when:* a load test started in the studio shows its results on the run page in the e2e test.
+
+### M21 Trends and flakiness
+
+Goal: see how tests behave across many runs.
+
+- [ ] **21.1 Design and ADR, and ClickHouse.** Which results go to ClickHouse (steps, durations, outcomes, load
+  test samples), how they are written (after each run, retried), and ClickHouse in Compose and CI.
+  *Done when:* the ADR is accepted and finished runs appear in ClickHouse in an integration test.
+- [ ] **21.2 Trends and flakiness in the API.** Pass rate and duration over time per test, step and environment, and
+  a flakiness score (tests that both pass and fail on the same commit).
+  *Done when:* an integration test with recorded runs gets the expected trends and marks the flaky test.
+- [ ] **21.3 Trends in the studio.** Dashboard charts and a flaky tests list, linked to runs.
+  *Done when:* the studio e2e test shows the flaky test and its runs.
+
+### M22 Kubernetes
+
+Goal: run Chainwright on Kubernetes, with workers that scale with the work waiting.
+
+- [ ] **22.1 Helm chart.** API, studio, orchestrator workers, gateway and MCP server, with Postgres, Temporal,
+  storage and Keycloak as settings for existing services (or optional dependencies for trying it).
+  *Done when:* CI installs the chart on kind and a flow run through the API passes.
+- [ ] **22.2 Autoscaling workers.** KEDA scales each worker queue (web, telco, mobile, perf) on Temporal's backlog,
+  down to zero where allowed.
+  *Done when:* in CI on kind, queued runs scale a worker up and it scales down afterwards.
+
+### M23 Secrets and identity
+
+Goal: use an organisation's own secrets store and sign-in, with roles per project.
+
+- [ ] **23.1 Secret providers.** A provider interface (the mounted folder today), with HashiCorp Vault and AWS
+  Secrets Manager. Secrets are still read only in the process that runs the step.
+  *Done when:* a flow run reads its secret from Vault in an integration test.
+- [ ] **23.2 Roles per project for people.** A signed-in person's role can differ per project; the studio and API
+  enforce it.
+  *Done when:* an integration test shows a person who is an Author in one project and a Viewer in another.
+- [ ] **23.3 SSO and SCIM.** Sign-in through an organisation's identity provider (OIDC or SAML through Keycloak), and
+  people and groups kept in step with SCIM.
+  *Done when:* an integration test creates and removes a person through SCIM and their access follows.
+- [ ] **23.4 Audit hardening.** The audit log is tamper-evident (each entry chained to the one before) and can be
+  exported.
+  *Done when:* changing a stored entry is detected by the check, in a test.
+
+### M24 More Git hosts
+
+Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
+
+- [ ] **24.1 A Git host interface.** What the GitHub connector does (read, pull requests from saves, checks,
+  webhooks) behind one interface, with GitHub moved onto it.
+  *Done when:* every GitHub test still passes on the interface.
+- [ ] **24.2 GitLab.** Merge requests from saves, pipeline statuses and webhooks.
+  *Done when:* the GitHub e2e loop passes against a stand-in GitLab.
+- [ ] **24.3 Bitbucket and Azure DevOps.** The same for Bitbucket Cloud and Azure Repos.
+  *Done when:* the same loop passes against stand-ins for both.
+
+### M25 Release 0.3
+
+- [ ] **25.1 Security pass.** Dependency audit, secret scan, and a review of the threat model for Phase 3's additions.
+  *Done when:* the audit and the scan find nothing open, and the security model covers each addition.
+- [ ] **25.2 Release 0.3.** Tag `v0.3.0` with release notes from the changelog.
+  *Done when:* the tag and the GitHub release exist and the changelog has a `[0.3.0]` section.
 
 ## Phase 4: Enterprise
 
