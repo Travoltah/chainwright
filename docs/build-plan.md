@@ -625,8 +625,14 @@ an agent says what probably went wrong.
 
 ### M18 Release 0.2
 
-- [ ] **18.1** Security pass (dependencies, secrets, threat model for the telco, MCP and agent additions), then tag
-  `v0.2.0` with release notes.
+- [ ] **18.1 Security pass.** Dependency audit, secret scan, and a review of the threat model in `docs/security/`
+  for Phase 2's additions: USSD and SMS (telco), the MCP server, the Triage agent and self-healing, test data,
+  notifications, test management, Figma, and recording in the API's browser.
+  *Done when:* the audit and the scan find nothing open, and the security model covers each addition with a dated
+  review log entry.
+- [ ] **18.2 Release 0.2.** Tag `v0.2.0` with release notes from the changelog (`docs/releases/v0.2.0.md`), as for
+  0.1.0.
+  *Done when:* the tag and the GitHub release exist and the changelog has a `[0.2.0]` section.
 
 ## Phase 3: Scale
 
