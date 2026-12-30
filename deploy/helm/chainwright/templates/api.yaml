@@ -50,15 +50,15 @@ spec:
             {{- include "chainwright.sharedEnv" . | nindent 12 }}
             {{- include "chainwright.storageEnv" . | nindent 12 }}
             - name: CW_OIDC_ISSUER
-              value: {{ .Values.oidc.issuer | quote }}
-            {{- with .Values.oidc.internalIssuer }}
+              value: {{ include "chainwright.oidcIssuer" . | quote }}
+            {{- with include "chainwright.oidcInternalIssuer" . }}
             - name: CW_OIDC_JWKS_URL
               value: {{ printf "%s/protocol/openid-connect/certs" (trimSuffix "/" .) | quote }}
             {{- end }}
             - name: CW_OIDC_AUDIENCE
               value: {{ .Values.oidc.audience | quote }}
             {{- include "chainwright.gatewayEnv" . | nindent 12 }}
-            {{- with .Values.studio.url }}
+            {{- with include "chainwright.studioUrl" . }}
             - name: CW_STUDIO_URL
               value: {{ . | quote }}
             {{- end }}

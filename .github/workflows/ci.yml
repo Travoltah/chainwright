@@ -297,3 +297,51 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check the Docker Compose file
         run: npm run compose:check
+
+  kubernetes:
+    # Build plan 22.1b: install the Helm chart on kind, with PostgreSQL, Temporal, storage and Keycloak inside it and
+    # images built from this commit, then run a flow through the API (scripts/kind-flow-check.sh).
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make room for the images
+        # The API and orchestrator images carry Chromium, and kind keeps its own copy of every image.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Build the images
+        run: |
+          docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env.example build \
+            api studio orchestrator llm-gateway mcp
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d
+          cluster_name: chainwright
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Load the images into kind
+        run: |
+          for name in api studio orchestrator llm-gateway mcp; do
+            kind load docker-image "chainwright/$name:dev" --name chainwright
+          done
+          docker image prune -af > /dev/null
+          df -h /
+      - name: Install the chart
+        run: |
+          helm install cw deploy/helm/chainwright -n chainwright --create-namespace \
+            -f deploy/helm/chainwright/ci/kind-values.yaml --wait --timeout 15m
+          kubectl -n chainwright get pods
+      - name: Run a flow through the API
+        run: bash scripts/kind-flow-check.sh
+      - name: Show the pods and their logs
+        if: failure()
+        run: |
+          kubectl -n chainwright get pods -o wide || true
+          kubectl -n chainwright get events --sort-by=.lastTimestamp | tail -60 || true
+          for d in $(kubectl -n chainwright get deploy -o name); do
+            echo "===== $d"
+            kubectl -n chainwright logs "$d" --all-containers --tail=80 || true
+          done

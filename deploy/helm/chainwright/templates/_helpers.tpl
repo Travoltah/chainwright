@@ -65,17 +65,51 @@ app.kubernetes.io/component: {{ .component }}
 {{- .Values.sharedStorage.existingClaim | default (printf "%s-shared" (include "chainwright.fullname" .)) -}}
 {{- end -}}
 
+{{/*
+Where each service is. With trial.enabled, a setting left empty points at the small in-chart service instead.
+*/}}
+{{- define "chainwright.postgresHost" -}}
+{{- .Values.postgres.host | default (and .Values.trial.enabled (printf "%s-postgres" (include "chainwright.fullname" .))) | default "" -}}
+{{- end -}}
+
+{{- define "chainwright.temporalAddress" -}}
+{{- .Values.temporal.address | default (and .Values.trial.enabled (printf "%s-temporal:7233" (include "chainwright.fullname" .))) | default "" -}}
+{{- end -}}
+
+{{- define "chainwright.storageEndpoint" -}}
+{{- .Values.storage.endpoint | default (and .Values.trial.enabled (printf "http://%s-storage:8333" (include "chainwright.fullname" .))) | default "" -}}
+{{- end -}}
+
+{{- define "chainwright.storagePublicEndpoint" -}}
+{{- .Values.storage.publicEndpoint | default (and .Values.trial.enabled (not .Values.storage.endpoint) .Values.trial.storageUrl) | default "" -}}
+{{- end -}}
+
+{{- define "chainwright.oidcIssuer" -}}
+{{- .Values.oidc.issuer | default (and .Values.trial.enabled (printf "%s/realms/chainwright" (trimSuffix "/" .Values.trial.keycloakUrl))) | default "" -}}
+{{- end -}}
+
+{{- define "chainwright.oidcInternalIssuer" -}}
+{{- .Values.oidc.internalIssuer | default (and .Values.trial.enabled (not .Values.oidc.issuer) (printf "http://%s-keycloak:8080/realms/chainwright" (include "chainwright.fullname" .))) | default "" -}}
+{{- end -}}
+
+{{- define "chainwright.studioUrl" -}}
+{{- .Values.studio.url | default (and .Values.trial.enabled "http://localhost:3001") | default "" -}}
+{{- end -}}
+
 {{/* Required settings, checked once with plain messages. */}}
 {{- define "chainwright.validate" -}}
 {{- $missing := list -}}
-{{- if not .Values.postgres.host }}{{ $missing = append $missing "postgres.host (your PostgreSQL server's address)" }}{{ end -}}
-{{- if not .Values.temporal.address }}{{ $missing = append $missing "temporal.address (your Temporal frontend, as host:port)" }}{{ end -}}
-{{- if not .Values.storage.endpoint }}{{ $missing = append $missing "storage.endpoint (your S3-compatible storage for evidence)" }}{{ end -}}
-{{- if not .Values.oidc.issuer }}{{ $missing = append $missing "oidc.issuer (the realm people sign in with)" }}{{ end -}}
-{{- if and .Values.studio.enabled (not .Values.studio.url) }}{{ $missing = append $missing "studio.url (the address people open the studio at)" }}{{ end -}}
+{{- if not (include "chainwright.postgresHost" .) }}{{ $missing = append $missing "postgres.host (your PostgreSQL server's address)" }}{{ end -}}
+{{- if not (include "chainwright.temporalAddress" .) }}{{ $missing = append $missing "temporal.address (your Temporal frontend, as host:port)" }}{{ end -}}
+{{- if not (include "chainwright.storageEndpoint" .) }}{{ $missing = append $missing "storage.endpoint (your S3-compatible storage for evidence)" }}{{ end -}}
+{{- if not (include "chainwright.oidcIssuer" .) }}{{ $missing = append $missing "oidc.issuer (the realm people sign in with)" }}{{ end -}}
+{{- if and .Values.studio.enabled (not (include "chainwright.studioUrl" .)) }}{{ $missing = append $missing "studio.url (the address people open the studio at)" }}{{ end -}}
 {{- if not (or .Values.secrets.existingSecret .Values.secrets.values) }}{{ $missing = append $missing "secrets.existingSecret (the name of a Secret with Chainwright's passwords and keys, listed in values.yaml; or secrets.values to try the chart without one)" }}{{ end -}}
 {{- if $missing -}}
-{{- fail (printf "Chainwright needs these settings: %s. Set them in your values file; see docs/operations/kubernetes.md." (join "; " $missing)) -}}
+{{- fail (printf "Chainwright needs these settings: %s. Set them in your values file, or set trial.enabled to try it with services inside the chart; see docs/operations/kubernetes.md." (join "; " $missing)) -}}
+{{- end -}}
+{{- if and .Values.trial.enabled (not .Values.secrets.existingSecret) (not (hasKey .Values.secrets.values "keycloak-admin-password")) (not .Values.oidc.issuer) -}}
+{{- fail "trial.enabled starts Keycloak, which needs an admin password: add keycloak-admin-password to secrets.values (or to your Secret)." -}}
 {{- end -}}
 {{- if not (has .Values.api.runExecutor (list "temporal" "in-process")) -}}
 {{- fail (printf "api.runExecutor is %q; set it to temporal or in-process." .Values.api.runExecutor) -}}
@@ -101,7 +135,7 @@ app.kubernetes.io/component: {{ .component }}
 {{/* Database settings, shared by the API and the workers. */}}
 {{- define "chainwright.dbEnv" -}}
 - name: CW_DB_HOST
-  value: {{ .Values.postgres.host | quote }}
+  value: {{ include "chainwright.postgresHost" . | quote }}
 - name: CW_DB_PORT
   value: {{ .Values.postgres.port | quote }}
 - name: CW_DB_NAME
@@ -110,7 +144,7 @@ app.kubernetes.io/component: {{ .component }}
   value: {{ .Values.postgres.user | quote }}
 {{ include "chainwright.secretEnv" (dict "root" . "name" "CW_DB_PASSWORD" "key" "db-password") }}
 - name: CW_TEMPORAL_ADDRESS
-  value: {{ .Values.temporal.address | quote }}
+  value: {{ include "chainwright.temporalAddress" . | quote }}
 - name: CW_TEMPORAL_NAMESPACE
   value: {{ .Values.temporal.namespace | quote }}
 {{- end -}}
@@ -118,8 +152,8 @@ app.kubernetes.io/component: {{ .component }}
 {{/* Evidence storage, shared by the API and the workers. */}}
 {{- define "chainwright.storageEnv" -}}
 - name: CW_ARTIFACTS_ENDPOINT
-  value: {{ .Values.storage.endpoint | quote }}
-{{- with .Values.storage.publicEndpoint }}
+  value: {{ include "chainwright.storageEndpoint" . | quote }}
+{{- with include "chainwright.storagePublicEndpoint" . }}
 - name: CW_ARTIFACTS_PUBLIC_ENDPOINT
   value: {{ . | quote }}
 {{- end }}

@@ -1,0 +1,18 @@
+# The kind install in CI (the kubernetes job): everything inside the chart, images built from the branch and loaded
+# into kind. Also used by scripts/helm-chart.test.mjs. These values are for CI only and protect nothing.
+image:
+  pullPolicy: Never
+trial:
+  enabled: true
+secrets:
+  values:
+    db-password: ci-only-not-secret
+    storage-access-key: ci
+    storage-secret-key: ci-only-not-secret
+    gateway-token: ci-only-not-secret-gateway-token-0123456789
+    studio-session-secret: ci-only-not-secret-session-secret-0123456789
+    bootstrap-token: ci-only-not-secret-bootstrap-token-0123456789
+    keycloak-admin-password: ci-only-not-secret
+# kind has one node and a ReadWriteOnce storage class.
+sharedStorage:
+  accessModes: [ReadWriteOnce]

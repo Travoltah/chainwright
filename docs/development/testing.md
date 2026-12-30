@@ -164,7 +164,7 @@ Next to the code, as `*.test.ts`:
 | `services/orchestrator/src/config.test.ts` | Worker settings, including `CW_FLOWS_ROOT`, `CW_REPOS_DIR` and `CW_GATEWAY_URL` (which needs `CW_GATEWAY_TOKEN`) |
 | `services/orchestrator/src/activities.test.ts` | Real Postgres: step plans with time budgets; the example flow run step by step stores the same results as `runFlow`; a repeated call returns the stored outcome without calling the system again; out-of-order steps refused; cancelled and lost-browser steps; the re-run note in evidence; secrets masked in results and in the stored state (skipped unless `CW_TEST_PG_HOST` is set) |
 | `services/orchestrator/src/workflows.integration.test.ts` | Temporal's local development server and real Postgres: the example flow one activity per step; two web steps sharing one browser; cancellation that still runs cleanup; **a worker process killed mid-step, after which a new worker finishes the run** with each step stored once (skipped unless `CW_TEST_PG_HOST` and `CW_TEST_TEMPORAL=1` are set; the first run downloads the Temporal CLI) |
-| `scripts/helm-chart.test.mjs` | The Helm chart (22.1a, `CW_TEST_HELM=1`): `helm lint --strict` and rendering with the least settings and with every part on, every object valid against Kubernetes 1.34's schemas (kubeconform, strict); one message naming every missing setting; passwords and keys only through the Secret, and the Secret made from `secrets.values` with a checksum that restarts pods; the settings each container gets; one Deployment per worker with its queues, and refused queue and worker names; non-root pods without extra privileges; the studio, MCP server and gateway left out when turned off |
+| `scripts/helm-chart.test.mjs` | The Helm chart (22.1a, `CW_TEST_HELM=1`): `helm lint --strict` and rendering with the least settings and with every part on, every object valid against Kubernetes 1.34's schemas (kubeconform, strict); one message naming every missing setting; passwords and keys only through the Secret, and the Secret made from `secrets.values` with a checksum that restarts pods; the settings each container gets; one Deployment per worker with its queues, and refused queue and worker names; non-root pods without extra privileges; the studio, MCP server and gateway left out when turned off; with `trial.enabled` (22.1b), the in-chart PostgreSQL, Temporal, storage and Keycloak with everything pointed at them, only where their setting is empty, the realm equal to Compose's with the studio address put in, and the Keycloak admin password asked for |
 | `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests
@@ -294,6 +294,12 @@ installs Appium's sample app, ApiDemos, at a pinned release checked against its 
 `examples/mobile/api-demos-wrong-value.flow.yaml` must fail with a message naming the field and both values. To run
 it locally, start an emulator and Appium yourself ([Mobile steps](../guides/mobile.md)), install ApiDemos, and run
 `cw run examples/mobile/api-demos.flow.yaml --env-file examples/mobile/emulator.yaml`.
+
+The `kubernetes` job (build plan 22.1b, [ADR 0065](../adr/0065-helm-chart.md)) builds the five images from the
+commit, loads them into a kind cluster (versions pinned in the job), installs the Helm chart with
+`deploy/helm/chainwright/ci/kind-values.yaml` (everything inside the chart) and runs `scripts/kind-flow-check.sh`: a
+flow saved through the API runs in the orchestrator's worker and must pass. On failure it prints the pods, events
+and logs. To run it locally, follow [Try it](../operations/kubernetes.md#try-it) and then the script.
 
 The `security` job checks out the whole history and runs `npm run audit:deps` (fails on a known vulnerability of
 moderate severity or worse) and `npm run secret-scan`, on the tracked files and then with `-- --history` on every

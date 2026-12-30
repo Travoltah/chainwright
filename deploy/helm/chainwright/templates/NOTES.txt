@@ -2,7 +2,7 @@ Chainwright is starting in the {{ .Release.Namespace }} namespace.
 
 {{- if .Values.studio.enabled }}
 
-The studio: {{ .Values.studio.url }}
+The studio: {{ include "chainwright.studioUrl" . }}
 {{- if not .Values.ingress.studioHost }}
   Inside the cluster it is the {{ include "chainwright.fullname" . }}-studio service on port 3000; to try it from here:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "chainwright.fullname" . }}-studio 3001:3000

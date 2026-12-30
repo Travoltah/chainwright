@@ -182,7 +182,7 @@ chainwright/
 │  ├─ flows/                  Example flows (validated in CI)
 │  └─ env/                    Example environment files
 ├─ deploy/compose/            Docker Compose stack, .env.example, llm-gateway.yaml (gateway settings) and the secrets/ folder
-├─ deploy/helm/chainwright/   Helm chart for Kubernetes (docs/operations/kubernetes.md); ci/ holds the values it is checked with
+├─ deploy/helm/chainwright/   Helm chart for Kubernetes (docs/operations/kubernetes.md); ci/ holds the values it is checked and installed with, files/ a copy of the Keycloak realm
 ├─ scripts/check-api-guide.mjs  Runs the API guide's curl examples against a running API
 ├─ scripts/secret-scan.mjs      Looks for committed credentials in the tracked files or the whole history
 ├─ docs/                      Documentation (start at docs/README.md)

@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The Helm chart's `trial.enabled`: small PostgreSQL, Temporal, storage and Keycloak inside the release for trying
+  Chainwright on kind or a test cluster. CI installs the chart on kind for every commit and runs a flow through the
+  API. See [Kubernetes](docs/operations/kubernetes.md#try-it).
 - A Helm chart for Kubernetes (`deploy/helm/chainwright`): the API, studio, orchestrator workers (one Deployment per
   set of queues), LLM gateway and MCP server, pointed at the PostgreSQL, Temporal, storage, Keycloak and ClickHouse you
   already run, with passwords and keys from a Kubernetes Secret. See

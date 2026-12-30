@@ -2,6 +2,7 @@
 // Helm and kubeconform run in Docker, so set CW_TEST_HELM=1 with Docker running (CI does).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import { parseAllDocuments } from 'yaml';
@@ -41,14 +42,14 @@ function env(deployment, container = 0) {
 
 describe('the Helm chart', { skip }, () => {
   it('passes helm lint with the least settings and with every part turned on', () => {
-    for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml']) {
+    for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml', 'ci/kind-values.yaml']) {
       const r = helm('lint', '--strict', '/chart', '-f', `/chart/${values}`);
       assert.equal(r.status, 0, `${values}: ${r.stdout}${r.stderr}`);
     }
   });
 
   it('renders objects that pass Kubernetes schema validation', () => {
-    for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml']) {
+    for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml', 'ci/kind-values.yaml']) {
       const rendered = render([values]);
       assert.equal(rendered.status, 0, rendered.stderr);
       const r = docker(['run', '--rm', '-i', KUBECONFORM_IMAGE, '-strict', '-summary', '-kubernetes-version', KUBERNETES_VERSION, '-'], rendered.stdout);
@@ -62,6 +63,7 @@ describe('the Helm chart', { skip }, () => {
     assert.notEqual(r.status, 0);
     for (const name of ['postgres.host', 'temporal.address', 'storage.endpoint', 'oidc.issuer', 'studio.url', 'secrets.existingSecret']) assert.match(r.stderr, new RegExp(name.replace('.', '\\.')));
     assert.match(r.stderr, /docs\/operations\/kubernetes\.md/);
+    assert.match(r.stderr, /or set trial\.enabled to try it/);
   });
 
   it('asks for the secret when neither existingSecret nor values is set', () => {
@@ -182,5 +184,56 @@ describe('the Helm chart', { skip }, () => {
     const names = objects.filter((o) => o.kind === 'Deployment').map((o) => o.metadata.name);
     assert.deepEqual(names.sort(), ['cw-chainwright-api', 'cw-chainwright-worker']);
     assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-api')).CW_GATEWAY_URL, undefined);
+  });
+
+  it('with trial.enabled, runs PostgreSQL, Temporal, storage and Keycloak inside the release and points everything at them', () => {
+    const { objects, status, stderr } = render(['ci/kind-values.yaml']);
+    assert.equal(status, 0, stderr);
+    const names = objects.filter((o) => o.kind === 'Deployment').map((o) => o.metadata.name).sort();
+    for (const name of ['postgres', 'temporal', 'storage', 'keycloak']) assert.ok(names.includes(`cw-chainwright-${name}`), name);
+    const api = env(find(objects, 'Deployment', 'cw-chainwright-api'));
+    assert.equal(api.CW_DB_HOST, 'cw-chainwright-postgres');
+    assert.equal(api.CW_TEMPORAL_ADDRESS, 'cw-chainwright-temporal:7233');
+    assert.equal(api.CW_ARTIFACTS_ENDPOINT, 'http://cw-chainwright-storage:8333');
+    assert.equal(api.CW_ARTIFACTS_PUBLIC_ENDPOINT, 'http://localhost:8333');
+    assert.equal(api.CW_OIDC_ISSUER, 'http://localhost:8080/realms/chainwright');
+    assert.equal(api.CW_OIDC_JWKS_URL, 'http://cw-chainwright-keycloak:8080/realms/chainwright/protocol/openid-connect/certs');
+    const studio = env(find(objects, 'Deployment', 'cw-chainwright-studio'));
+    assert.equal(studio.CW_STUDIO_URL, 'http://localhost:3001');
+    assert.equal(studio.CW_STUDIO_OIDC_INTERNAL_ISSUER, 'http://cw-chainwright-keycloak:8080/realms/chainwright');
+    const postgres = find(objects, 'Deployment', 'cw-chainwright-postgres');
+    assert.deepEqual(env(postgres).POSTGRES_PASSWORD, { secretKeyRef: { name: 'cw-chainwright', key: 'db-password' } });
+    assert.equal(postgres.spec.template.spec.securityContext.runAsUser, 999);
+    const keycloak = env(find(objects, 'Deployment', 'cw-chainwright-keycloak'));
+    assert.equal(keycloak.KC_HOSTNAME, 'http://localhost:8080');
+    assert.deepEqual(keycloak.KC_BOOTSTRAP_ADMIN_PASSWORD, { secretKeyRef: { name: 'cw-chainwright', key: 'keycloak-admin-password' } });
+    for (const d of objects.filter((o) => o.kind === 'Deployment')) {
+      for (const c of d.spec.template.spec.containers) assert.equal(c.securityContext.allowPrivilegeEscalation, false, d.metadata.name);
+    }
+  });
+
+  it('imports the same realm as Docker Compose, with the studio address in place of localhost:3001', () => {
+    const compose = readFileSync(new URL('../deploy/compose/keycloak/chainwright-realm.json', import.meta.url), 'utf8');
+    assert.equal(readFileSync(`${chart}/files/chainwright-realm.json`, 'utf8'), compose, 'files/chainwright-realm.json is a copy of the Compose realm');
+    const { objects } = render(['ci/kind-values.yaml'], ['studio.url=https://cw.example.com/']);
+    const realm = JSON.parse(find(objects, 'ConfigMap', 'cw-chainwright-keycloak-realm').data['chainwright-realm.json']);
+    const client = realm.clients.find((c) => c.clientId === 'chainwright-studio');
+    assert.deepEqual(client.redirectUris, ['https://cw.example.com/auth/callback']);
+    assert.deepEqual(client.webOrigins, ['https://cw.example.com']);
+  });
+
+  it('with trial.enabled, uses the services that are set instead of making them', () => {
+    const { objects } = render(['ci/kind-values.yaml'], ['postgres.host=pg.data', 'oidc.issuer=https://sso.example.com/realms/cw']);
+    const names = objects.filter((o) => o.kind === 'Deployment').map((o) => o.metadata.name);
+    assert.ok(!names.includes('cw-chainwright-postgres') && !names.includes('cw-chainwright-keycloak'));
+    assert.ok(names.includes('cw-chainwright-temporal') && names.includes('cw-chainwright-storage'));
+    assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-temporal')).POSTGRES_SEEDS, 'pg.data');
+    assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-api')).CW_OIDC_JWKS_URL, undefined);
+  });
+
+  it('asks for the Keycloak admin password when trial.enabled starts Keycloak', () => {
+    const r = render([], ['trial.enabled=true', 'secrets.values.db-password=x']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /add keycloak-admin-password to secrets\.values/);
   });
 });

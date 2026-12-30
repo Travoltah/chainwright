@@ -19,7 +19,9 @@ databases tend to be left in place for production by accident.
 - **One chart, `deploy/helm/chainwright`, for Chainwright's own services.** PostgreSQL, Temporal, S3-compatible storage,
   the OpenID Connect provider and ClickHouse are settings (`postgres.host`, `temporal.address`, `storage.endpoint`,
   `oidc.issuer`, `clickhouse.host`), not dependencies. Missing required settings stop the install with one message that
-  names them all. Small in-chart versions for trying it come in 22.1b, turned off by default.
+  names them all. For trying it, `trial.enabled` runs small single-pod versions inside the release (PostgreSQL with
+  pgvector, Temporal's development setup, SeaweedFS, Keycloak in development mode with the realm imported), each only
+  where its setting is empty. Off by default.
 - **Passwords and keys come from a Kubernetes Secret** (`secrets.existingSecret`) with fixed key names, read through
   `secretKeyRef`, so no value passes through Helm. `secrets.values` makes the Secret for trying the chart, with a
   warning that the values stay in the release's history. Provider keys are a separate Secret that only the gateway
@@ -36,6 +38,16 @@ databases tend to be left in place for production by accident.
   chart's default tag `dev` matches what `docker compose build` makes.
 - **Checked in CI** with Helm and kubeconform in Docker (`scripts/helm-chart.test.mjs`): lint, rendering with the least
   settings and with every part on, schema validation of every object, and the settings that reach each container.
+
+## As built (22.1b)
+
+- The trial services use the same images and versions as Docker Compose. The realm is a copy of the Compose one in the
+  chart's `files/` (a test keeps them equal), with the studio's address put in place of `http://localhost:3001`.
+  Keycloak names `trial.keycloakUrl` as issuer, so tokens match what browsers see through port-forward.
+- PostgreSQL runs as its image's user (999); everything else as user 1000, with no privilege escalation.
+- The `kubernetes` CI job builds the five images from the commit, loads them into kind (v0.33.0, Kubernetes 1.34.11),
+  installs the chart with `ci/kind-values.yaml` and runs `scripts/kind-flow-check.sh`: a flow saved through the API
+  runs in the orchestrator's worker and must pass.
 
 ## Consequences
 

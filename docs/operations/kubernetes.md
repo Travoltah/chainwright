@@ -4,7 +4,8 @@ The Helm chart in [`deploy/helm/chainwright`](../../deploy/helm/chainwright) run
 the studio, the orchestrator's workers, the LLM gateway and the MCP server, from the same images as
 [Docker Compose](docker-compose.md) ([ADR 0065](../adr/0065-helm-chart.md)).
 
-Chainwright needs these services. The chart does not install them; you point it at them:
+Chainwright needs these services. You point the chart at them; to try the chart without
+them, it can run small versions inside the release ([Try it](#try-it)):
 
 | Service | What for | Setting |
 |---|---|---|
@@ -15,6 +16,38 @@ Chainwright needs these services. The chart does not install them; you point it 
 | ClickHouse (optional) | Trends and flakiness | `clickhouse.*` |
 
 CI checks the chart with Helm 4.3.3 and validates what it renders against Kubernetes 1.34's schemas.
+
+## Try it
+
+`trial.enabled: true` runs single-pod PostgreSQL, Temporal, SeaweedFS storage and Keycloak (development mode, with
+the chainwright realm imported) inside the release, for any of `postgres.host`, `temporal.address`,
+`storage.endpoint` and `oidc.issuer` left empty. They have no backups and no high availability, and people added to
+that Keycloak are lost when its pod restarts, so use them only to try Chainwright. CI installs the chart this way on
+kind for every commit.
+
+On kind, with the images built as in step 1 (no registry needed):
+
+```bash
+kind create cluster --name chainwright
+for name in api studio orchestrator llm-gateway mcp; do kind load docker-image chainwright/$name:dev --name chainwright; done
+helm install cw deploy/helm/chainwright -n chainwright --create-namespace \
+  -f deploy/helm/chainwright/ci/kind-values.yaml --wait --timeout 15m
+```
+
+`ci/kind-values.yaml` holds fixed passwords for CI; for anything you keep, copy it and change every value under
+`secrets.values`. Then reach the studio, Keycloak and the storage at the addresses the defaults expect
+(`trial.keycloakUrl`, `trial.storageUrl` and `studio.url`):
+
+```bash
+kubectl -n chainwright port-forward svc/cw-chainwright-studio 3001:3000 &
+kubectl -n chainwright port-forward svc/cw-chainwright-keycloak 8080:8080 &
+kubectl -n chainwright port-forward svc/cw-chainwright-storage 8333:8333 &
+kubectl -n chainwright port-forward svc/cw-chainwright-api 3000:3000 &
+```
+
+Add a person in Keycloak's admin console (http://localhost:8080, user `admin`, the `keycloak-admin-password` value)
+as in [the studio guide](../guides/studio.md), and open http://localhost:3001. The API's first token comes from the
+`bootstrap-token` value ([API guide](../guides/api.md)).
 
 ## 1. Build and push the images
 
@@ -152,8 +185,7 @@ The claim, and the gateway's volume for budgets and its audit log, are kept when
 
 ## What is not in the chart yet
 
-- Postgres, Temporal, storage and Keycloak inside the chart, for trying it (build plan 22.1b).
-- Workers that scale with the runs waiting (22.2).
+- Workers that scale with the runs waiting (build plan 22.2).
 
 Projects get their flows from Git on Kubernetes ([GitHub guide](../guides/github.md)); the Examples project is off
 (`api.sampleData: false`), because its flows are not in the shared folder.

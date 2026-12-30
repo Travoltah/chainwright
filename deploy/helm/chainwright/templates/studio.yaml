@@ -31,10 +31,10 @@ spec:
               containerPort: 3000
           env:
             - name: CW_STUDIO_URL
-              value: {{ .Values.studio.url | quote }}
+              value: {{ include "chainwright.studioUrl" . | quote }}
             - name: CW_STUDIO_OIDC_ISSUER
-              value: {{ .Values.oidc.issuer | quote }}
-            {{- with .Values.oidc.internalIssuer }}
+              value: {{ include "chainwright.oidcIssuer" . | quote }}
+            {{- with include "chainwright.oidcInternalIssuer" . }}
             - name: CW_STUDIO_OIDC_INTERNAL_ISSUER
               value: {{ . | quote }}
             {{- end }}

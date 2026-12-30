@@ -15,6 +15,28 @@ image:
 
 imagePullSecrets: []
 
+# ---------- Trying it ----------
+
+# For trying the chart (on kind, minikube or a test cluster) without the services below: small single-pod PostgreSQL,
+# Temporal, SeaweedFS storage and Keycloak inside the release, each used only where its setting below is left empty.
+# Not for production: no backups, no high availability, and Keycloak runs in development mode.
+# Add keycloak-admin-password to the secret; see docs/operations/kubernetes.md, "Try it".
+trial:
+  enabled: false
+  # Where people's browsers reach Keycloak and the storage. The defaults suit kubectl port-forward on this machine.
+  keycloakUrl: http://localhost:8080
+  storageUrl: http://localhost:8333
+  # Volume sizes; empty storageClass uses the cluster's default.
+  persistence:
+    storageClass: ""
+    postgresSize: 5Gi
+    storageSize: 5Gi
+  images:
+    postgres: pgvector/pgvector:pg16
+    temporal: temporalio/auto-setup:1.25.2
+    storage: chrislusf/seaweedfs:4.52
+    keycloak: quay.io/keycloak/keycloak:26.8.2
+
 # ---------- Services you run ----------
 
 postgres:
@@ -88,6 +110,7 @@ secrets:
   #   studio-session-secret  encrypts the studio's sign-in cookie: at least 32 random characters
   # and, only if you use them:
   #   bootstrap-token        creates the first API token on start, then remove it
+  #   keycloak-admin-password with trial.enabled: the in-chart Keycloak's admin password
   #   clickhouse-password    with clickhouse.host
   #   github-app-private-key with github.appId
   #   github-webhook-secret  with github.appId, for pull request checks
