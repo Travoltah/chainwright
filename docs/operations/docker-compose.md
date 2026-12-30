@@ -2,7 +2,7 @@
 
 The Compose file at `deploy/compose/docker-compose.yml` runs the infrastructure Chainwright is built on.
 Application services (API, studio, orchestrator, agents, runners) are added to it as each one is built.
-Kubernetes comes later, with the same images ([ADR 0004](../adr/0004-docker-compose-first.md)).
+To run the same images on Kubernetes, see [Kubernetes](kubernetes.md) ([ADR 0004](../adr/0004-docker-compose-first.md)).
 
 ## Start it
 
@@ -105,4 +105,4 @@ npm run compose:check
 
 This stack is for development and demos. Before production use: pin image versions you have tested,
 use managed databases and object storage, keep secrets in a vault, run Keycloak in production mode
-with TLS, and move to Kubernetes with Helm and KEDA when you need autoscaled runners.
+with TLS, or use the [Helm chart](kubernetes.md) on Kubernetes.

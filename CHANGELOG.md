@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- A Helm chart for Kubernetes (`deploy/helm/chainwright`): the API, studio, orchestrator workers (one Deployment per
+  set of queues), LLM gateway and MCP server, pointed at the PostgreSQL, Temporal, storage, Keycloak and ClickHouse you
+  already run, with passwords and keys from a Kubernetes Secret. See
+  [Kubernetes](docs/operations/kubernetes.md) and ADR 0065.
 - The studio's Trends page: the pass rate by day over 7 to 365 days, in every environment or one, the flaky tests
   with why and their latest results linking to their runs, and every test's pass rate and times. The trends API
   now gives each test's ten newest results (`recent`) (build plan 21.3, ADR 0064).

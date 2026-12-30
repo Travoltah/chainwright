@@ -1,8 +1,9 @@
 # Architecture overview
 
 Chainwright has six layers. The control plane owns state, the flow engine owns execution order,
-runners own the drivers, and agents own judgment. Every layer runs as a container
-([ADR 0004](../adr/0004-docker-compose-first.md)).
+runners own the drivers, and agents own judgment. Every layer runs as a container, with Docker Compose
+([ADR 0004](../adr/0004-docker-compose-first.md)) or on Kubernetes with the Helm chart
+([ADR 0065](../adr/0065-helm-chart.md)).
 
 Status markers: **built** means it exists in this repository today; everything else is planned
 (see the [roadmap](../roadmap.md)).

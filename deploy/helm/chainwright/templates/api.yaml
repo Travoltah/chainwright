@@ -1,0 +1,147 @@
+{{- include "chainwright.validate" . -}}
+{{- $name := printf "%s-api" (include "chainwright.fullname" .) -}}
+{{- $labels := dict "root" $ "component" "api" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      {{- include "chainwright.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chainwright.selectorLabels" $labels | nindent 8 }}
+      {{- include "chainwright.podAnnotations" (dict "root" $) | nindent 6 }}
+    spec:
+      {{- include "chainwright.podSpec" (dict "root" $ "pod" .Values.api) | nindent 6 }}
+      initContainers:
+        # The shared volume starts empty: make the flow folder and the checkouts folder the API and workers use.
+        - name: shared-folders
+          image: {{ include "chainwright.image" (dict "root" $ "name" "api") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "-e", "for (const d of ['/data/flows', '/data/repos']) require('node:fs').mkdirSync(d, { recursive: true })"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: shared
+              mountPath: /data
+      containers:
+        - name: api
+          image: {{ include "chainwright.image" (dict "root" $ "name" "api") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: CW_API_PORT
+              value: "3000"
+            {{- include "chainwright.dbEnv" . | nindent 12 }}
+            - name: CW_RUN_EXECUTOR
+              value: {{ .Values.api.runExecutor | quote }}
+            - name: CW_SAMPLE_DATA
+              value: {{ ternary "on" "off" .Values.api.sampleData | quote }}
+            {{- include "chainwright.sharedEnv" . | nindent 12 }}
+            {{- include "chainwright.storageEnv" . | nindent 12 }}
+            - name: CW_OIDC_ISSUER
+              value: {{ .Values.oidc.issuer | quote }}
+            {{- with .Values.oidc.internalIssuer }}
+            - name: CW_OIDC_JWKS_URL
+              value: {{ printf "%s/protocol/openid-connect/certs" (trimSuffix "/" .) | quote }}
+            {{- end }}
+            - name: CW_OIDC_AUDIENCE
+              value: {{ .Values.oidc.audience | quote }}
+            {{- include "chainwright.gatewayEnv" . | nindent 12 }}
+            {{- with .Values.studio.url }}
+            - name: CW_STUDIO_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_BOOTSTRAP_TOKEN" "key" "bootstrap-token" "optional" true) | nindent 12 }}
+            {{- if .Values.clickhouse.host }}
+            - name: CW_CLICKHOUSE_HOST
+              value: {{ .Values.clickhouse.host | quote }}
+            - name: CW_CLICKHOUSE_PORT
+              value: {{ .Values.clickhouse.port | quote }}
+            - name: CW_CLICKHOUSE_USER
+              value: {{ .Values.clickhouse.user | quote }}
+            - name: CW_CLICKHOUSE_DATABASE
+              value: {{ .Values.clickhouse.database | quote }}
+            - name: CW_CLICKHOUSE_TLS
+              value: {{ ternary "true" "false" .Values.clickhouse.tls | quote }}
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_CLICKHOUSE_PASSWORD" "key" "clickhouse-password") | nindent 12 }}
+            {{- end }}
+            {{- if .Values.github.appId }}
+            - name: CW_GITHUB_APP_ID
+              value: {{ .Values.github.appId | quote }}
+            - name: CW_GITHUB_APP_PRIVATE_KEY_FILE
+              value: /run/chainwright/github/app.pem
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_GITHUB_WEBHOOK_SECRET" "key" "github-webhook-secret" "optional" true) | nindent 12 }}
+            {{- with .Values.github.url }}
+            - name: CW_GITHUB_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.github.apiUrl }}
+            - name: CW_GITHUB_API_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            - name: CW_GIT_SYNC_SECONDS
+              value: {{ .Values.github.syncSeconds | quote }}
+            - name: CW_JIRA_HTTP_HOSTS
+              value: {{ .Values.jira.httpHosts | quote }}
+            {{- with .Values.api.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            {{- include "chainwright.sharedMounts" (dict "root" $ "readOnly" false) | nindent 12 }}
+            {{- if .Values.github.appId }}
+            - name: github-app
+              mountPath: /run/chainwright/github
+              readOnly: true
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          {{- with .Values.api.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        {{- include "chainwright.sharedVolumes" . | nindent 8 }}
+        {{- if .Values.github.appId }}
+        - name: github-app
+          secret:
+            secretName: {{ include "chainwright.secretName" . }}
+            items:
+              - key: github-app-private-key
+                path: app.pem
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    {{- include "chainwright.selectorLabels" $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http

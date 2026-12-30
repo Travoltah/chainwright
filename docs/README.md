@@ -41,6 +41,7 @@
 ## Running it
 
 - [Docker Compose stack](operations/docker-compose.md)
+- [Kubernetes (Helm chart)](operations/kubernetes.md)
 - [LLM gateway](operations/llm-gateway.md)
 - [Security model](security/security-model.md)
 

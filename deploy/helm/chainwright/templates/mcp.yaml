@@ -1,0 +1,70 @@
+{{- if .Values.mcp.enabled -}}
+{{- $name := printf "%s-mcp" (include "chainwright.fullname" .) -}}
+{{- $labels := dict "root" $ "component" "mcp" -}}
+# The MCP server for AI assistants over Streamable HTTP (ADR 0046). Each assistant sends its own API token, which the
+# server forwards to the API; it keeps none of its own.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  replicas: {{ .Values.mcp.replicas }}
+  selector:
+    matchLabels:
+      {{- include "chainwright.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chainwright.selectorLabels" $labels | nindent 8 }}
+      {{- include "chainwright.podAnnotations" (dict "root" $) | nindent 6 }}
+    spec:
+      {{- include "chainwright.podSpec" (dict "root" $ "pod" .Values.mcp) | nindent 6 }}
+      containers:
+        - name: mcp
+          image: {{ include "chainwright.image" (dict "root" $ "name" "mcp") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8073
+          env:
+            - name: CW_API_URL
+              value: {{ printf "http://%s-api:3000" (include "chainwright.fullname" .) | quote }}
+            - name: CW_MCP_ALLOWED_ORIGINS
+              value: {{ .Values.mcp.allowedOrigins | quote }}
+            {{- with .Values.mcp.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          {{- with .Values.mcp.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    {{- include "chainwright.selectorLabels" $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 8073
+      targetPort: http
+{{- end }}

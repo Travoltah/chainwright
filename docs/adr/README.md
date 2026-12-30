@@ -70,3 +70,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0062](0062-mobile-recorder.md) | The mobile recorder lists the screen and does what the person picks | Accepted |
 | [0063](0063-load-tests-with-k6.md) | Load tests are `perf` steps that the engine turns into a k6 script | Accepted |
 | [0064](0064-run-results-in-clickhouse.md) | Finished runs are copied to ClickHouse by the API, for trends and flakiness | Accepted |
+| [0065](0065-helm-chart.md) | A Helm chart runs Chainwright's own services and points at the infrastructure you already run | Accepted |

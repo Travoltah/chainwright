@@ -1,0 +1,129 @@
+{{- if .Values.llmGateway.enabled -}}
+{{- $name := printf "%s-llm-gateway" (include "chainwright.fullname" .) -}}
+{{- $labels := dict "root" $ "component" "llm-gateway" -}}
+{{- $gw := .Values.llmGateway -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+data:
+  llm-gateway.yaml: |
+    {{- $gw.config | nindent 4 }}
+---
+{{- if $gw.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+  annotations:
+    # Budget usage and the audit log outlive the release.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $gw.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $gw.persistence.size }}
+---
+{{- end }}
+# Every AI call goes through here: routing by task, provider credentials, budgets (ADR 0006, ADR 0021, ADR 0023).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  # One gateway keeps budgets in one place; its volume is written by one pod at a time.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "chainwright.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chainwright.selectorLabels" $labels | nindent 8 }}
+      {{- include "chainwright.podAnnotations" (dict "root" $ "extra" (dict "checksum/config" (sha256sum $gw.config))) | nindent 6 }}
+    spec:
+      {{- include "chainwright.podSpec" (dict "root" $ "pod" $gw) | nindent 6 }}
+      containers:
+        - name: llm-gateway
+          image: {{ include "chainwright.image" (dict "root" $ "name" "llm-gateway") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: CW_GATEWAY_PORT
+              value: "8090"
+            - name: CW_GATEWAY_CONFIG
+              value: /etc/chainwright/llm-gateway.yaml
+            - name: CW_GATEWAY_DATA_DIR
+              value: /data
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_GATEWAY_TOKEN" "key" "gateway-token") | nindent 12 }}
+            {{- with $gw.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with $gw.providerSecret }}
+          # Provider credentials live only here.
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/chainwright
+              readOnly: true
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          {{- with $gw.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: data
+          {{- if $gw.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    {{- include "chainwright.selectorLabels" $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http
+{{- end }}

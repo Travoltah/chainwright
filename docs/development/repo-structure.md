@@ -182,6 +182,7 @@ chainwright/
 │  ├─ flows/                  Example flows (validated in CI)
 │  └─ env/                    Example environment files
 ├─ deploy/compose/            Docker Compose stack, .env.example, llm-gateway.yaml (gateway settings) and the secrets/ folder
+├─ deploy/helm/chainwright/   Helm chart for Kubernetes (docs/operations/kubernetes.md); ci/ holds the values it is checked with
 ├─ scripts/check-api-guide.mjs  Runs the API guide's curl examples against a running API
 ├─ scripts/secret-scan.mjs      Looks for committed credentials in the tracked files or the whole history
 ├─ docs/                      Documentation (start at docs/README.md)
@@ -201,4 +202,4 @@ chainwright/
 
 Per the [architecture overview](../architecture/overview.md): in `apps/api`, one Nest module per resource; later
 migrations in `packages/store/src/migrations/`; `apps/studio` (web UI), `services/agents`, `runners/*` (one per channel),
-`packages/adapter-sdk`, `connectors/*` and `deploy/helm`.
+`packages/adapter-sdk` and `connectors/*`.

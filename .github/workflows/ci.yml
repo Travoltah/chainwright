@@ -94,6 +94,8 @@ jobs:
           CW_TEST_PG_PASSWORD: ci-only-not-secret
           # Runs the orchestrator tests against Temporal's local development server (downloaded on first use).
           CW_TEST_TEMPORAL: '1'
+          # The Helm chart's checks run Helm and kubeconform in Docker (scripts/helm-chart.test.mjs).
+          CW_TEST_HELM: '1'
           CW_TEST_S3_ENDPOINT: http://127.0.0.1:8333
           CW_TEST_S3_ACCESS_KEY: ci
           CW_TEST_S3_SECRET_KEY: ci-only-not-secret

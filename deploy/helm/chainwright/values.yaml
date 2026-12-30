@@ -1,0 +1,227 @@
+# Settings for the Chainwright chart. See docs/operations/kubernetes.md for a walk-through.
+#
+# Chainwright needs PostgreSQL, Temporal, S3-compatible storage and an OpenID Connect provider (Keycloak) that you
+# already run. Point the chart at them below; it does not install them.
+#
+# Passwords and keys are never set here: they come from a Kubernetes Secret (see "secrets" below).
+
+image:
+  # Where the images are pulled from, for example ghcr.io/your-org. Each service's image is <registry>/chainwright/<name>.
+  # Empty means Docker Hub names, as docker compose builds them (chainwright/api:dev and so on).
+  registry: ""
+  # Defaults to the chart's appVersion ("dev").
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# ---------- Services you run ----------
+
+postgres:
+  # Required: the PostgreSQL server's address. Chainwright creates its tables on first start.
+  host: ""
+  port: 5432
+  database: chainwright
+  user: chainwright
+  # The password is the db-password key of the secret.
+
+temporal:
+  # Required: the Temporal frontend, as host:port, for example temporal-frontend.temporal:7233.
+  address: ""
+  namespace: default
+
+storage:
+  # Required: an S3-compatible endpoint for evidence files (screenshots, transcripts), for example
+  # http://seaweedfs-s3.storage:8333 or https://s3.eu-west-1.amazonaws.com. The keys are the storage-access-key and
+  # storage-secret-key keys of the secret.
+  endpoint: ""
+  # The address people's browsers use for evidence links, if it differs from endpoint.
+  publicEndpoint: ""
+  bucket: chainwright-evidence
+  region: us-east-1
+  # How long an evidence link works, in seconds.
+  linkSeconds: 900
+
+oidc:
+  # Required: the realm people sign in with, as it appears in their tokens, for example
+  # https://sso.example.com/realms/chainwright. Clients and roles: deploy/compose/keycloak/chainwright-realm.json.
+  issuer: ""
+  # Where Chainwright reaches the same realm inside the cluster, if not at the issuer address, for example
+  # http://keycloak.sso:8080/realms/chainwright.
+  internalIssuer: ""
+  # The API checks tokens against this audience.
+  audience: chainwright-api
+  # The studio's client in the realm.
+  studioClientId: chainwright-studio
+
+# Optional: copy finished runs to ClickHouse for trends (docs/architecture/control-plane.md). Without a host, nothing
+# is copied and the studio's Trends page says so. The password is the clickhouse-password key of the secret.
+clickhouse:
+  host: ""
+  port: 8123
+  user: chainwright
+  database: chainwright
+  tls: false
+
+# Optional: the Chainwright GitHub App (docs/guides/github.md). Without an app id, GitHub stays off. The app's private
+# key is the github-app-private-key key of the secret; its webhook secret is github-webhook-secret.
+github:
+  appId: ""
+  # For GitHub Enterprise Server, for example https://github.example.com and https://github.example.com/api/v3.
+  url: ""
+  apiUrl: ""
+  # How often linked repositories are pulled, in seconds.
+  syncSeconds: 300
+
+# Jira sites must use https://, except these hosts (comma-separated).
+jira:
+  httpHosts: ""
+
+# ---------- Secrets ----------
+
+secrets:
+  # The name of a Secret you create in the release's namespace, with these keys:
+  #   db-password            the PostgreSQL user's password
+  #   storage-access-key     the storage access key
+  #   storage-secret-key     the storage secret key
+  #   gateway-token          callers' token for the LLM gateway: at least 32 random characters
+  #   studio-session-secret  encrypts the studio's sign-in cookie: at least 32 random characters
+  # and, only if you use them:
+  #   bootstrap-token        creates the first API token on start, then remove it
+  #   clickhouse-password    with clickhouse.host
+  #   github-app-private-key with github.appId
+  #   github-webhook-secret  with github.appId, for pull request checks
+  # For example:
+  #   kubectl create secret generic chainwright --from-literal=db-password=... --from-literal=storage-access-key=... \
+  #     --from-literal=storage-secret-key=... --from-literal=gateway-token="$(openssl rand -base64 32)" \
+  #     --from-literal=studio-session-secret="$(openssl rand -base64 32)"
+  existingSecret: ""
+  # For trying the chart only: the chart creates the Secret from these values (same keys as above). They are kept in
+  # the release's history in plain text, so use existingSecret for anything real.
+  values: {}
+
+# Secrets that flows use (${secrets.name} in a flow): the name of a Secret whose keys are the secret names. Each key
+# becomes a file in the folder the API and workers read them from. Empty means flows have no secrets.
+flowSecrets:
+  existingSecret: ""
+
+# ---------- Chainwright ----------
+
+# The folder of flow files and the checkouts of linked repositories, shared by the API and the workers. With more
+# than one node, the volume must allow ReadWriteMany (or the API and workers must run on the same node).
+sharedStorage:
+  # Use a PersistentVolumeClaim you made instead of creating one.
+  existingClaim: ""
+  size: 10Gi
+  # Empty uses the cluster's default storage class.
+  storageClass: ""
+  accessModes:
+    - ReadWriteMany
+
+api:
+  replicas: 1
+  # temporal: runs execute in the orchestrator's workers. in-process: in the API itself (for small setups).
+  runExecutor: temporal
+  # Adds the Examples project on first start with an empty database. Its flows are not in the shared folder on
+  # Kubernetes, so it is off by default.
+  sampleData: false
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # More environment variables, as a list of {name, value} or {name, valueFrom}.
+  extraEnv: []
+
+studio:
+  enabled: true
+  # Required: the address people open the studio at, for example https://chainwright.example.com. Pull request
+  # results link to runs there.
+  url: ""
+  replicas: 1
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+orchestrator:
+  # One Deployment per worker. queues lists the Temporal queues it serves: flows, api, web, telco, mobile and perf.
+  # An empty list serves every queue. Split them to size and scale each kind of work on its own.
+  workers:
+    - name: worker
+      queues: []
+      replicas: 1
+      resources: {}
+      nodeSelector: {}
+      tolerations: []
+      affinity: {}
+  extraEnv: []
+
+llmGateway:
+  # Every AI call goes through the gateway (docs/operations/llm-gateway.md). Turning it off turns off the studio's
+  # plain-English editor and healing by meaning.
+  enabled: true
+  # The gateway's routes file (llm-gateway.yaml). Credentials are never written here.
+  config: |
+    routes:
+      default: nvidia-nemotron-3.5-super
+  # A Secret whose keys are provider key variables, such as ANTHROPIC_API_KEY or NVIDIA_API_KEY. Set only the
+  # providers you route to.
+  providerSecret: ""
+  # Budget usage and the redacted audit log are kept on this volume.
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+mcp:
+  # The MCP server for AI assistants (docs/guides/mcp.md). Each assistant sends its own API token.
+  enabled: true
+  # Web pages may call it only from these origins (comma-separated).
+  allowedOrigins: ""
+  replicas: 1
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+# ---------- Reaching it ----------
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Hosts for each service; leave one empty to keep it inside the cluster.
+  studioHost: ""
+  apiHost: ""
+  mcpHost: ""
+  # For example: [{secretName: chainwright-tls, hosts: [chainwright.example.com]}]
+  tls: []
+
+# ---------- Pods ----------
+
+serviceAccount:
+  create: true
+  # Defaults to the release's full name.
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]

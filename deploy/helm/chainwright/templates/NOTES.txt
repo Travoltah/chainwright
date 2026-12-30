@@ -1,0 +1,28 @@
+Chainwright is starting in the {{ .Release.Namespace }} namespace.
+
+{{- if .Values.studio.enabled }}
+
+The studio: {{ .Values.studio.url }}
+{{- if not .Values.ingress.studioHost }}
+  Inside the cluster it is the {{ include "chainwright.fullname" . }}-studio service on port 3000; to try it from here:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "chainwright.fullname" . }}-studio 3001:3000
+{{- end }}
+{{- end }}
+
+The API: the {{ include "chainwright.fullname" . }}-api service on port 3000.
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "chainwright.fullname" . }}-api 3000:3000
+  curl http://127.0.0.1:3000/health
+
+Workers:
+{{- range .Values.orchestrator.workers }}
+  {{ include "chainwright.fullname" $ }}-{{ .name }}: {{ if .queues }}{{ join ", " .queues }}{{ else }}every queue{{ end }}
+{{- end }}
+
+Watch them start:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+{{- if and (not .Values.secrets.existingSecret) .Values.secrets.values }}
+
+The passwords and keys came from secrets.values, which keeps them in the release's history. For anything real, make
+your own Secret and set secrets.existingSecret (docs/operations/kubernetes.md).
+{{- end }}

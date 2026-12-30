@@ -1,0 +1,186 @@
+// Checks the Helm chart in deploy/helm/chainwright: lint, render and Kubernetes schema validation.
+// Helm and kubeconform run in Docker, so set CW_TEST_HELM=1 with Docker running (CI does).
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
+import { parseAllDocuments } from 'yaml';
+
+const HELM_IMAGE = 'alpine/helm:4.3.3';
+const KUBECONFORM_IMAGE = 'ghcr.io/yannh/kubeconform:v0.8.0';
+const KUBERNETES_VERSION = '1.34.12';
+
+const chart = fileURLToPath(new URL('../deploy/helm/chainwright', import.meta.url));
+const skip = process.env.CW_TEST_HELM ? false : 'set CW_TEST_HELM=1 with Docker running to check the Helm chart';
+
+function docker(args, input) {
+  const r = spawnSync('docker', args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) throw r.error;
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+function helm(...args) {
+  return docker(['run', '--rm', '--mount', `type=bind,src=${chart},dst=/chart,readonly`, HELM_IMAGE, ...args]);
+}
+
+/** Renders the chart with the given values files (relative to the chart) and --set pairs. */
+function render(files, sets = []) {
+  const r = helm('template', 'cw', '/chart', ...files.flatMap((f) => ['-f', `/chart/${f}`]), ...sets.flatMap((s) => ['--set', s]));
+  return { ...r, objects: r.status === 0 ? parseAllDocuments(r.stdout).map((d) => d.toJS()).filter(Boolean) : [] };
+}
+
+function find(objects, kind, name) {
+  const found = objects.find((o) => o.kind === kind && o.metadata.name === name);
+  assert.ok(found, `${kind} ${name} is rendered`);
+  return found;
+}
+
+function env(deployment, container = 0) {
+  return Object.fromEntries(deployment.spec.template.spec.containers[container].env.map((e) => [e.name, e.value ?? e.valueFrom]));
+}
+
+describe('the Helm chart', { skip }, () => {
+  it('passes helm lint with the least settings and with every part turned on', () => {
+    for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml']) {
+      const r = helm('lint', '--strict', '/chart', '-f', `/chart/${values}`);
+      assert.equal(r.status, 0, `${values}: ${r.stdout}${r.stderr}`);
+    }
+  });
+
+  it('renders objects that pass Kubernetes schema validation', () => {
+    for (const values of ['ci/minimal-values.yaml', 'ci/full-values.yaml']) {
+      const rendered = render([values]);
+      assert.equal(rendered.status, 0, rendered.stderr);
+      const r = docker(['run', '--rm', '-i', KUBECONFORM_IMAGE, '-strict', '-summary', '-kubernetes-version', KUBERNETES_VERSION, '-'], rendered.stdout);
+      assert.equal(r.status, 0, `${values}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stdout, /Invalid: 0, Errors: 0, Skipped: 0/);
+    }
+  });
+
+  it('names every missing setting in one plain message', () => {
+    const r = render([]);
+    assert.notEqual(r.status, 0);
+    for (const name of ['postgres.host', 'temporal.address', 'storage.endpoint', 'oidc.issuer', 'studio.url', 'secrets.existingSecret']) assert.match(r.stderr, new RegExp(name.replace('.', '\\.')));
+    assert.match(r.stderr, /docs\/operations\/kubernetes\.md/);
+  });
+
+  it('asks for the secret when neither existingSecret nor values is set', () => {
+    const r = render(['ci/minimal-values.yaml'], ['secrets.existingSecret=']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Chainwright needs these settings: secrets\.existingSecret \(the name of a Secret/);
+  });
+
+  it('reads passwords and keys from the secret, never from values', () => {
+    const { objects } = render(['ci/minimal-values.yaml']);
+    assert.equal(objects.filter((o) => o.kind === 'Secret').length, 0, 'no Secret is made when existingSecret is set');
+    const api = env(find(objects, 'Deployment', 'cw-chainwright-api'));
+    assert.deepEqual(api.CW_DB_PASSWORD, { secretKeyRef: { name: 'chainwright', key: 'db-password' } });
+    assert.deepEqual(api.CW_ARTIFACTS_SECRET_KEY, { secretKeyRef: { name: 'chainwright', key: 'storage-secret-key' } });
+    assert.deepEqual(api.CW_BOOTSTRAP_TOKEN, { secretKeyRef: { name: 'chainwright', key: 'bootstrap-token', optional: true } });
+    const studio = env(find(objects, 'Deployment', 'cw-chainwright-studio'));
+    assert.deepEqual(studio.CW_STUDIO_SESSION_SECRET, { secretKeyRef: { name: 'chainwright', key: 'studio-session-secret' } });
+    assert.equal(api.CW_CLICKHOUSE_HOST, undefined, 'ClickHouse is off without a host');
+    assert.equal(api.CW_GITHUB_APP_ID, undefined, 'GitHub is off without an app id');
+  });
+
+  it('makes the Secret from secrets.values for trying the chart, and restarts pods when it changes', () => {
+    const a = render(['ci/minimal-values.yaml'], ['secrets.existingSecret=', 'secrets.values.db-password=first']);
+    const b = render(['ci/minimal-values.yaml'], ['secrets.existingSecret=', 'secrets.values.db-password=second']);
+    const secret = find(a.objects, 'Secret', 'cw-chainwright');
+    assert.deepEqual(secret.stringData, { 'db-password': 'first' });
+    const checksum = (r) => find(r.objects, 'Deployment', 'cw-chainwright-api').spec.template.metadata.annotations['checksum/secret'];
+    assert.match(checksum(a), /^[0-9a-f]{64}$/);
+    assert.notEqual(checksum(a), checksum(b));
+  });
+
+  it('points the API at the services it needs, with sample data off and runs in the workers', () => {
+    const { objects } = render(['ci/minimal-values.yaml']);
+    const api = env(find(objects, 'Deployment', 'cw-chainwright-api'));
+    assert.equal(api.CW_DB_HOST, 'postgres.data');
+    assert.equal(api.CW_TEMPORAL_ADDRESS, 'temporal-frontend.temporal:7233');
+    assert.equal(api.CW_RUN_EXECUTOR, 'temporal');
+    assert.equal(api.CW_SAMPLE_DATA, 'off');
+    assert.equal(api.CW_FLOWS_ROOT, '/data/flows');
+    assert.equal(api.CW_REPOS_DIR, '/data/repos');
+    assert.equal(api.CW_GATEWAY_URL, 'http://cw-chainwright-llm-gateway:8090');
+    assert.equal(api.CW_OIDC_ISSUER, 'https://sso.example.com/realms/chainwright');
+    assert.equal(api.CW_SECRETS_DIR, undefined, 'no flow secrets folder unless flowSecrets is set');
+    const studio = env(find(objects, 'Deployment', 'cw-chainwright-studio'));
+    assert.equal(studio.CW_STUDIO_API_URL, 'http://cw-chainwright-api:3000');
+    assert.equal(studio.CW_STUDIO_URL, 'https://chainwright.example.com');
+    assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-mcp')).CW_API_URL, 'http://cw-chainwright-api:3000');
+    const claim = find(objects, 'PersistentVolumeClaim', 'cw-chainwright-shared');
+    assert.deepEqual(claim.spec.accessModes, ['ReadWriteMany']);
+  });
+
+  it('makes one Deployment per worker, serving its queues', () => {
+    const minimal = render(['ci/minimal-values.yaml']).objects;
+    assert.equal(env(find(minimal, 'Deployment', 'cw-chainwright-worker')).CW_WORKER_QUEUES, undefined, 'the default worker serves every queue');
+    const { objects } = render(['ci/full-values.yaml']);
+    const workers = objects.filter((o) => o.kind === 'Deployment' && o.metadata.labels['app.kubernetes.io/component'].startsWith('orchestrator-'));
+    assert.deepEqual(workers.map((w) => [w.metadata.name, env(w).CW_WORKER_QUEUES, w.spec.replicas]), [
+      ['cw-chainwright-worker', 'flows,api', 1],
+      ['cw-chainwright-web', 'web', 3],
+      ['cw-chainwright-perf', 'perf', 1],
+    ]);
+    const web = find(objects, 'Deployment', 'cw-chainwright-web').spec.template.spec;
+    assert.deepEqual(web.nodeSelector, { pool: 'browsers' });
+    const mounts = web.containers[0].volumeMounts;
+    assert.deepEqual(mounts.find((m) => m.name === 'shared'), { name: 'shared', mountPath: '/data', readOnly: true });
+    assert.deepEqual(mounts.find((m) => m.name === 'flow-secrets'), { name: 'flow-secrets', mountPath: '/run/chainwright/secrets', readOnly: true });
+  });
+
+  it('refuses unknown queues and badly named workers', () => {
+    let r = render(['ci/minimal-values.yaml'], ['orchestrator.workers[0].name=w', 'orchestrator.workers[0].queues={web,video}']);
+    assert.match(r.stderr, /queue "video"; use any of: flows, api, web, telco, mobile, perf/);
+    r = render(['ci/minimal-values.yaml'], ['orchestrator.workers[0].name=Web_Worker']);
+    assert.match(r.stderr, /worker named "Web_Worker"; use lowercase letters, digits and dashes/);
+  });
+
+  it('turns on optional parts with their settings', () => {
+    const { objects } = render(['ci/full-values.yaml']);
+    const deployment = find(objects, 'Deployment', 'cw-chainwright-api');
+    const api = env(deployment);
+    assert.equal(deployment.spec.template.spec.containers[0].image, 'ghcr.io/example/chainwright/api:0.3.0');
+    assert.equal(api.CW_OIDC_JWKS_URL, 'http://keycloak.sso:8080/realms/chainwright/protocol/openid-connect/certs');
+    assert.equal(api.CW_CLICKHOUSE_HOST, 'clickhouse.analytics');
+    assert.equal(api.CW_CLICKHOUSE_TLS, 'true');
+    assert.equal(api.CW_GITHUB_APP_ID, '123456');
+    assert.equal(api.CW_GITHUB_APP_PRIVATE_KEY_FILE, '/run/chainwright/github/app.pem');
+    assert.equal(api.CW_SECRETS_DIR, '/run/chainwright/secrets');
+    assert.equal(api.CW_SLACK_API_URL, 'https://slack.example.com/api');
+    const appKey = deployment.spec.template.spec.volumes.find((v) => v.name === 'github-app');
+    assert.deepEqual(appKey.secret, { secretName: 'chainwright', items: [{ key: 'github-app-private-key', path: 'app.pem' }] });
+    const gateway = find(objects, 'Deployment', 'cw-chainwright-llm-gateway');
+    assert.deepEqual(gateway.spec.template.spec.containers[0].envFrom, [{ secretRef: { name: 'chainwright-providers' } }]);
+    assert.equal(find(objects, 'ConfigMap', 'cw-chainwright-llm-gateway').data['llm-gateway.yaml'], 'routes:\n  default: nvidia-nemotron-3.5-super\n');
+    const ingress = find(objects, 'Ingress', 'cw-chainwright');
+    assert.deepEqual(ingress.spec.rules.map((r) => [r.host, r.http.paths[0].backend.service.name]), [
+      ['chainwright.example.com', 'cw-chainwright-studio'],
+      ['api.chainwright.example.com', 'cw-chainwright-api'],
+      ['mcp.chainwright.example.com', 'cw-chainwright-mcp'],
+    ]);
+  });
+
+  it('runs every container as a non-root user without extra privileges', () => {
+    const { objects } = render(['ci/full-values.yaml']);
+    const deployments = objects.filter((o) => o.kind === 'Deployment');
+    assert.equal(deployments.length, 7);
+    for (const d of deployments) {
+      const pod = d.spec.template.spec;
+      assert.equal(pod.securityContext.runAsNonRoot, true, d.metadata.name);
+      assert.equal(pod.automountServiceAccountToken, false, d.metadata.name);
+      for (const c of [...(pod.initContainers ?? []), ...pod.containers]) {
+        assert.equal(c.securityContext.allowPrivilegeEscalation, false, `${d.metadata.name}/${c.name}`);
+        assert.deepEqual(c.securityContext.capabilities.drop, ['ALL'], `${d.metadata.name}/${c.name}`);
+      }
+    }
+  });
+
+  it('leaves out the studio, MCP server and gateway when they are turned off', () => {
+    const { objects } = render(['ci/minimal-values.yaml'], ['studio.enabled=false', 'studio.url=', 'mcp.enabled=false', 'llmGateway.enabled=false']);
+    const names = objects.filter((o) => o.kind === 'Deployment').map((o) => o.metadata.name);
+    assert.deepEqual(names.sort(), ['cw-chainwright-api', 'cw-chainwright-worker']);
+    assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-api')).CW_GATEWAY_URL, undefined);
+  });
+});

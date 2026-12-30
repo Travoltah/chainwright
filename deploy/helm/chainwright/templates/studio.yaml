@@ -1,0 +1,82 @@
+{{- if .Values.studio.enabled -}}
+{{- $name := printf "%s-studio" (include "chainwright.fullname" .) -}}
+{{- $labels := dict "root" $ "component" "studio" -}}
+# The web studio (ADR 0026): sign in with the OpenID Connect realm, then everything goes through the API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  replicas: {{ .Values.studio.replicas }}
+  selector:
+    matchLabels:
+      {{- include "chainwright.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chainwright.selectorLabels" $labels | nindent 8 }}
+      {{- include "chainwright.podAnnotations" (dict "root" $) | nindent 6 }}
+    spec:
+      {{- include "chainwright.podSpec" (dict "root" $ "pod" .Values.studio) | nindent 6 }}
+      containers:
+        - name: studio
+          image: {{ include "chainwright.image" (dict "root" $ "name" "studio") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: CW_STUDIO_URL
+              value: {{ .Values.studio.url | quote }}
+            - name: CW_STUDIO_OIDC_ISSUER
+              value: {{ .Values.oidc.issuer | quote }}
+            {{- with .Values.oidc.internalIssuer }}
+            - name: CW_STUDIO_OIDC_INTERNAL_ISSUER
+              value: {{ . | quote }}
+            {{- end }}
+            - name: CW_STUDIO_OIDC_CLIENT_ID
+              value: {{ .Values.oidc.studioClientId | quote }}
+            - name: CW_STUDIO_API_URL
+              value: {{ printf "http://%s-api:3000" (include "chainwright.fullname" .) | quote }}
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_STUDIO_SESSION_SECRET" "key" "studio-session-secret") | nindent 12 }}
+            {{- with .Values.studio.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          {{- with .Values.studio.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    {{- include "chainwright.selectorLabels" $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+{{- end }}

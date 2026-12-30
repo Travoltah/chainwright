@@ -1,0 +1,51 @@
+{{- range $worker := .Values.orchestrator.workers }}
+{{- $name := printf "%s-%s" (include "chainwright.fullname" $) $worker.name -}}
+{{- $labels := dict "root" $ "component" (printf "orchestrator-%s" $worker.name) }}
+---
+# Temporal worker that runs flows one activity per step (ADR 0017), serving
+# {{ if $worker.queues }}the {{ join ", " $worker.queues }} queue(s){{ else }}every queue{{ end }}.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+spec:
+  replicas: {{ $worker.replicas | default 1 }}
+  selector:
+    matchLabels:
+      {{- include "chainwright.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chainwright.selectorLabels" $labels | nindent 8 }}
+      {{- include "chainwright.podAnnotations" (dict "root" $) | nindent 6 }}
+    spec:
+      {{- include "chainwright.podSpec" (dict "root" $ "pod" $worker) | nindent 6 }}
+      containers:
+        - name: worker
+          image: {{ include "chainwright.image" (dict "root" $ "name" "orchestrator") }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
+          env:
+            {{- include "chainwright.dbEnv" $ | nindent 12 }}
+            {{- with $worker.queues }}
+            - name: CW_WORKER_QUEUES
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- include "chainwright.sharedEnv" $ | nindent 12 }}
+            {{- include "chainwright.storageEnv" $ | nindent 12 }}
+            {{- include "chainwright.gatewayEnv" $ | nindent 12 }}
+            {{- with $.Values.orchestrator.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            {{- include "chainwright.sharedMounts" (dict "root" $ "readOnly" true) | nindent 12 }}
+          {{- with $worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        {{- include "chainwright.sharedVolumes" $ | nindent 8 }}
+{{- end }}

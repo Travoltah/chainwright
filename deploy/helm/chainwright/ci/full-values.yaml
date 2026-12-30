@@ -1,0 +1,77 @@
+# Every optional part turned on. Used by scripts/helm-chart.test.mjs.
+image:
+  registry: ghcr.io/example
+  tag: 0.3.0
+imagePullSecrets:
+  - name: registry
+postgres:
+  host: postgres.data
+  port: 6432
+  user: cw
+temporal:
+  address: temporal-frontend.temporal:7233
+  namespace: chainwright
+storage:
+  endpoint: http://seaweedfs-s3.storage:8333
+  publicEndpoint: https://evidence.example.com
+  bucket: cw-evidence
+oidc:
+  issuer: https://sso.example.com/realms/chainwright
+  internalIssuer: http://keycloak.sso:8080/realms/chainwright/
+clickhouse:
+  host: clickhouse.analytics
+  tls: true
+github:
+  appId: "123456"
+  url: https://github.example.com
+  apiUrl: https://github.example.com/api/v3
+jira:
+  httpHosts: jira.internal
+secrets:
+  existingSecret: chainwright
+flowSecrets:
+  existingSecret: chainwright-flow-secrets
+sharedStorage:
+  storageClass: nfs
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+  extraEnv:
+    - name: CW_SLACK_API_URL
+      value: https://slack.example.com/api
+studio:
+  url: https://chainwright.example.com
+orchestrator:
+  workers:
+    - name: worker
+      queues: [flows, api]
+    - name: web
+      queues: [web]
+      replicas: 3
+      resources:
+        requests: { cpu: "1", memory: 2Gi }
+      nodeSelector: { pool: browsers }
+    - name: perf
+      queues: [perf]
+      tolerations:
+        - { key: load, operator: Exists, effect: NoSchedule }
+llmGateway:
+  providerSecret: chainwright-providers
+  persistence:
+    storageClass: fast
+mcp:
+  allowedOrigins: https://assistant.example.com
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  studioHost: chainwright.example.com
+  apiHost: api.chainwright.example.com
+  mcpHost: mcp.chainwright.example.com
+  tls:
+    - secretName: chainwright-tls
+      hosts: [chainwright.example.com, api.chainwright.example.com, mcp.chainwright.example.com]
+podAnnotations:
+  example.com/team: qa

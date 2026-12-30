@@ -1,0 +1,89 @@
+{{- $labels := dict "root" $ "component" "chainwright" -}}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "chainwright.serviceAccountName" . }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+automountServiceAccountToken: false
+{{- end }}
+{{- if and (not .Values.secrets.existingSecret) .Values.secrets.values }}
+---
+# Made from secrets.values, for trying the chart. Use secrets.existingSecret for anything real.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "chainwright.fullname" . }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+type: Opaque
+stringData:
+  {{- range $key, $value := .Values.secrets.values }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+{{- end }}
+{{- if not .Values.sharedStorage.existingClaim }}
+---
+# The flow folder and the checkouts of linked repositories, shared by the API and the workers.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "chainwright.sharedClaimName" . }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+  annotations:
+    # Flows saved in the studio outlive the release.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.sharedStorage.accessModes | nindent 4 }}
+  {{- with .Values.sharedStorage.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.sharedStorage.size }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+{{- $full := include "chainwright.fullname" . }}
+{{- $hosts := list }}
+{{- if and .Values.studio.enabled .Values.ingress.studioHost }}{{ $hosts = append $hosts (list .Values.ingress.studioHost "studio" 3000) }}{{ end }}
+{{- if .Values.ingress.apiHost }}{{ $hosts = append $hosts (list .Values.ingress.apiHost "api" 3000) }}{{ end }}
+{{- if and .Values.mcp.enabled .Values.ingress.mcpHost }}{{ $hosts = append $hosts (list .Values.ingress.mcpHost "mcp" 8073) }}{{ end }}
+{{- if not $hosts }}
+{{- fail "ingress.enabled is true, but no host is set. Set ingress.studioHost, ingress.apiHost or ingress.mcpHost, or turn the ingress off." }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "chainwright.labels" $labels | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $hosts }}
+    - host: {{ index . 0 | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ printf "%s-%s" $full (index . 1) }}
+                port:
+                  number: {{ index . 2 }}
+    {{- end }}
+{{- end }}

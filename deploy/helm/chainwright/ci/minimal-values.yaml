@@ -1,0 +1,13 @@
+# The least settings the chart needs. Used by scripts/helm-chart.test.mjs.
+postgres:
+  host: postgres.data
+temporal:
+  address: temporal-frontend.temporal:7233
+storage:
+  endpoint: http://seaweedfs-s3.storage:8333
+oidc:
+  issuer: https://sso.example.com/realms/chainwright
+studio:
+  url: https://chainwright.example.com
+secrets:
+  existingSecret: chainwright

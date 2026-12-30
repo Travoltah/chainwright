@@ -1,0 +1,16 @@
+apiVersion: v2
+name: chainwright
+description: >-
+  Chainwright on Kubernetes: the API, studio, orchestrator workers, LLM gateway and MCP server. PostgreSQL, Temporal,
+  S3-compatible storage, Keycloak and (optionally) ClickHouse are services you already run; see
+  docs/operations/kubernetes.md.
+type: application
+version: 0.3.0-dev
+# Images are tagged with this unless image.tag is set. "dev" matches the images docker compose builds.
+appVersion: dev
+home: https://github.com/Travoltah/chainwright
+sources:
+  - https://github.com/Travoltah/chainwright
+keywords:
+  - testing
+  - test-automation

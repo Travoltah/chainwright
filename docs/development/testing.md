@@ -35,6 +35,13 @@ CW_TEST_CH_HOST=127.0.0.1 CW_TEST_CH_PORT=58123 CW_TEST_CH_USER=chainwright CW_T
 docker rm -f cw-test-ch
 ```
 
+The Helm chart's checks (`scripts/helm-chart.test.mjs`) run Helm and kubeconform in Docker, at versions pinned in the
+file. Turn them on with `CW_TEST_HELM=1` and Docker running; kubeconform downloads the Kubernetes schemas:
+
+```bash
+CW_TEST_HELM=1 node --test scripts/helm-chart.test.mjs
+```
+
 ## Where tests live
 
 Next to the code, as `*.test.ts`:
@@ -157,6 +164,7 @@ Next to the code, as `*.test.ts`:
 | `services/orchestrator/src/config.test.ts` | Worker settings, including `CW_FLOWS_ROOT`, `CW_REPOS_DIR` and `CW_GATEWAY_URL` (which needs `CW_GATEWAY_TOKEN`) |
 | `services/orchestrator/src/activities.test.ts` | Real Postgres: step plans with time budgets; the example flow run step by step stores the same results as `runFlow`; a repeated call returns the stored outcome without calling the system again; out-of-order steps refused; cancelled and lost-browser steps; the re-run note in evidence; secrets masked in results and in the stored state (skipped unless `CW_TEST_PG_HOST` is set) |
 | `services/orchestrator/src/workflows.integration.test.ts` | Temporal's local development server and real Postgres: the example flow one activity per step; two web steps sharing one browser; cancellation that still runs cleanup; **a worker process killed mid-step, after which a new worker finishes the run** with each step stored once (skipped unless `CW_TEST_PG_HOST` and `CW_TEST_TEMPORAL=1` are set; the first run downloads the Temporal CLI) |
+| `scripts/helm-chart.test.mjs` | The Helm chart (22.1a, `CW_TEST_HELM=1`): `helm lint --strict` and rendering with the least settings and with every part on, every object valid against Kubernetes 1.34's schemas (kubeconform, strict); one message naming every missing setting; passwords and keys only through the Secret, and the Secret made from `secrets.values` with a checksum that restarts pods; the settings each container gets; one Deployment per worker with its queues, and refused queue and worker names; non-root pods without extra privileges; the studio, MCP server and gateway left out when turned off |
 | `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests
@@ -273,7 +281,8 @@ docker run -d --name cw-s3-test -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SE
 
 `.github/workflows/ci.yml` runs `npm ci`, `npm test` (with Postgres and MySQL services for the integration tests),
 `npm run validate:examples`, the studio build, the studio end-to-end test (with Keycloak) and
-`npm run compose:check` on every push to `main` and every pull request.
+`npm run compose:check` on every push to `main` and every pull request. `npm test` there also checks the Helm chart
+(`CW_TEST_HELM=1`).
 
 The `database-drivers` job runs the SQL Server and Oracle driver tests against their own service containers; their
 images are too large to share a runner's disk with Chromium and the rest of the build.
