@@ -60,7 +60,7 @@ for (const mode of RUN_MODES) describe(`load tests (integration, ${mode})`, { sk
     api = await startTestApi({ executor: mode, bootstrapToken: OWNER, flowsRoot: root });
     await api.call('POST', '/v1/projects', { token: OWNER, body: { slug: 'load', name: 'Load', flowsPath: 'flows' } });
     const saved = await api.call('PUT', '/v1/projects/load/environments/staging', { token: OWNER, body: { env: { target: url }, perf: { hosts: ['127.0.0.1'], maxUsers: 5 } } });
-    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
   });
 
   after(async () => {
