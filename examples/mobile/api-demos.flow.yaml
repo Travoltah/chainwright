@@ -1,0 +1,35 @@
+# Uses Appium's sample app, ApiDemos, as a person would: opens a form through the menus, types into a field, ticks
+# a box and goes back. Run by the CI job "mobile-device" on an Android emulator (build plan 19.3).
+flow: ApiDemos form
+id: examples.mobile.api-demos
+description: Fill in the light-theme controls form in Appium's ApiDemos app
+tags: [mobile, example]
+steps:
+  - id: open_form
+    name: Open the controls form
+    channel: mobile
+    actions:
+      - launch
+      - tap: { text: Views, exact: true }
+      - tap: { text: Controls, exact: true }
+      - tap: { text: "1. Light Theme", exact: true }
+      - expect: { target: { role: button, name: Save }, enabled: true }
+  - id: fill_form
+    name: Type a name and tick the first box
+    channel: mobile
+    actions:
+      - fill: { target: { testId: edit }, value: Chainwright }
+      - hideKeyboard
+      - expect: { target: { testId: edit }, value: Chainwright }
+      - tap: { role: checkbox, name: Checkbox 1 }
+      - read: { name: typed, target: { testId: edit } }
+      - screenshot: form filled in
+    extract: { typed: values.typed }
+    assert: { typed: Chainwright, app: io.appium.android.apis }
+  - id: back_to_menu
+    name: Go back to the menu
+    channel: mobile
+    actions:
+      - press: back
+      - press: back
+      - expect: { target: { text: Controls, exact: true }, visible: true }

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.3
-- **Last completed:** 19.2 Mobile runner in the engine and CLI
+- **Next slice:** 19.4
+- **Last completed:** 19.3 A real device in CI
 
 ### Waiting on you
 
@@ -660,7 +660,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   server in the tests.
   *Done when:* `cw run` passes a mobile flow against the stand-in, and fails with a plain message when an element is
   missing.
-- [ ] **19.3 A real device in CI.** A CI job starts an Android emulator and Appium with the UiAutomator2 driver
+- [x] **19.3 A real device in CI.** A CI job starts an Android emulator and Appium with the UiAutomator2 driver
   (pinned versions), installs the sample app (ApiDemos, pinned and checked by SHA-256) and runs a mobile flow.
   *Done when:* that job passes on every push, and a flow expecting text the app does not show fails with a plain
   message naming the element.

@@ -1,0 +1,8 @@
+# The Android emulator the CI job "mobile-device" starts (build plan 19.3), with Appium on its default port and
+# Appium's sample app, ApiDemos, installed. See docs/guides/mobile.md.
+mobile:
+  server: http://127.0.0.1:4723
+  appPackage: io.appium.android.apis
+  appActivity: .ApiDemos
+  actionTimeout: 15s
+  screenshots: on-failure

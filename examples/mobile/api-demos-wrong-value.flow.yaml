@@ -1,0 +1,16 @@
+# Expects a value the field does not hold, so it fails. The CI job "mobile-device" checks that it fails with a
+# plain message naming the field (build plan 19.3).
+flow: ApiDemos form, wrong value
+id: examples.mobile.api-demos-wrong-value
+tags: [mobile, example]
+steps:
+  - id: fill_form
+    channel: mobile
+    actions:
+      - launch
+      - tap: { text: Views, exact: true }
+      - tap: { text: Controls, exact: true }
+      - tap: { text: "1. Light Theme", exact: true }
+      - fill: { target: { testId: edit }, value: Chainwright }
+      - hideKeyboard
+      - expect: { target: { testId: edit }, value: Something else }

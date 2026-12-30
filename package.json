@@ -18,7 +18,7 @@
     "clean": "tsc -b --clean",
     "typecheck": "tsc -b",
     "test": "npm run build && node --test \"packages/*/dist/**/*.test.js\" \"apps/*/dist/**/*.test.js\" \"services/*/dist/**/*.test.js\" \"connectors/*/dist/**/*.test.js\" \"scripts/*.test.mjs\"",
-    "validate:examples": "node apps/cli/dist/bin.js validate examples/flows examples/demo/flows",
+    "validate:examples": "node apps/cli/dist/bin.js validate examples/flows examples/demo/flows examples/mobile",
     "compose:check": "docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env.example config --quiet",
     "check:api-guide": "node scripts/check-api-guide.mjs",
     "check:mcp-guide": "node scripts/check-mcp-guide.mjs",

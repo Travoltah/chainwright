@@ -188,6 +188,52 @@ jobs:
         if: failure()
         run: docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env logs api orchestrator mcp
 
+  mobile-device:
+    # A real Android emulator runs the example mobile flows through Appium and its UiAutomator2 driver, against
+    # Appium's sample app, ApiDemos (build plan 19.3, ADR 0061). Every version is pinned, and the app is checked
+    # against its published SHA-256 before it is installed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APPIUM_VERSION: 4.1.0
+      UIAUTOMATOR2_VERSION: 10.8.6
+      APIDEMOS_URL: https://github.com/appium/android-apidemos/releases/download/v6.0.18/ApiDemos-debug.apk
+      APIDEMOS_SHA256: a9eecf37b26cd084855c530db81c2bb1b91f4c1b095a04f47aa7c20e2791f686
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the CLI
+        run: npx tsc -b apps/cli
+      - name: Let the emulator use hardware acceleration (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Appium and the UiAutomator2 driver (pinned)
+        run: |
+          npm install -g appium@$APPIUM_VERSION
+          appium driver install uiautomator2@$UIAUTOMATOR2_VERSION
+      - name: Download ApiDemos and check its SHA-256
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ApiDemos-debug.apk" "$APIDEMOS_URL"
+          echo "$APIDEMOS_SHA256  $RUNNER_TEMP/ApiDemos-debug.apk" | sha256sum -c -
+      - name: Run the mobile flows on an Android emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/mobile-device-check.sh
+      - name: Show the Appium log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/appium.log" || true
+
   security:
     runs-on: ubuntu-latest
     steps:

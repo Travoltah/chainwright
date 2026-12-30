@@ -23,8 +23,8 @@ for mobile steps are on the [build plan](../build-plan.md) (M19). iOS follows An
 
 ## 1. Start an Appium server
 
-Chainwright talks to an Appium 3 server over HTTP; it does not start one. On the machine with the emulator or
-phone (Node.js 20.19 or later, and the Android SDK with `adb`):
+Chainwright talks to an Appium server (3 or 4; CI uses 4.1) over HTTP; it does not start one. On the machine with the emulator or
+phone (Node.js 22.22 or 24.15 or later for Appium 4, and the Android SDK with `adb`):
 
 ```sh
 npm install -g appium
@@ -38,6 +38,11 @@ commands on that machine.
 
 A device farm (BrowserStack, Sauce Labs, TestingBot and others) works the same way: use its WebDriver address as
 `server`, and its user name and key as below.
+
+To try it, install Appium's sample app, ApiDemos (from the
+[android-apidemos releases](https://github.com/appium/android-apidemos/releases)), with `adb install
+ApiDemos-debug.apk`, then run the example: `cw run examples/mobile/api-demos.flow.yaml --env-file
+examples/mobile/emulator.yaml`. CI runs the same on an emulator for every push.
 
 ## 2. Configure it in the environment file
 

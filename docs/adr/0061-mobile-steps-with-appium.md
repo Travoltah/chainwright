@@ -114,6 +114,14 @@ The two candidates named in the build plan:
 - `@chainwright/engine/testing` has a stand-in Appium server that plays a scripted app (`startAppiumStandIn`,
   `agentApp`), for the engine's and the CLI's tests.
 
+### As built (slice 19.3)
+
+- Appium 4 was released after this decision (4.0.0 in November 2026), and current UiAutomator2 drivers (10.x)
+  need it. Its changes remove old protocol parts and server flags that Chainwright never used, so the adapter is
+  the same for Appium 3 and 4. CI pins Appium 4.1.0 and UiAutomator2 10.8.6.
+- CI's `mobile-device` job runs on an API 34 emulator through `ReactiveCircus/android-emulator-runner`, pinned by
+  commit, with ApiDemos v6.0.18 checked against its SHA-256. The example flows are in `examples/mobile/`.
+
 ## Consequences
 
 - Any Appium server or device farm works, and iOS needs a new capability set and role map rather than a new runner.
