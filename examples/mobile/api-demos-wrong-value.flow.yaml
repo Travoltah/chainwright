@@ -6,6 +6,8 @@ tags: [mobile, example]
 steps:
   - id: fill_form
     channel: mobile
+    # This step also starts the Appium session, which can take a while on an emulator.
+    timeout: 2m
     actions:
       - launch
       - tap: { text: Views, exact: true }

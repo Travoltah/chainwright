@@ -135,6 +135,10 @@ The first mobile step of a run starts an Appium session (which installs or opens
 data starts fresh), and later mobile steps of the same run use it. It ends when the run ends. Each data row is its
 own run, with its own session. A step that times out ends the session, so the next step starts clean.
 
+Starting a session can take 15 seconds or more on an emulator, and it counts towards the first mobile step's time
+limit (30 seconds unless the step sets `timeout:`). Give that step `timeout: 2m` so a slow start does not use up
+the time its actions need.
+
 Runs started from the studio or the API work the same way. Environments stored there take the same `mobile:`
 section (its `passwordSecret` is added to the environment's secret names). With the orchestrator, mobile steps run on
 workers that serve the `mobile` queue (`CW_WORKER_QUEUES` including `mobile`, or not set), so only start those where

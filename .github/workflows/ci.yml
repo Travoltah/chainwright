@@ -193,7 +193,7 @@ jobs:
     # Appium's sample app, ApiDemos (build plan 19.3, ADR 0061). Every version is pinned, and the app is checked
     # against its published SHA-256 before it is installed.
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       APPIUM_VERSION: 4.1.0
       UIAUTOMATOR2_VERSION: 10.8.6
@@ -222,6 +222,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/ApiDemos-debug.apk" "$APIDEMOS_URL"
           echo "$APIDEMOS_SHA256  $RUNNER_TEMP/ApiDemos-debug.apk" | sha256sum -c -
       - name: Run the mobile flows on an Android emulator
+        timeout-minutes: 20
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
