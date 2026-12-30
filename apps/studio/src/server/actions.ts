@@ -14,6 +14,7 @@ import { rerunBody, startRunBody, type RunDetail } from '../lib/runs';
 import { dataSetBody } from '../lib/data-sets';
 import { acceptedQuery, type AcceptedFix } from '../lib/heal';
 import { flowHref } from '../lib/flows';
+import { recordingFile, type RecordingInput } from '../lib/recorder';
 import { templateErrors, templateFile, templateValuesFrom } from '../lib/templates';
 import { callApi, loadNotifications } from './studio';
 
@@ -471,4 +472,71 @@ async function decideScreenshot(data: FormData, decision: 'approve' | 'dismiss')
     return { errors: errorsFromApi(res.status, res.body) };
   }
   redirect(`${here}?${decision === 'approve' ? 'approved' : 'dismissed'}=${enc(id)}`);
+}
+
+/** Starts a recording in the API's browser and opens its page (build plan 17.2b, ADR 0060). */
+export async function startRecording(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const environment = text(data, 'environment');
+  const url = text(data, 'url').trim();
+  const values = { environment, url };
+  if (!environment) return { errors: { fields: {}, general: ['Choose the environment whose site to record on.'] }, values };
+  const res = await callApi<{ id: string }>(`/v1/projects/${enc(project)}/recordings`, `/projects/${enc(project)}/record`, {
+    method: 'POST',
+    body: { environment, ...(url ? { url } : {}) },
+  });
+  if (res.status !== 201) return { errors: errorsFromApi(res.status, res.body), values };
+  redirect(`/projects/${enc(project)}/record/${enc(res.body.id)}`);
+}
+
+export type RecordingAnswer = { ok: true } | { ok: false; problem: string; gone?: boolean };
+
+/** Sends clicks, typing, keys or scrolling to a recording, in order. */
+export async function sendRecordingInput(project: string, recording: string, inputs: RecordingInput[]): Promise<RecordingAnswer> {
+  for (const input of inputs) {
+    const res = await callApi<{ error?: { message?: string } }>(`/v1/projects/${enc(project)}/recordings/${enc(recording)}/input`, `/projects/${enc(project)}/record/${enc(recording)}`, {
+      method: 'POST',
+      body: input,
+    });
+    if (res.status !== 204) return { ok: false, problem: res.body?.error?.message ?? `The recording browser did not take that (HTTP ${res.status}).`, ...(res.status === 404 ? { gone: true } : {}) };
+  }
+  return { ok: true };
+}
+
+/** What has been recorded so far, as YAML lines. */
+export async function readRecording(project: string, recording: string): Promise<{ lines: string[]; secrets: string[] } | undefined> {
+  const res = await callApi<{ lines: string[]; secrets: string[] }>(`/v1/projects/${enc(project)}/recordings/${enc(recording)}`, `/projects/${enc(project)}/record/${enc(recording)}`);
+  return res.status === 200 ? { lines: res.body.lines, secrets: res.body.secrets } : undefined;
+}
+
+/** Finishes a recording into a test file and saves it like an edit; then the test opens. */
+export async function finishRecording(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const recording = text(data, 'recording');
+  const step = text(data, 'step').trim();
+  const values = { file: text(data, 'file'), step };
+  const named = recordingFile(values.file);
+  if ('problem' in named) return { errors: { fields: { file: named.problem }, general: [] }, values };
+  const here = `/projects/${enc(project)}/record/${enc(recording)}`;
+  // An existing test continues from the version the editors would show: for a project linked to GitHub, the
+  // person's open pull request when they have one (ADR 0031). A missing file becomes a new test.
+  const current = await callApi<{ content: string }>(`/v1/projects/${enc(project)}/flows/source?file=${enc(named.file)}&version=mine`, here);
+  const base = current.status === 200 ? current.body.content : undefined;
+  const res = await callApi<{ file: string; content: string; hash: string | null; secrets: string[] }>(`/v1/projects/${enc(project)}/recordings/${enc(recording)}/finish`, here, {
+    method: 'POST',
+    body: { file: named.file, ...(step ? { step } : {}), ...(base !== undefined ? { base } : {}) },
+  });
+  if (res.status !== 200) return { errors: errorsFromApi(res.status, res.body), values };
+  const saved = await saveFlow({ project, file: res.body.file, content: res.body.content, hash: res.body.hash });
+  if (!saved.ok) return { errors: { fields: {}, general: [`The recording finished, but saving ${res.body.file} failed: ${saved.problem}`] }, values };
+  const secrets = res.body.secrets.length ? `&secrets=${enc(res.body.secrets.join(','))}` : '';
+  redirect(`${flowHref(project, saved.file)}?recorded=1${secrets}`);
+}
+
+/** Closes a recording without keeping anything. */
+export async function discardRecording(data: FormData): Promise<void> {
+  const project = text(data, 'project');
+  const recording = text(data, 'recording');
+  await callApi(`/v1/projects/${enc(project)}/recordings/${enc(recording)}`, `/projects/${enc(project)}/tests`, { method: 'DELETE' });
+  redirect(`/projects/${enc(project)}/tests`);
 }

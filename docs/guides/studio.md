@@ -133,7 +133,7 @@ Open a test to see it:
 
 **New test** starts one in plain English (below). **New from a template** makes one from a ready-made business
 process, such as a cash-out or a P2P transfer, with a form for its values: see
-[Process templates](templates.md#in-the-studio).
+[Process templates](templates.md#in-the-studio). **Record a test** records one by using the site (below).
 
 Authors, Admins and Owners change a test with **Edit in plain English** or **Open in the visual builder** (both
 below). A broken test is fixed in the visual builder's YAML pane (**Fix it in the visual builder**). Everyone else
@@ -146,6 +146,24 @@ commits to the same pull request, and opening the test again in either editor co
 (the line under the save button names it). When the AI Author wrote steps since the last save, the pull request is
 labelled `ai-authored` and names the steps and model, so reviewers know what to check. Everyone else, and the
 Tests page, runs and schedules, see the project's branch until the pull request is merged and pulled.
+
+## Recording a test
+
+Authors, Admins and Owners can record a web test by using the site instead of writing it. **Record a test** on the
+Tests page asks for an environment (one with the site's address, `web.baseUrl`) and a start page, then opens a browser
+that the API runs on that site ([ADR 0060](../adr/0060-web-recorder.md)). Nothing needs installing on your machine.
+
+The page shows the browser's picture as it changes. Click the picture to click the page there, and type while it has
+focus; Enter, Tab, Escape, Backspace, Delete, the arrow keys, Home, End, Page Up and Page Down work too, and the mouse
+wheel scrolls. Each click, entry and choice is listed beside the picture as it is recorded, with the names people see
+on the page (`- click: { role: button, name: Save note }`), the same as [`cw record`](web.md#recording-steps). Typed
+values that look like secrets, such as passwords, are not kept: the step uses `${secrets.…}` instead.
+
+**Finish and save** asks for a test file. A new file becomes a new test with the recording as its step; an existing
+test gets it as its last step, with its comments kept. Saving works like any edit, so for a project linked to GitHub
+it goes into your pull request. The test opens next: add checks (`expect`) for what should be true afterwards, then
+run it. **Discard the recording** closes the browser without saving. A recording closes by itself after 10 idle
+minutes or an hour, and an API runs two at a time.
 
 ## Writing tests in plain English
 

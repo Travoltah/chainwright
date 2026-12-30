@@ -50,9 +50,9 @@ function IssueLine({ issue }: { issue: Issue }) {
   );
 }
 
-export default async function FlowPage({ params, searchParams }: { params: Promise<{ projectId: string; file: string[] }>; searchParams: Promise<{ made?: string }> }) {
+export default async function FlowPage({ params, searchParams }: { params: Promise<{ projectId: string; file: string[] }>; searchParams: Promise<{ made?: string; recorded?: string; secrets?: string }> }) {
   const { projectId, file: parts } = await params;
-  const { made } = await searchParams;
+  const { made, recorded, secrets } = await searchParams;
   const file = parts.map(decodePart).join('/');
   const here = `/projects/${encodeURIComponent(projectId)}/tests/${parts.join('/')}`;
   const me = await whoAmI(here);
@@ -113,6 +113,12 @@ export default async function FlowPage({ params, searchParams }: { params: Promi
       {made ? (
         <p className="notice" role="status">
           Made from the {made} template. Review the values, then run it.
+        </p>
+      ) : null}
+      {recorded ? (
+        <p className="notice" role="status">
+          Recorded and saved. Add checks of what should be true afterwards (expect), then run it.
+          {secrets ? ` Typed values that looked like secrets were not saved; the test uses ${secrets.split(',').map((s) => `\${secrets.${s}}`).join(', ')}, so the environment needs ${secrets.split(',').length === 1 ? 'that secret' : 'those secrets'}.` : ''}
         </p>
       ) : null}
       {project.repository ? <p className="hint">{FROM_GIT_NOTE}</p> : null}

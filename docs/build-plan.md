@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 17.2b
-- **Last completed:** 17.2 Recording sessions in the API
+- **Milestone:** M18 Release 0.2 (Phase 2; Phase 1 was released as v0.1.0)
+- **Next slice:** 18.1
+- **Last completed:** 17.2b Recorder in the studio
 
 ### Waiting on you
 
@@ -619,7 +619,7 @@ an agent says what probably went wrong.
   the recorded actions as they happen, and on finishing the flow file with the recorded step, for the existing save.
   *Done when:* an integration test starts a recording, receives a frame, clicks and types through the API, and gets a
   valid flow with those actions.
-- [ ] **17.2b Recorder in the studio.** A Record page shows the API's browser live, sends clicks and typing to it,
+- [x] **17.2b Recorder in the studio.** A Record page shows the API's browser live, sends clicks and typing to it,
   lists the recorded actions, and saves them as a step of a new or existing test.
   *Done when:* the studio e2e test records two steps and saves them.
 

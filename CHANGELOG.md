@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Studio: **Record a test** records a web test by using the site in a browser the API runs, shown live on the
+  page; the recorded actions are listed as they happen and saved as a new test or as the last step of one
+  ([studio guide](docs/guides/studio.md#recording-a-test), build plan 17.2b).
 - Recording sessions in the API (build plan 17.2, [ADR 0060](docs/adr/0060-web-recorder.md)): `POST /v1/projects/:projectId/recordings` opens a headless browser on an environment's site; `.../events` streams pictures of the page and the recorded actions as server-sent events, `.../input` clicks, types, presses keys and scrolls, and `.../finish` returns the flow file with the recorded step for the usual save. Authors only, two at a time per API, audited as `flow.record`.
 - Web recorder (build plan 17.1, [ADR 0060](docs/adr/0060-web-recorder.md)): `cw record <file> [--url] [--env-file] [--step]` opens a browser and records clicks, typing, Enter and Escape, ticks and choices as a web step with people-style targets (label, placeholder, role and name; CSS only as a last resort), into a new flow or as a new step of an existing one. Typed values that look like secrets become `${secrets.<name>}` and are never written.
 - Visual checks against the design (build plan 16.3, [ADR 0059](docs/adr/0059-figma-visual-checks.md)): `expect: { screenshot, figma: { frame: <link>, token: "${secrets.figma_token}" } }` compares the page with a Figma frame, rendered by Figma's images API on each run, instead of a stored baseline. A difference fails with the screenshot, the design and a difference image. Validation rejects a Figma token written in the flow. New `web.figmaApiUrl` setting.

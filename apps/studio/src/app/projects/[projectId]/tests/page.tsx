@@ -84,6 +84,9 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
               <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/templates`}>
                 New from a template
               </a>
+              <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/record`}>
+                Record a test
+              </a>
             </>
           ) : null}
         <nav className="seg" aria-label="Group by">

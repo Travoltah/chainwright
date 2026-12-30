@@ -115,7 +115,8 @@ finds only the element you used:
 The API can record too, in a browser it runs on an environment's site, for the studio: start a recording, follow its
 pictures and recorded actions as server-sent events, send clicks and typing, and finish to get the flow file with the
 step ([control plane](../architecture/control-plane.md)). Only Chromium, two at a time per API, and only on the
-environment's `web.baseUrl` site.
+environment's `web.baseUrl` site. The studio's **Record a test** page uses it
+([studio guide](studio.md#recording-a-test)).
 
 ## 4. Actions
 

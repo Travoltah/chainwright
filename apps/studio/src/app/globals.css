@@ -349,3 +349,10 @@ ul.channels li, ul.rules li { display: flex; flex-wrap: wrap; align-items: cente
 ul.channels li:last-child, ul.rules li:last-child { border-bottom: 0; }
 ul.channels .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 ul.rules .inline-form { margin-left: auto; }
+
+/* Recording in the studio (build plan 17.2b). */
+.recorder { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 960px) { .recorder { grid-template-columns: minmax(0, 1fr); } }
+.recorder .screen { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--sunken); min-height: 200px; outline: none; }
+.recorder .screen:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.recorder .stack { display: grid; gap: 12px; margin-top: 12px; }

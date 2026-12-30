@@ -47,6 +47,14 @@ click often removes or replaces what was clicked (a to-do's checkbox re-renders,
   through `PUT .../flows/source`, so conflict checks, the audit log and pull requests for linked projects apply as
   for any edit.
 
+### Recording in the studio (slice 17.2b)
+
+- The Record page shows the pictures in an `<img>` and turns a click on it into page coordinates by scaling against
+  the picture's size, so the shown size does not matter. Keys pressed while the picture has focus are sent as typed
+  text or one of the allowed keys; typing is batched a moment so a word is one request, and inputs go in order.
+- The picture stream goes through a studio route that adds the signed-in person's token, like a run's live view.
+  Finishing saves through the same path as the editors, then opens the test with a reminder to add checks.
+
 ## Consequences
 
 - Recorded steps read like hand-written ones and survive restyling better than CSS.

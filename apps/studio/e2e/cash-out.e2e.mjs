@@ -527,6 +527,45 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     assert.deepEqual(pageErrors, []);
   });
 
+  it('records two actions in the API browser and saves them as a new test (build plan 17.2b)', async () => {
+    const { ctx, page: t } = await signIn('author');
+    await t.goto(`${STUDIO}/projects/payments/tests`);
+    await t.click('a:has-text("Record a test")');
+    await t.waitForURL(/\/projects\/payments\/record$/);
+    await t.selectOption('#record-env', 'staging');
+    await t.fill('#record-url', '/record-me');
+    await t.click('button:has-text("Start recording")');
+    await t.waitForURL(/\/projects\/payments\/record\/[0-9a-f-]{36}$/);
+    const picture = t.locator('[data-testid="recording-screen"] img');
+    await picture.waitFor({ timeout: 60_000 });
+    await t.waitForSelector('[data-testid="recording-status"]:has-text("Recording")');
+
+    // The picture is scaled to fit; a click at a page point lands at that point scaled down.
+    const at = async (x, y) => {
+      const box = await picture.boundingBox();
+      await picture.click({ position: { x: (x * box.width) / 1280, y: (y * box.height) / 800 } });
+    };
+    await at(200, 32);
+    await t.keyboard.type('Call the bank');
+    await t.waitForFunction(() => document.querySelector('[data-testid="recorded-lines"]')?.textContent?.includes('value: Call the bank'), undefined, { timeout: 30_000 });
+    await at(100, 90);
+    await t.waitForFunction(() => document.querySelector('[data-testid="recorded-lines"]')?.textContent?.includes('name: Save note'), undefined, { timeout: 30_000 });
+    assert.equal(
+      await t.textContent('[data-testid="recorded-lines"]'),
+      ['- goto: /record-me', '- fill: { target: { label: Note }, value: Call the bank }', '- click: { role: button, name: Save note }'].join('\n'),
+    );
+    await shot(t, '10-recording');
+
+    await t.fill('#record-file', 'recorded-note');
+    await t.click('button:has-text("Finish and save")');
+    await t.waitForURL(/\/projects\/payments\/tests\/recorded-note\.flow\.yaml\?recorded=1$/);
+    assert.match(await t.textContent('.notice[role="status"]'), /Recorded and saved\./);
+    const saved = readFileSync(join(root, 'flows', 'recorded-note.flow.yaml'), 'utf8');
+    assert.match(saved, /- fill: \{ target: \{ label: Note \}, value: Call the bank \}\n\s+- click: \{ role: button, name: Save note \}/);
+    await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
   it('makes a test from a template with a form, and runs it (build plan 13.3)', async () => {
     // The team's own template, in the templates folder of the project's flows folder.
     mkdirSync(join(root, 'flows', 'templates'), { recursive: true });

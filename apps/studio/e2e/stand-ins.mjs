@@ -117,6 +117,17 @@ export async function startStandIns({ gatewayToken }) {
             `<label>Agent ID <input name="agent"></label><button type="submit">${state.signInButton}</button></form><p id="done"></p>`,
         );
       }
+      if (url.pathname === '/record-me') {
+        // Fixed positions, so the e2e can click the recording's picture at known points (build plan 17.2b).
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return res.end(
+          `<!doctype html><title>Notes</title><style>body{margin:0;font:16px sans-serif} *{box-sizing:border-box}` +
+            `label{position:absolute;left:20px;top:20px} input{position:absolute;left:80px;top:16px;width:300px;height:32px}` +
+            `button{position:absolute;left:20px;top:70px;width:160px;height:40px}</style>` +
+            `<label for="note">Note</label><input id="note"><button onclick="document.querySelector('#out').textContent = 'Saved: ' + document.querySelector('#note').value">Save note</button>` +
+            `<p id="out" style="position:absolute;top:120px;left:20px"></p>`,
+        );
+      }
       if (url.pathname === '/portal') {
         const found = transactions.get(url.searchParams.get('tx') ?? '');
         res.writeHead(200, { 'content-type': 'text/html' });
