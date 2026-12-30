@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- Design for mobile steps ([ADR 0061](docs/adr/0061-mobile-steps-with-appium.md), build plan 19.1): they will drive an Appium 3 server over WebDriver, one action at a time, with targets in the names people see and a `mobile:` environment section. The [flow-format reference](docs/reference/flow-format.md) describes them as designed.
+
 ## [0.2.0] - 2026-12-29
 
 Phase 2, "Process power" (build plan milestones M8 to M18). Release notes: [docs/releases/v0.2.0.md](docs/releases/v0.2.0.md).

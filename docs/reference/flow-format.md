@@ -61,7 +61,7 @@ Durations are written as a number and a unit: `500ms`, `30s`, `2m`.
 | `ussd` | `session` (the code to dial, such as `"*123#"`; default `ussd.serviceCode` from the environment), `msisdn` (the phone number, usually `"${data.msisdn}"`; default `ussd.msisdn`), `inputs` (the replies, in order), `expect: { finalScreen }`. See [USSD steps](../guides/ussd.md). | Available |
 | `sms` | `waitFor: { to, from, contains, timeout }`: wait for an SMS to `to` (the phone number) that arrived after the run started and that no earlier SMS step of the run matched, optionally from the sender id `from` and containing `contains`, for up to `timeout` (default 30s). Phone numbers and sender ids are compared without spaces, dashes or a leading `+`; `contains` is case-sensitive. See [SMS steps](../guides/sms.md). | Available |
 | `web` | `actions`: list of single-key actions (`goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `waitFor`, `expect`, `read`, `screenshot`) with element targets; `expect: { screenshot: name }` is a visual check against a baseline, or against a Figma frame with `figma: { frame, token: "${secrets.name}" }`. See [Web steps](../guides/web.md). | Available (Playwright) |
-| `mobile` | `actions` (list of compiled UI actions) | Planned |
+| `mobile` | `actions`: list of single-key actions (`launch`, `tap`, `fill`, `press`, `scroll`, `swipe`, `hideKeyboard`, `waitFor`, `expect`, `read`, `screenshot`) with element targets in the names people see (`{ role, name }`, `{ label }`, `{ text }`, `{ placeholder }`, `{ testId }`, `{ xpath }`), run through an Appium server named in the environment's `mobile:` section ([ADR 0061](../adr/0061-mobile-steps-with-appium.md)). | Designed (runner in build plan 19.2) |
 | `perf` | `profile: { users, duration, rampUp, thresholds }` and `request` | Planned |
 
 What each channel returns as output (and so what `extract` and `assert` can read):
@@ -75,6 +75,8 @@ What each channel returns as output (and so what `extract` and `assert` can read
 | `ussd` | `screens` (each `{ reply, screen }` in order), `finalScreen` (the last screen, without `CON`/`END`), `ended` (true when the application closed the session), `sessionId`, `durationMs`. Regex extraction reads `finalScreen`. A session that ends before every reply is sent fails the step. |
 
 | `sms` | `id` (the inbox's message id), `text`, `from`, `to`, `receivedAt` (ISO time), `waitedMs` (how long the attempt waited for it). Regex extraction reads `text`. No matching message within the timeout fails the step, with the latest messages to that number as evidence. |
+
+| `mobile` (designed) | `values` (everything saved with `read` actions), `screen` (the visible texts of the last screen, in order), `app` (the package or bundle in front). Regex extraction reads `screen`. |
 
 Output for the other planned channels is documented here as each runner ships.
 

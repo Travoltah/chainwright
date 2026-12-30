@@ -578,6 +578,14 @@ does not answer like Telco Sim stops the step with `error`. `parseSmsConfig` che
 one, an SMS step stops with a message saying what to add. In Temporal mode it runs on `chainwright-telco`; a wait
 with more than 30 seconds left checks for 5 seconds and then hands back (`WaitAgain`) for a 10-second durable timer.
 
+**Mobile (designed, [ADR 0061](../adr/0061-mobile-steps-with-appium.md); runner in build plan 19.2).** The mobile
+adapter will send W3C WebDriver requests with `fetch` to the Appium server in the environment's `mobile:` section,
+with one Appium session per run (keyed by `runId`, ended in `endRun`, like the browser). Before each action it reads
+the page source and resolves the target in the engine, the same way on Android and iOS (one match required, as
+for web), then acts on that node through its absolute XPath. Evidence is a screenshot per step (per
+`mobile.screenshots`), and the page source with a screenshot when an action fails; values typed from secrets are
+masked. In Temporal mode it runs on `chainwright-mobile`.
+
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.
 When you pass `adapters`, you own them: call `registry.close()` when you are done, so database pools do

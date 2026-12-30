@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.1
-- **Last completed:** 18.2 Release 0.2
+- **Next slice:** 19.2
+- **Last completed:** 19.1 Mobile design (ADR 0061)
 
 ### Waiting on you
 
@@ -648,19 +648,22 @@ drivers, k6, kind) run in CI; local work uses stand-ins, as Temporal does today.
 
 Goal: `mobile` steps run against an Android app (iOS after), with the same people-style targets as web steps.
 
-- [ ] **19.1 Design and ADR.** Appium or Maestro, decided by what the engine needs: driving one action at a time
+- [x] **19.1 Design and ADR.** Appium or Maestro, decided by what the engine needs: driving one action at a time
   from TypeScript, reading the screen's element tree (for targets, healing and the Author), screenshots, and
   Android and iOS. Also covers the `mobile:` environment section (server, platform, app, device), the actions and
   targets, what CI runs on, and the sample app to test against.
   *Done when:* the ADR is accepted and the flow-format reference and engine docs describe mobile steps as designed.
+  *As decided (ADR 0061):* Appium 3 over plain WebDriver HTTP (`fetch`, no client library); targets resolved by the
+  engine on the page source; one Appium session per run; ApiDemos as the CI sample app.
 - [ ] **19.2 Mobile runner in the engine and CLI.** The mobile adapter, the `mobile:` environment section, validation,
   screenshots and transcripts as evidence, and masking of typed secrets. It is tested against a stand-in driver
   server in the tests.
   *Done when:* `cw run` passes a mobile flow against the stand-in, and fails with a plain message when an element is
   missing.
-- [ ] **19.3 A real device in CI.** A CI job starts an Android emulator and the driver, installs the sample app and
-  runs a mobile flow.
-  *Done when:* that job passes on every push and fails when the app's button is renamed.
+- [ ] **19.3 A real device in CI.** A CI job starts an Android emulator and Appium with the UiAutomator2 driver
+  (pinned versions), installs the sample app (ApiDemos, pinned and checked by SHA-256) and runs a mobile flow.
+  *Done when:* that job passes on every push, and a flow expecting text the app does not show fails with a plain
+  message naming the element.
 - [ ] **19.4 Mobile in the API, the orchestrator and the studio.** Environments take `mobile:`, a `mobile` worker
   queue, and the run page shows screenshots per step.
   *Done when:* a mobile flow started through the API runs on the orchestrator in CI and its run page shows them.
