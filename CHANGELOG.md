@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- `cw record --mobile` records a mobile step: it lists the elements on the device's screen, does what you pick (tap,
+  type, press a key, swipe) through Appium, and writes each action with a target in the names people see. Typed
+  secrets are written as `${secrets.<name>}`. Lines can be piped in for scripted recordings (build plan 19.6a,
+  ADR 0062).
 - The AI Author writes mobile steps (build plan 19.5b): with `--explore` (or exploring in the studio) and a `mobile:` section, it runs the earlier steps on the device, opening the app when needed, and writes each mobile step against an outline of the screen it starts on, marked as untrusted data. Its prompt now describes the mobile actions and targets, and `--page` grounds web steps only.
 - Self-healing for mobile steps (build plan 19.5a, ADR 0048 and ADR 0061): passing `tap`, `fill` and `read` actions keep fingerprints of their elements, and a missing element is matched against the screen with web's rules: `mobile.heal: suggest` names the likely element and proposes the fix, `use` goes on with it. Accepting a fix for a mobile step changes its target in the flow file.
 - Mobile in the studio (build plan 19.4b): the environment form takes the `mobile:` section, and the run page lists a web or mobile step's actions, each marked passed or failed, above its screenshots. Web and mobile action logs (`text/x-action-log`) now stay inline in stored runs instead of becoming files.

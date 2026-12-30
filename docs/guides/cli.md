@@ -177,6 +177,15 @@ settings: base URL, browser, channel, viewport, locale), `--step <id>` (default 
 Add checks (`expect`) afterwards; the recorder writes actions only. See [Web steps](web.md#recording-steps) and
 [ADR 0060](../adr/0060-web-recorder.md).
 
+With `--mobile` it records a mobile step instead, from the app named in the `mobile:` section of `--env-file`
+(`--url` does not apply). Appium cannot see your own touches, so cw lists the elements on the device's screen,
+numbered, and does what you type: `tap <n>` (or just the number), `type <n> <text>`, `back`, `enter`, `home`,
+`search`, `swipe <up|down|left|right>`, `hide` (the keyboard), `list` (read the screen again), `done` to save and
+`cancel` to stop without saving. It reads these lines from the terminal or from piped input, and the end of piped
+input saves. The step starts with `launch`. Targets and secrets work as for web; typed text shows in a terminal,
+so record with test accounts. See [Mobile steps](mobile.md#recording-mobile-steps) and
+[ADR 0062](../adr/0062-mobile-recorder.md).
+
 ## `cw new [--template <name>] [options]`
 
 Makes a flow from a process template. Without `--template` it lists the templates. Options: `--set <name=value>`

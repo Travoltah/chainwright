@@ -67,3 +67,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0059](0059-figma-visual-checks.md) | Visual checks can compare with a Figma frame, rendered on each run | Accepted |
 | [0060](0060-web-recorder.md) | The web recorder works out people-style targets in the page, as each event happens | Accepted |
 | [0061](0061-mobile-steps-with-appium.md) | Mobile steps drive Appium over WebDriver, one action at a time | Accepted |
+| [0062](0062-mobile-recorder.md) | The mobile recorder lists the screen and does what the person picks | Accepted |

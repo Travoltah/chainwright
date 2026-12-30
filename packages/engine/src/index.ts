@@ -32,4 +32,5 @@ export * from './baselines.js';
 export * from './visual.js';
 export * from './figma.js';
 export * from './recorder.js';
+export * from './recorder-mobile.js';
 export * from './templates.js';

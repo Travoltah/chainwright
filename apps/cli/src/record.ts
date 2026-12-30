@@ -1,18 +1,21 @@
 /**
  * cw record <flow file> [options]: opens a browser, records what a person does as a web step, and writes it into the
  * flow file (a new file, or a new step at the end of the steps). Documented in docs/guides/cli.md and docs/guides/web.md.
+ * With --mobile it records a mobile step instead: the person picks what to do from the device's screen, listed here,
+ * and cw does it through Appium (ADR 0062, docs/guides/mobile.md).
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { recordInBrowser, type RecordedEvent, type Recording } from '@chainwright/engine';
+import { MobileRecorder, MobileRecordingError, recordInBrowser, type MobileScreen, type RecordedEvent, type Recording } from '@chainwright/engine';
 import { describeTarget, parseFlow, RecordedFlowError, recordedFlowText, recordedStepId, STEP_ID_PATTERN, type Target } from '@chainwright/flow-schema';
-import { EXIT, UsageError, emptyEnvFile, loadEnvFile, paint, type Io } from './shared.js';
+import { EXIT, UsageError, emptyEnvFile, loadEnvFile, paint, secretsFromEnv, type Io } from './shared.js';
 
 interface RecordArgs {
   file: string;
   url?: string;
   envFile?: string;
   step?: string;
+  mobile?: boolean;
 }
 
 function parseRecordArgs(args: string[]): RecordArgs {
@@ -26,6 +29,7 @@ function parseRecordArgs(args: string[]): RecordArgs {
     };
     if (a === '--url') out.url = value('the page to start on: a URL, or a path such as /login with web.baseUrl');
     else if (a === '--env-file') out.envFile = value('a file name');
+    else if (a === '--mobile') out.mobile = true;
     else if (a === '--step') {
       const v = value('a step id, e.g. add_todo');
       if (!STEP_ID_PATTERN.test(v)) throw new UsageError(`--step "${v}" is not a step id: start with a lowercase letter and use lowercase letters, digits and underscores`);
@@ -36,6 +40,7 @@ function parseRecordArgs(args: string[]): RecordArgs {
   }
   if (!out.file) throw new UsageError('cw record needs a flow file, for example: cw record flows/todo.flow.yaml --url https://demo.playwright.dev/todomvc');
   if (!out.file.endsWith('.flow.yaml') && !out.file.endsWith('.flow.yml')) throw new UsageError(`${out.file} should end in .flow.yaml`);
+  if (out.mobile && out.url) throw new UsageError('--url is for web recordings; a mobile recording starts the app named in the mobile: section of --env-file');
   return out;
 }
 
@@ -60,8 +65,13 @@ export async function recordCommand(args: string[], io: Io): Promise<number> {
   const envFile = opts.envFile ? await loadEnvFile(opts.envFile, io.cwd) : emptyEnvFile();
   const web = envFile.web;
   const start = opts.url ?? web.baseUrl;
-  if (!start) throw new UsageError('cw record needs a page to start on: --url https://shop.example.com/login, or web.baseUrl in --env-file');
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(start) && !web.baseUrl) throw new UsageError(`"${start}" is a relative path. Set web.baseUrl in the environment file, or use a full URL`);
+  if (opts.mobile) {
+    if (!envFile.mobile) throw new UsageError('cw record --mobile needs --env-file with a mobile: section naming the Appium server and the app (see docs/guides/mobile.md)');
+    if (!io.readLine) throw new UsageError('cw record --mobile reads what to do from the terminal, or from lines piped into it');
+  } else {
+    if (!start) throw new UsageError('cw record needs a page to start on: --url https://shop.example.com/login, or web.baseUrl in --env-file');
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(start) && !web.baseUrl) throw new UsageError(`"${start}" is a relative path. Set web.baseUrl in the environment file, or use a full URL`);
+  }
 
   // Check the file before opening the browser, so no recording is lost to a mistake found afterwards.
   const existing = await readFile(path, 'utf8').catch(() => undefined);
@@ -77,30 +87,38 @@ export async function recordCommand(args: string[], io: Io): Promise<number> {
     throw e;
   }
 
-  io.out(`Recording in a new browser window, starting at ${start}.`);
-  io.out('Use the site as a person would: click, type, choose. Close the window (or press Ctrl+C here) to finish.');
-  let stop: () => void = () => undefined;
-  const stopped = new Promise<void>((r) => (stop = r));
-  const onSigint = (): void => stop();
-  process.once('SIGINT', onSigint);
-  let recording: Recording;
-  try {
-    const record = io.recordBrowser ?? recordInBrowser;
-    recording = await record({ url: start, web, until: stopped, onEvent: (e) => io.out(`  ${paint(io, 90, eventLine(e))}`) });
-  } catch (e) {
-    throw new UsageError((e as Error).message);
-  } finally {
-    process.removeListener('SIGINT', onSigint);
+  let recording: Recording | undefined;
+  if (opts.mobile && envFile.mobile && io.readLine) {
+    recording = await recordMobile(new MobileRecorder(envFile.mobile, secretsFromEnv(io.env)), io.readLine, io);
+    if (!recording) {
+      io.out(`Recording cancelled; ${opts.file} was not changed.`);
+      return EXIT.ok;
+    }
+  } else {
+    io.out(`Recording in a new browser window, starting at ${start}.`);
+    io.out('Use the site as a person would: click, type, choose. Close the window (or press Ctrl+C here) to finish.');
+    let stop: () => void = () => undefined;
+    const stopped = new Promise<void>((r) => (stop = r));
+    const onSigint = (): void => stop();
+    process.once('SIGINT', onSigint);
+    try {
+      const record = io.recordBrowser ?? recordInBrowser;
+      recording = await record({ url: start ?? '', web, until: stopped, onEvent: (e) => io.out(`  ${paint(io, 90, eventLine(e))}`) });
+    } catch (e) {
+      throw new UsageError((e as Error).message);
+    } finally {
+      process.removeListener('SIGINT', onSigint);
+    }
   }
 
   if (recording.actions.length <= 1) {
-    io.out(`Nothing was recorded after opening the page; ${opts.file} was not changed.`);
+    io.out(`Nothing was recorded after ${opts.mobile ? 'starting the app' : 'opening the page'}; ${opts.file} was not changed.`);
     return EXIT.ok;
   }
   let text: string;
   let stepId: string;
   try {
-    ({ text, stepId } = recordedFlowText({ ...(existing !== undefined ? { existing } : {}), file: opts.file, ...(opts.step ? { stepId: opts.step } : {}), actions: recording.actions, today: new Date().toISOString().slice(0, 10) }));
+    ({ text, stepId } = recordedFlowText({ ...(existing !== undefined ? { existing } : {}), file: opts.file, ...(opts.step ? { stepId: opts.step } : {}), ...(opts.mobile ? { channel: 'mobile' as const } : {}), actions: recording.actions, today: new Date().toISOString().slice(0, 10) }));
   } catch (e) {
     if (!(e instanceof RecordedFlowError)) throw e;
     io.err(e.message);
@@ -117,4 +135,105 @@ export async function recordCommand(args: string[], io: Io): Promise<number> {
   }
   io.out(`Add checks of what should be true (expect), then run it: cw run ${opts.file}${opts.envFile ? ` --env-file ${opts.envFile}` : ''}`);
   return EXIT.ok;
+}
+
+const MOBILE_HELP = [
+  'What to do, one per line:',
+  '  tap <n>            tap element n (or just type the number)',
+  '  type <n> <text>    type text into field n, replacing what it holds',
+  '  back, enter, home, search   press that key',
+  '  swipe <up|down|left|right>  swipe the screen; the finger moves that way',
+  '  hide               hide the keyboard',
+  '  list               read the screen again',
+  '  done               save the recording',
+  '  cancel             stop without saving',
+];
+
+function showScreen(screen: MobileScreen, io: Io): void {
+  io.out('');
+  io.out(`On the screen${screen.app ? ` of ${screen.app}` : ''}:`);
+  if (screen.choices.length === 0) io.out('  (nothing to pick; swipe, press back, or wait and list again)');
+  for (const c of screen.choices) io.out(`  ${String(c.number).padStart(3)}. ${c.line}`);
+}
+
+/**
+ * The mobile recording loop (ADR 0062): shows the screen's elements, does what the person picks, and repeats until
+ * done (the recording) or cancel (undefined). Mistakes are explained and the recording goes on.
+ */
+async function recordMobile(recorder: MobileRecorder, readLine: NonNullable<Io['readLine']>, io: Io): Promise<Recording | undefined> {
+  io.out('Starting the app on the device through Appium. The first start can take a minute.');
+  try {
+    await recorder.start();
+  } catch (e) {
+    await recorder.finish();
+    throw new UsageError((e as Error).message);
+  }
+  for (const line of MOBILE_HELP) io.out(line);
+  let screen: MobileScreen | undefined;
+  try {
+    for (;;) {
+      if (!screen) {
+        try {
+          screen = await recorder.screen();
+          showScreen(screen, io);
+        } catch (e) {
+          io.err(`Could not read the screen: ${(e as Error).message}`);
+        }
+      }
+      const answer = await readLine('record> ');
+      // The end of piped input, or Ctrl+D, saves what was recorded.
+      if (answer === undefined) return await recorder.finish();
+      const [word = '', ...rest] = answer.trim().split(/\s+/);
+      const command = word.toLowerCase();
+      if (!command) continue;
+      if (command === 'done') return await recorder.finish();
+      if (command === 'cancel') {
+        await recorder.finish();
+        return undefined;
+      }
+      if (command === 'help' || command === '?') {
+        for (const l of MOBILE_HELP) io.out(l);
+        continue;
+      }
+      if (command === 'list') {
+        screen = undefined;
+        continue;
+      }
+      let done: string;
+      try {
+        if (/^\d+$/.test(command) || command === 'tap') {
+          const n = Number(command === 'tap' ? rest[0] : command);
+          if (!Number.isInteger(n) || n < 1) throw new MobileRecordingError('Say which element to tap by its number: tap 3');
+          done = await recorder.tap(n);
+        } else if (command === 'type') {
+          const n = Number(rest[0]);
+          if (!Number.isInteger(n) || n < 1) throw new MobileRecordingError('Say which field to type into, then the text: type 2 hello');
+          // The text is everything after the number, spaces kept.
+          const text = answer.trim().replace(/^\S+\s+\S+\s?/, '');
+          done = await recorder.type(n, text);
+        } else if (command === 'back' || command === 'enter' || command === 'home' || command === 'search') {
+          done = await recorder.press(command);
+        } else if (command === 'swipe') {
+          const d = rest[0]?.toLowerCase();
+          if (d !== 'up' && d !== 'down' && d !== 'left' && d !== 'right') throw new MobileRecordingError('Say which way to swipe: swipe up, down, left or right');
+          done = await recorder.swipe(d);
+        } else if (command === 'hide') {
+          done = await recorder.hideKeyboard();
+        } else {
+          throw new MobileRecordingError(`"${word}" is not something the recorder does; type help to see what it does`);
+        }
+      } catch (e) {
+        if (!(e instanceof MobileRecordingError)) throw e;
+        io.err(e.message);
+        // An action that failed on the device can still have changed the screen.
+        if (e.tried) screen = undefined;
+        continue;
+      }
+      io.out(`  ${paint(io, 32, '✓')} ${done}`);
+      screen = undefined;
+    }
+  } catch (e) {
+    await recorder.finish();
+    throw e;
+  }
 }

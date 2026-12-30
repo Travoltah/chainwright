@@ -139,6 +139,13 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   (Chromium's screencast, else a screenshot twice a second when the page changed), `click`, `type`, `press` and
   `scroll` act on the page, a link that opens a new window is followed in the same one, and `recording()` gives the
   actions so far. The YAML writing (`actionsYaml`, `recordedFlowText`) is in `packages/flow-schema/src/recorded.ts`.
+- **Mobile recorder** ([ADR 0062](../adr/0062-mobile-recorder.md), slice 19.6a, `packages/engine/src/recorder-mobile.ts`).
+  `MobileRecorder` does each action the person picks as a one-action mobile step through its own `MobileAdapter`
+  (screenshots and healing off), and records it only when it passes. `start()` records `launch`; `screen()` reads
+  the screen through `MobileAdapter.screen()` and numbers its elements (`outlineLine`), each with the first target
+  from `mobileTargetsFor` that finds only it (fields: hint first), else with `nth`, else its `xpath`; `tap`, `type`,
+  `press`, `swipe` and `hideKeyboard` pick from that list. Typed values that `looksSecret` (password fields, fields
+  named like a PIN) become `${secrets.<name>}`. `finish()` ends the Appium session and returns the `Recording`.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.

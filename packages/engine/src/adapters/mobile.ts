@@ -625,10 +625,19 @@ export class MobileAdapter implements ChannelAdapter {
    * the environment has no mobile: section.
    */
   async screenOutline(runId: string, signal: AbortSignal): Promise<{ app: string; elements: string } | undefined> {
+    const read = await this.screen(runId, signal);
+    return read && { app: read.app, elements: outlineScreen(read.root, read.platform) };
+  }
+
+  /**
+   * The screen the run's session is on, read from its page source, starting the session when the run has none yet.
+   * The mobile recorder lists its elements (ADR 0062). Undefined when the environment has no mobile: section.
+   */
+  async screen(runId: string, signal: AbortSignal): Promise<{ app: string; root: ScreenNode; platform: MobilePlatform } | undefined> {
     if (!this.config) return undefined;
     const session = await this.session({ runId, signal, durable: false }, this.config);
     const root = parseScreen(await this.source(session));
-    return { app: appOf(root, this.platform) ?? session.app ?? '', elements: outlineScreen(root, this.platform) };
+    return { app: appOf(root, this.platform) ?? session.app ?? '', root, platform: this.platform };
   }
 
   /** Ends the sessions this adapter started, except those an orchestrated run keeps in its memory for later steps. */

@@ -8,7 +8,8 @@ import { parseFlow } from './parse.js';
 import { FLOW_ID_PATTERN, STEP_ID_PATTERN } from './schema.js';
 
 /** One action as it is written in a flow: `{ click: target }`, `{ fill: { target, value } }`, and so on. */
-export type RecordedAction = Record<string, unknown>;
+/** One recorded action: a map with one key, or a bare word such as `launch` for mobile steps. */
+export type RecordedAction = Record<string, unknown> | string;
 
 const PLAIN = /^[A-Za-z_][A-Za-z0-9 _.\/!'()-]*$/;
 /** Relative addresses such as /todo or /pay?x=1 are plain YAML too. */
@@ -32,15 +33,19 @@ function inline(v: unknown): string {
   return scalar(v);
 }
 
-/** The actions as YAML list items, one per line: `- click: { role: button, name: Log in }`. */
+/** The actions as YAML list items, one per line: `- click: { role: button, name: Log in }`, or `- launch`. */
 export function actionsYaml(actions: readonly RecordedAction[], indent = ''): string {
   return actions
     .map((a) => {
+      if (typeof a === 'string') return `${indent}- ${a}`;
       const [[name, value]] = Object.entries(a) as [[string, unknown]];
       return `${indent}- ${name}: ${inline(value)}`;
     })
     .join('\n');
 }
+
+/** The channels a recording can be written for: web (ADR 0060) and mobile (ADR 0062). */
+export type RecordedChannel = 'web' | 'mobile';
 
 /** Why a recorded step cannot be written into a file, in plain words. */
 export class RecordedFlowError extends Error {}
@@ -76,11 +81,11 @@ export function recordedStepId(existing: string | undefined, file: string, wante
   return id;
 }
 
-function stepText(id: string, actions: readonly RecordedAction[], indent: string, today: string): string {
+function stepText(id: string, channel: RecordedChannel, actions: readonly RecordedAction[], indent: string, today: string): string {
   return [
     `${indent}# Recorded on ${today}. Add checks (expect) for what should be true afterwards.`,
     `${indent}- id: ${id}`,
-    `${indent}  channel: web`,
+    `${indent}  channel: ${channel}`,
     `${indent}  actions:`,
     actionsYaml(actions, `${indent}    `),
   ].join('\n');
@@ -90,13 +95,14 @@ function stepText(id: string, actions: readonly RecordedAction[], indent: string
  * The flow file with a recorded web step: a new flow when `existing` is undefined, else the step added at the end of
  * `steps:`, indented like the others, with everything else as it was. The result is validated.
  */
-export function recordedFlowText(options: { existing?: string; file: string; stepId?: string; actions: readonly RecordedAction[]; today: string }): { text: string; stepId: string } {
+export function recordedFlowText(options: { existing?: string; file: string; stepId?: string; channel?: RecordedChannel; actions: readonly RecordedAction[]; today: string }): { text: string; stepId: string } {
   const { existing, file, actions, today } = options;
+  const channel = options.channel ?? 'web';
   const stepId = recordedStepId(existing, file, options.stepId);
   let text: string;
   if (existing === undefined) {
     const { id, title } = recordedFlowNames(file);
-    text = [`flow: ${title}`, `id: ${id}`, 'steps:', stepText(stepId, actions, '  ', today), ''].join('\n');
+    text = [`flow: ${title}`, `id: ${id}`, 'steps:', stepText(stepId, channel, actions, '  ', today), ''].join('\n');
   } else {
     const doc = parseDocument(existing);
     const steps = isMap(doc.contents) ? doc.contents.get('steps', true) : undefined;
@@ -108,7 +114,7 @@ export function recordedFlowText(options: { existing?: string; file: string; ste
     const indent = ' '.repeat(Math.max(0, existing.indexOf('-', lineStart) - lineStart));
     const at = steps.range[1];
     const before = existing.slice(0, at).replace(/\s*$/, '');
-    text = `${before}\n${stepText(stepId, actions, indent, today)}\n${existing.slice(at).replace(/^\s*\n?/, '')}`;
+    text = `${before}\n${stepText(stepId, channel, actions, indent, today)}\n${existing.slice(at).replace(/^\s*\n?/, '')}`;
     if (!text.endsWith('\n')) text += '\n';
   }
   const check = parseFlow(text);

@@ -279,7 +279,7 @@ export function toRecording(events: readonly RecordedEvent[], start: { url: stri
     else if (url.startsWith(`${base}/`)) url = url.slice(base.length);
   }
   actions.push({ goto: url });
-  let lastFill: { key: string; action: RecordedAction } | undefined;
+  let lastFill: { key: string; action: Record<string, unknown> } | undefined;
   for (const e of events) {
     const key = JSON.stringify(e.target ?? null);
     if (e.kind === 'fill') {

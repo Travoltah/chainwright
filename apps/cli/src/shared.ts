@@ -36,6 +36,8 @@ export interface Io {
   color: boolean;
   /** Asks a question in a terminal and returns the answer; missing when cw cannot ask (not a terminal, tests). */
   ask?: (question: string) => Promise<string | undefined>;
+  /** Reads one line, from the terminal or from piped input; undefined at the end of the input. cw record --mobile uses it. */
+  readLine?: (prompt: string) => Promise<string | undefined>;
   /** Creates the AI Author's model client. Tests inject a scripted one; the default is createCompiler (Claude unless --provider says otherwise). */
   makeCompiler?: (options: CompilerOptions) => StepCompiler;
   /** Opens the browser cw record uses. Tests inject one that drives a headless browser; the default is recordInBrowser. */

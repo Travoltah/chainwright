@@ -725,6 +725,43 @@ describe('cw', () => {
       assert.equal(await main(['record', 'empty.flow.yaml', '--url', 'https://example.test/'], empty), EXIT.ok);
       assert.match(empty.lines.join('\n'), /Nothing was recorded after opening the page; empty\.flow\.yaml was not changed\./);
     });
+
+    it('records a mobile step from what the person picks on the device screen, which cw run passes (build plan 19.6a)', async () => {
+      const appium = await startAppiumStandIn(agentApp());
+      try {
+        await writeFile(join(dir, 'record-mobile-env.yaml'), `mobile:\n  server: ${appium.url}\n  app: /builds/agent.apk\n  actionTimeout: 1s\n  screenshots: off\n`);
+        const scripted = (answers: string[]): NonNullable<Io['readLine']> => async () => answers.shift();
+        // 2 is the Agent ID field, 3 the PIN field and 4 the Log in button on the stand-in's sign-in screen.
+        const io = { ...fakeIo(dir), readLine: scripted(['type 2 A-204', 'tap 9', 'jump', 'type 3 4321', '4', 'swipe up', 'done']) };
+        assert.equal(await main(['record', 'agent-app.flow.yaml', '--mobile', '--env-file', 'record-mobile-env.yaml'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
+        const out = io.lines.join('\n');
+        assert.match(out, /On the screen of com\.demo\.agent:\n {4}1\. text "Agent sign-in" \(testId title\)\n {4}2\. textbox "Agent ID"/);
+        assert.match(out, /✓ fill hint "PIN" with "\$\{secrets\.pin\}"/);
+        assert.doesNotMatch(out, /4321/, 'the typed PIN is not shown');
+        assert.match(out, /✓ Saved 5 actions as step "recorded" in agent-app\.flow\.yaml\.\n.*Set CW_SECRET_PIN before running it\./);
+        assert.match(io.errors.join('\n'), /There is no element 9 on the screen; pick a number from 1 to 4/);
+        assert.match(io.errors.join('\n'), /"jump" is not something the recorder does; type help to see what it does/);
+        const saved = await readFile(join(dir, 'agent-app.flow.yaml'), 'utf8');
+        assert.match(saved, / {4}channel: mobile\n {4}actions:\n {6}- launch\n {6}- fill: \{ target: \{ placeholder: Agent ID \}, value: A-204 \}\n {6}- fill: \{ target: \{ placeholder: PIN \}, value: "\$\{secrets\.pin\}" \}\n {6}- tap: \{ role: button, name: Log in \}\n {6}- swipe: up\n$/);
+        assert.equal(appium.open(), 0, 'the Appium session is ended');
+
+        const run = fakeIo(dir, { CW_SECRET_PIN: '4321' });
+        assert.equal(await main(['run', 'agent-app.flow.yaml', '--env-file', 'record-mobile-env.yaml'], run), EXIT.ok, [...run.lines, ...run.errors].join('\n'));
+
+        const cancelled = { ...fakeIo(dir), readLine: scripted(['type 2 A-1', 'cancel']) };
+        assert.equal(await main(['record', 'never.flow.yaml', '--mobile', '--env-file', 'record-mobile-env.yaml'], cancelled), EXIT.ok);
+        assert.match(cancelled.lines.join('\n'), /Recording cancelled; never\.flow\.yaml was not changed\./);
+        await assert.rejects(readFile(join(dir, 'never.flow.yaml')));
+        const noMobile = { ...fakeIo(dir), readLine: scripted([]) };
+        assert.equal(await main(['record', 'x.flow.yaml', '--mobile'], noMobile), EXIT.usage);
+        assert.match(noMobile.errors.join('\n'), /cw record --mobile needs --env-file with a mobile: section/);
+        const both = fakeIo(dir);
+        assert.equal(await main(['record', 'x.flow.yaml', '--mobile', '--url', '/'], both), EXIT.usage);
+        assert.match(both.errors.join('\n'), /--url is for web recordings/);
+      } finally {
+        await appium.close();
+      }
+    });
   });
 
   describe('cw author', () => {

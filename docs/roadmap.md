@@ -45,7 +45,7 @@ The order of work and the definition of done for each piece are in the [build pl
 
 ## Phase 3: Scale
 
-- [ ] Mobile channel and mobile recorder (done: Android mobile steps with `cw run` through Appium, [Mobile steps](guides/mobile.md); checked on an Android emulator in CI; run from the API, the orchestrator and the studio; self-healing; written by the AI Author; next: recording)
+- [ ] Mobile channel and mobile recorder (done: Android mobile steps with `cw run` through Appium, [Mobile steps](guides/mobile.md); checked on an Android emulator in CI; run from the API, the orchestrator and the studio; self-healing; written by the AI Author; recorded with `cw record --mobile`; next: recording the sample app in CI)
 - [ ] Flows as load tests (k6)
 - [ ] ClickHouse dashboards
 - [ ] Kubernetes with Helm and KEDA runner autoscaling

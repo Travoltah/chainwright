@@ -139,6 +139,22 @@ export function findsOnlyNode(root: ScreenNode, target: MobileTarget, node: Scre
   }
 }
 
+/** One element in a line: its role (or class) and name, then what else finds it, such as `button "Log in" (testId login)`. */
+export function outlineLine(e: ElementDescription, node?: ScreenNode): string {
+  const q = (s: string): string => JSON.stringify(s);
+  const what = e.role ?? e.tag.split('.').pop() ?? e.tag;
+  const extra: string[] = [];
+  const label = e.attributes['aria-label'];
+  const hint = e.attributes['placeholder'];
+  const testId = e.attributes['data-testid'];
+  if (e.text && e.text !== e.name) extra.push(`text ${q(e.text)}`);
+  if (label && label !== e.name) extra.push(`label ${q(label)}`);
+  if (hint && hint !== e.name) extra.push(`hint ${q(hint)}`);
+  if (testId) extra.push(`testId ${testId}`);
+  if (node?.attributes['enabled'] === 'false') extra.push('disabled');
+  return `${e.name ? `${what} ${q(e.name)}` : what}${extra.length ? ` (${extra.join(', ')})` : ''}`;
+}
+
 /** The most elements an outline lists. */
 export const OUTLINE_LIMIT = 300;
 
@@ -148,20 +164,7 @@ export const OUTLINE_LIMIT = 300;
  */
 export function outlineScreen(root: ScreenNode, platform: MobilePlatform): string {
   const { nodes, elements } = describeScreen(root, platform);
-  const q = (s: string): string => JSON.stringify(s);
-  const lines = elements.slice(0, OUTLINE_LIMIT).map((e, i) => {
-    const what = e.role ?? e.tag.split('.').pop() ?? e.tag;
-    const extra: string[] = [];
-    const label = e.attributes['aria-label'];
-    const hint = e.attributes['placeholder'];
-    const testId = e.attributes['data-testid'];
-    if (e.text && e.text !== e.name) extra.push(`text ${q(e.text)}`);
-    if (label && label !== e.name) extra.push(`label ${q(label)}`);
-    if (hint && hint !== e.name) extra.push(`hint ${q(hint)}`);
-    if (testId) extra.push(`testId ${testId}`);
-    if (nodes[i]?.attributes['enabled'] === 'false') extra.push('disabled');
-    return `- ${e.name ? `${what} ${q(e.name)}` : what}${extra.length ? ` (${extra.join(', ')})` : ''}`;
-  });
+  const lines = elements.slice(0, OUTLINE_LIMIT).map((e, i) => `- ${outlineLine(e, nodes[i])}`);
   if (elements.length > OUTLINE_LIMIT) lines.push(`(${elements.length - OUTLINE_LIMIT} more elements not shown)`);
   return lines.join('\n');
 }

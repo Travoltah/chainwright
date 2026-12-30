@@ -18,6 +18,14 @@ describe('recorded steps as flow text', () => {
     assert.ok(parseFlow(text).flow);
   });
 
+  it('writes mobile steps, with bare words such as launch (ADR 0062)', () => {
+    const mobile = ['launch', { fill: { target: { placeholder: 'PIN' }, value: '${secrets.pin}' } }, { tap: { role: 'button', name: 'Log in' } }];
+    const { text } = recordedFlowText({ file: 'agent.flow.yaml', channel: 'mobile', actions: mobile, today: '2026-12-30' });
+    assert.match(text, /    channel: mobile\n    actions:\n      - launch\n      - fill: \{ target: \{ placeholder: PIN \}, value: "\$\{secrets\.pin\}" \}\n      - tap: \{ role: button, name: Log in \}\n$/);
+    const parsed = parseFlow(text);
+    assert.ok(parsed.flow, JSON.stringify(parsed.issues));
+  });
+
   it('picks a free step id, and explains files it cannot add to', () => {
     const flow = 'flow: X\nid: x\nsteps:\n  - id: recorded\n    channel: web\n    actions:\n      - goto: /\n';
     assert.equal(recordedStepId(flow, 'x.flow.yaml'), 'recorded_2');

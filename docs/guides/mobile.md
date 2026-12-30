@@ -5,8 +5,9 @@ Chainwright drives the app through an [Appium](https://appium.io) server, one ac
 ([ADR 0061](../adr/0061-mobile-steps-with-appium.md)), so a flow can sign in to an agent app, cash out, then check
 the API and the database in the steps after.
 
-Status: Android, with `cw run`. Runs through the API and the orchestrator, the AI Author, self-healing and recording
-for mobile steps are on the [build plan](../build-plan.md) (M19). iOS follows Android.
+Status: Android: `cw run`, runs through the API and the orchestrator, the AI Author, self-healing and
+`cw record --mobile`. Recording the sample app in CI is on the [build plan](../build-plan.md) (M19). iOS follows
+Android.
 
 ```yaml
 - id: cash_out_in_app
@@ -180,6 +181,50 @@ The Author is shown one line per element, such as `button "Log in" (testId login
 before it sees them. Without a screen it guesses the names and says so with a lower confidence. Exploring runs the
 earlier steps for real, so use a test device and test accounts. The studio explores the same way when the chosen
 environment has a `mobile:` section.
+
+## Recording mobile steps
+
+`cw record --mobile` writes a mobile step from what you do, so you do not have to look up the elements' names.
+Appium cannot see a person's own touches on a device, so the recorder works through the terminal: it starts the app,
+lists the elements on the screen, and does on the device what you pick from the list:
+
+```text
+$ cw record flows/agent/sign-in.flow.yaml --mobile --env-file env/emulator.yaml
+On the screen of com.demo.agent:
+    1. text "Agent sign-in" (testId title)
+    2. textbox "Agent ID" (testId agent)
+    3. textbox "PIN" (testId pin)
+    4. button "Log in" (testId login, disabled)
+record> type 2 A-204
+  ✓ fill hint "Agent ID" with "A-204"
+record> type 3 4321
+  ✓ fill hint "PIN" with "${secrets.pin}"
+record> 4
+  ✓ tap button "Log in"
+record> done
+```
+
+| Line | Does |
+| --- | --- |
+| `tap <n>`, or just `<n>` | taps element n |
+| `type <n> <text>` | types the text into field n, replacing what it holds |
+| `back`, `enter`, `home`, `search` | presses that key |
+| `swipe <up\|down\|left\|right>` | swipes the screen; the finger moves that way |
+| `hide` | hides the keyboard |
+| `list` | reads the screen again (after the app changed by itself) |
+| `done` / `cancel` | saves the step / stops without saving |
+
+- Each action is done the way a run does it, so a recorded step replays as it was recorded. An action that fails is
+  explained and not recorded, and you carry on.
+- Each element gets the most readable target that finds only it: role and name, label, test id, hint, then text,
+  with fields found by their hint first (a field's name changes once something is typed). Alike elements get `nth`;
+  an element with nothing readable gets its place on the screen (`xpath`), which breaks more easily.
+- Text typed into a password field, or a field named like a PIN, password, token or one-time code, is written as
+  `${secrets.<name>}`, and cw says which `CW_SECRET_...` variable to set. The terminal still shows what you type, so
+  record with test accounts.
+- The step starts with `launch` and has actions only: add `expect` checks afterwards. A new file gets a flow with one
+  step; an existing flow gets a new step at the end of `steps:`.
+- Lines can be piped in (`cw record ... --mobile < script.txt`) for scripted recordings; the end of the input saves.
 
 ## Results and evidence
 
