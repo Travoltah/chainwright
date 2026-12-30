@@ -34,7 +34,8 @@ approving it, a review action in the audit log, make it the project's baseline.
   files as approved baselines, or open a pull request with an approved one.
 - Pictures are stored inline (base64) in Postgres: about 50 to 300 KB per screenshot. Reviews are one per screenshot,
   not per run, which bounds the size.
-- The studio page for reviews is slice 16.1c; until then, the API lists and approves them.
+- The studio's **Screenshots** page (slice 16.1c) shows the reviews with the three pictures side by side, with
+  Approve and Dismiss, and a run's failed step links to its review.
 
 ## Alternatives considered
 

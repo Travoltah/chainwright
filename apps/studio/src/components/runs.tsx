@@ -33,6 +33,7 @@ import {
   defectText,
 } from '../lib/runs';
 import { likelyFixLine, proposalForStep, proposalHref, type HealProposal } from '../lib/heal';
+import { reviewForStep, reviewHref, visualLine, type ScreenshotReview } from '../lib/screenshots';
 import { awaitingTriage, triageCategory, triageForStep, triageSource, type TriageView } from '../lib/triage';
 import { cancelRun, rerunRun, startRun } from '../server/actions';
 
@@ -225,12 +226,14 @@ function StepDetail({
   recordings,
   project,
   proposals,
+  reviews,
   triage,
 }: {
   step: RunStep;
   recordings: Evidence[];
   project: string;
   proposals: readonly HealProposal[];
+  reviews: readonly ScreenshotReview[];
   triage: readonly TriageView[] | null | undefined;
 }) {
   const status = stepStatus(step.status);
@@ -242,6 +245,7 @@ function StepDetail({
       <a href={proposalHref(project, proposal.id)}>Review the proposed fix</a>
     </>
   ) : null;
+  const shot = reviewForStep(step, reviews);
   const values = Object.entries(step.extracted);
   return (
     <div className="stack wide">
@@ -276,6 +280,13 @@ function StepDetail({
         <p className="notice" data-testid="likely-fix">
           <strong>Likely fix.</strong> {likelyFixLine(step)}
           {review}
+        </p>
+      ) : null}
+      {visualLine(step) ? (
+        <p className="notice" data-testid="visual-check">
+          <strong>Screenshot.</strong> {visualLine(step)} Approve the new look to make it the baseline, or fix the page.{' '}
+          {/* A review opened after this page loaded is still on the Screenshots page. */}
+          <a href={shot ? reviewHref(project, shot.id) : `/projects/${encodeURIComponent(project)}/screenshots`}>Review the screenshot</a>
         </p>
       ) : null}
       {step.assertions.length > 0 ? (
@@ -357,6 +368,7 @@ export function RunView({
   canCancel,
   canRerun = false,
   proposals = [],
+  reviews = [],
 }: {
   start: RunDetail;
   project: string;
@@ -364,6 +376,8 @@ export function RunView({
   canRerun?: boolean;
   /** The project's proposed fixes, so a step links to the one its heal candidate became (12.4c). */
   proposals?: readonly HealProposal[];
+  /** The project's screenshot reviews, so a step links to the one its failed visual check opened (16.1c). */
+  reviews?: readonly ScreenshotReview[];
 }) {
   const router = useRouter();
   const [run, setRun] = useState(start);
@@ -492,7 +506,7 @@ export function RunView({
       </section>
 
       <section className="card" aria-label="Step details">
-        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} project={project} proposals={proposals} triage={run.triage} /> : <p className="hint">Choose a step to see what happened.</p>}
+        {step ? <StepDetail step={step} recordings={recordingsFor(run, step)} project={project} proposals={proposals} reviews={reviews} triage={run.triage} /> : <p className="hint">Choose a step to see what happened.</p>}
       </section>
 
       <aside className="card summary" aria-label="Run summary">

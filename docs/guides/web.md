@@ -158,7 +158,8 @@ intended, run with `--update-screenshots` again: it writes only checks that diff
 **approved** baselines instead, kept by the server. A check with no approved baseline, or one that differs, fails and
 opens a **screenshot review** with the screenshot, the baseline and the difference, one per flow, screenshot and
 browser; later runs that fail the same way update it. Approving the review makes its screenshot the baseline, and the
-next run passes:
+next run passes. In the studio, **Screenshots** in the project's sidebar shows them
+([Studio guide](studio.md#screenshots)), and the failed step in a run links to its review. With the API:
 
 ```bash
 curl -s $API/v1/projects/payments/screenshot-reviews -H "$AUTH"                 # open reviews, with the pictures

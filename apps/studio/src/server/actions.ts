@@ -450,3 +450,25 @@ export async function rejectFix(_prev: FormState, data: FormData): Promise<FormS
   }
   redirect(`${here}?rejected=${enc(id)}`);
 }
+
+/** Approves a screenshot review: its screenshot becomes the baseline later runs compare with (build plan 16.1c). */
+export async function approveScreenshot(_prev: FormState, data: FormData): Promise<FormState> {
+  return decideScreenshot(data, 'approve');
+}
+
+/** Dismisses a screenshot review: the baseline stays, and a later run that still differs opens it again. */
+export async function dismissScreenshot(_prev: FormState, data: FormData): Promise<FormState> {
+  return decideScreenshot(data, 'dismiss');
+}
+
+async function decideScreenshot(data: FormData, decision: 'approve' | 'dismiss'): Promise<FormState> {
+  const project = text(data, 'project');
+  const here = `/projects/${enc(project)}/screenshots`;
+  const id = text(data, 'review');
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/screenshot-reviews/${enc(id)}/${decision}`, here, { method: 'POST' });
+  if (res.status !== 200) {
+    revalidatePath(here);
+    return { errors: errorsFromApi(res.status, res.body) };
+  }
+  redirect(`${here}?${decision === 'approve' ? 'approved' : 'dismissed'}=${enc(id)}`);
+}

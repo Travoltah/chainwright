@@ -346,6 +346,15 @@ export const Step = z
     extracted: z.record(z.string(), z.unknown()),
     evidence: z.array(Evidence).describe('Requests, responses, queries, transcripts and screenshots; secret values masked'),
     heal: HealResult.nullable().describe('What healing found when a web action could not find its element (ADR 0048); null when it did not look'),
+    visual: z
+      .strictObject({
+        name: z.string(),
+        variant: z.string().describe('The browser'),
+        outcome: z.enum(['missing', 'changed']),
+        ratio: z.number().nullable(),
+      })
+      .nullable()
+      .describe('The visual check that failed the step (ADR 0057): its screenshot has a review. Null otherwise'),
   });
 
 export const RunDefect = z.strictObject({

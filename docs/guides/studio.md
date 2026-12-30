@@ -276,6 +276,23 @@ that action since the run, accepting says so, nothing is written, and the fix sh
 again for a fix that fits it as it is now. The filters show the fixes waiting for review (the default), accepted,
 rejected, stale, or all, with their counts.
 
+## Screenshots
+
+**Screenshots** in the sidebar is the review queue for visual checks, `expect: { screenshot }` in web tests
+([Visual checks](web.md#visual-checks)). A check with no baseline yet, or one whose page now looks different, fails
+its run, and the screenshot waits here, one card per test, screenshot and browser:
+
+- what happened in one line, for example `Screenshot "checkout" changed: 3.2% of pixels differ.`, with the test
+  file, step and browser;
+- how many runs saw it, and a link to the latest of them;
+- three pictures side by side: **Baseline**, what it should look like; **Now**, what the run saw; and
+  **Difference**, the baseline faded with the changed pixels in red.
+
+Authors and above **Approve as the baseline** or **Dismiss** each one. Approving makes the screenshot the baseline,
+and the next run compares with it. Dismissing keeps the baseline; a later run that still differs opens the review
+again. In a run, a step whose visual check failed says so and links to its review with **Review the screenshot**.
+The filters show the screenshots waiting for review (the default), approved, dismissed, or all, with their counts.
+
 ## Test data
 
 A project's **Test data** page lists its data sets: rows, columns, how many rows runs hold now, and when each
@@ -301,7 +318,7 @@ admin console (http://localhost:8080, user `admin`): Users, the user, Role mappi
 |---|---|
 | Viewer | See projects, environments, flows and runs |
 | Runner | Also start, cancel and trigger runs |
-| Author | Also write and change tests (plain-English editor, visual builder) and test data, release leases, and accept or reject proposed fixes |
+| Author | Also write and change tests (plain-English editor, visual builder) and test data, release leases, accept or reject proposed fixes, and approve or dismiss screenshots |
 | Admin | Also create and change projects, environments, schedules and API tokens |
 | Owner | Also delete projects |
 

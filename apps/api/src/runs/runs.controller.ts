@@ -87,6 +87,8 @@ export interface StepView {
   evidence: unknown[];
   /** What healing found when a web action's element was missing (ADR 0048); null when it did not look. */
   heal: unknown;
+  /** The visual check that failed the step (build plan 16.1b): its screenshot has a review. Null otherwise. */
+  visual: unknown;
 }
 
 /** The browser videos and Playwright traces of one flow run or data row (ADR 0038). */
@@ -139,7 +141,7 @@ export function runView(r: RunRow, slug: string): RunView {
 }
 
 function stepView(s: RunStep): StepView {
-  const outputs = s.outputs as { assertions?: unknown[]; extracted?: Record<string, unknown>; heal?: unknown };
+  const outputs = s.outputs as { assertions?: unknown[]; extracted?: Record<string, unknown>; heal?: unknown; visual?: unknown };
   return {
     position: s.position,
     file: s.flow_file,
@@ -159,6 +161,7 @@ function stepView(s: RunStep): StepView {
     extracted: outputs.extracted ?? {},
     evidence: s.evidence,
     heal: outputs.heal ?? null,
+    visual: outputs.visual ?? null,
   };
 }
 

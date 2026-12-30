@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M16 Figma and visual checks (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 16.1c
-- **Last completed:** 16.1b Screenshot reviews in the API
+- **Next slice:** 16.2
+- **Last completed:** 16.1c Screenshot reviews in the studio
 
 ### Waiting on you
 
@@ -600,7 +600,7 @@ an agent says what probably went wrong.
   *Done when:* approving a changed screenshot makes the next run of the flow pass.
   *As built (ADR 0057):* `screenshot_baselines` and `screenshot_reviews`; `StoredBaselines` and `saveScreenshotReview`
   in `packages/runs`; the step result's `visual` says which check failed. The server does not read committed files.
-- [ ] **16.1c Screenshot reviews in the studio.** A Screenshots page per project shows open reviews with the three
+- [x] **16.1c Screenshot reviews in the studio.** A Screenshots page per project shows open reviews with the three
   pictures side by side, with Approve and Dismiss.
   *Done when:* a reviewer approves a changed screenshot in the studio, and the run view links to its review.
 - [ ] **16.2 Tests from Figma prototypes.** Read a prototype's frames and links through the Figma API (token from a

@@ -462,6 +462,71 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     assert.deepEqual(pageErrors, []);
   });
 
+  it('approves a changed screenshot from the Screenshots page, and the run view links to its review (build plan 16.1c)', async () => {
+    writeFileSync(
+      join(root, 'flows', 'sign-in-look.flow.yaml'),
+      [
+        'flow: Sign-in page look',
+        'id: payments.sign-in-look',
+        'steps:',
+        '  - id: look',
+        '    channel: web',
+        '    actions:',
+        '      - goto: /sign-in',
+        '      - expect: { screenshot: sign-in, target: { role: form, name: Agent login } }',
+        '',
+      ].join('\n'),
+    );
+    const { ctx, page: t } = await signIn('author');
+    const runIt = async () => {
+      await t.goto(`${STUDIO}/projects/payments/tests/sign-in-look.flow.yaml`);
+      await t.waitForSelector('.outline');
+      await t.selectOption('#run-env', 'staging');
+      await t.click('.runform button:has-text("Run this test")');
+      await t.waitForURL(/\/runs\/[0-9a-f-]{36}$/);
+    };
+    const failed = '.summary .pill:has-text("Failed"), .summary .pill:has-text("Could not finish")';
+    const approveFromStep = async (line) => {
+      await t.click('.tl button:has-text("look")');
+      assert.match(await t.textContent('[data-testid="visual-check"]'), line);
+      await t.click('[data-testid="visual-check"] a:has-text("Review the screenshot")');
+      await t.waitForURL(/\/projects\/payments\/screenshots\?status=all#review-[0-9a-f-]{36}$/);
+      const card = t.locator('[data-testid="screenshot-review"]', { hasText: 'sign-in-look.flow.yaml' });
+      await card.waitFor();
+      assert.match(await card.textContent(), /Waiting for review/);
+      return card;
+    };
+
+    // The first run has no baseline: it fails, and approving its screenshot makes the baseline.
+    await runIt();
+    await t.waitForSelector(failed, { timeout: 90_000 });
+    let card = await approveFromStep(/Screenshot "sign-in" has no baseline yet\./);
+    await card.locator('button:has-text("Approve as the baseline")').click();
+    await t.waitForURL(/\/screenshots\?approved=/);
+    await runIt();
+    await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+
+    // The page changes: the run fails with the three pictures waiting, and the reviewer approves the new look.
+    standIns.state.signInButton = 'Sign in now';
+    try {
+      await runIt();
+      await t.waitForSelector(failed, { timeout: 90_000 });
+      card = await approveFromStep(/Screenshot "sign-in" changed: [\d.]+% of pixels differ\./);
+      assert.match(await card.textContent(), /Baseline.*Now.*Difference/s);
+      assert.equal(await card.locator('img').count(), 3);
+      await shot(t, '9-screenshot-review');
+      await card.locator('button:has-text("Approve as the baseline")').click();
+      await t.waitForURL(/\/screenshots\?approved=/);
+      assert.match(await t.textContent('.notice[role="status"]'), /Approved: the screenshot "sign-in" of sign-in-look\.flow\.yaml is the baseline now\./);
+      await runIt();
+      await t.waitForSelector('.summary .pill:has-text("Passed")', { timeout: 90_000 });
+    } finally {
+      standIns.state.signInButton = 'Log in';
+    }
+    await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
   it('makes a test from a template with a form, and runs it (build plan 13.3)', async () => {
     // The team's own template, in the templates folder of the project's flows folder.
     mkdirSync(join(root, 'flows', 'templates'), { recursive: true });

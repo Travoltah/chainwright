@@ -565,6 +565,9 @@ curl -X POST 127.0.0.1:3000/v1/projects/examples/runs -H "Authorization: Bearer 
   `target` that finds only it, `description`, `score`, `evidence`), the `best` three elements, or a `reason` there is
   none. It is `null` for steps that did not look. It is stored in `run_steps.outputs`. The environment's `web.heal: off`
   turns it off.
+- **Visual checks** ([ADR 0057](../adr/0057-screenshot-reviews.md)): a step whose screenshot check failed has
+  `visual` in `GET /v1/runs/:runId` (`name`, `variant` (the browser), `outcome` `missing` or `changed`, and the
+  `ratio` of changed pixels), so a client can find its review; `null` otherwise.
 - **Evidence files** (built in slice 2.7, [ADR 0018](../adr/0018-evidence-storage.md)): screenshots and
   transcripts (except USSD sessions, `text/x-ussd-session`, which stay inline for the run page's conversation
   view; slice 8.4b) are uploaded to S3-compatible storage when the step is stored, and the step's evidence keeps

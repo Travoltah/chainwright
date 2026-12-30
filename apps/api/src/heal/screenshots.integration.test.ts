@@ -72,6 +72,7 @@ for (const mode of RUN_MODES) describe(`screenshot reviews (integration, ${mode}
     assert.equal(first.status, 'failed');
     const detail = (await call('GET', `/v1/runs/${first.id}`)).body as RunDetail;
     assert.match(detail.steps[0]?.message ?? '', /There is no baseline for screenshot "checkout" yet\. Look at the screenshot in its review \(GET \/v1\/projects\/looks\/screenshot-reviews\)/);
+    assert.deepEqual(detail.steps[0]?.visual, { name: 'checkout', variant: 'chromium', outcome: 'missing', ratio: null }, 'the run view says which check failed');
 
     const [review] = await open();
     assert.equal(review?.outcome, 'missing');

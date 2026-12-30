@@ -46,6 +46,16 @@ export interface RunStep {
   evidence: Evidence[];
   /** What healing found or used when a web element was missing (ADR 0048); null or missing when it did not look. */
   heal?: StepHeal | null;
+  /** The visual check that failed the step (ADR 0057); null or missing otherwise. */
+  visual?: StepVisual | null;
+}
+
+/** A visual check that failed: which screenshot, in which browser, and whether it had no baseline or changed. */
+export interface StepVisual {
+  name: string;
+  variant: string;
+  outcome: 'missing' | 'changed';
+  ratio: number | null;
 }
 
 /** A web target as the API returns it: a CSS string or one of the people-style forms. */
