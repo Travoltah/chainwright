@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.5
+- **Next slice:** 19.5a
 - **Last completed:** 19.4b Mobile in the studio
 
 ### Waiting on you
@@ -673,9 +673,13 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   mobile step's screenshots and transcript.
   *Done when:* the studio e2e test runs a mobile flow against the stand-in Appium server and sees its screenshot on
   the run page.
-- [ ] **19.5 Author and healing for mobile.** The AI Author writes mobile steps grounded by the screen's element tree,
-  and fingerprints and healing work for mobile elements.
-  *Done when:* the Author writes a valid mobile step from a recorded screen in the tests, and a renamed button heals.
+- [ ] **19.5a Healing for mobile.** Passing mobile steps keep fingerprints of their elements, and a missing element
+  is matched against the screen with the same rules and modes as web (`heal: suggest`, `use`), with a mobile target
+  that finds only the candidate.
+  *Done when:* in the tests, a mobile step whose button was renamed heals with `heal: use`, and `suggest` names it.
+- [ ] **19.5b The Author writes mobile steps.** The AI Author writes mobile steps grounded by the screen's element
+  tree: when exploring, it opens the app and reads the first screen's elements as untrusted data.
+  *Done when:* the Author writes a valid mobile step from a recorded screen in the tests.
 - [ ] **19.6 Mobile recorder.** `cw record --mobile` turns taps and typing on a device into mobile steps.
   *Done when:* recording the sample app produces a flow that passes when run.
 
