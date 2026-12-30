@@ -94,6 +94,12 @@ Settings are separate fields, as for Postgres: `CW_CLICKHOUSE_HOST`, `CW_CLICKHO
   results: a result unlike both neighbours is a flip, and two or more flips are flaky (one could be a bad day).
 - The trends endpoints read with `FINAL` and pass every value from the request as a ClickHouse query parameter.
 
+### As built (21.3)
+
+- The studio's **Trends** page shows the project's pass rate by day as one line chart (the same chart component as
+  load test results), the flaky tests with why and their latest results linking to their runs, and every test. Each
+  test's `recent` results came into the API for those links.
+
 ## Consequences
 
 - Trends and flakiness (21.2, 21.3) query ClickHouse and never slow down the Postgres that runs use.

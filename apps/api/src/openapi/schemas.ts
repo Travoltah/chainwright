@@ -553,6 +553,7 @@ export const Trends = z
           passRate: z.number(),
           durationMs: DurationTrend,
           last: z.strictObject({ status: z.enum(['passed', 'failed']), at: Timestamp, runId: Id }),
+          recent: z.array(z.strictObject({ status: z.enum(['passed', 'failed']), at: Timestamp, runId: Id, row: z.number().int().describe('The data row; 0 without rows') })).describe('The newest results, up to ten, newest first'),
           daily: z.array(DayTrend).describe('Oldest first, days with results only'),
           flakiness: Flakiness,
         }),

@@ -530,6 +530,7 @@ counts once. Values from the request reach ClickHouse as query parameters (`{nam
   change that stays (a regression) is not a flip. Each data row is judged on its own and the flakiest decides, so a
   row that always fails next to one that always passes is not flaky. Fewer than three results without commits give
   `basis: null`.
+- Each test has `recent`, its newest results (up to ten, newest first) with their runs, and `last`, the newest.
 - Tests come back flaky first, then by pass rate, lowest first, with the environments that have results in the
   window. Without `CW_CLICKHOUSE_HOST` both answer 503 with how to set it up; before the first copy, no tests.
 

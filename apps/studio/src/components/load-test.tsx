@@ -1,126 +1,31 @@
 'use client';
 /** A load test's results on the run page (build plan slice 20.3b, ADR 0063): numbers, thresholds and two charts over time. */
-import { useState, type PointerEvent } from 'react';
 import { axisTicks, millis, type LoadTestSlice, type LoadTestView } from '../lib/runs';
+import { LineChart } from './line-chart';
 
-interface Line {
-  name: string;
-  /** Series slot: 1 or 2 (colours in globals.css, checked for colour-blind readers on both themes). */
-  slot: 1 | 2;
-  value: (s: LoadTestSlice) => number;
-}
-
-const W = 640;
-const H = 210;
-const M = { top: 12, right: 92, bottom: 28, left: 64 };
-const PLOT_W = W - M.left - M.right;
-const PLOT_H = H - M.top - M.bottom;
 /** Each slice covers 5 seconds; its point sits in the middle. */
 const SLICE_S = 5;
 
 const seconds = (s: number): string => (s >= 120 && s % 60 === 0 ? `${s / 60} min` : `${s} s`);
 
-/** A line chart of the slices: one y axis, a crosshair and tooltip on hover, the lines named at their ends. */
-function LineChart({ title, slices, lines, format }: { title: string; slices: LoadTestSlice[]; lines: Line[]; format: (n: number) => string }) {
-  const [hover, setHover] = useState<number | null>(null);
+/** A chart of the slices over the test. */
+function SliceChart({ title, slices, lines, format }: { title: string; slices: LoadTestSlice[]; lines: { name: string; slot: 1 | 2; value: (s: LoadTestSlice) => number }[]; format: (n: number) => string }) {
   const end = (slices.at(-1)?.at ?? 0) + SLICE_S;
-  const xTicks = axisTicks(end).filter((t) => t <= end);
-  const yTicks = axisTicks(Math.max(...slices.flatMap((s) => lines.map((l) => l.value(s)))));
-  const yMax = yTicks.at(-1) ?? 1;
-  const x = (at: number): number => M.left + ((at + SLICE_S / 2) / end) * PLOT_W;
-  const xAxis = (t: number): number => M.left + (t / end) * PLOT_W;
-  const y = (v: number): number => M.top + PLOT_H - (v / yMax) * PLOT_H;
-  const dots = slices.length <= 2;
-
-  // Names at the line ends, nudged apart when they would overlap.
-  const ends = lines.map((l) => ({ line: l, y: y(l.value(slices.at(-1) as LoadTestSlice)) })).sort((a, b) => a.y - b.y);
-  for (let i = 1; i < ends.length; i++) {
-    const prev = ends[i - 1] as (typeof ends)[number];
-    const cur = ends[i] as (typeof ends)[number];
-    if (cur.y - prev.y < 14) cur.y = prev.y + 14;
-  }
-
-  const onMove = (e: PointerEvent<SVGSVGElement>): void => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const at = ((e.clientX - box.left) / box.width) * W;
-    let best = 0;
-    slices.forEach((s, i) => {
-      if (Math.abs(x(s.at) - at) < Math.abs(x((slices[best] as LoadTestSlice).at) - at)) best = i;
-    });
-    setHover(best);
-  };
-  const shown = hover === null ? undefined : slices[hover];
-
+  const first = slices[0] as LoadTestSlice;
+  const last = slices.at(-1) as LoadTestSlice;
   return (
-    <figure className="chart">
-      <figcaption>
-        <b>{title}</b>
-        <span className="chart-legend">
-          {lines.map((l) => (
-            <span key={l.name}>
-              <i className={`swatch s${l.slot}`} aria-hidden="true" />
-              {l.name}
-            </span>
-          ))}
-        </span>
-      </figcaption>
-      <div className="chart-plot">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          role="img"
-          aria-label={`${title} over ${seconds(end)}: ${lines.map((l) => `${l.name} from ${format(l.value(slices[0] as LoadTestSlice))} to ${format(l.value(slices.at(-1) as LoadTestSlice))}`).join('; ')}. The table below has every value.`}
-          onPointerMove={onMove}
-          onPointerLeave={() => setHover(null)}
-        >
-          {yTicks.map((t) => (
-            <g key={t}>
-              <line className="grid" x1={M.left} x2={M.left + PLOT_W} y1={y(t)} y2={y(t)} />
-              <text className="tick" x={M.left - 8} y={y(t)} textAnchor="end" dominantBaseline="middle">
-                {format(t)}
-              </text>
-            </g>
-          ))}
-          {xTicks.map((t) => (
-            <text key={t} className="tick" x={xAxis(t)} y={H - 8} textAnchor="middle">
-              {seconds(t)}
-            </text>
-          ))}
-          {lines.map((l) => (
-            <g key={l.name} className={`series s${l.slot}`}>
-              <polyline points={slices.map((s) => `${x(s.at)},${y(l.value(s))}`).join(' ')} />
-              {dots ? slices.map((s) => <circle key={s.at} cx={x(s.at)} cy={y(l.value(s))} r={4} />) : null}
-            </g>
-          ))}
-          {ends.map((e) => (
-            <text key={e.line.name} className="end-label" x={M.left + PLOT_W + 8} y={e.y} dominantBaseline="middle">
-              {e.line.name}
-            </text>
-          ))}
-          {shown ? (
-            <g className="crosshair">
-              <line x1={x(shown.at)} x2={x(shown.at)} y1={M.top} y2={M.top + PLOT_H} />
-              {lines.map((l) => (
-                <circle key={l.name} className={`series s${l.slot}`} cx={x(shown.at)} cy={y(l.value(shown))} r={5} />
-              ))}
-            </g>
-          ) : null}
-          <rect className="hit" x={M.left} y={M.top} width={PLOT_W} height={PLOT_H} />
-        </svg>
-        {shown ? (
-          <div className="chart-tip" style={{ left: `${Math.min(84, Math.max(16, (x(shown.at) / W) * 100))}%` }} role="status">
-            <b>
-              {seconds(shown.at)} to {seconds(shown.at + SLICE_S)}
-            </b>
-            {lines.map((l) => (
-              <span key={l.name}>
-                <i className={`swatch s${l.slot}`} aria-hidden="true" />
-                {l.name} <b>{format(l.value(shown))}</b>
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    </figure>
+    <LineChart
+      title={title}
+      xs={slices.map((s) => s.at + SLICE_S / 2)}
+      xEnd={end}
+      xTicks={axisTicks(end)
+        .filter((t) => t <= end)
+        .map((t) => ({ at: t, label: seconds(t) }))}
+      pointLabel={(i) => `${seconds(slices[i]?.at ?? 0)} to ${seconds((slices[i]?.at ?? 0) + SLICE_S)}`}
+      lines={lines.map((l) => ({ name: l.name, slot: l.slot, values: slices.map(l.value) }))}
+      format={format}
+      summary={`${title} over ${seconds(end)}: ${lines.map((l) => `${l.name} from ${format(l.value(first))} to ${format(l.value(last))}`).join('; ')}. The table below has every value.`}
+    />
   );
 }
 
@@ -157,7 +62,7 @@ export function LoadTestResults({ view }: { view: LoadTestView }) {
       ) : null}
       {view.slices.length ? (
         <>
-          <LineChart
+          <SliceChart
             title="Response times"
             slices={view.slices}
             format={millis}
@@ -166,7 +71,7 @@ export function LoadTestResults({ view }: { view: LoadTestView }) {
               { name: 'p95', slot: 2, value: (s) => s.p95 },
             ]}
           />
-          <LineChart
+          <SliceChart
             title="Requests a second"
             slices={view.slices}
             format={perSecond}

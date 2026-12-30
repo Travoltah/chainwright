@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The studio's Trends page: the pass rate by day over 7 to 365 days, in every environment or one, the flaky tests
+  with why and their latest results linking to their runs, and every test's pass rate and times. The trends API
+  now gives each test's ten newest results (`recent`) (build plan 21.3, ADR 0064).
 - Trends and flakiness in the API: `GET /v1/projects/:projectId/trends` gives each test's pass rate and duration by
   day over 1 to 365 days, in one environment or all, and marks flaky tests (passed and failed on the same commit, or
   without commits, alternating results); `GET .../trends/steps?test=` does the same for one test's steps. Read from

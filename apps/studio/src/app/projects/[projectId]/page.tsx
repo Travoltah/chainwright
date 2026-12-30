@@ -48,7 +48,10 @@ export default async function DashboardPage({ params, searchParams }: { params: 
         <div>
           <p className="eyebrow">{project.name}</p>
           <h1>Dashboard</h1>
-          <p>How this project&apos;s tests have done in the last {count(days, 'day')}: each business process&apos;s pass rate, what is failing now, and the latest runs.</p>
+          <p>
+            How this project&apos;s tests have done in the last {count(days, 'day')}: each business process&apos;s pass rate, what is failing now, and the latest runs.{' '}
+            <Link href={`${base}/trends`}>Trends</Link> has the pass rate by day over longer periods and the flaky tests.
+          </p>
         </div>
         <nav className="seg" aria-label="Period">
           {WINDOWS.map((w) => (

@@ -7,14 +7,16 @@
  * likely element", seeing the step marked healed, and (12.4c) accepts the fix a run proposed from the review queue,
  * after (12.5c) the run page says the test needs updating, and (13.3) makes a test from a template and runs it, and
  * (19.4b) runs a mobile test against a stand-in Appium server and sees its actions and screenshots on the run page, and
- * (20.3b) runs a load test with k6 and reads its numbers, thresholds and charts on the run page.
+ * (20.3b) runs a load test with k6 and reads its numbers, thresholds and charts on the run page, and (21.3) finds a
+ * test whose results keep changing back among the flaky tests on the Trends page, and opens one of its runs.
  *
  * It starts the API and the studio itself, against Postgres, Keycloak and the stand-ins in stand-ins.mjs.
  * Run it after `npm run build` and `npm run build -w @chainwright/studio` with:
  *
  *   npm run test:e2e
  *
- * The load test needs k6 on the PATH (CI installs it); without it, and outside CI, that test is skipped.
+ * The load test needs k6 on the PATH (CI installs it); without it, and outside CI, that test is skipped. The trends
+ * test needs ClickHouse (CW_TEST_CH_HOST, _PORT, _USER, _PASSWORD); without it, and outside CI, it is skipped too.
  * Needs Postgres (CW_TEST_PG_HOST, CW_TEST_PG_PORT, CW_TEST_PG_USER, CW_TEST_PG_PASSWORD) and Keycloak with the
  * chainwright realm on http://localhost:8080 (KEYCLOAK_ADMIN_PASSWORD), and ports 3000 and 3001 free: the realm
  * sends sign-ins back to http://localhost:3001. Set CW_E2E_SCREENSHOTS to a folder to keep screenshots of each stage.
@@ -51,6 +53,21 @@ const pgSettings = {
   password: process.env.CW_TEST_PG_PASSWORD ?? '',
 };
 const database = `cw_e2e_${randomBytes(4).toString('hex')}`;
+/** ClickHouse for trends (21.3), when CW_TEST_CH_HOST is set (CI sets it): a database of its own, dropped after. */
+const clickhouse = process.env.CW_TEST_CH_HOST
+  ? {
+      host: process.env.CW_TEST_CH_HOST,
+      port: process.env.CW_TEST_CH_PORT ?? '8123',
+      user: process.env.CW_TEST_CH_USER ?? 'default',
+      password: process.env.CW_TEST_CH_PASSWORD ?? '',
+      database: `cw_e2e_trends_${randomBytes(4).toString('hex')}`,
+    }
+  : undefined;
+/** Runs a ClickHouse statement in its default database. */
+const clickhouseCommand = async (statement) => {
+  const res = await fetch(`http://${clickhouse.host}:${clickhouse.port}/`, { method: 'POST', headers: { 'X-ClickHouse-User': clickhouse.user, 'X-ClickHouse-Key': clickhouse.password }, body: statement });
+  assert.ok(res.ok, `ClickHouse: ${statement}: HTTP ${res.status} ${await res.text()}`);
+};
 
 const children = [];
 const logs = { api: '', studio: '' };
@@ -121,6 +138,7 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     await admin.end();
 
     standIns = await startStandIns({ gatewayToken: GATEWAY_TOKEN });
+    if (clickhouse) await clickhouseCommand(`CREATE DATABASE ${clickhouse.database}`);
     root = mkdtempSync(join(tmpdir(), 'cw-e2e-'));
     mkdirSync(join(root, 'flows'));
     start('api', [join(repo, 'apps/api/dist/main.js')], {
@@ -138,6 +156,15 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
         CW_OIDC_ISSUER: `${KEYCLOAK}/realms/chainwright`,
         CW_GATEWAY_URL: standIns.url,
         CW_GATEWAY_TOKEN: GATEWAY_TOKEN,
+        ...(clickhouse
+          ? {
+              CW_CLICKHOUSE_HOST: clickhouse.host,
+              CW_CLICKHOUSE_PORT: clickhouse.port,
+              CW_CLICKHOUSE_USER: clickhouse.user,
+              CW_CLICKHOUSE_PASSWORD: clickhouse.password,
+              CW_CLICKHOUSE_DATABASE: clickhouse.database,
+            }
+          : {}),
         ...(process.env.CW_TEST_S3_ENDPOINT
           ? {
               CW_ARTIFACTS_ENDPOINT: process.env.CW_TEST_S3_ENDPOINT,
@@ -177,6 +204,7 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     await browser?.close();
     for (const child of children) child.kill();
     await standIns?.close();
+    if (clickhouse) await clickhouseCommand(`DROP DATABASE IF EXISTS ${clickhouse.database}`).catch(() => undefined);
     if (root) rmSync(root, { recursive: true, force: true });
     try {
       const admin = new pg.Client({ ...pgSettings, database: process.env.CW_TEST_PG_DATABASE ?? 'postgres' });
@@ -703,6 +731,61 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
       await latency.hover({ position: { x: box.width * 0.4, y: box.height / 2 } });
       assert.match(await results.locator('.chart-tip').first().textContent(), /\d+ s to \d+ s.*p50.*p95/s);
       await shot(t, '11-load-test-run');
+      await ctx.close();
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await new Promise((r) => target.close(r));
+    }
+  });
+
+  it('finds a flaky test on the Trends page and opens one of its runs (build plan 21.3)', { skip: !clickhouse && !process.env.CI ? 'set CW_TEST_CH_HOST to run' : false }, async () => {
+    assert.ok(clickhouse, 'CI sets CW_TEST_CH_HOST, so the API copies runs to ClickHouse');
+    // A balance check that answers 200, 500, 200, 500, 200: its results keep changing back.
+    let calls = 0;
+    const target = createServer((_req, res) => {
+      res.writeHead(calls++ % 2 === 0 ? 200 : 500, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+    await new Promise((r) => target.listen(0, '127.0.0.1', r));
+    try {
+      const put = await fetch(`${API}/v1/projects/payments/environments/flaky`, { method: 'PUT', headers: H, body: JSON.stringify({ env: { core: `http://127.0.0.1:${target.address().port}` } }) });
+      assert.ok(put.ok, `PUT environments/flaky: HTTP ${put.status} ${await put.text()}`);
+      writeFileSync(
+        join(root, 'flows', 'shaky-balance.flow.yaml'),
+        ['flow: Shaky balance', 'id: payments.shaky-balance', 'steps:', '  - id: balance', '    channel: api', '    request: { url: "${env.core}/balance" }', '    assert: { status: 200 }', ''].join('\n'),
+      );
+      const runs = [];
+      for (let i = 0; i < 5; i++) {
+        const res = await fetch(`${API}/v1/projects/payments/runs`, { method: 'POST', headers: H, body: JSON.stringify({ environment: 'flaky', paths: ['shaky-balance.flow.yaml'], wait: true }) });
+        const run = await res.json();
+        assert.equal(run.status, i % 2 === 0 ? 'passed' : 'failed', JSON.stringify(run));
+        runs.push(run.id);
+      }
+
+      const { ctx, page: t } = await signIn('author');
+      await t.goto(`${STUDIO}/projects/payments`);
+      await t.click('.pagehead a:has-text("Trends")');
+      await t.waitForURL(/\/projects\/payments\/trends/);
+      // Runs reach ClickHouse a few seconds after they finish: look again until the test is listed.
+      const flaky = t.locator('ul.flaky li:has-text("shaky-balance.flow.yaml")');
+      for (let i = 0; !(await flaky.count()); i++) {
+        if (i === 30) assert.fail(`the flaky test was not listed: ${await t.textContent('main')}`);
+        await new Promise((r) => setTimeout(r, 1_000));
+        await t.reload();
+      }
+      assert.match(await flaky.textContent(), /Changed result and changed back 3 times/);
+      assert.match(await flaky.textContent(), /60% of 5 results passed/);
+      const marks = flaky.locator('ol.recent a');
+      assert.deepEqual(await marks.evaluateAll((links) => links.map((a) => a.textContent)), ['✓', '✗', '✓', '✗', '✓'], 'oldest first');
+      assert.match(await t.locator('figure.chart svg').getAttribute('aria-label'), /^Pass rate by day over the last 30 days/);
+      await t.click('.filters a:has-text("flaky")');
+      await t.waitForURL(/environment=flaky/);
+      assert.equal(await t.locator('table[aria-label="Every test"] tbody tr').count(), 1, 'only the flaky environment');
+      await shot(t, '12-trends');
+
+      await t.locator('ul.flaky li:has-text("shaky-balance.flow.yaml") ol.recent a').nth(1).click();
+      await t.waitForURL(new RegExp(`/runs/${runs[1]}$`));
+      await t.waitForSelector('.summary .pill:has-text("Failed")');
       await ctx.close();
       assert.deepEqual(pageErrors, []);
     } finally {

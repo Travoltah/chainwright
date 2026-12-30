@@ -17,7 +17,7 @@ function initials(me: Me): string {
  * The frame of every signed-in page: sidebar with navigation, who is signed in and their role, and sign out.
  * `current` marks the page in the sidebar.
  */
-export function Shell({ me, project, current, children }: { me: Me; project?: ShellProject; current: 'projects' | 'dashboard' | 'tests' | 'runs' | 'fixes' | 'screenshots' | 'environments' | 'data' | 'settings'; children: ReactNode }) {
+export function Shell({ me, project, current, children }: { me: Me; project?: ShellProject; current: 'projects' | 'dashboard' | 'trends' | 'tests' | 'runs' | 'fixes' | 'screenshots' | 'environments' | 'data' | 'settings'; children: ReactNode }) {
   const base = project ? `/projects/${encodeURIComponent(project.slug)}` : '';
   return (
     <div className="app">
@@ -40,6 +40,9 @@ export function Shell({ me, project, current, children }: { me: Me; project?: Sh
               <span className="sect">{project.name}</span>
               <Link href={base} aria-current={current === 'dashboard' ? 'page' : undefined}>
                 Dashboard
+              </Link>
+              <Link href={`${base}/trends`} aria-current={current === 'trends' ? 'page' : undefined}>
+                Trends
               </Link>
               <Link href={`${base}/tests`} aria-current={current === 'tests' ? 'page' : undefined}>
                 Tests

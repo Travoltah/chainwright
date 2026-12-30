@@ -367,9 +367,10 @@ ul.rules .inline-form { margin-left: auto; }
 
 /* A load test's results on the run page (20.3b). Series colours: two slots checked with the dataviz palette validator
    on the light and dark surfaces (colour-blind separation and contrast); the table view gives every value as text. */
-.load-test { --series-1: #257de0; --series-2: #f47230; display: grid; gap: 12px; min-width: 0; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .load-test { --series-1: #338ced; --series-2: #e76624; } }
-:root[data-theme="dark"] .load-test { --series-1: #338ced; --series-2: #e76624; }
+figure.chart { --series-1: #257de0; --series-2: #f47230; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) figure.chart { --series-1: #338ced; --series-2: #e76624; } }
+:root[data-theme="dark"] figure.chart { --series-1: #338ced; --series-2: #e76624; }
+.load-test { display: grid; gap: 12px; min-width: 0; }
 .load-test > p { margin: 0; }
 .load-test ol.actions { align-items: stretch; }
 .stats.compact { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin: 0; }
@@ -396,3 +397,11 @@ figure.chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; align-i
 .chart-tip { position: absolute; top: 4px; transform: translateX(-50%); pointer-events: none; display: grid; gap: 2px; padding: 6px 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); font-size: 0.82em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) { .chart-plot .series.s2 polyline { stroke-dasharray: 6 3; } }
 .table-wrap { overflow-x: auto; }
+
+/* Trends (21.3): period and environment filters in one row; a test's latest results as marks linking to their runs. */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+ol.recent { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+ol.recent a { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; font-weight: 600; background: var(--surface); }
+ol.recent a.good { color: var(--good); } ol.recent a.bad { color: var(--bad); }
+ol.recent a:hover, ol.recent a:focus-visible { border-color: var(--accent); }
+td .pill { margin-left: 8px; }

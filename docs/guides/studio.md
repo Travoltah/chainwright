@@ -116,6 +116,25 @@ another), worked out from the runs started in that time. Everyone who can see th
 The numbers come from `GET /v1/projects/:projectId/dashboard` ([API guide](api.md#8-download-the-junit-report-and-list-runs)).
 When a period has more than 500 runs, the dashboard counts the newest 500 and says so.
 
+## Trends
+
+**Trends** (in the sidebar, and linked from the dashboard) shows how the tests have done over the last 7, 30, 90 or
+365 days, in every environment or one (the environment choice shows when there is more than one):
+
+- **In numbers**: how many tests had results, how many results passed (one result per run and data row, skipped
+  ones left out), and how many tests are flaky.
+- **Pass rate by day**: every test's results each day (UTC) as one line, with the day's passed and total results on
+  hover and **Show as a table** for every day. Days with no results are left out.
+- **Flaky tests**: tests that passed and failed on the same commit, or, for projects whose runs record no commit
+  (a plain tests folder), whose results changed and changed back two or more times. Each says why, its pass rate,
+  and its latest results as marks, oldest on the left; select a mark to open that run.
+- **Every test**: each test's results, pass rate, median time and the time 95% of its results finished within, with
+  its latest results; flaky tests first, then by pass rate, lowest first.
+
+Trends read the runs copied to ClickHouse, which arrive a few seconds after a run finishes. Without ClickHouse the
+page says how to set it up (`--profile analytics` and `CW_CLICKHOUSE_HOST` in Compose). The numbers come from
+`GET /v1/projects/:projectId/trends` ([trends and flakiness](../architecture/control-plane.md#trends-and-flakiness-built-in-slice-212-adr-0064)).
+
 ## Tests
 
 A project's **Tests** page lists the flow files in its tests folder, or in its GitHub repository when it is

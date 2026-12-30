@@ -138,6 +138,16 @@ describe('trends and flakiness (integration)', { skip: chSkip }, () => {
     assert.deepEqual([login?.results, login?.passed, login?.failed], [4, 3, 1]);
     assert.equal(login?.last.status, 'failed');
     assert.equal(login?.last.runId, runIds.get('login.flow.yaml@c2')?.[1]);
+    assert.deepEqual(
+      login?.recent.map((r) => [r.status, r.runId]),
+      [
+        ['failed', runIds.get('login.flow.yaml@c2')?.[1]],
+        ['passed', runIds.get('login.flow.yaml@c2')?.[0]],
+        ['passed', runIds.get('login.flow.yaml@c1')?.[1]],
+        ['passed', runIds.get('login.flow.yaml@c1')?.[0]],
+      ],
+      'newest first, each linking to its run',
+    );
     assert.deepEqual(login?.daily.map((d) => [d.results, d.passed, d.passRate]), [[2, 2, 1], [2, 1, 0.5]], 'two days, oldest first');
     assert.equal(login?.durationMs.median, 230);
     assert.deepEqual([pay?.flakiness.flaky, pay?.flakiness.score, pay?.flakiness.basis], [false, 0, 'commit']);

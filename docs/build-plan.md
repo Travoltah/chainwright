@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M21 Trends and flakiness (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 21.3
-- **Last completed:** 21.2 Trends and flakiness in the API
+- **Milestone:** M22 Kubernetes (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** 22.1
+- **Last completed:** 21.3 Trends in the studio (M21 complete)
 
 ### Waiting on you
 
@@ -717,7 +717,7 @@ Goal: see how tests behave across many runs.
 - [x] **21.2 Trends and flakiness in the API.** Pass rate and duration over time per test, step and environment, and
   a flakiness score (tests that both pass and fail on the same commit).
   *Done when:* an integration test with recorded runs gets the expected trends and marks the flaky test.
-- [ ] **21.3 Trends in the studio.** Dashboard charts and a flaky tests list, linked to runs.
+- [x] **21.3 Trends in the studio.** Dashboard charts and a flaky tests list, linked to runs.
   *Done when:* the studio e2e test shows the flaky test and its runs.
 
 ### M22 Kubernetes

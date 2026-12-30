@@ -119,6 +119,11 @@ jobs:
           CW_TEST_PG_USER: postgres
           CW_TEST_PG_DATABASE: postgres
           CW_TEST_PG_PASSWORD: ci-only-not-secret
+          # ClickHouse, so the API copies runs for the Trends page (the trends test finds a flaky test there).
+          CW_TEST_CH_HOST: 127.0.0.1
+          CW_TEST_CH_PORT: 8123
+          CW_TEST_CH_USER: chainwright
+          CW_TEST_CH_PASSWORD: ci-only-not-secret
           # Evidence storage, so run pages show screenshots (the mobile test checks one loads).
           CW_TEST_S3_ENDPOINT: http://127.0.0.1:8333
           CW_TEST_S3_ACCESS_KEY: ci

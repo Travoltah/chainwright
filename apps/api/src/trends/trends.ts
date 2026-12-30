@@ -68,6 +68,8 @@ export function combine(rows: Flakiness[]): Flakiness {
 }
 
 const round = (n: number): number => Math.round(n * 1000) / 1000;
+/** ClickHouse's "2026-12-30 10:03:00.123" (UTC) as ISO 8601. */
+const isoTime = (t: string): string => new Date(`${t.replace(' ', 'T')}Z`).toISOString();
 
 export const TrendsQuery = z.strictObject({
   days: z.coerce.number().int().min(1, 'days is at least 1').max(365, 'days is at most 365').optional(),
@@ -101,6 +103,8 @@ export interface TestTrend {
   passRate: number;
   durationMs: { median: number; p95: number };
   last: { status: Outcome; at: string; runId: string };
+  /** The newest results, up to ten, newest first: one per run and data row. */
+  recent: { status: Outcome; at: string; runId: string; row: number }[];
   daily: DayTrend[];
   flakiness: Flakiness;
 }
@@ -185,7 +189,7 @@ export class TrendsController {
     const params = { project: project.id, days, ...(query.environment ? { environment: query.environment } : {}) };
     const where = WHERE + (query.environment ? IN_ENV : '');
 
-    const [totals, daily, commits, sequences, environments] = await Promise.all([
+    const [totals, daily, commits, sequences, environments, recent] = await Promise.all([
       this.read<{ test: string; flow_id: string; results: Num; passed: Num; median: Num; p95: Num; last_status: string; last_at: string; last_run: string }>(
         `SELECT test, any(flow_id) AS flow_id, count() AS results, ${PASSED} AS passed,
           round(quantile(0.5)(duration_ms)) AS median, round(quantile(0.95)(duration_ms)) AS p95,
@@ -214,7 +218,13 @@ export class TrendsController {
         `SELECT DISTINCT environment FROM tests FINAL WHERE project_id = {project:UUID} AND finished_at >= now64(3) - toIntervalDay({days:UInt32}) AND environment != '' ORDER BY environment`,
         { project: project.id, days },
       ),
+      this.read<{ test: string; results: [string, string, string, Num][] }>(
+        `SELECT test, arraySlice(arrayReverseSort(groupArray((toString(finished_at), toString(run_id), status, row_number))), 1, 10) AS results
+        FROM tests FINAL WHERE ${where} GROUP BY test`,
+        params,
+      ),
     ]);
+    const recentOf = new Map(recent.map((r) => [r.test, r.results.map(([at, runId, status, row]) => ({ status: (status === 'passed' ? 'passed' : 'failed') as Outcome, at: isoTime(at), runId, row: n(row) }))]));
 
     const rows = new Map<string, Map<number, { commits: CommitResults[]; sequence: Outcome[] }>>();
     const rowOf = (test: string, row: number): { commits: CommitResults[]; sequence: Outcome[] } => {
@@ -241,7 +251,8 @@ export class TrendsController {
       failed: n(t.results) - n(t.passed),
       passRate: round(n(t.passed) / n(t.results)),
       durationMs: { median: n(t.median), p95: n(t.p95) },
-      last: { status: t.last_status === 'passed' ? 'passed' : 'failed', at: new Date(`${t.last_at.replace(' ', 'T')}Z`).toISOString(), runId: t.last_run },
+      last: { status: t.last_status === 'passed' ? 'passed' : 'failed', at: isoTime(t.last_at), runId: t.last_run },
+      recent: recentOf.get(t.test) ?? [],
       daily: days_.get(t.test) ?? [],
       flakiness: combine([...(rows.get(t.test)?.values() ?? [])].map((r) => flakiness(r.commits, r.sequence))),
     }));
