@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.6
+- **Next slice:** 19.6a
 - **Last completed:** 19.5b The Author writes mobile steps
 
 ### Waiting on you
@@ -680,8 +680,13 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
 - [x] **19.5b The Author writes mobile steps.** The AI Author writes mobile steps grounded by the screen's element
   tree: when exploring, it opens the app and reads the first screen's elements as untrusted data.
   *Done when:* the Author writes a valid mobile step from a recorded screen in the tests.
-- [ ] **19.6 Mobile recorder.** `cw record --mobile` turns taps and typing on a device into mobile steps.
-  *Done when:* recording the sample app produces a flow that passes when run.
+- [ ] **19.6a Mobile recorder.** `cw record --mobile` turns taps and typing on a device into mobile steps. Appium
+  cannot see a person's own touches, so the recorder lists the screen's elements and does what the person picks
+  (tap, type, back, scroll), recording each with a people-style target; typed secrets are never written (ADR 0062).
+  *Done when:* in the tests, recording against the stand-in Appium server writes a flow that passes when run.
+- [ ] **19.6b Recording the sample app in CI.** The `mobile-device` job records ApiDemos with a scripted recording
+  and runs the result.
+  *Done when:* recording the sample app on the emulator produces a flow that passes when run.
 
 ### M20 Load tests
 
