@@ -122,6 +122,18 @@ The two candidates named in the build plan:
 - CI's `mobile-device` job runs on an API 34 emulator through `ReactiveCircus/android-emulator-runner`, pinned by
   commit, with ApiDemos v6.0.18 checked against its SHA-256. The example flows are in `examples/mobile/`.
 
+### As built (slice 19.4)
+
+- Environments stored in the control plane take `mobile:`, checked like `--env-file`; `mobile.passwordSecret`
+  joins the environment's secret names. Both executors pass it to the mobile adapter.
+- The orchestrator runs each step in its own activity, possibly on another `mobile` worker, so the session of
+  decision 3 cannot live in one adapter. In orchestrated runs the adapter keeps the session id in the run's memory
+  (`RunState.memory.mobile`, stored in Postgres with the run): the next mobile step carries on with that session
+  from any worker, closing an activity's adapters leaves it open, and `finishFlow` ends it
+  (`endRememberedMobileSession`). A worker that dies mid-run leaves the session to Appium, which closes sessions
+  idle for `newCommandTimeout` (300 seconds by default). If Appium has closed it, the step ends in error saying so,
+  and the next mobile step starts a new session.
+
 ## Consequences
 
 - Any Appium server or device farm works, and iOS needs a new capability set and role map rather than a new runner.

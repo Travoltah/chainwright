@@ -408,7 +408,7 @@ export const ROUTES: RouteDoc[] = [
     tag: 'Environments',
     summary: 'Create or replace an environment',
     description:
-      'Holds the env, data, databases, web, ussd and sms sections of an --env-file plus secret names. Secret values are refused with 400 secret_value.',
+      'Holds the env, data, databases, web, ussd, sms and mobile sections of an --env-file plus secret names. Secret values are refused with 400 secret_value.',
     role: 'admin',
     body: EnvironmentBody,
     responses: { 200: ok('Replaced', S.Environment), 201: ok('Created', S.Environment) },

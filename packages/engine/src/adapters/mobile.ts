@@ -151,6 +151,37 @@ interface Session {
   client: WebDriverClient;
   /** The app's package, for launch. */
   app?: string;
+  /** Kept in the run's memory (orchestrated runs): other workers carry on with it, and close() leaves it open. */
+  remembered?: boolean;
+}
+
+/** What an orchestrated run remembers of its Appium session, in the mobile adapter's memory (ADR 0061). */
+export interface RememberedMobileSession {
+  id: string;
+  app?: string;
+}
+
+const SESSION_KEY = 'session';
+
+function basicAuth(config: MobileConfig, secrets: Record<string, string>): string | undefined {
+  if (!config.username || !config.passwordSecret) return undefined;
+  const password = secrets[config.passwordSecret];
+  if (password === undefined) {
+    throw new EngineError(`The secret "${config.passwordSecret}" (mobile.passwordSecret) is not set. Set CW_SECRET_${config.passwordSecret.toUpperCase()}, or add it to the secrets folder.`);
+  }
+  return `Basic ${Buffer.from(`${config.username}:${password}`).toString('base64')}`;
+}
+
+/**
+ * Ends the Appium session an orchestrated run kept in its memory (`memory` is the mobile adapter's memory for the
+ * run), when the flow finishes. Does nothing when there is none; a session Appium already closed is fine.
+ */
+export async function endRememberedMobileSession(config: MobileConfig | undefined, secrets: Record<string, string>, memory: Record<string, unknown> | undefined, fetchImpl: typeof fetch = globalThis.fetch): Promise<boolean> {
+  const remembered = memory?.[SESSION_KEY] as RememberedMobileSession | undefined;
+  if (!config || !remembered?.id) return false;
+  const client = new WebDriverClient(config.server, basicAuth(config, secrets), fetchImpl);
+  await client.command('DELETE', `/session/${remembered.id}`).catch(() => undefined);
+  return true;
 }
 
 /** The mobile channel adapter (ADR 0061). */
@@ -184,10 +215,11 @@ export class MobileAdapter implements ChannelAdapter {
       }
     });
 
-    const session = await this.session(ctx.runId, config, ctx.signal);
+    const session = await this.session(ctx, config);
     // A timed-out step leaves the app in an unknown state; end the session so later steps start clean.
     const onAbort = (): void => {
       this.sessions.delete(ctx.runId);
+      if (ctx.memory) delete ctx.memory[SESSION_KEY];
       void this.deleteSession(session);
     };
     ctx.signal.addEventListener('abort', onAbort, { once: true });
@@ -207,6 +239,14 @@ export class MobileAdapter implements ChannelAdapter {
           log.push(`✓ ${i + 1}. ${describeMobileAction(a)}${note ? ` (${note})` : ''} ${Math.round(performance.now() - started)} ms`);
         } catch (e) {
           if (ctx.signal.aborted) throw e;
+          if (session.remembered && e instanceof WebDriverError && e.code === 'invalid session id') {
+            // Appium ended the session (it closes sessions idle for newCommandTimeout, 5 minutes by default).
+            this.sessions.delete(ctx.runId);
+            if (ctx.memory) delete ctx.memory[SESSION_KEY];
+            throw new EngineError(
+              'The Appium session for this run has ended: Appium closes sessions left idle for newCommandTimeout (300 seconds unless mobile.capabilities sets it). The next mobile step starts a new session.',
+            );
+          }
           const message = (e as Error).message;
           log.push(`✗ ${i + 1}. ${describeMobileAction(a)}: ${message}`);
           const atFailure = config.screenshots === 'off' ? [] : await this.screenshot(session, 'At failure');
@@ -230,26 +270,29 @@ export class MobileAdapter implements ChannelAdapter {
     }
   }
 
-  private session(runId: string, config: MobileConfig, signal: AbortSignal): Promise<Session> {
-    let open = this.sessions.get(runId);
+  /**
+   * The run's session. In orchestrated runs (`ctx.durable`) its id is kept in the run's memory, so a step on another
+   * worker, or a later activity, carries on with the same Appium session (ADR 0061 section 7).
+   */
+  private session(ctx: AdapterContext, config: MobileConfig): Promise<Session> {
+    let open = this.sessions.get(ctx.runId);
     if (!open) {
-      open = this.startSession(config, signal);
-      this.sessions.set(runId, open);
-      open.catch(() => this.sessions.delete(runId));
+      const remembered = ctx.durable ? (ctx.memory?.[SESSION_KEY] as RememberedMobileSession | undefined) : undefined;
+      open = remembered?.id
+        ? Promise.resolve({ id: remembered.id, client: new WebDriverClient(config.server, basicAuth(config, this.secrets), this.fetchImpl), ...(remembered.app ? { app: remembered.app } : {}), remembered: true })
+        : this.startSession(config, ctx.signal).then((s) => {
+            if (!ctx.durable || !ctx.memory) return s;
+            ctx.memory[SESSION_KEY] = { id: s.id, ...(s.app ? { app: s.app } : {}) } satisfies RememberedMobileSession;
+            return { ...s, remembered: true };
+          });
+      this.sessions.set(ctx.runId, open);
+      open.catch(() => this.sessions.delete(ctx.runId));
     }
     return open;
   }
 
   private async startSession(config: MobileConfig, signal: AbortSignal): Promise<Session> {
-    let auth: string | undefined;
-    if (config.username && config.passwordSecret) {
-      const password = this.secrets[config.passwordSecret];
-      if (password === undefined) {
-        throw new EngineError(`The secret "${config.passwordSecret}" (mobile.passwordSecret) is not set. Set CW_SECRET_${config.passwordSecret.toUpperCase()}, or add it to the secrets folder.`);
-      }
-      auth = `Basic ${Buffer.from(`${config.username}:${password}`).toString('base64')}`;
-    }
-    const client = new WebDriverClient(config.server, auth, this.fetchImpl);
+    const client = new WebDriverClient(config.server, basicAuth(config, this.secrets), this.fetchImpl);
     const caps = mobileCapabilities(config);
     let started: { sessionId?: string; capabilities?: Record<string, unknown> };
     try {
@@ -463,10 +506,16 @@ export class MobileAdapter implements ChannelAdapter {
     if (session) await this.deleteSession(session);
   }
 
+  /** Ends the sessions this adapter started, except those an orchestrated run keeps in its memory for later steps. */
   async close(): Promise<void> {
     const open = [...this.sessions.values()];
     this.sessions.clear();
-    await Promise.allSettled(open.map(async (s) => this.deleteSession(await s)));
+    await Promise.allSettled(
+      open.map(async (s) => {
+        const session = await s;
+        if (!session.remembered) await this.deleteSession(session);
+      }),
+    );
   }
 }
 

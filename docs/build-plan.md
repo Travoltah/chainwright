@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M19 Mobile channel (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 19.4
-- **Last completed:** 19.3 A real device in CI
+- **Next slice:** 19.4b
+- **Last completed:** 19.4 Mobile in the API and the orchestrator
 
 ### Waiting on you
 
@@ -664,7 +664,7 @@ Goal: `mobile` steps run against an Android app (iOS after), with the same peopl
   (pinned versions), installs the sample app (ApiDemos, pinned and checked by SHA-256) and runs a mobile flow.
   *Done when:* that job passes on every push, and a flow expecting text the app does not show fails with a plain
   message naming the element.
-- [ ] **19.4 Mobile in the API and the orchestrator.** Environments stored in the control plane take `mobile:`
+- [x] **19.4 Mobile in the API and the orchestrator.** Environments stored in the control plane take `mobile:`
   (checked like the CLI's), both executors pass it to the mobile runner, and orchestrated runs keep the Appium
   session in the run's memory, so any worker on the `mobile` queue carries on with it; finishing the flow ends it.
   *Done when:* in CI, a mobile flow started through the API runs on the orchestrator against the stand-in Appium

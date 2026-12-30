@@ -127,4 +127,17 @@ describe('checkEnvironment', () => {
     assert.ok(!secret.ok);
     assert.equal(secret.code, 'secret_value');
   });
+
+  it('keeps a mobile: section, checks it like --env-file, and adds the device farm password secret to the secret names', () => {
+    const mobile = { server: 'https://farm.test/wd/hub', app: 'storage:agent.apk', username: 'ci', passwordSecret: 'farm_key' };
+    const kept = checkEnvironment({ mobile });
+    assert.ok(kept.ok);
+    assert.deepEqual(kept.value.config, { mobile });
+    assert.deepEqual(kept.value.secretNames, ['farm_key']);
+
+    const invalid = checkEnvironment({ mobile: { server: 'http://127.0.0.1:4723', platform: 'ios', app: 'a.ipa' } });
+    assert.ok(!invalid.ok);
+    assert.equal(invalid.issues[0]?.field, 'mobile');
+    assert.match(invalid.issues[0]?.message ?? '', /^mobile\.platform: iOS is not built yet/);
+  });
 });

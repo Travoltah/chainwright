@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { ApplicationFailure } from '@temporalio/activity';
 import { MockActivityEnvironment } from '@temporalio/testing';
 import { runFlow, type RunState } from '@chainwright/engine';
+import { agentApp, startAppiumStandIn } from '@chainwright/engine/testing';
 import { createActivities, unservedMessage } from './activities.js';
 import { createTestDb, createTestRun, EXAMPLE_FILE, exampleFlowSource, flowFrom, pgSkip, startFakeApi, type FakeApi, type TestDb } from './test-support.js';
 import type { Activities } from './types.js';
@@ -181,6 +182,44 @@ describe('orchestrator activities (integration)', { skip: pgSkip }, () => {
     assert.ok(text.includes('••••'));
     const state = JSON.stringify(await t.db.selectFrom('run_flows').select('state').where('run_id', '=', runId).execute());
     assert.ok(!state.includes(SECRET), 'no secret value in the stored run state');
+  });
+
+  it('carries a mobile run on to another worker on the same Appium session, and ends it when the flow finishes', async () => {
+    const appium = await startAppiumStandIn(agentApp());
+    try {
+      const flow = flowFrom(
+        [
+          'flow: Agent',
+          'id: t.mobile',
+          'steps:',
+          '  - id: sign_in',
+          '    channel: mobile',
+          '    actions:',
+          '      - fill: { target: { placeholder: Agent ID }, value: A-204 }',
+          '      - fill: { target: { testId: pin }, value: "4321" }',
+          '      - tap: { role: button, name: Log in }',
+          '  - id: balance',
+          '    channel: mobile',
+          '    actions:',
+          '      - expect: { target: { label: Balance }, contains: "12,500" }',
+          '',
+        ].join('\n'),
+      );
+      const { runFlowIds } = await createTestRun(t.db, [{ file: 'mobile.flow.yaml', flow }], {
+        mobile: { server: appium.url, appPackage: 'com.demo.agent', appActivity: '.MainActivity', actionTimeout: '1s', screenshots: 'off' },
+      });
+      const id = runFlowIds[0] ?? '';
+      const other = createActivities({ db: t.db });
+      assert.equal((await call(acts.runStep, { runFlowId: id, position: 0 })).status, 'passed');
+      assert.equal(appium.open(), 1, 'the session outlives the activity');
+      const second = await call(other.runStep, { runFlowId: id, position: 1 });
+      assert.equal(second.status, 'passed', JSON.stringify(await stored(id)));
+      assert.equal(appium.capabilities.length, 1, 'one Appium session for the run');
+      assert.equal((await call(other.finishFlow, { runFlowId: id, cancelled: false })).status, 'passed');
+      assert.equal(appium.open(), 0, 'finishing the flow ended the session');
+    } finally {
+      await appium.close();
+    }
   });
 });
 

@@ -9,6 +9,8 @@ import { after, before, describe, it } from 'node:test';
 import { CancelledFailure, WorkflowFailedError } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { CANCELLED_MESSAGE } from '@chainwright/engine';
+import { agentApp, startAppiumStandIn, type AppiumStandIn } from '@chainwright/engine/testing';
+import type { ArtifactStore } from '@chainwright/runs';
 import { startFlowRun } from './client.js';
 import { createTestDb, createTestRun, EXAMPLE_FILE, exampleFlowSource, flowFrom, startFakeApi, temporalSkip, type FakeApi, type TestDb } from './test-support.js';
 import { createWorkers, type RunningWorkers } from './worker.js';
@@ -185,6 +187,72 @@ describe('USSD steps and queues no worker serves (integration)', { skip: tempora
     } finally {
       telco.shutdown();
       await telcoRunning;
+    }
+  });
+});
+
+describe('mobile steps on the mobile queue (integration)', { skip: temporalSkip }, () => {
+  let env: TestWorkflowEnvironment;
+  let t: TestDb;
+  let appium: AppiumStandIn;
+  let workers: RunningWorkers;
+  let running: Promise<void>;
+  const stored = new Map<string, string>();
+  const artifacts: ArtifactStore = {
+    put: async (key, _body, contentType) => {
+      stored.set(key, contentType);
+    },
+    link: async (key) => ({ url: `https://files.test/${key}`, expiresAt: '2030-01-01T00:00:00.000Z' }),
+  };
+
+  before(async () => {
+    t = await createTestDb();
+    appium = await startAppiumStandIn(agentApp());
+    env = await TestWorkflowEnvironment.createLocal();
+    workers = await createWorkers({ connection: env.nativeConnection, db: t.db, workerId: 'mobile', queues: ['flows', 'mobile'], artifacts });
+    running = workers.run();
+  });
+
+  after(async () => {
+    workers?.shutdown();
+    await running;
+    await env?.teardown();
+    await appium?.close();
+    await t?.close();
+  });
+
+  it('runs a mobile flow step by step on one Appium session, stores the screenshots, and ends the session', async () => {
+    const mobileFlow = flow('t.mobile', [
+      'steps:',
+      '  - id: sign_in',
+      '    channel: mobile',
+      '    actions:',
+      '      - launch',
+      '      - fill: { target: { placeholder: Agent ID }, value: A-204 }',
+      '      - fill: { target: { testId: pin }, value: "4321" }',
+      '      - tap: { role: button, name: Log in }',
+      // A second activity: it passes only if it carries on with the signed-in session.
+      '  - id: balance',
+      '    channel: mobile',
+      '    actions:',
+      '      - expect: { target: { label: Balance }, contains: "12,500" }',
+    ]);
+    const { runId, runFlowIds } = await createTestRun(t.db, [{ file: 'mobile.flow.yaml', flow: mobileFlow }], {
+      mobile: { server: appium.url, appPackage: 'com.demo.agent', appActivity: '.MainActivity', actionTimeout: '2s' },
+    });
+    const id = runFlowIds[0] ?? '';
+    const opened = appium.capabilities.length;
+    const result = await (await startFlowRun(env.client, `flow-${id}`, { runFlowId: id })).result();
+    const steps = await stepsOf(t, id);
+    assert.equal(result.status, 'passed', JSON.stringify(steps.map((s) => s.message)));
+    assert.deepEqual(steps.map((s) => `${s.step_id}:${s.status}`), ['sign_in:passed', 'balance:passed']);
+    assert.equal(appium.capabilities.length - opened, 1, 'one Appium session for the run');
+    assert.equal(appium.open(), 0, 'finishing the flow ended the session');
+    for (const [i, step] of steps.entries()) {
+      const shot = (step.evidence as { kind: string; artifact?: { key: string } }[]).find((e) => e.kind === 'screenshot');
+      assert.ok(shot?.artifact, `step ${step.step_id} has a stored screenshot`);
+      assert.ok(shot.artifact.key.startsWith(`runs/${runId}/${id}/step-${i + 1}/`));
+      assert.equal(stored.get(shot.artifact.key), 'image/png');
     }
   });
 });

@@ -520,7 +520,7 @@ interface StepOutput {
 Adapters receive the step with values already filled in. They throw only for problems that stop the
 step (connection refused, invalid URL) and must stop work when `signal` fires. They never decide
 pass or fail; the engine does that from `assert`. Register adapters with `AdapterRegistry`;
-`createDefaultAdapters({ databases, secrets, web, ussd, sms })` returns the adapters available in this build (API, Database, Web, USSD and SMS).
+`createDefaultAdapters({ databases, secrets, web, ussd, sms, mobile })` returns the adapters available in this build (API, Database, Web, USSD, SMS and Mobile).
 
 **Errors with evidence.** An adapter that stops part-way can throw `StepError(message, { evidence, failed })`.
 Its evidence (for example a screenshot of the page) is kept on the step. With `failed: true` the step is
@@ -588,8 +588,10 @@ for that node by its absolute XPath and acts on it. It polls the screen every 25
 Output is `values`, `screen` (the screen's texts) and `app`; regex extraction reads the texts. Evidence is the
 action transcript, a screenshot per step (per `mobile.screenshots`), and the page source with a screenshot when an
 action fails. A failed `expect` fails the step; a missing element or an unreachable server is an `error`. In
-Temporal mode it will run on `chainwright-mobile` (build plan 19.4). Tests drive it against the stand-in Appium
-server in `@chainwright/engine/testing`.
+Temporal mode mobile steps run on `chainwright-mobile`, each in its own activity: with `durableRetries` set, the
+adapter keeps the session id in the run's memory (`RunState.memory.mobile.session`), so a step on any worker
+carries on with it, `close()` leaves it open, and the orchestrator's `finishFlow` ends it with
+`endRememberedMobileSession`. Tests drive it against the stand-in Appium server in `@chainwright/engine/testing`.
 
 **Closing.** Adapters that hold connections (the Database adapter keeps one pool per connection name)
 implement `close()`. When `runFlow` creates the default adapters itself, it closes them after the run.

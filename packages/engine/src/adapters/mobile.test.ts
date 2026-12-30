@@ -3,9 +3,9 @@ import { after, before, describe, it } from 'node:test';
 import { parseFlow, type Flow } from '@chainwright/flow-schema';
 import { EngineError } from '../errors.js';
 import { MASK } from '../mask.js';
-import { runFlow } from '../runner.js';
+import { runFlow, runNextStep, startRun, type RunState } from '../runner.js';
 import { agentApp, startAppiumStandIn, type AppiumStandIn } from '../testing.js';
-import { mobileCapabilities, MobileAdapter, parseMobileConfig } from './mobile.js';
+import { endRememberedMobileSession, mobileCapabilities, MobileAdapter, parseMobileConfig } from './mobile.js';
 import { absoluteXPath, findAll, findOne, nameOf, parseScreen, roleOf, screenTexts } from './mobile-screen.js';
 import { AdapterRegistry } from './registry.js';
 
@@ -174,6 +174,44 @@ steps:
     const none = await runFlow(flow, { adapters: new AdapterRegistry().register(new MobileAdapter(undefined)) });
     assert.equal(none.steps[0]?.status, 'error');
     assert.match(none.steps[0]?.message ?? '', /Mobile steps need a mobile: section in the environment, with the Appium server and the app/);
+  });
+
+  it('keeps an orchestrated run on one Appium session across workers, ended when the flow finishes', async () => {
+    const flow = flowFrom(`
+flow: Two workers
+id: test.mobile-durable
+steps:
+  - id: sign_in
+    channel: mobile
+    actions:
+      - fill: { target: { placeholder: Agent ID }, value: A-204 }
+      - fill: { target: { testId: pin }, value: "\${secrets.pin}" }
+      - tap: { role: button, name: Log in }
+  - id: balance
+    channel: mobile
+    actions:
+      - expect: { target: { label: Balance }, contains: "12,500" }
+`);
+    const config = { server: appium.url, app: '/builds/agent.apk', actionTimeout: '1s' };
+    const opened = appium.capabilities.length;
+    let state: RunState = startRun(flow);
+    for (const id of ['sign_in', 'balance']) {
+      // Each step on its own registry, as two activities (or two workers) would, with the state stored as JSON between them.
+      const registry = adapters();
+      const next = await runNextStep(flow, JSON.parse(JSON.stringify(state)) as RunState, { secrets: { pin: '4321' }, adapters: registry, durableRetries: true });
+      await registry.close();
+      assert.ok(next);
+      assert.equal(next.result.id, id);
+      assert.equal(next.result.status, 'passed', next.result.message);
+      state = next.state;
+      assert.equal(appium.open(), 1, 'the session stays open between steps');
+    }
+    assert.equal(appium.capabilities.length - opened, 1, 'one Appium session for the run');
+    const memory = state.memory?.['mobile'];
+    assert.ok(memory?.['session'], 'the session id is in the run memory');
+    assert.equal(await endRememberedMobileSession(parseMobileConfig(config), {}, memory), true);
+    assert.equal(appium.open(), 0, 'finishing the flow ends the session');
+    assert.equal(await endRememberedMobileSession(parseMobileConfig(config), {}, undefined), false);
   });
 
   it('says plainly when the Appium server cannot be reached', async () => {

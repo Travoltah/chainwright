@@ -118,7 +118,7 @@ const outlineOf = (s: ApiOutlineStep): z.infer<typeof OutlineStep> => ({
 });
 
 /** The environment sections a run can use; anything else in the API's answer is bookkeeping. */
-const SECTIONS = ['env', 'data', 'databases', 'web', 'ussd', 'sms'] as const;
+const SECTIONS = ['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile'] as const;
 
 // ---- The tools ----
 
@@ -166,7 +166,7 @@ export function registerReadTools(server: McpServer, api: ApiClient): void {
         environments: z.array(
           z.object({
             name: z.string(),
-            sections: z.array(z.string()).describe('Which of env, data, databases, web, ussd and sms it sets'),
+            sections: z.array(z.string()).describe('Which of env, data, databases, web, ussd, sms and mobile it sets'),
             databases: z.array(z.string()).describe('Database connection names flows can use'),
             secrets: z.array(z.string()).describe('Names of the secrets it needs; never their values'),
           }),

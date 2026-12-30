@@ -8,6 +8,8 @@ import {
   createDefaultAdapters,
   Masker,
   parseDatabases,
+  endRememberedMobileSession,
+  parseMobileConfig,
   parseSmsConfig,
   parseUssdConfig,
   parseWebConfig,
@@ -94,7 +96,7 @@ interface LoadedFlowRun {
   heal: HealMode | undefined;
   flow: Flow;
   state: RunState;
-  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown };
+  environment: { env?: Record<string, unknown>; data?: Record<string, unknown>; databases?: unknown; web?: unknown; ussd?: unknown; sms?: unknown; mobile?: unknown };
   secretNames: string[];
   rowNumber: number | null;
   rowLabel: string | null;
@@ -270,6 +272,7 @@ export function createActivities(deps: ActivityDeps): Activities {
             web: parseWebConfig(loaded.environment.web),
             ussd: parseUssdConfig(loaded.environment.ussd),
             sms: parseSmsConfig(loaded.environment.sms),
+            mobile: parseMobileConfig(loaded.environment.mobile),
             secrets,
           });
         const adapters = web ? pool.get(input.runFlowId, create) : create();
@@ -444,7 +447,19 @@ export function createActivities(deps: ActivityDeps): Activities {
     },
 
     async finishFlow(input: { runFlowId: string; cancelled: boolean }): Promise<FlowRunOutput> {
-      const { flow } = await loadFlowRun(db, input.runFlowId);
+      const loaded = await loadFlowRun(db, input.runFlowId);
+      const { flow } = loaded;
+      // Mobile steps of an orchestrated run share one Appium session, kept in the run's memory (ADR 0061): end it.
+      const session = loaded.state.memory?.['mobile'];
+      if (session) {
+        try {
+          const mobile = parseMobileConfig(loaded.environment.mobile);
+          const secrets = mobile?.passwordSecret ? await secretProvider.resolve([mobile.passwordSecret]) : {};
+          await endRememberedMobileSession(mobile, secrets, session);
+        } catch {
+          // Appium closes sessions left idle for newCommandTimeout itself.
+        }
+      }
       const steps = await db.selectFrom('run_steps').select('status').where('run_flow_id', '=', input.runFlowId).execute();
       const status = flowStatus(
         steps.map((s) => s.status),

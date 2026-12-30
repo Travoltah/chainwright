@@ -135,6 +135,13 @@ The first mobile step of a run starts an Appium session (which installs or opens
 data starts fresh), and later mobile steps of the same run use it. It ends when the run ends. Each data row is its
 own run, with its own session. A step that times out ends the session, so the next step starts clean.
 
+Runs started from the studio or the API work the same way. Environments stored there take the same `mobile:`
+section (its `passwordSecret` is added to the environment's secret names). With the orchestrator, mobile steps run on
+workers that serve the `mobile` queue (`CW_WORKER_QUEUES` including `mobile`, or not set), so only start those where
+the Appium server or device farm can be reached. Each step may run on a different one of those workers. They share
+the run's session, whose id is kept with the run, and the session ends when the flow finishes. If a worker stops
+mid-run, Appium closes the session after `newCommandTimeout` (300 seconds unless `capabilities` sets it).
+
 ## Results and evidence
 
 - **Transcript:** each action with ✓ or ✗ and how long it took.

@@ -1,8 +1,8 @@
 /**
- * What an environment holds: the env:, data:, databases:, web:, ussd: and sms: sections of an `--env-file`, plus the
+ * What an environment holds: the env:, data:, databases:, web:, ussd:, sms: and mobile: sections of an `--env-file`, plus the
  * names of the secrets it needs. Secret values are refused (build plan slice 1.5, ADR 0016).
  */
-import { parseDatabases, parseSmsConfig, parseUssdConfig, parseWebConfig, type SmsConfig } from '@chainwright/engine';
+import { parseDatabases, parseMobileConfig, parseSmsConfig, parseUssdConfig, parseWebConfig, type MobileConfig, type SmsConfig } from '@chainwright/engine';
 import { isSecretKey, SECRET_NAME, suggestSecretName } from '@chainwright/flow-schema';
 import { z } from 'zod';
 import type { FieldIssue } from '../validation.js';
@@ -19,18 +19,20 @@ export const EnvironmentBody = z.strictObject(
     /** The USSD application for USSD steps (ADR 0044). */
     ussd: Section.optional(),
     sms: Section.optional(),
+    /** The Appium server and the app for mobile steps (ADR 0061). */
+    mobile: Section.optional(),
     /** Names of the secrets this environment needs, for example `login_pin`. Never the values. */
     secrets: z
       .array(z.string().regex(SECRET_NAME, 'secret names use lowercase letters, digits and underscores, for example login_pin'))
       .max(200)
       .optional(),
   },
-  { message: 'An environment has env, data, databases, web, ussd, sms and secrets sections only' },
+  { message: 'An environment has env, data, databases, web, ussd, sms, mobile and secrets sections only' },
 );
 export type EnvironmentBody = z.infer<typeof EnvironmentBody>;
 
 /** The sections stored in `environments.config`. */
-export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd' | 'sms'>;
+export type EnvironmentConfig = Pick<EnvironmentBody, 'env' | 'data' | 'databases' | 'web' | 'ussd' | 'sms' | 'mobile'>;
 
 export const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 
@@ -96,7 +98,7 @@ function scan(value: unknown, path: string[], key: string, out: FieldIssue[]): v
 /** Every place where the environment holds a secret value instead of a secret name. */
 export function findSecretValues(body: EnvironmentConfig): FieldIssue[] {
   const out: FieldIssue[] = [];
-  for (const section of ['env', 'data', 'web', 'ussd', 'sms'] as const) {
+  for (const section of ['env', 'data', 'web', 'ussd', 'sms', 'mobile'] as const) {
     const content = body[section];
     if (content) scan(content, [section], section, out);
   }
@@ -135,7 +137,7 @@ export type EnvironmentCheck =
  */
 export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
   const config: EnvironmentConfig = {};
-  for (const section of ['env', 'data', 'databases', 'web', 'ussd', 'sms'] as const) {
+  for (const section of ['env', 'data', 'databases', 'web', 'ussd', 'sms', 'mobile'] as const) {
     const content = body[section];
     if (content !== undefined) config[section] = content;
   }
@@ -166,10 +168,17 @@ export function checkEnvironment(body: EnvironmentBody): EnvironmentCheck {
   } catch (e) {
     issues.push({ field: 'sms', message: (e as Error).message });
   }
+  let mobile: MobileConfig | undefined;
+  try {
+    mobile = parseMobileConfig(config.mobile);
+  } catch (e) {
+    issues.push({ field: 'mobile', message: (e as Error).message });
+  }
   if (issues.length > 0) return { ok: false, code: 'invalid_environment', issues };
 
   const names = new Set(body.secrets ?? []);
   for (const settings of Object.values(databases)) if (settings.passwordSecret) names.add(settings.passwordSecret);
   if (sms?.tokenSecret) names.add(sms.tokenSecret);
+  if (mobile?.passwordSecret) names.add(mobile.passwordSecret);
   return { ok: true, value: { config, secretNames: [...names].sort() } };
 }
