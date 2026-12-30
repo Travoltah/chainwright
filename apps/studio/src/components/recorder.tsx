@@ -83,6 +83,14 @@ export function LiveRecording({ project, recording, width, height, lines: firstL
     }
   }, [project, recording]);
 
+  // The stream says once that a field is being typed into, so the list is also read again shortly after input
+  // reaches the browser; the page reports what it did a moment after the input.
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refreshSoon = useCallback(() => {
+    if (later.current) clearTimeout(later.current);
+    later.current = setTimeout(() => void refresh(), 300);
+  }, [refresh]);
+
   /** Sends what is waiting, in order, one batch at a time. */
   const flush = useCallback(async () => {
     if (sending.current || queue.current.length === 0) return;
@@ -93,12 +101,15 @@ export function LiveRecording({ project, recording, width, height, lines: firstL
       if (!answer.ok) {
         setProblem(answer.problem);
         if (answer.gone) setLive('ended');
-      } else setProblem(undefined);
+      } else {
+        setProblem(undefined);
+        refreshSoon();
+      }
     } finally {
       sending.current = false;
       if (queue.current.length > 0) void flush();
     }
-  }, [project, recording]);
+  }, [project, recording, refreshSoon]);
 
   const send = useCallback(
     (input: RecordingInput, soon = false) => {
