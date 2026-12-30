@@ -18,7 +18,8 @@ Node, so `npm audit` covers all its dependencies.
 3. **Secret scan:** `scripts/secret-scan.mjs` (`npm run secret-scan`) checks the tracked files, and with `--history`
    every line added in any commit on any branch. It knows the formats of the keys Chainwright and its users handle
    (Anthropic, OpenAI, NVIDIA, AWS, GitHub, Google, Slack, Atlassian, Chainwright's `cwt_` tokens), private keys,
-   signed JSON web tokens and passwords in connection URLs. It skips obvious placeholders (`CHANGE_ME`, `<...>`,
+   signed JSON web tokens and passwords in connection URLs; since slice 18.1 also Figma tokens, Slack incoming-webhook
+   URLs, Teams webhook URLs and signed Teams or Power Automate workflow URLs. It skips obvious placeholders (`CHANGE_ME`, `<...>`,
    `${...}`) and lines marked `secret-scan: allow`, prints only the first four characters of a finding, and exits
    with 1 when it finds anything.
 

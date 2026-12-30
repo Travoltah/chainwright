@@ -4,7 +4,7 @@ Chainwright handles credentials for the systems it tests and evidence that can c
 and it uses AI models. This page starts with the threat model (what is worth attacking, where the trust boundaries
 are, and what stops each threat), then lists each control and whether it is **built**, **planned** or a **known limit**.
 
-Last reviewed: 2026-12-14, in build plan slice 7.3 (see [Review log](#review-log)).
+Last reviewed: 2026-12-29, in build plan slice 18.1 (see [Review log](#review-log)).
 
 ## Threat model
 
@@ -19,6 +19,9 @@ Last reviewed: 2026-12-14, in build plan slice 7.3 (see [Review log](#review-log
 | Element fingerprints (ADR 0048) | `element_fingerprints` in Postgres; heal results in run steps | Page text near the elements tests use, and small pictures of them; masked like results, never a typed value |
 | Test definitions | Flow files in a folder or a linked Git repository | Changing them changes what is checked, and what is sent where |
 | GitHub App key, Jira tokens | Secret files read by the API | They write to repositories and issue trackers |
+| TestRail, Xray and Zephyr Scale credentials; Figma tokens | Secret files read by the API; `CW_SECRET_*` for the CLI | They write test results to test management tools and read design files |
+| Slack and Teams webhook URLs, Slack bot tokens | Secret files read by the API | Anyone holding a webhook URL can post to that channel |
+| The telco simulator's token and SMPP password | `deploy/compose/secrets/` | They read every simulated SMS and send messages as the system under test |
 
 ### Trust boundaries
 
@@ -32,6 +35,12 @@ Last reviewed: 2026-12-14, in build plan slice 7.3 (see [Review log](#review-log
 4. **Model output → Chainwright.** The Author's proposals, and page text and API definitions fed to it, are
    untrusted. Proposals are validated like hand-written steps and shown for review.
 5. **GitHub and Jira → API.** Webhooks are signed; Jira tokens are sent only to `https://` sites and named hosts.
+6. **MCP clients → MCP server → API.** The MCP server holds no credentials of its own: each call uses the caller's
+   API token against the public API, which decides what it may see and do. Over HTTP it listens on `127.0.0.1` by
+   default and refuses web pages from origins not listed.
+7. **Chainwright → notification and test management services.** Slack, Teams, TestRail, Xray, Zephyr Scale and
+   Figma credentials come only from secrets and are sent only to `https://` addresses (or this machine, for
+   stand-ins): the address in the webhook secret, or the service's API address in the project's settings.
 
 ### Threats and what stops them
 
@@ -46,6 +55,9 @@ Last reviewed: 2026-12-14, in build plan slice 7.3 (see [Review log](#review-log
 | Prompt injection through a page or API definition the Author reads | Wrapped as untrusted data; the model can only propose flow steps, which are validated and reviewed; it holds no tools and no secrets |
 | An Author-role user points a flow at internal addresses (server-side request forgery) | Accepted by design: Authors can save and run any flow. Limit the API's and workers' network reach; egress allow-lists are planned |
 | A flow file runs code | The expression language has no `eval`; unknown YAML keys are refused; database steps are read-only by default and use parameters |
+| A web page calls a local MCP server with the visitor's network position (DNS rebinding) | The HTTP MCP server listens on `127.0.0.1` by default, needs a bearer token on every request, and refuses requests whose `Origin` is not in `CW_MCP_ALLOWED_ORIGINS` |
+| A webhook URL or connector token leaks to another site | Webhook URLs and tokens come only from secrets; Slack, Teams, TestRail, Xray and Zephyr clients refuse plain-HTTP addresses other than this machine; the secret scan knows Slack and Teams webhook URLs, signed workflow URLs and Figma tokens |
+| An Author browses internal pages through a recording | Accepted, as for flows: a recording starts on the environment's site but follows links anywhere the API's network reaches, as a saved flow could. Recordings need the Author role and are in the audit log |
 | A vulnerable dependency | Exact versions in a committed lockfile, `npm ci`, and `npm audit` failing CI at moderate or worse |
 | A vulnerable or replaced container image | Chainwright's images run as the `node` user; ports bind to `127.0.0.1`; known limit: third-party image tags are not pinned by digest, and nothing scans images yet |
 
@@ -54,7 +66,10 @@ Last reviewed: 2026-12-14, in build plan slice 7.3 (see [Review log](#review-log
 - **The Compose stack is for one machine.** Keycloak runs in development mode, traffic is plain HTTP, and the
   bootstrap token is an all-projects Owner. Production needs TLS, Keycloak `start` with a database, and the
   bootstrap token removed.
-- **Author-role users reach whatever the API's network reaches** (see above).
+- **Author-role users reach whatever the API's network reaches** (see above), by running flows, exploring pages
+  for the AI Author, or recording.
+- **The telco simulator is for tests.** Its HTTP API and SMPP port use a shared token and password, without TLS;
+  keep it on a test network.
 - **Evidence images, videos and traces are not masked.** Use test data.
 - **Roles for signed-in people cover every project** (API tokens can be limited to one).
 
@@ -192,7 +207,8 @@ Planned:
 | Lockfile committed; CI installs with `npm ci`; dependency versions are pinned exactly | Built |
 | CI runs with read-only repository permissions | Built |
 | Dependency audit in CI: `npm run audit:deps` (`npm audit`) fails on moderate or worse | Built |
-| Secret scan in CI: `npm run secret-scan` checks the tracked files, and `-- --history` every commit, for provider keys, Chainwright tokens, private keys, signed JSON web tokens and passwords in connection URLs. It prints only a masked value; a deliberately fake value can be marked `secret-scan: allow` | Built |
+| Secret scan in CI: `npm run secret-scan` checks the tracked files, and `-- --history` every commit, for provider keys, Chainwright tokens, private keys, signed JSON web tokens, passwords in connection URLs, Figma
+tokens, and Slack and Teams webhook URLs. It prints only a masked value; a deliberately fake value can be marked `secret-scan: allow` | Built |
 | Third-party images are pinned to a version tag, not a digest; `node:24-*` base images follow Node 24 patch releases | Known limit |
 | Container image scanning, signed images (cosign), SBOMs | Planned |
 | Signed commits on `main` | In use by the maintainer |
@@ -217,6 +233,27 @@ install are planned for the enterprise phase.
   webhook; tokens and webhook signatures are compared in constant time; every Chainwright image runs as a non-root
   user; every Compose port binds to `127.0.0.1`.
 - This page now starts with a threat model, and the identity and runtime sections say what is built.
+
+**2026-12-29 (slice 18.1), Phase 2.**
+
+- Dependency audit: `npm audit` finds no known vulnerabilities, runtime or development.
+- Secret scan: none in the tracked files or the history. The scan now also knows the credentials Phase 2 uses:
+  Figma tokens, Slack incoming-webhook URLs, Teams webhook URLs and signed Teams or Power Automate workflow URLs.
+- Telco (USSD, SMS, the telco simulator): PINs and other replies from secrets are masked in screens, transcripts
+  and reports; the simulator compares its token and SMPP password in constant time, listens on `127.0.0.1` by
+  default and runs as `node`. Recorded as a residual risk: it has no TLS.
+- MCP server: it acts only with the caller's token through the public API; the HTTP transport needs a bearer token,
+  listens on `127.0.0.1` by default and refuses unlisted web origins. Added as trust boundary 6.
+- Triage agent and self-healing: inputs are masked before they leave the run, go through the gateway (redaction,
+  budgets, audit log), and the model only classifies or proposes; fixes are applied only when a person accepts them.
+- Test data, pools and generated values: dataset queries must be a SELECT and run through the database channel,
+  read-only unless the connection says otherwise; rows are never sent to a model.
+- Notifications and test management: webhook URLs and tokens come only from secrets and are refused for plain-HTTP
+  addresses other than this machine; messages carry the run's stored results, which are masked. Added as trust boundary 7 and as assets.
+- Figma and recording: already listed under AI Author. A recording can follow links off the environment's site;
+  accepted, as Authors reach the same addresses with flows.
+- Checked and unchanged: the routes without a token are still health, the OpenAPI document and the signed GitHub
+  webhook; every Chainwright image (now seven) runs as `node`; every Compose port binds to `127.0.0.1`.
 
 ## Reporting a vulnerability
 

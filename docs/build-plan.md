@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M18 Release 0.2 (Phase 2; Phase 1 was released as v0.1.0)
-- **Next slice:** 18.1
-- **Last completed:** 17.2b Recorder in the studio
+- **Next slice:** 18.2
+- **Last completed:** 18.1 Security pass
 
 ### Waiting on you
 
@@ -625,7 +625,7 @@ an agent says what probably went wrong.
 
 ### M18 Release 0.2
 
-- [ ] **18.1 Security pass.** Dependency audit, secret scan, and a review of the threat model in `docs/security/`
+- [x] **18.1 Security pass.** Dependency audit, secret scan, and a review of the threat model in `docs/security/`
   for Phase 2's additions: USSD and SMS (telco), the MCP server, the Triage agent and self-healing, test data,
   notifications, test management, Figma, and recording in the API's browser.
   *Done when:* the audit and the scan find nothing open, and the security model covers each addition with a dated

@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Security pass for Phase 2 (build plan 18.1): the secret scan also finds Figma tokens, Slack and Teams webhook URLs
+  and signed workflow URLs, and the [security model](docs/security/security-model.md) covers the telco channels,
+  the MCP server, the Triage agent, test data, notifications, test management, Figma and recording.
 - Studio: **Record a test** records a web test by using the site in a browser the API runs, shown live on the
   page; the recorded actions are listed as they happen and saved as a new test or as the last step of one
   ([studio guide](docs/guides/studio.md#recording-a-test), build plan 17.2b).
