@@ -266,6 +266,15 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     assert.equal((await call('POST', '/v1/projects/demo/notifications/test', { channel: 'alerts' })).status, 409, 'the secret holds no webhook address');
     assert.equal((await call('DELETE', '/v1/projects/demo/notifications')).status, 204);
 
+    // Recordings need Chromium and a site; recordings.integration.test.ts drives them. Here, the documented errors.
+    const nowhere = '/v1/projects/demo/recordings/00000000-0000-4000-8000-000000000000';
+    assert.equal((await call('POST', '/v1/projects/demo/recordings', { environment: 'missing' })).status, 404);
+    assert.equal((await call('GET', nowhere)).status, 404);
+    assert.equal((await call('GET', `${nowhere}/events`)).status, 404);
+    assert.equal((await call('POST', `${nowhere}/input`, { type: 'scroll', dy: 100 })).status, 404);
+    assert.equal((await call('POST', `${nowhere}/finish`, { file: 'x.flow.yaml' })).status, 404);
+    assert.equal((await call('DELETE', nowhere)).status, 404);
+
     await call('POST', '/v1/projects', { slug: 'gone', name: 'Gone', flowsPath: 'flows' });
     await call('PUT', '/v1/projects/gone/environments/x', {});
     await call('DELETE', '/v1/projects/gone/environments/x');

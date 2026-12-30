@@ -135,6 +135,10 @@ const evidence = await endRun(state, adapters, { passed: result.status === 'pass
   merges typing into one `fill`, turns values that `looksSecret` into `${secrets.<name>}` (the value is dropped), and
   starts with `goto`, relative to `web.baseUrl` when under it; `actionsYaml` writes one action per line.
   `recordInBrowser` opens a headed browser with the `web:` settings and returns the recording when the window closes.
+  `RecordingSession` (slice 17.2) is the same in a headless browser used from elsewhere: `onFrame` gives JPEG pictures
+  (Chromium's screencast, else a screenshot twice a second when the page changed), `click`, `type`, `press` and
+  `scroll` act on the page, a link that opens a new window is followed in the same one, and `recording()` gives the
+  actions so far. The YAML writing (`actionsYaml`, `recordedFlowText`) is in `packages/flow-schema/src/recorded.ts`.
 - **No secret values in the state.** Pass `secrets` to every `runNextStep` call. `stepValues` holds what the
   system under test returned, which can include personal data (and a secret, if the system echoes one), so
   store the state as carefully as results.

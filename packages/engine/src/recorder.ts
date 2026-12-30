@@ -6,7 +6,8 @@
  * writes the actions as flow YAML.
  */
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import type { TargetObject } from '@chainwright/flow-schema';
+import type { RecordedAction, TargetObject } from '@chainwright/flow-schema';
+export { actionsYaml } from '@chainwright/flow-schema';
 import { EngineError } from './errors.js';
 import type { WebConfig } from './adapters/web.js';
 
@@ -20,8 +21,6 @@ export interface RecordedEvent {
   field?: { type: string; hint: string; names?: string; autocomplete: string };
 }
 
-/** One action as it is written in a flow: `{ click: target }`, `{ fill: { target, value } }`, and so on. */
-export type RecordedAction = Record<string, unknown>;
 
 export interface Recording {
   actions: RecordedAction[];
@@ -313,36 +312,40 @@ export function toRecording(events: readonly RecordedEvent[], start: { url: stri
   return { actions, secrets };
 }
 
-const PLAIN = /^[A-Za-z_][A-Za-z0-9 _.\/!'()-]*$/;
-/** Relative addresses such as /todo or /pay?x=1 are plain YAML too. */
-const PATH = /^\/[A-Za-z0-9_.\/?=&%~+-]*$/;
-const RESERVED = /^(?:true|false|yes|no|on|off|null|y|n)$/i;
-
-/** A scalar for a YAML flow map: plain when safe, otherwise double-quoted (JSON strings are valid YAML). */
-function scalar(v: unknown): string {
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  const s = String(v ?? '');
-  return (PLAIN.test(s) && !RESERVED.test(s) && !s.endsWith(' ')) || PATH.test(s) ? s : JSON.stringify(s);
-}
-
-function inline(v: unknown): string {
-  if (v && typeof v === 'object' && !Array.isArray(v)) {
-    const parts = Object.entries(v as Record<string, unknown>)
-      .filter(([, x]) => x !== undefined && x !== null)
-      .map(([k, x]) => `${k}: ${inline(x)}`);
-    return `{ ${parts.join(', ')} }`;
+async function launchFor(web: WebConfig, headless: boolean): Promise<Browser> {
+  let pw: typeof import('playwright-core');
+  try {
+    pw = await import('playwright-core');
+  } catch {
+    throw new EngineError('Recording needs the playwright-core package. Run: npm install');
   }
-  return scalar(v);
+  try {
+    return await pw[web.browser].launch({ headless, ...(web.channel ? { channel: web.channel } : {}) });
+  } catch (e) {
+    const msg = (e as Error).message ?? '';
+    if (/Executable doesn't exist|is not found at|not installed/i.test(msg)) {
+      throw new EngineError(
+        web.channel
+          ? `The installed ${web.channel} browser was not found on this machine`
+          : `The ${web.browser} browser is not installed. Run: npx playwright-core install ${web.browser === 'chromium' ? 'chromium' : web.browser}, or set web.channel: msedge (or chrome) to use an installed browser`,
+      );
+    }
+    throw new EngineError(`Could not start the ${web.channel ?? web.browser} browser: ${msg.split('\n')[0]}`);
+  }
 }
 
-/** The actions as YAML list items, one per line: `- click: { role: button, name: Log in }`. */
-export function actionsYaml(actions: readonly RecordedAction[], indent = ''): string {
-  return actions
-    .map((a) => {
-      const [[name, value]] = Object.entries(a) as [[string, unknown]];
-      return `${indent}- ${name}: ${inline(value)}`;
-    })
-    .join('\n');
+async function contextFor(browser: Browser, web: WebConfig): Promise<BrowserContext> {
+  return browser.newContext({
+    viewport: web.viewport,
+    ignoreHTTPSErrors: web.ignoreHttpsErrors,
+    ...(web.baseUrl ? { baseURL: web.baseUrl } : {}),
+    ...(web.locale ? { locale: web.locale } : {}),
+  });
+}
+
+/** The full start address, for the recording's first `goto`. */
+function startAddress(url: string, web: WebConfig): string {
+  return url.startsWith('/') && web.baseUrl ? `${web.baseUrl.replace(/\/+$/, '')}${url}` : url;
 }
 
 /**
@@ -358,33 +361,9 @@ export async function recordInBrowser(options: {
   onEvent?: (e: RecordedEvent) => void;
 }): Promise<Recording> {
   const { web } = options;
-  let pw: typeof import('playwright-core');
+  const browser = await launchFor(web, options.headless ?? false);
   try {
-    pw = await import('playwright-core');
-  } catch {
-    throw new EngineError('Recording needs the playwright-core package. Run: npm install');
-  }
-  let browser: Browser;
-  try {
-    browser = await pw[web.browser].launch({ headless: options.headless ?? false, ...(web.channel ? { channel: web.channel } : {}) });
-  } catch (e) {
-    const msg = (e as Error).message ?? '';
-    if (/Executable doesn't exist|is not found at|not installed/i.test(msg)) {
-      throw new EngineError(
-        web.channel
-          ? `The installed ${web.channel} browser was not found on this machine`
-          : `The ${web.browser} browser is not installed. Run: npx playwright-core install ${web.browser === 'chromium' ? 'chromium' : web.browser}, or set web.channel: msedge (or chrome) to use an installed browser`,
-      );
-    }
-    throw new EngineError(`Could not start the ${web.channel ?? web.browser} browser: ${msg.split('\n')[0]}`);
-  }
-  try {
-    const context = await browser.newContext({
-      viewport: web.viewport,
-      ignoreHTTPSErrors: web.ignoreHttpsErrors,
-      ...(web.baseUrl ? { baseURL: web.baseUrl } : {}),
-      ...(web.locale ? { locale: web.locale } : {}),
-    });
+    const context = await contextFor(browser, web);
     const recorder = await Recorder.attach(context);
     if (options.onEvent) recorder.onEvent(options.onEvent);
     const page = await context.newPage();
@@ -397,8 +376,144 @@ export async function recordInBrowser(options: {
     await Promise.race([closed, ...(options.until ? [options.until] : []), ...(options.drive ? [Promise.resolve()] : [])]);
     // Events sent just before the window closed are delivered before the browser goes.
     await new Promise((r) => setTimeout(r, 100));
-    return recorder.recording({ url: options.url.startsWith('/') && web.baseUrl ? `${web.baseUrl.replace(/\/+$/, '')}${options.url}` : options.url, ...(web.baseUrl ? { baseUrl: web.baseUrl } : {}) });
+    return recorder.recording({ url: startAddress(options.url, web), ...(web.baseUrl ? { baseUrl: web.baseUrl } : {}) });
   } finally {
     await browser.close().catch(() => undefined);
+  }
+}
+
+/** A picture of the page, for showing a recording somewhere else: JPEG, base64, and its size in CSS pixels. */
+export interface RecordingFrame {
+  image: string;
+  width: number;
+  height: number;
+}
+
+/** Keys a remote person may press. Typing text goes through `type`. */
+export const RECORDING_KEYS = ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Space'] as const;
+export type RecordingKey = (typeof RECORDING_KEYS)[number];
+
+/**
+ * A recording in a headless browser that someone uses from elsewhere (build plan 17.2, ADR 0060): it sends pictures
+ * of the page as it changes, takes clicks, typing, keys and scrolling, and records them like `cw record`. Chromium
+ * sends pictures through its screencast; other browsers are pictured twice a second.
+ */
+export class RecordingSession {
+  private frame: RecordingFrame | undefined;
+  private frameListeners = new Set<(f: RecordingFrame) => void>();
+  private eventListeners = new Set<(e: RecordedEvent) => void>();
+  private poll: NodeJS.Timeout | undefined;
+  private closing: Promise<void> | undefined;
+
+  private constructor(
+    private readonly browser: Browser,
+    private readonly page: Page,
+    private readonly recorder: Recorder,
+    private readonly start: string,
+    private readonly web: WebConfig,
+  ) {}
+
+  static async open(options: { url: string; web: WebConfig }): Promise<RecordingSession> {
+    const { web } = options;
+    const browser = await launchFor(web, true);
+    try {
+      const context = await contextFor(browser, web);
+      const recorder = await Recorder.attach(context);
+      const page = await context.newPage();
+      const session = new RecordingSession(browser, page, recorder, startAddress(options.url, web), web);
+      recorder.onEvent((e) => session.eventListeners.forEach((l) => l(e)));
+      // A link that opens a new window is followed in the same one, so the person keeps seeing it.
+      context.on('page', (opened) => {
+        if (opened === page) return;
+        void opened.waitForLoadState('domcontentloaded').then(() => page.goto(opened.url())).catch(() => undefined).finally(() => opened.close().catch(() => undefined));
+      });
+      await page.goto(options.url);
+      await session.startPictures();
+      return session;
+    } catch (e) {
+      await browser.close().catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private emit(f: RecordingFrame): void {
+    this.frame = f;
+    this.frameListeners.forEach((l) => l(f));
+  }
+
+  private async startPictures(): Promise<void> {
+    const { width, height } = this.web.viewport;
+    if (this.web.browser === 'chromium') {
+      const cdp = await this.page.context().newCDPSession(this.page);
+      cdp.on('Page.screencastFrame', (f) => {
+        void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => undefined);
+        this.emit({ image: f.data, width: Math.round(f.metadata.deviceWidth) || width, height: Math.round(f.metadata.deviceHeight) || height });
+      });
+      await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
+    }
+    // The first picture straight away (a still page sends no screencast frames), and later ones for other browsers.
+    const picture = async (): Promise<void> => {
+      if (this.closing) return;
+      const png = await this.page.screenshot({ type: 'jpeg', quality: 70 }).catch(() => undefined);
+      if (!png) return;
+      const image = png.toString('base64');
+      if (image !== this.frame?.image) this.emit({ image, width, height });
+    };
+    await picture();
+    if (this.web.browser !== 'chromium') this.poll = setInterval(() => void picture(), 500);
+  }
+
+  /** The latest picture, if there is one. */
+  latestFrame(): RecordingFrame | undefined {
+    return this.frame;
+  }
+
+  /** Pictures as the page changes; returns a function that stops them. */
+  onFrame(listener: (f: RecordingFrame) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => this.frameListeners.delete(listener);
+  }
+
+  /** Recorded events as they happen; returns a function that stops them. */
+  onEvent(listener: (e: RecordedEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  /** The address the page is on now. */
+  url(): string {
+    return this.page.url();
+  }
+
+  async click(x: number, y: number): Promise<void> {
+    await this.page.mouse.click(x, y);
+  }
+
+  async type(text: string): Promise<void> {
+    await this.page.keyboard.type(text);
+  }
+
+  async press(key: RecordingKey): Promise<void> {
+    await this.page.keyboard.press(key === 'Space' ? ' ' : key);
+  }
+
+  async scroll(dy: number): Promise<void> {
+    await this.page.mouse.wheel(0, dy);
+  }
+
+  /** What has been recorded so far. */
+  recording(): Recording {
+    return this.recorder.recording({ url: this.start, ...(this.web.baseUrl ? { baseUrl: this.web.baseUrl } : {}) });
+  }
+
+  /** Closes the browser. Safe to call more than once. */
+  close(): Promise<void> {
+    this.closing ??= (async () => {
+      if (this.poll) clearInterval(this.poll);
+      this.frameListeners.clear();
+      this.eventListeners.clear();
+      await this.browser.close().catch(() => undefined);
+    })();
+    return this.closing;
   }
 }

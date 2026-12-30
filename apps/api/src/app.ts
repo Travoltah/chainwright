@@ -20,6 +20,7 @@ import { TokensController } from './auth/tokens.controller.js';
 import { DataSetsController } from './data-sets/data-sets.controller.js';
 import { HealProposalsController } from './heal/proposals.controller.js';
 import { ScreenshotReviewsController } from './heal/screenshots.controller.js';
+import { RecordingsController } from './projects/recordings.controller.js';
 import { EnvironmentsController } from './environments/environments.controller.js';
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
@@ -87,6 +88,7 @@ export const CONTROLLERS = [
   DataSetsController,
   HealProposalsController,
   ScreenshotReviewsController,
+  RecordingsController,
   FlowsController,
   TemplatesController,
   ProjectRunsController,

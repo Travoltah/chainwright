@@ -9,6 +9,7 @@ import type { Role } from '../db/types.js';
 import { DataSetBody } from '../data-sets/content.js';
 import { ListProposalsQuery } from '../heal/proposals.controller.js';
 import { ListScreenshotReviewsQuery } from '../heal/screenshots.controller.js';
+import { FinishRecordingBody, RecordingInputBody, StartRecordingBody } from '../projects/recordings.controller.js';
 import { EnvironmentBody } from '../environments/content.js';
 import { AuthorDraftBody, FlowSourceQuery, FlowsQuery, SaveFlowBody, ValidateFlowBody } from '../projects/flows.controller.js';
 import { CreateProjectBody, UpdateProjectBody } from '../projects/projects.controller.js';
@@ -763,6 +764,77 @@ export const ROUTES: RouteDoc[] = [
     role: 'author',
     responses: { 200: ok('Dismissed', S.ScreenshotReview), 404: ok('No such review', S.ErrorResponse), 409: ok('Already approved', S.ErrorResponse) },
   },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/recordings',
+    tag: 'Flows',
+    summary: 'Start a recording',
+    description:
+      "Opens a browser in the API on the environment's site (web.baseUrl) and records what the caller does in it as web actions (ADR 0060). At most two are open per API; one idle for 10 minutes closes. Audited as flow.record.",
+    role: 'author',
+    body: StartRecordingBody,
+    responses: {
+      200: ok('The recording', S.RecordingSession),
+      201: ok('The recording', S.RecordingSession),
+      400: ok('The environment has no web.baseUrl, or the address is on another site', S.ErrorResponse),
+      404: ok('No such environment', S.ErrorResponse),
+      429: ok('Too many recordings are open', S.ErrorResponse),
+      503: ok('No Chromium on this API', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/recordings/:recordingId',
+    tag: 'Flows',
+    summary: 'Read a recording',
+    description: 'Where the page is and what has been recorded so far. Only the person who started it sees it.',
+    role: 'author',
+    responses: { 200: ok('The recording', S.RecordingSession), 404: ok('Not open, or started by someone else', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/recordings/:recordingId/events',
+    tag: 'Flows',
+    summary: 'Follow a recording',
+    description:
+      'Server-sent events: frame (a JPEG of the page as base64 image, with width and height in CSS pixels; the latest one first), action (a recorded action in one line), and end when the recording closes.',
+    role: 'author',
+    responses: { 200: { description: 'Event stream', contentType: 'text/event-stream' }, 404: ok('Not open', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/recordings/:recordingId/input',
+    tag: 'Flows',
+    summary: 'Use the page',
+    description: 'A click at x, y (CSS pixels of the page picture), typed text, a key (Enter, Tab, Escape, Backspace, arrows, …) or a scroll. The recorder records what it does.',
+    role: 'author',
+    body: RecordingInputBody,
+    responses: { 204: { description: 'Done' }, 404: ok('Not open', S.ErrorResponse), 409: ok('The browser could not do it', S.ErrorResponse) },
+  },
+  {
+    method: 'post',
+    path: '/v1/projects/:projectId/recordings/:recordingId/finish',
+    tag: 'Flows',
+    summary: 'Finish a recording',
+    description:
+      'Closes the browser and returns the flow file with the recorded step: a new flow, or the step added at the end of the steps of file (base, when given, is the text to add to). Nothing is written: save content with PUT .../flows/source and hash.',
+    role: 'author',
+    body: FinishRecordingBody,
+    responses: {
+      200: ok('The flow file with the recorded step', S.FinishedRecording),
+      400: ok('The file cannot take the step (record_unwritable)', S.ErrorResponse),
+      404: ok('Not open', S.ErrorResponse),
+      409: ok('Nothing recorded yet', S.ErrorResponse),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/recordings/:recordingId',
+    tag: 'Flows',
+    summary: 'Discard a recording',
+    role: 'author',
+    responses: { 204: { description: 'Closed' }, 404: ok('Not open', S.ErrorResponse) },
+  },
 ];
 
 const PARAMS: Record<string, string> = {
@@ -772,6 +844,7 @@ const PARAMS: Record<string, string> = {
   runId: 'Run id.',
   scheduleId: 'Schedule name or id.',
   proposalId: 'Proposed fix id.',
+  recordingId: 'Recording id, from starting the recording.',
 };
 
 /** Named schemas published under components.schemas. */
@@ -792,6 +865,8 @@ const NAMED: [string, z.ZodType][] = [
   ['HealResult', S.HealResult],
   ['Step', S.Step],
   ['Recording', S.Recording],
+  ['RecordingSession', S.RecordingSession],
+  ['FinishedRecording', S.FinishedRecording],
   ['RunDetail', S.RunDetail],
   ['RunList', S.RunList],
   ['Schedule', S.Schedule],

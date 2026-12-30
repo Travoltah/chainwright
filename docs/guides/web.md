@@ -112,6 +112,11 @@ finds only the element you used:
   are never written: the step uses `${secrets.password}` (named from the field's label) instead.
 - The recorder writes actions only. Add `expect` checks for what should be true, then run it with `cw run`.
 
+The API can record too, in a browser it runs on an environment's site, for the studio: start a recording, follow its
+pictures and recorded actions as server-sent events, send clicks and typing, and finish to get the flow file with the
+step ([control plane](../architecture/control-plane.md)). Only Chromium, two at a time per API, and only on the
+environment's `web.baseUrl` site.
+
 ## 4. Actions
 
 Each action is a map with exactly one key.

@@ -147,6 +147,10 @@ A web step with a visual check (`expect: { screenshot }`, [Web guide](web.md#vis
 baseline, or differs from it, fails and opens a screenshot review: list them with
 `GET /v1/projects/walkthrough/screenshot-reviews` (each with the screenshot, the baseline and the difference) and approve
 one with `POST .../screenshot-reviews/<id>/approve` to make it the baseline later runs compare with.
+Authors can record web steps in a browser the API runs on an environment's site: `POST /v1/projects/<project>/recordings`
+starts one, `GET .../recordings/<id>/events` streams pictures of the page and the recorded actions,
+`POST .../recordings/<id>/input` clicks, types and presses keys, and `POST .../recordings/<id>/finish` returns the flow
+file with the recorded step for `PUT .../flows/source` ([Web guide](web.md#recording-steps)).
 A failed run is also triaged a few seconds after it finishes: `triage` lists each failing test with what its failure
 most likely is (`product_bug`, `test_needs_update`, `environment` or `flaky`, from a rule or, with the LLM gateway
 set up, the model; or not classified, with why), a one-line `summary`, the

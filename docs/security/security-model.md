@@ -137,6 +137,7 @@ whatever the reached page shows is sent.
 |---|---|
 | Secret values never leave the machine; the model may only write `${secrets.name}` | Built |
 | Page snapshots, Figma designs, API definitions and USSD menus are wrapped as untrusted data; the model is told to ignore instructions inside them | Built |
+| Recordings in the API start only on the environment's `web.baseUrl` site, need the Author role, are visible only to the person who started them, close after 10 idle minutes or an hour, are limited to two per API process, and are in the audit log (`flow.record`) ([ADR 0060](../adr/0060-web-recorder.md)) | Built |
 | `cw record` never writes or keeps a value typed into a password field, a field named like a PIN, password, token or API key, or a value shaped like a key; the step gets `${secrets.<name>}` instead ([ADR 0060](../adr/0060-web-recorder.md)) | Built |
 | Visual checks against a Figma frame name their token only as `${secrets.name}` (validation rejects a literal), send it only to Figma, and mask it in results ([ADR 0059](../adr/0059-figma-visual-checks.md)) | Built |
 | `--figma` reads the Figma token only from the secret `figma_token` (`CW_SECRET_FIGMA_TOKEN`), sends it only to the Figma API, and never to the model ([ADR 0058](../adr/0058-figma-grounding.md)) | Built |

@@ -597,6 +597,30 @@ export const ScreenshotReview = z
   .describe('A visual check that failed, waiting for a decision: approving makes its screenshot the baseline');
 export const ScreenshotReviewList = z.strictObject({ reviews: z.array(ScreenshotReview) });
 
+/** A recording session in the API's browser (build plan 17.2, ADR 0060). */
+export const RecordingSession = z.strictObject({
+  id: z.string(),
+  environment: z.string(),
+  url: z.string().describe('The address the page is on now'),
+  width: z.number().int().describe('The page picture in CSS pixels; clicks use these coordinates'),
+  height: z.number().int(),
+  lines: z.array(z.string()).describe('The recorded actions so far as YAML lines, starting with the goto'),
+  actions: z.array(z.record(z.string(), z.unknown())),
+  secrets: z.array(z.string()).describe('Secret names used for typed values that looked like secrets; the values are not kept'),
+  startedAt: Timestamp,
+});
+
+/** The flow file with a recorded step, for saving with PUT .../flows/source. */
+export const FinishedRecording = z.strictObject({
+  file: z.string(),
+  content: z.string(),
+  hash: z.string().nullable().describe('The hash of the file the step was added to, or null for a new file; pass it to the save'),
+  created: z.boolean(),
+  stepId: z.string(),
+  secrets: z.array(z.string()),
+  actions: z.number().int(),
+});
+
 /** Accepting a proposed fix (build plan 12.4b): the proposal and where the change went. */
 export const AcceptedProposal = z.strictObject({
   proposal: HealProposal,

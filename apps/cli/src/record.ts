@@ -3,10 +3,9 @@
  * flow file (a new file, or a new step at the end of the steps). Documented in docs/guides/cli.md and docs/guides/web.md.
  */
 import { readFile, writeFile } from 'node:fs/promises';
-import { basename, resolve } from 'node:path';
-import { isMap, isSeq, parseDocument } from 'yaml';
-import { actionsYaml, recordInBrowser, type RecordedEvent, type Recording } from '@chainwright/engine';
-import { describeTarget, FLOW_ID_PATTERN, parseFlow, STEP_ID_PATTERN, type Target } from '@chainwright/flow-schema';
+import { resolve } from 'node:path';
+import { recordInBrowser, type RecordedEvent, type Recording } from '@chainwright/engine';
+import { describeTarget, parseFlow, RecordedFlowError, recordedFlowText, recordedStepId, STEP_ID_PATTERN, type Target } from '@chainwright/flow-schema';
 import { EXIT, UsageError, emptyEnvFile, loadEnvFile, paint, type Io } from './shared.js';
 
 interface RecordArgs {
@@ -55,26 +54,6 @@ function eventLine(e: RecordedEvent): string {
   }
 }
 
-/** A flow id and title from a file name: todo-app.flow.yaml -> recorded.todo-app, "Todo app". */
-function namesFromFile(file: string): { id: string; title: string } {
-  const stem = basename(file).replace(/\.flow\.ya?ml$/, '');
-  const words = stem.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const slug = words.join('-').replace(/^[^a-z]+/, '');
-  const id = `recorded.${slug || 'flow'}`;
-  const title = words.length ? words.join(' ').replace(/^./, (c) => c.toUpperCase()) : 'Recorded flow';
-  return { id: FLOW_ID_PATTERN.test(id) ? id : 'recorded.flow', title };
-}
-
-function stepYaml(id: string, recording: Recording, indent: string, today: string): string {
-  return [
-    `${indent}# Recorded with cw record on ${today}. Add checks (expect) for what should be true afterwards.`,
-    `${indent}- id: ${id}`,
-    `${indent}  channel: web`,
-    `${indent}  actions:`,
-    actionsYaml(recording.actions, `${indent}    `),
-  ].join('\n');
-}
-
 export async function recordCommand(args: string[], io: Io): Promise<number> {
   const opts = parseRecordArgs(args);
   const path = resolve(io.cwd, opts.file);
@@ -86,17 +65,16 @@ export async function recordCommand(args: string[], io: Io): Promise<number> {
 
   // Check the file before opening the browser, so no recording is lost to a mistake found afterwards.
   const existing = await readFile(path, 'utf8').catch(() => undefined);
-  let stepId = opts.step ?? 'recorded';
-  if (existing !== undefined) {
-    const parsed = parseFlow(existing);
-    if (!parsed.flow) {
-      for (const i of parsed.issues.filter((x) => x.level === 'error')) io.err(`    ${opts.file}:${i.line ?? 1}  ${i.path ? `${i.path}: ` : ''}${i.message}`);
-      io.err(`${opts.file} has errors; fix them before recording into it (see cw validate), or record into a new file.`);
-      return EXIT.failed;
-    }
-    const ids = new Set([...parsed.flow.setup, ...parsed.flow.steps, ...parsed.flow.teardown].map((s) => s.id));
-    if (opts.step && ids.has(opts.step)) throw new UsageError(`${opts.file} already has a step "${opts.step}". Choose another id with --step.`);
-    for (let n = 2; ids.has(stepId); n++) stepId = `recorded_${n}`;
+  if (existing !== undefined && !parseFlow(existing).flow) {
+    for (const i of parseFlow(existing).issues.filter((x) => x.level === 'error')) io.err(`    ${opts.file}:${i.line ?? 1}  ${i.path ? `${i.path}: ` : ''}${i.message}`);
+    io.err(`${opts.file} has errors; fix them before recording into it (see cw validate), or record into a new file.`);
+    return EXIT.failed;
+  }
+  try {
+    recordedStepId(existing, opts.file, opts.step);
+  } catch (e) {
+    if (e instanceof RecordedFlowError) throw new UsageError(e.message);
+    throw e;
   }
 
   io.out(`Recording in a new browser window, starting at ${start}.`);
@@ -119,30 +97,13 @@ export async function recordCommand(args: string[], io: Io): Promise<number> {
     io.out(`Nothing was recorded after opening the page; ${opts.file} was not changed.`);
     return EXIT.ok;
   }
-  const today = new Date().toISOString().slice(0, 10);
   let text: string;
-  if (existing === undefined) {
-    const { id, title } = namesFromFile(opts.file);
-    text = [`flow: ${title}`, `id: ${id}`, 'steps:', stepYaml(stepId, recording, '  ', today), ''].join('\n');
-  } else {
-    // A new step at the end of `steps:`, indented like the others; the rest of the file is kept as it is.
-    const doc = parseDocument(existing);
-    const steps = isMap(doc.contents) ? doc.contents.get('steps', true) : undefined;
-    if (!isSeq(steps) || steps.flow || !steps.range || steps.items.length === 0) {
-      throw new UsageError(`cw record adds a step to a "steps:" list written one item per line; ${opts.file} writes it another way. Record into a new file instead.`);
-    }
-    const firstAt = (steps.items[0] as { range?: [number, number, number] }).range?.[0] ?? steps.range[0];
-    const lineStart = existing.lastIndexOf('\n', firstAt) + 1;
-    const indent = ' '.repeat(Math.max(0, existing.indexOf('-', lineStart) - lineStart));
-    const at = steps.range[1];
-    const before = existing.slice(0, at).replace(/\s*$/, '');
-    text = `${before}\n${stepYaml(stepId, recording, indent, today)}\n${existing.slice(at).replace(/^\s*\n?/, '')}`;
-    if (!text.endsWith('\n')) text += '\n';
-  }
-  const check = parseFlow(text);
-  if (!check.flow) {
-    for (const i of check.issues.filter((x) => x.level === 'error')) io.err(`    line ${i.line ?? 1}  ${i.message}`);
-    io.err('The recorded step did not make a valid flow, so nothing was written. Please report this with the steps you took.');
+  let stepId: string;
+  try {
+    ({ text, stepId } = recordedFlowText({ ...(existing !== undefined ? { existing } : {}), file: opts.file, ...(opts.step ? { stepId: opts.step } : {}), actions: recording.actions, today: new Date().toISOString().slice(0, 10) }));
+  } catch (e) {
+    if (!(e instanceof RecordedFlowError)) throw e;
+    io.err(e.message);
     return EXIT.failed;
   }
   await writeFile(path, text);

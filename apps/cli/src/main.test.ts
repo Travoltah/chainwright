@@ -656,7 +656,7 @@ describe('cw', () => {
         assert.match(out, /type into label "Note"\n {2}click button "Save note"/);
         assert.match(out, /✓ Saved 3 actions as step "recorded" in notes-app\.flow\.yaml\./);
         const saved = await readFile(join(dir, 'notes-app.flow.yaml'), 'utf8');
-        assert.match(saved, /^flow: Notes app\nid: recorded\.notes-app\nsteps:\n {2}# Recorded with cw record on \d{4}-\d{2}-\d{2}\./);
+        assert.match(saved, /^flow: Notes app\nid: recorded\.notes-app\nsteps:\n {2}# Recorded on \d{4}-\d{2}-\d{2}\./);
         assert.match(saved, / {6}- goto: \/\n {6}- fill: \{ target: \{ label: Note \}, value: Call the bank \}\n {6}- click: \{ role: button, name: Save note \}\n$/);
         const run = fakeIo(dir);
         assert.equal(await main(['run', 'notes-app.flow.yaml', '--env-file', 'record-env.yaml'], run), EXIT.ok, [...run.lines, ...run.errors].join('\n'));
@@ -676,14 +676,14 @@ describe('cw', () => {
       assert.equal(await main(['record', 'record-into.flow.yaml', '--url', 'https://example.test/login'], io), EXIT.ok, [...io.lines, ...io.errors].join('\n'));
       const saved = await readFile(join(dir, 'record-into.flow.yaml'), 'utf8');
       assert.ok(saved.startsWith(original.split('teardown:')[0] ?? 'x'), 'everything before the new step is unchanged');
-      assert.match(saved, /request: \{ url: "https:\/\/example\.test\/health" \}\n {4}# Recorded with cw record on [\d-]+\. Add checks \(expect\) for what should be true afterwards\.\n {4}- id: recorded_2\n {6}channel: web\n {6}actions:\n {8}- goto: \/login\n {8}- fill: \{ target: \{ label: Password \}, value: "\$\{secrets\.password\}" \}\n {8}- click: \{ role: button, name: Log in \}\nteardown:\n {4}- id: tidy/);
+      assert.match(saved, /request: \{ url: "https:\/\/example\.test\/health" \}\n {4}# Recorded on [\d-]+\. Add checks \(expect\) for what should be true afterwards\.\n {4}- id: recorded_2\n {6}channel: web\n {6}actions:\n {8}- goto: \/login\n {8}- fill: \{ target: \{ label: Password \}, value: "\$\{secrets\.password\}" \}\n {8}- click: \{ role: button, name: Log in \}\nteardown:\n {4}- id: tidy/);
       assert.match(io.lines.join('\n'), /the step uses \$\{secrets\.password\}\. Set CW_SECRET_PASSWORD before running it\./);
       const check = fakeIo(dir);
       assert.equal(await main(['validate', 'record-into.flow.yaml'], check), EXIT.ok, [...check.lines, ...check.errors].join('\n'));
 
       const taken = { ...fakeIo(dir), recordBrowser: async () => recording };
       assert.equal(await main(['record', 'record-into.flow.yaml', '--url', 'https://example.test/', '--step', 'tidy'], taken), EXIT.usage);
-      assert.match(taken.errors.join('\n'), /already has a step "tidy"\. Choose another id with --step\./);
+      assert.match(taken.errors.join('\n'), /already has a step "tidy"\. Choose another id\./);
       const nowhere = fakeIo(dir);
       assert.equal(await main(['record', 'new.flow.yaml'], nowhere), EXIT.usage);
       assert.match(nowhere.errors.join('\n'), /cw record needs a page to start on: --url/);

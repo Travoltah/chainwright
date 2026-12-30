@@ -34,6 +34,19 @@ click often removes or replaces what was clicked (a to-do's checkbox re-renders,
 - The recording starts with `goto` the start page; later page changes come from the recorded actions, so they are
   not recorded as `goto`.
 
+### Recording through the API (slice 17.2)
+
+- The studio records in a headless browser that the API runs (`RecordingSession`), so nobody needs Chromium or the
+  CLI on their machine. Pictures stream as server-sent events (Chromium's screencast sends a JPEG when the page
+  changes); clicks by position, typed text, a short list of keys and scrolling come back as requests. Playwright's
+  mouse and keyboard make trusted events, so the same in-page recorder works unchanged.
+- The browser is inside the API's network, so a recording starts only on the environment's `web.baseUrl` site, only
+  for Authors, and is in the audit log. Sessions are kept in memory: two per process, closed after 10 idle minutes or
+  an hour, and only their starter can use them. Only Chromium has a screencast, so other browsers are refused.
+- Finishing writes nothing: it returns the file with the step and the hash it was based on, and the studio saves it
+  through `PUT .../flows/source`, so conflict checks, the audit log and pull requests for linked projects apply as
+  for any edit.
+
 ## Consequences
 
 - Recorded steps read like hand-written ones and survive restyling better than CSS.
@@ -43,6 +56,8 @@ click often removes or replaces what was clicked (a to-do's checkbox re-renders,
   a target that the engine's locator does not match the same way. The recorded flow is validated, but not replayed,
   before it is saved.
 - Typing a URL into the address bar is not recorded; start a new step with `--url` instead.
+- A recording in the API lives in one API process; with several API instances behind a load balancer, its
+  requests must reach the same one (sticky sessions), or it is not found.
 
 ## Alternatives considered
 

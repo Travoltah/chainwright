@@ -60,6 +60,12 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `GET /projects/:projectId/screenshot-reviews` | Failed visual checks waiting for a decision, newest first, with the screenshot, the baseline and the difference as base64 PNGs; `?status=` open (default), approved, dismissed or all (built) | Viewer | 16.1b |
 | `GET /projects/:projectId/screenshot-reviews/:reviewId` | One screenshot review (built) | Viewer | 16.1b |
 | `POST /projects/:projectId/screenshot-reviews/:reviewId/approve` | Make the screenshot the project's baseline for that flow, screenshot and browser; audited as `screenshot.approve` (built) | Author | 16.1b |
+| `POST /projects/:projectId/recordings` | Start a recording in a headless browser in the API, on the environment's site (`environment`, optional `url` on its `web.baseUrl`); at most two open per API process (429 `record_busy`), Chromium only (503 `record_unavailable` without it); audited as `flow.record` (built) | Author | 17.2 |
+| `GET /projects/:projectId/recordings/:recordingId` | The page's address and the actions recorded so far; only for the person who started it (built) | Author | 17.2 |
+| `GET /projects/:projectId/recordings/:recordingId/events` | Server-sent events: `frame` (a JPEG of the page, base64, with its size in CSS pixels), `action` (a recorded action in one line), `end` (built) | Author | 17.2 |
+| `POST /projects/:projectId/recordings/:recordingId/input` | A `click` at x, y, `type` text, `press` a key, or `scroll`; 204 (built) | Author | 17.2 |
+| `POST /projects/:projectId/recordings/:recordingId/finish` | Close the browser and return the flow file with the recorded step (`file`, optional `step` and `base`), with the `hash` to save it with `PUT .../flows/source`; nothing is written (built) | Author | 17.2 |
+| `DELETE /projects/:projectId/recordings/:recordingId` | Close the browser without keeping anything (built) | Author | 17.2 |
 | `POST /projects/:projectId/screenshot-reviews/:reviewId/dismiss` | Close it and keep the baseline; a later run that still differs opens it again; 409 `review_decided` once approved; audited as `screenshot.dismiss` (built) | Author | 16.1b |
 
 Roles are ordered Viewer < Runner < Author < Admin < Owner; a role can do everything the roles before it can.
@@ -127,7 +133,7 @@ expiry; anything else is treated as an API token, as before.
 | `projects.create`, `projects.update` | admin | `POST /v1/projects`, `PATCH /v1/projects/:projectId` |
 | `projects.delete` | owner | `DELETE /v1/projects/:projectId` |
 | `environments.write` | admin | `PUT` and `DELETE /v1/projects/:projectId/environments/:name` |
-| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source`, `POST .../heal-proposals/:proposalId/reject` and `/accept`, `POST .../screenshot-reviews/:reviewId/approve` and `/dismiss` |
+| `flows.write` | author | `PUT /v1/projects/:projectId/flows/source`, `POST .../heal-proposals/:proposalId/reject` and `/accept`, `POST .../screenshot-reviews/:reviewId/approve` and `/dismiss`, `POST .../recordings` (the other recording routes are for the person who started it) |
 | `dataSets.write` | author | `PUT` and `DELETE /v1/projects/:projectId/data-sets/:name`, `DELETE .../leases/:leaseId` |
 | `flows.author` | author | `POST /v1/projects/:projectId/flows/author` |
 | `runs.start`, `runs.cancel` | runner | `POST /v1/projects/:projectId/runs`, `POST /v1/runs/:runId/cancel` |
@@ -511,6 +517,16 @@ browser, with `environment`'s settings, its first data row and the secret values
 step's result gains `grounding` (which page it was written against, or why it had none). Cleanup steps are not
 run. Audit log: `flow.explore`, with the file, environment and steps. At most two explorations run at a time per
 API process.
+
+**Recordings** (slice 17.2, [ADR 0060](../adr/0060-web-recorder.md)) also run a headless browser in the API process:
+`RecordingSession` from the engine, with the recorder of `cw record`. It starts only on the environment's own site
+(`record_other_site` otherwise), since the browser is inside the API's network; links it follows later are the
+person's choice, as when exploring. Chromium sends pictures through its screencast as the page changes; the events
+stream starts with the latest one. Typing is shown once per field in the stream. A recording is kept in memory, only
+its starter sees it, one idle for 10 minutes or open for an hour closes, and stopping the API closes them all.
+`finish` reads the file from the project folder (or takes `base`, the text the studio has), adds the step with
+`recordedFlowText` from the flow schema (the same as `cw record`), and returns it with the file's `hash`; the studio
+saves it like an edit, so the usual conflict check, audit entry and pull request apply.
 
 - `400 invalid_flow`: the draft has errors. `400 author_request`: a step id that does not exist.
   `400 explore_needs_environment`: `explore` without `environment`.
