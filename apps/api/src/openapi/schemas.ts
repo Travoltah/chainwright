@@ -517,6 +517,71 @@ export const Dashboard = z
   })
   .describe('Recent runs, pass rate by business process and failing flows');
 
+const DayTrend = z.strictObject({
+  day: z.string().describe('YYYY-MM-DD, UTC'),
+  results: z.number().int(),
+  passed: z.number().int(),
+  passRate: z.number(),
+  medianMs: z.number(),
+  p95Ms: z.number(),
+});
+const DurationTrend = z.strictObject({ median: z.number(), p95: z.number() }).describe('Milliseconds');
+
+export const Flakiness = z
+  .strictObject({
+    flaky: z.boolean(),
+    score: z.number().describe('0 to 1: the share of commits run more than once with mixed results, or of results unlike both neighbours'),
+    basis: z.enum(['commit', 'sequence']).nullable().describe('commit when runs record commits, sequence when they do not; null with too few results'),
+    commits: z.array(z.strictObject({ commit: z.string(), passed: z.number().int(), failed: z.number().int(), runIds: z.array(Id) })).describe('Commits it both passed and failed on, newest first, at most five'),
+    flips: z.number().int().describe('Results unlike the ones just before and after them (sequence basis)'),
+  })
+  .describe('Flaky: passed and failed on one commit; without commits, two or more results unlike both neighbours. Data rows are judged apart');
+
+export const Trends = z
+  .strictObject({
+    days: z.number().int(),
+    environment: z.string().nullable(),
+    environments: z.array(z.string()).describe('Environments with results in the window'),
+    tests: z
+      .array(
+        z.strictObject({
+          test: z.string().describe('The flow file, or the flow id when it has none'),
+          flowId: z.string(),
+          results: z.number().int().describe('Results in the window, one per run and data row; skipped ones left out'),
+          passed: z.number().int(),
+          failed: z.number().int().describe('Failed or errored'),
+          passRate: z.number(),
+          durationMs: DurationTrend,
+          last: z.strictObject({ status: z.enum(['passed', 'failed']), at: Timestamp, runId: Id }),
+          daily: z.array(DayTrend).describe('Oldest first, days with results only'),
+          flakiness: Flakiness,
+        }),
+      )
+      .describe('Flaky tests first, then by pass rate, lowest first'),
+  })
+  .describe("Each test's pass rate and duration over time, and whether it is flaky");
+
+export const StepTrends = z
+  .strictObject({
+    test: z.string(),
+    days: z.number().int(),
+    environment: z.string().nullable(),
+    steps: z.array(
+      z.strictObject({
+        stepId: z.string(),
+        channel: z.string(),
+        position: z.number().int(),
+        results: z.number().int(),
+        passed: z.number().int(),
+        failed: z.number().int(),
+        passRate: z.number(),
+        durationMs: DurationTrend,
+        daily: z.array(DayTrend),
+      }),
+    ),
+  })
+  .describe("A test's steps in order, with their pass rates and durations over time");
+
 export const Schedule = z
   .strictObject({
     id: Id,

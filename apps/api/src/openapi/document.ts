@@ -22,6 +22,7 @@ import { ZephyrBody } from '../projects/zephyr.js';
 import { NotificationsBody, TestMessageBody } from '../projects/notifications.js';
 import { LinkRepositoryBody } from '../projects/repository.js';
 import { DashboardQuery } from '../runs/dashboard.js';
+import { StepTrendsQuery, TrendsQuery } from '../trends/trends.js';
 import { ListRunsQuery } from '../runs/runs.controller.js';
 import { StartRunBody } from '../runs/selection.js';
 import { CreateScheduleBody, UpdateScheduleBody } from '../schedules/schedules.controller.js';
@@ -601,6 +602,30 @@ export const ROUTES: RouteDoc[] = [
     role: 'viewer',
     query: DashboardQuery,
     responses: { 200: ok('The dashboard', S.Dashboard) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/trends',
+    tag: 'Runs',
+    summary: "Each test's pass rate and duration over time, and which tests are flaky",
+    description:
+      'Read from the runs copied to ClickHouse (ADR 0064), of the last days (default 30, at most 365), in one environment or all. A test is flaky when it passed and failed on the same commit; for runs with no commit, when two or more results differ from the ones just before and after them.',
+    role: 'viewer',
+    query: TrendsQuery,
+    responses: { 200: ok('The trends', S.Trends), 503: ok('The API has no ClickHouse set up (CW_CLICKHOUSE_HOST), or it cannot be read', S.ErrorResponse) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/trends/steps',
+    tag: 'Runs',
+    summary: "A test's steps with their pass rates and durations over time",
+    role: 'viewer',
+    query: StepTrendsQuery,
+    responses: {
+      200: ok("The test's steps", S.StepTrends),
+      404: ok('The test has no results in the window', S.ErrorResponse),
+      503: ok('The API has no ClickHouse set up (CW_CLICKHOUSE_HOST), or it cannot be read', S.ErrorResponse),
+    },
   },
   { method: 'get', path: '/v1/runs/:runId', tag: 'Runs', summary: 'Read a run with every step', role: 'viewer', responses: { 200: ok('The run', S.RunDetail) } },
   {

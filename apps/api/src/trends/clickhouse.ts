@@ -69,9 +69,13 @@ export class ClickHouse {
     await this.send({ query: `INSERT INTO ${table} FORMAT JSONEachRow`, date_time_input_format: 'best_effort' }, `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`);
   }
 
-  /** Runs a SELECT and returns its rows. */
-  async query<T>(select: string): Promise<T[]> {
-    const text = await this.send({ output_format_json_quote_64bit_integers: '0' }, `${select} FORMAT JSONEachRow`);
+  /**
+   * Runs a SELECT and returns its rows. Values go in `params`, used in the SELECT as `{name:Type}`, so nothing from a
+   * request is ever written into the SQL.
+   */
+  async query<T>(select: string, params: Record<string, string | number> = {}): Promise<T[]> {
+    const named = Object.fromEntries(Object.entries(params).map(([k, v]) => [`param_${k}`, String(v)]));
+    const text = await this.send({ ...named, output_format_json_quote_64bit_integers: '0' }, `${select} FORMAT JSONEachRow`);
     return text
       .split('\n')
       .filter((line) => line.trim() !== '')

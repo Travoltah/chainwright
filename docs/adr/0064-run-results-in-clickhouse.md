@@ -87,6 +87,13 @@ Settings are separate fields, as for Postgres: `CW_CLICKHOUSE_HOST`, `CW_CLICKHO
 - CI's build-and-test job starts the same image, and an integration test runs flows through the API and reads their
   rows back from ClickHouse.
 
+### As built (21.2)
+
+- Flakiness is judged per test and data row, so a row that always fails beside one that always passes is not flaky;
+  the flakiest row decides for the test. Without commits, "runs close together in time" became the order of
+  results: a result unlike both neighbours is a flip, and two or more flips are flaky (one could be a bad day).
+- The trends endpoints read with `FINAL` and pass every value from the request as a ClickHouse query parameter.
+
 ## Consequences
 
 - Trends and flakiness (21.2, 21.3) query ClickHouse and never slow down the Postgres that runs use.

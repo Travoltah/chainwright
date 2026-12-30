@@ -47,6 +47,8 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `POST /projects/:projectId/runs` | Start a run: paths, tags, exclude tags, environment, row, fail-fast (built) | Runner | 1.7 |
 | `GET /projects/:projectId/runs` | List runs, newest first, with paging (built) | Viewer | 1.7 |
 | `GET /projects/:projectId/dashboard` | Recent runs, pass rate by flow (business process) and failing flows with their first failed step, from the runs of the last 1 to 90 days (built) | Viewer | 4.7 |
+| `GET /projects/:projectId/trends` | Each test's pass rate and duration by day, and its flakiness, from ClickHouse; `days` 1 to 365, optional `environment` (built) | Viewer | 21.2 |
+| `GET /projects/:projectId/trends/steps` | The same for the steps of one test (`test`, its flow file) (built) | Viewer | 21.2 |
 | `GET /runs/:runId` | Run with its summary and every step result, masked (built) | Viewer | 1.7 |
 | `GET /runs/:runId/junit` | JUnit XML for a finished run (built) | Viewer | 1.7 |
 | `GET /runs/:runId/events` | Live progress as server-sent events (built) | Viewer | 1.8 |
@@ -512,6 +514,24 @@ gets `trends_at` and is left out. Runs that finished before ClickHouse was set u
 
 A run records `commit` when it starts: the pull request's commit for a pull request check, else the commit a linked
 project was last pulled at (null for projects reading a plain folder).
+
+### Trends and flakiness (built in slice 21.2, [ADR 0064](../adr/0064-run-results-in-clickhouse.md))
+
+`GET .../trends` and `GET .../trends/steps` read the copied runs from ClickHouse with `FINAL`, so a run copied twice
+counts once. Values from the request reach ClickHouse as query parameters (`{name:Type}`), never in the SQL text.
+
+- **Results** are one per run and data row; skipped ones are left out, and an error counts as not passing.
+  `passRate` is passed / results. Durations are the median and 95th percentile in milliseconds, overall and per day
+  (UTC, days with results only).
+- **Flaky** means the test passed and failed on the same commit: `score` is the share of its commits run more than
+  once whose results were mixed (`basis: commit`), and `commits` lists those, newest first. Runs with no commit
+  (projects reading a plain folder) use the order of results instead (`basis: sequence`): a result unlike both the
+  one before and the one after it is a flip, `score` is flips / (results - 2), and two or more flips make it flaky; a
+  change that stays (a regression) is not a flip. Each data row is judged on its own and the flakiest decides, so a
+  row that always fails next to one that always passes is not flaky. Fewer than three results without commits give
+  `basis: null`.
+- Tests come back flaky first, then by pass rate, lowest first, with the environments that have results in the
+  window. Without `CW_CLICKHOUSE_HOST` both answer 503 with how to set it up; before the first copy, no tests.
 
 ### Saving flows and the AI Author (built in slice 4.5, [ADR 0027](../adr/0027-studio-edits-flow-files.md))
 

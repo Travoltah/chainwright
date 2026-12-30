@@ -202,6 +202,12 @@ flows whose latest result is not a pass, with the first step that failed. `days`
 curl -s "$API/v1/projects/walkthrough/dashboard?days=7" -H "$AUTH" | jq '{runs: .runs.total, passRate: .runs.passRate, processes: [.processes[] | {name, passRate, last: .last.status}], failing: [.failing[] | {name, failedStep}]}'
 ```
 
+Trends over a longer time need ClickHouse (start Compose with `--profile analytics` and set
+`CW_CLICKHOUSE_HOST=clickhouse` in `.env`; without it they answer 503 and say so). `GET .../trends?days=90` gives each
+test's pass rate and duration by day and whether it is flaky (it passed and failed on the same commit), flaky tests
+first; `?environment=staging` keeps to one environment. `GET .../trends/steps?test=<flow file>` gives that test's
+steps the same way ([trends and flakiness](../architecture/control-plane.md#trends-and-flakiness-built-in-slice-212-adr-0064)).
+
 ## 9. Cancel a run
 
 A runner can cancel a run that has not finished. The API answers `202` at once; the running step stops, the

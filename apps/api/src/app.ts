@@ -46,6 +46,7 @@ import { ARTIFACT_STORE, InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, S
 import { TEMPORAL_CLIENT, TemporalRunExecutor } from './runs/temporal-executor.js';
 import { RunWatcher } from './runs/watcher.js';
 import { DashboardController } from './runs/dashboard.js';
+import { TrendsController } from './trends/trends.js';
 import { ProjectRunsController, RunsController } from './runs/runs.controller.js';
 import { SchedulesController } from './schedules/schedules.controller.js';
 
@@ -94,6 +95,7 @@ export const CONTROLLERS = [
   TemplatesController,
   ProjectRunsController,
   DashboardController,
+  TrendsController,
   RunsController,
   SchedulesController,
   OpenApiController,

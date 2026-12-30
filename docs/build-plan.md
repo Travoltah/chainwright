@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M21 Trends and flakiness (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 21.2
-- **Last completed:** 21.1 Design and ADR, and ClickHouse
+- **Next slice:** 21.3
+- **Last completed:** 21.2 Trends and flakiness in the API
 
 ### Waiting on you
 
@@ -714,7 +714,7 @@ Goal: see how tests behave across many runs.
 - [x] **21.1 Design and ADR, and ClickHouse.** Which results go to ClickHouse (steps, durations, outcomes, load
   test samples), how they are written (after each run, retried), and ClickHouse in Compose and CI.
   *Done when:* the ADR is accepted and finished runs appear in ClickHouse in an integration test.
-- [ ] **21.2 Trends and flakiness in the API.** Pass rate and duration over time per test, step and environment, and
+- [x] **21.2 Trends and flakiness in the API.** Pass rate and duration over time per test, step and environment, and
   a flakiness score (tests that both pass and fail on the same commit).
   *Done when:* an integration test with recorded runs gets the expected trends and marks the flaky test.
 - [ ] **21.3 Trends in the studio.** Dashboard charts and a flaky tests list, linked to runs.

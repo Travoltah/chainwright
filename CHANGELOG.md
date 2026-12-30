@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Trends and flakiness in the API: `GET /v1/projects/:projectId/trends` gives each test's pass rate and duration by
+  day over 1 to 365 days, in one environment or all, and marks flaky tests (passed and failed on the same commit, or
+  without commits, alternating results); `GET .../trends/steps?test=` does the same for one test's steps. Read from
+  ClickHouse; without it, 503 with how to set it up (build plan 21.2, ADR 0064).
 - Finished runs are copied to ClickHouse for trends and flakiness: the API writes each run, its tests, steps and
   load test slices to four tables a few seconds after it finishes, from either executor, and retries while ClickHouse
   is down; a run copied again replaces its rows. Turned on with `CW_CLICKHOUSE_HOST` (and `CW_CLICKHOUSE_PORT`,

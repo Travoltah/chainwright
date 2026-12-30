@@ -163,6 +163,9 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('GET', '/v1/projects/demo/runs?limit=1');
     await call('GET', '/v1/projects/demo/dashboard?days=7');
     await call('GET', '/v1/projects/demo/dashboard?days=0'); // 400
+    // No ClickHouse in this test: trends are not set up (trends.integration.test.ts checks the answers with it).
+    await call('GET', '/v1/projects/demo/trends?days=7'); // 503
+    await call('GET', '/v1/projects/demo/trends/steps?test=ping.flow.yaml'); // 503
     await call('GET', `/v1/runs/${run.id}`);
     await call('GET', `/v1/runs/${run.id}/junit`);
     await call('GET', `/v1/runs/${run.id}/events`);
