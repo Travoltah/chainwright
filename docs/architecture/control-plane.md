@@ -372,7 +372,9 @@ pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md))
   must match `CW_GITHUB_WEBHOOK_SECRET` (`401 webhook_refused`), the body must be JSON (`400 webhook_invalid`), and
   without a secret the API answers `503 webhooks_not_configured`. It answers `202` at once with `event`,
   `deliveryId` and, for each project linked to the repository, `action` (`run`, `pull` or `ignore`) and a `reason`
-  when ignored.
+  when ignored. It is the GitHub route of the per-host webhook routes (`POST /v1/webhooks/<host>`, ADR 0072): the
+  route reads the event through the host's `GitHost` (`readEvent`), so pushes, pull requests, pings and other events
+  are handled the same way for every host.
 - `pull_request` events that open, reopen or add commits to a pull request into the project's branch run the
   checks: the API fetches the head commit, checks it out into its own folder and starts a run with
   `trigger: "pull_request"`, created by `github:<author>`, and the run's `pullRequest` (`repository`, `number`,
@@ -381,7 +383,8 @@ pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md))
 - The commit status is named `chainwright/<project slug>`: `pending` ("Running 3 tests with staging.") when the
   run starts, then `success`, `failure` (failed or incomplete) or `error` (could not start, cancelled or could not
   finish), linking to the run in the studio when `CW_STUDIO_URL` is set. Statuses are delivered by the outbox
-  (connector `github`, operation `commit_status`), the result only after the pending status.
+  (the host's connector, `github`, operation `commit_status`), the result only after the pending status. The run
+  stores which host and repository access the status goes to.
 - `push` events to a project's branch pull it at once.
 
 ### Jira defects (built in slice 5.5)

@@ -1,8 +1,12 @@
 /**
- * What Chainwright asks of a Git host (build plan 24.1a, ADR 0072): reading a linked repository, pulling it, and saving
- * flows as pull requests. GitHub implements it today; GitLab, Bitbucket and Azure Repos follow. The API's repository
- * and save code talks only to this interface.
+ * What Chainwright asks of a Git host (build plan 24.1, ADR 0072): reading a linked repository, pulling it, saving
+ * flows as pull requests (24.1a), and pull request checks: reading its webhooks and setting commit statuses (24.1b).
+ * GitHub implements it today; GitLab, Bitbucket and Azure Repos follow. The API's repository, save and check code
+ * talks only to this interface.
  */
+import type { WebhookEvent } from './connector.js';
+import type { WebhookScheme } from './webhooks.js';
+
 
 /** A linked repository, as a project stores it. */
 export interface RepositoryRef {
@@ -57,6 +61,56 @@ export interface NewPullRequest {
   body: string;
 }
 
+/** A commit status: the check people see on a pull request. A newer status with the same `context` replaces the older one. */
+export interface CommitStatus {
+  state: CommitState;
+  context: string;
+  /** Hosts keep only so much (GitHub: 140 characters); a host cuts it to fit. */
+  description: string;
+  targetUrl?: string;
+}
+
+/** A repository a webhook names, as on the host. */
+export interface WebhookRepository {
+  owner: string;
+  name: string;
+}
+
+/** A pull request (merge request) event, in the same words for every host. */
+export interface PullRequestEvent {
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  /** What happened, in the host's own words for messages, for example `opened`, `synchronize` or `labeled`. */
+  action: string;
+  /** True when the action is one that runs checks: opened, opened again, or new commits. */
+  checked: boolean;
+  open: boolean;
+  /** The commit to test. */
+  headSha: string;
+  /** The branch it merges into. */
+  baseBranch: string;
+  /** `owner/name` of the repository the change comes from; null when that fork was deleted. */
+  headRepository: string | null;
+  /** `owner/name` of the repository it merges into. */
+  baseRepository: string;
+}
+
+/** What a verified webhook means, read by {@link GitHost.readEvent}. */
+export type GitHostEvent =
+  | { kind: 'ping' }
+  /** `branch` is undefined for a tag, or for a branch that was deleted. */
+  | { kind: 'push'; repository: WebhookRepository; branch?: string }
+  | { kind: 'pull_request'; repository: WebhookRepository; pullRequest: PullRequestEvent }
+  /** An event Chainwright does not act on, with its name. */
+  | { kind: 'other'; name: string }
+  /**
+   * A pull request or push event without what Chainwright needs (repository, number, commit), with the reason, and
+   * the repository when it names one.
+   */
+  | { kind: 'invalid'; reason: string; repository?: WebhookRepository };
+
 export interface GitHost {
   /** As stored in `projects.repo_provider`, for example `github`. */
   readonly id: string;
@@ -80,6 +134,12 @@ export interface GitHost {
   openPullRequest(repo: RepositoryRef, pr: NewPullRequest): Promise<PullRequest>;
   /** Adds labels, creating any the repository does not have yet. */
   addLabels(repo: RepositoryRef, number: number, labels: string[]): Promise<void>;
+  /** Sets a commit status; throws {@link GIT_HOST_STATUS_REFUSED} when the host refuses it for good (the commit is gone). */
+  setStatus(repo: RepositoryRef, sha: string, status: CommitStatus): Promise<void>;
+  /** How the host signs its webhooks. */
+  readonly webhook: WebhookScheme;
+  /** Reads a webhook that passed the signature check. */
+  readEvent(event: WebhookEvent): GitHostEvent;
 }
 
 /** The file changed on the host since the version a change was based on. */

@@ -83,8 +83,9 @@ Rules every connector follows (the SDK enforces them):
 
 ## Git hosts
 
-`GitHost` in `@chainwright/connector-sdk` ([ADR 0072](../adr/0072-git-host-interface.md), built in slice 24.1a) is what
-Chainwright asks of any Git host when it links a repository, pulls it and saves flows as pull requests:
+`GitHost` in `@chainwright/connector-sdk` ([ADR 0072](../adr/0072-git-host-interface.md), built in slices 24.1a and
+24.1b) is what Chainwright asks of any Git host when it links a repository, pulls it, saves flows as pull requests and
+runs pull request checks:
 
 | Method | Used for |
 |---|---|
@@ -94,12 +95,17 @@ Chainwright asks of any Git host when it links a repository, pulls it and saves 
 | `branchHead`, `fileAt` | Saves: the branch's commit and a file's text and version on it |
 | `createBranch`, `putFile` | Saves: the person's branch and the commit on it; a stale version fails with `file_changed` |
 | `pullRequest`, `openPullRequest`, `addLabels` | Saves: the person's open pull request, a new one, and its labels |
+| `setStatus(repo, sha, status)` | Checks: the `chainwright/<project>` commit status; a missing commit fails with `status_refused` |
+| `webhook` | Checks: how the host signs its webhooks (GitHub: `X-Hub-Signature-256`) |
+| `readEvent(event)` | Checks: a verified webhook as `ping`, `push` (with its branch), `pull_request`, `other` or `invalid` |
 
-A host fails with `GitHostError` (a `code` the API answers with, and 409 or 502). The API's repository and save code
-(`apps/api/src/projects/repository.ts`, `flow-pull-requests.ts`) uses only this interface, choosing the host by
-`projects.repo_provider`. `@chainwright/connector-sdk/testing` exports `gitHostContract`, the behaviour every host
-must have, as test cases a host runs against its stand-in; GitHub runs it in `connectors/github/src/host.test.ts`.
-Commit statuses and webhooks move onto the interface in slice 24.1b.
+A host fails with `GitHostError` (a `code` the API answers with, and 409 or 502). The API's repository, save and
+check code (`apps/api/src/projects/repository.ts`, `flow-pull-requests.ts`, `checks.ts`) uses only this interface,
+choosing the host by `projects.repo_provider`. Which pull requests run checks is decided once, by `decidePullRequest`
+in the SDK, and `gitHostConnector(host)` gives every host the same `pull_request` trigger and `commit_status` sink,
+under the host's id. Each host has its own webhook route, `POST /v1/webhooks/<host>`. `@chainwright/connector-sdk/testing`
+exports `gitHostContract`, the behaviour every host must have, as test cases a host runs against its stand-in; GitHub
+runs it in `connectors/github/src/host.test.ts`.
 
 ## GitHub
 
@@ -118,8 +124,8 @@ repository's owner, kept in memory for its hour. Built so far:
 - **Saves as pull requests.** Saving a flow of a linked project commits it to the person's own branch and opens or
   adds to their pull request, labelled `ai-authored` when the AI Author wrote steps
   ([ADR 0031](../adr/0031-studio-saves-as-pull-requests.md)).
-- **Pull request trigger.** The connector declares `GITHUB_WEBHOOK` and a `pull_request` trigger
-  (`decidePullRequest`): a pull request into a linked branch that is opened, reopened or gets new commits runs the
+- **Pull request trigger.** The connector is `gitHostConnector(gitHubHost(app))`: it declares `GITHUB_WEBHOOK`, reads
+  events with `readGitHubEvent` and has the shared `pull_request` trigger (`decidePullRequest`): a pull request into a linked branch that is opened, reopened or gets new commits runs the
   project's chosen tests from its head commit; forks and everything else are ignored with a reason. The API takes
   the webhook at `POST /v1/webhooks/github`, fetches the commit (`checkoutCommit`) and starts the run; a push to the
   branch pulls it ([ADR 0032](../adr/0032-pull-request-checks.md),

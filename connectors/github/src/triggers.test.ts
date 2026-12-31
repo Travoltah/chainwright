@@ -3,12 +3,12 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { GITHUB_WEBHOOK, MemoryOutboxStore, Outbox, ConnectorRegistry, receiveWebhook, signWebhook, type WebhookEvent } from '@chainwright/connector-sdk';
+import { decidePullRequest, GITHUB_WEBHOOK, MemoryOutboxStore, Outbox, ConnectorRegistry, receiveWebhook, signWebhook, type PullRequestSettings, type TriggerDecision, type WebhookEvent } from '@chainwright/connector-sdk';
 import { GitHubApp } from './app.js';
 import { githubConnector } from './connector.js';
 import { checkoutCommit, GitError, syncRepository } from './mirror.js';
 import { startFakeGitHub, type FakeGitHub } from './testing.js';
-import { decidePullRequest, pushedBranch, webhookRepository, type PullRequestSettings } from './triggers.js';
+import { pushedBranch, readGitHubEvent, webhookRepository } from './triggers.js';
 
 const PROJECT = '7d1f3c2a-0000-4000-8000-000000000002';
 const FLOW = (name: string) => `flow: ${name}\nsteps:\n  - id: ping\n    request: { url: "http://localhost/ping" }\n`;
@@ -18,7 +18,15 @@ const SETTINGS: PullRequestSettings = {
   context: 'chainwright/payments',
 };
 
-const event = (body: Record<string, unknown>): WebhookEvent => ({ name: 'pull_request', headers: {}, body });
+const event = (body: Record<string, unknown>, name = 'pull_request'): WebhookEvent => ({ name, headers: {}, body });
+
+/** Reads a GitHub pull request event and decides it, as the connector's trigger does. */
+function decide(e: WebhookEvent, settings: PullRequestSettings): TriggerDecision {
+  const read = readGitHubEvent(e);
+  if (read.kind === 'invalid') return { action: 'ignore', reason: read.reason };
+  assert.equal(read.kind, 'pull_request');
+  return read.kind === 'pull_request' ? decidePullRequest(read.repository, read.pullRequest, settings) : { action: 'ignore', reason: '' };
+}
 
 describe('pull request decisions', () => {
   let gh: FakeGitHub;
@@ -34,7 +42,7 @@ describe('pull request decisions', () => {
 
   it('runs the chosen tests on the head commit of a pull request into the branch, reporting back to it', () => {
     const body = gh.pullRequestEvent('acme/payments-tests', 1, 'opened');
-    const decision = decidePullRequest(event(body), SETTINGS);
+    const decision = decide(event(body), SETTINGS);
     assert.deepEqual(decision, {
       action: 'run',
       selection: { paths: ['smoke'], tags: [], excludeTags: [], failFast: false },
@@ -47,14 +55,14 @@ describe('pull request decisions', () => {
         pullRequest: { number: 1, title: 'Add B', url: 'https://github.example/acme/payments-tests/pull/1', author: 'amina' },
       },
     });
-    for (const action of ['reopened', 'synchronize']) assert.equal(decidePullRequest(event(gh.pullRequestEvent('acme/payments-tests', 1, action)), SETTINGS).action, 'run');
-    const noEnv = decidePullRequest(event(body), { ...SETTINGS, checks: { ...SETTINGS.checks!, environment: null } });
+    for (const action of ['reopened', 'synchronize']) assert.equal(decide(event(gh.pullRequestEvent('acme/payments-tests', 1, action)), SETTINGS).action, 'run');
+    const noEnv = decide(event(body), { ...SETTINGS, checks: { ...SETTINGS.checks!, environment: null } });
     assert.ok(noEnv.action === 'run' && !('environment' in noEnv));
   });
 
   it('ignores other actions, other branches, forks, closed pull requests and projects without checks, saying why', () => {
     const reason = (body: Record<string, unknown>, settings = SETTINGS): string => {
-      const d = decidePullRequest(event(body), settings);
+      const d = decide(event(body), settings);
       assert.equal(d.action, 'ignore');
       return d.action === 'ignore' ? d.reason : '';
     };
@@ -66,6 +74,20 @@ describe('pull request decisions', () => {
     (closed['pull_request'] as Record<string, unknown>)['state'] = 'closed';
     assert.match(reason(closed), /is closed/);
     assert.match(reason({ action: 'opened' }), /not a pull request event/);
+  });
+
+  it('reads pings, pushes and other events into the events every Git host shares', () => {
+    assert.deepEqual(readGitHubEvent(event({ zen: 'hi' }, 'ping')), { kind: 'ping' });
+    assert.deepEqual(readGitHubEvent(event(gh.pushEvent('acme/payments-tests', 'main'), 'push')), { kind: 'push', repository: { owner: 'acme', name: 'payments-tests' }, branch: 'main' });
+    assert.deepEqual(readGitHubEvent(event({ ref: 'refs/tags/v1', repository: { full_name: 'acme/payments-tests' } }, 'push')), { kind: 'push', repository: { owner: 'acme', name: 'payments-tests' } });
+    assert.equal(readGitHubEvent(event({}, 'push')).kind, 'invalid');
+    assert.deepEqual(readGitHubEvent(event({}, 'issues')), { kind: 'other', name: 'issues' });
+    const pr = readGitHubEvent(event(gh.pullRequestEvent('acme/payments-tests', 1, 'labeled')));
+    assert.ok(pr.kind === 'pull_request');
+    assert.deepEqual({ ...pr.pullRequest, headSha: '' }, {
+      number: 1, title: 'Add B', url: 'https://github.example/acme/payments-tests/pull/1', author: 'amina', action: 'labeled', checked: false, open: true,
+      headSha: '', baseBranch: 'main', headRepository: 'acme/payments-tests', baseRepository: 'acme/payments-tests',
+    });
   });
 
   it('reads the repository of any webhook and the branch of a push', () => {

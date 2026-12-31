@@ -1,33 +1,17 @@
-import { defineConnector, GITHUB_WEBHOOK, PermanentDeliveryError, type Connector } from '@chainwright/connector-sdk';
-import { GitHubError, type CommitState, type GitHubApp } from './app.js';
-import { decidePullRequest, type PullRequestSettings } from './triggers.js';
+import { gitHostConnector, type Connector } from '@chainwright/connector-sdk';
+import { GitHubError, type GitHubApp } from './app.js';
+import { gitHubHost } from './host.js';
 
-/** What the `commit_status` sink delivers: one commit status on one commit. */
-export interface CommitStatusPayload {
-  owner: string;
-  repo: string;
-  sha: string;
-  installationId: string;
-  state: CommitState;
-  context: string;
-  description: string;
-  targetUrl?: string;
-}
+export type { CommitStatusPayload } from '@chainwright/connector-sdk';
 
 /**
- * The GitHub connector (ADR 0029, ADR 0030, ADR 0032): a source (the commit a linked branch points at), a trigger
- * (pull requests into that branch run the project's checks) and a sink (the commit status that reports them).
+ * The GitHub connector (ADR 0029, ADR 0030, ADR 0032): a source (the commit a linked branch points at), and the
+ * pull request trigger and commit status sink every Git host shares (`gitHostConnector`, ADR 0072), through
+ * {@link gitHubHost}.
  */
 export function githubConnector(app: GitHubApp): Connector {
-  return defineConnector({
-    id: 'github',
-    name: 'GitHub',
+  return gitHostConnector(gitHubHost(app), {
     auth: { kind: 'app', secrets: ['CW_GITHUB_APP_PRIVATE_KEY_FILE', 'CW_GITHUB_WEBHOOK_SECRET'] },
-    webhook: GITHUB_WEBHOOK,
-    triggers: {
-      /** A pull request event for one project; `ctx.settings` is the project's PullRequestSettings. */
-      pull_request: async (event, ctx) => decidePullRequest(event, ctx.settings as unknown as PullRequestSettings),
-    },
     sources: {
       /** The head commit of `branch` in `owner/repo`: query `{ owner, repo, branch, installationId }`. */
       branch: async (query) => {
@@ -35,19 +19,6 @@ export function githubConnector(app: GitHubApp): Connector {
         if (!owner || !repo || !branch || !installationId) throw new Error('The branch source needs owner, repo, branch and installationId.');
         const sha = await app.branchHead(owner, repo, branch, installationId);
         return [{ id: sha, title: `${owner}/${repo}@${branch}`, url: `${app.settings.gitUrl.replace(/\/+$/, '')}/${owner}/${repo}/tree/${sha}`, content: { commit: sha } }];
-      },
-    },
-    sinks: {
-      /** Sets a commit status. Setting the same status twice is harmless, so a repeated delivery needs no check. */
-      commit_status: async ({ payload }) => {
-        const p = payload as unknown as CommitStatusPayload;
-        try {
-          await app.setStatus(p.owner, p.repo, p.sha, { state: p.state, context: p.context, description: p.description, ...(p.targetUrl ? { targetUrl: p.targetUrl } : {}) }, p.installationId);
-        } catch (err) {
-          if (err instanceof GitHubError && err.code === 'status_refused') throw new PermanentDeliveryError(err.message);
-          throw err;
-        }
-        return { state: p.state };
       },
     },
     health: async () => {

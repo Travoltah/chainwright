@@ -1,5 +1,5 @@
 /**
- * Pull request checks (build plan slice 5.4, ADR 0032).
+ * Pull request checks (build plan slice 5.4, ADR 0032), on any Git host (24.1b, ADR 0072).
  *
  * - PUT    /v1/projects/:projectId/repository/checks  chooses the tests (and environment) that run on pull requests
  *                                                      into the linked branch (Admin).
@@ -8,16 +8,17 @@
  *                                                      a pull request runs the checks on its head commit, a push to
  *                                                      the linked branch pulls it.
  *
- * A check reports a commit status on the pull request: pending when the run starts, then the result. Both go through
- * the connector outbox, and the result only after the pending status is out, so GitHub never shows them in the wrong
- * order.
+ * Each Git host has its own webhook route (`/v1/webhooks/<host>`), read through its GitHost. A check reports a commit
+ * status on the pull request: pending when the run starts, then the result. Both go through the connector outbox
+ * (as the host's connector), and the result only after the pending status is out, so the host never shows them in
+ * the wrong order.
  */
 import { Body, Controller, Delete, HttpCode, Inject, Injectable, Logger, Param, Post, Put, Req, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import type { Request } from 'express';
 import { MAX_PARALLEL_FLOWS } from '@chainwright/engine';
 import { z } from 'zod';
-import { GITHUB_WEBHOOK, receiveWebhook, type Connector, type TriggerDecision, type WebhookEvent } from '@chainwright/connector-sdk';
-import { checkoutCommit, githubConnector, pushedBranch, webhookRepository, type CommitState, type CommitStatusPayload, type PullRequestReport, type PullRequestSettings } from '@chainwright/github';
+import { receiveWebhook, type CommitState, type CommitStatusPayload, type Connector, type PullRequestReport, type PullRequestSettings, type TriggerDecision, type WebhookEvent } from '@chainwright/connector-sdk';
+import { checkoutCommit } from '@chainwright/github';
 import { sql } from 'kysely';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
@@ -64,6 +65,26 @@ export interface WebhookAnswer {
 export const checkContext = (slug: string): string => `chainwright/${slug}`;
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** What a run's `report_to` holds: where its commit status goes. Runs from before 24.1b have only `installationId`. */
+type StoredReport = PullRequestReport & { provider?: string; access?: string; installationId?: string };
+
+/** The Git hosts the API takes webhooks from: whether it is connected, its webhook secret, and what to say when not. */
+interface HostWebhook {
+  configured(config: ApiConfig): boolean;
+  secret(config: ApiConfig): string | undefined;
+  notConfigured: string;
+  noSecret: string;
+}
+
+const WEBHOOKS: Record<string, HostWebhook> = {
+  github: {
+    configured: (c) => Boolean(c.github),
+    secret: (c) => c.githubWebhookSecret,
+    notConfigured: 'This API is not connected to GitHub, so it does not take GitHub webhooks. Set up the GitHub App first (see the GitHub guide).',
+    noSecret: 'This API has no webhook secret, so it cannot check that a webhook came from GitHub. Set CW_GITHUB_WEBHOOK_SECRET on the API to the secret set in the GitHub App, and restart it.',
+  },
+};
 
 /** The commit status that reports a finished run. */
 export function finalStatus(run: { status: string; summary: Record<string, unknown> | null; message: string | null }): { state: CommitState; description: string } {
@@ -117,41 +138,47 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
     await this.sweeping;
   }
 
-  private connector(): Connector {
-    return this.outbox.github();
+  /** The Git host's connector (its commit status sink and pull request trigger), registered on first use. */
+  private connector(provider: string): Connector {
+    return this.outbox.gitHost(provider);
   }
 
-  /** Verifies a webhook and acts on it for every project linked to its repository. */
-  async receive(raw: { headers: Request['headers']; body: Buffer | undefined }): Promise<WebhookAnswer> {
-    if (!this.config.github) throw new ApiError(409, 'github_not_configured', 'This API is not connected to GitHub, so it does not take GitHub webhooks. Set up the GitHub App first (see the GitHub guide).');
-    if (!this.config.githubWebhookSecret) {
-      throw new ApiError(503, 'webhooks_not_configured', 'This API has no webhook secret, so it cannot check that a webhook came from GitHub. Set CW_GITHUB_WEBHOOK_SECRET on the API to the secret set in the GitHub App, and restart it.');
-    }
-    if (raw.body === undefined) throw new ApiError(400, 'webhook_invalid', 'The webhook was not sent as JSON. In the GitHub App\'s settings, the webhook must send application/json.');
-    const receipt = receiveWebhook(GITHUB_WEBHOOK, { headers: raw.headers, body: raw.body }, this.config.githubWebhookSecret);
+  /** Verifies a webhook from the Git host `provider` and acts on it for every project linked to its repository. */
+  async receive(provider: string, raw: { headers: Request['headers']; body: Buffer | undefined }): Promise<WebhookAnswer> {
+    const hook = WEBHOOKS[provider];
+    if (!hook) throw new ApiError(404, 'git_host_unknown', `This API takes webhooks from ${Object.keys(WEBHOOKS).join(', ')}; it does not know the Git host "${provider}".`);
+    if (!hook.configured(this.config)) throw new ApiError(409, `${provider}_not_configured`, hook.notConfigured);
+    const secret = hook.secret(this.config);
+    if (!secret) throw new ApiError(503, 'webhooks_not_configured', hook.noSecret);
+    const host = this.repos.host(provider);
+    if (raw.body === undefined) throw new ApiError(400, 'webhook_invalid', `The webhook was not sent as JSON. In ${host.name}'s webhook settings, the webhook must send application/json.`);
+    const receipt = receiveWebhook(host.webhook, { headers: raw.headers, body: raw.body }, secret);
     if (!receipt.ok) throw new ApiError(receipt.status, receipt.status === 401 ? 'webhook_refused' : 'webhook_invalid', receipt.message);
     const event = receipt.event;
     const answer = (message: string | undefined, results: WebhookAnswer['results'] = []): WebhookAnswer => ({ event: event.name, deliveryId: event.deliveryId ?? null, ...(message ? { message } : {}), results });
 
-    if (event.name === 'ping') return answer('Chainwright received the ping; webhooks from this app are set up.');
-    if (event.name !== 'pull_request' && event.name !== 'push') {
-      return answer(`Chainwright does not act on "${event.name}" events; the app needs only Pull request and Push events.`);
-    }
-    const where = webhookRepository(event.body);
-    if (!where) return answer('The webhook names no repository.');
+    const read = host.readEvent(event);
+    if (read.kind === 'ping') return answer('Chainwright received the ping; webhooks from this app are set up.');
+    if (read.kind === 'other') return answer(`Chainwright does not act on "${read.name}" events; it needs only pull request and push events.`);
+    if (read.kind === 'invalid' && !read.repository) return answer(read.reason);
+    const where = read.repository!;
     const projects = await this.db
       .selectFrom('projects')
       .selectAll()
-      .where('repo_provider', '=', 'github')
-      .where(sql<boolean>`lower(repo_owner) = lower(${where.owner}) and lower(repo_name) = lower(${where.repo})`)
+      .where('repo_provider', '=', host.id as NonNullable<Project['repo_provider']>)
+      .where(sql<boolean>`lower(repo_owner) = lower(${where.owner}) and lower(repo_name) = lower(${where.name})`)
       .orderBy('slug')
       .execute();
-    if (projects.length === 0) return answer(`No project is linked to ${where.owner}/${where.repo}.`);
+    if (projects.length === 0) return answer(`No project is linked to ${where.owner}/${where.name}.`);
 
     const results: WebhookAnswer['results'] = [];
     for (const project of projects) {
-      if (event.name === 'push') {
-        const branch = pushedBranch(event.body);
+      if (read.kind === 'invalid') {
+        results.push({ project: project.slug, action: 'ignore', reason: read.reason });
+        continue;
+      }
+      if (read.kind === 'push') {
+        const branch = read.branch;
         if (branch !== project.repo_branch) {
           results.push({ project: project.slug, action: 'ignore', reason: branch ? `The push is to ${branch}; the project takes its tests from ${project.repo_branch}.` : 'The push is not to a branch, or deleted one.' });
           continue;
@@ -165,7 +192,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         results.push({ project: project.slug, action: 'pull' });
         continue;
       }
-      const decision = await this.connector().triggers!['pull_request']!(event, {
+      const decision = await this.connector(provider).triggers!['pull_request']!(event, {
         settings: this.settingsOf(project) as unknown as Record<string, unknown>,
         secret: async () => undefined,
         log: (message) => this.logger.log(message),
@@ -174,7 +201,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         results.push({ project: project.slug, action: 'ignore', reason: decision.reason });
         continue;
       }
-      this.track(this.runCheck(project, decision, event));
+      this.track(this.runCheck(project, decision, event, provider));
       results.push({ project: project.slug, action: 'run' });
     }
     return answer(undefined, results);
@@ -190,30 +217,30 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
   }
 
   /** Checks the pull request's commit out and starts the run; reports pending, or an error status when it cannot start. */
-  private async runCheck(project: Project, decision: Extract<TriggerDecision, { action: 'run' }>, event: WebhookEvent): Promise<void> {
+  private async runCheck(project: Project, decision: Extract<TriggerDecision, { action: 'run' }>, event: WebhookEvent, provider: string): Promise<void> {
     const report = decision.reportTo as unknown as PullRequestReport;
     const pr = report.pullRequest;
     const key = `pr:${pr.number}:${report.sha}`;
-    const installationId = project.repo_installation_id ?? '';
+    const access = project.repo_installation_id ?? '';
     const status = (state: CommitState, description: string, idempotencyKey: string, runId?: string) =>
       this.outbox.enqueue({
-        connector: 'github',
+        connector: provider,
         operation: 'commit_status',
         idempotencyKey,
         projectId: project.id,
-        payload: { owner: report.owner, repo: report.repo, sha: report.sha, installationId, state, context: report.context, description, ...this.link(project.slug, runId) } satisfies CommitStatusPayload as unknown as Record<string, unknown>,
+        payload: { owner: report.owner, repo: report.repo, sha: report.sha, access, state, context: report.context, description, ...this.link(project.slug, runId) } satisfies CommitStatusPayload as unknown as Record<string, unknown>,
       });
     try {
       const done = await this.db.selectFrom('runs').select('id').where('project_id', '=', project.id).where('trigger_key', '=', key).executeTakeFirst();
       if (done) return;
-      this.connector();
-      const app = this.repos.github();
+      this.connector(provider);
+      const clone = await this.repos.host(provider).clone({ owner: report.owner, name: report.repo, access });
       await checkoutCommit({
         reposDir: this.config.reposDir,
         projectId: project.id,
-        cloneUrl: app.cloneUrl(report.owner, report.repo),
+        cloneUrl: clone.url,
         commit: report.sha,
-        token: await app.installationToken(installationId),
+        ...(clone.token ? { token: clone.token } : {}),
         protect: project.repo_commit ? [project.repo_commit] : [],
       });
       const flows = await projectFlows(this.config, { ...project, repo_commit: report.sha });
@@ -223,10 +250,10 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         request: decision.selection,
         flows,
         trigger: 'pull_request',
-        createdBy: `github:${pr.author ?? 'unknown'}`,
+        createdBy: `${provider}:${pr.author ?? 'unknown'}`,
         triggerKey: key,
         triggerDetails: { repository: `${report.owner}/${report.repo}`, number: pr.number, title: pr.title, url: pr.url, commit: report.sha, author: pr.author },
-        reportTo: { ...report, installationId },
+        reportTo: { ...report, provider, access } satisfies StoredReport,
         commit: report.sha,
       });
       if (!started) return;
@@ -247,10 +274,9 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
 
   /**
    * Queues the result of finished pull request checks. A result waits until its pending status has been delivered
-   * (or given up on), so the two never reach GitHub in the wrong order.
+   * (or given up on), so the two never reach the host in the wrong order.
    */
   async reportFinished(): Promise<void> {
-    this.connector();
     const rows = await this.db
       .selectFrom('runs')
       .innerJoin('projects', 'projects.id', 'runs.project_id')
@@ -262,16 +288,18 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
       .limit(20)
       .execute();
     for (const r of rows) {
-      const pending = await this.outbox.find('github', `run:${r.id}:pending`);
+      const to = r.report_to as unknown as StoredReport;
+      const provider = to.provider ?? 'github';
+      this.connector(provider);
+      const pending = await this.outbox.find(provider, `run:${r.id}:pending`);
       if (pending && pending.status !== 'delivered' && pending.status !== 'dead') continue;
-      const to = r.report_to as unknown as PullRequestReport & { installationId: string };
       const { state, description } = finalStatus(r);
       await this.outbox.enqueue({
-        connector: 'github',
+        connector: provider,
         operation: 'commit_status',
         idempotencyKey: `run:${r.id}:final`,
         projectId: r.project_id,
-        payload: { owner: to.owner, repo: to.repo, sha: to.sha, installationId: to.installationId, state, context: to.context, description, ...this.link(r.slug, r.id) } satisfies CommitStatusPayload as unknown as Record<string, unknown>,
+        payload: { owner: to.owner, repo: to.repo, sha: to.sha, access: to.access ?? to.installationId ?? '', state, context: to.context, description, ...this.link(r.slug, r.id) } satisfies CommitStatusPayload as unknown as Record<string, unknown>,
       });
       await this.db.updateTable('runs').set({ reported_at: new Date() }).where('id', '=', r.id).execute();
     }
@@ -287,7 +315,7 @@ export class GitHubWebhookController {
   @Public()
   @HttpCode(202)
   async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
-    return this.checks.receive({ headers: req.headers, body: req.rawBody });
+    return this.checks.receive('github', { headers: req.headers, body: req.rawBody });
   }
 }
 

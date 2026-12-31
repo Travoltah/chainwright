@@ -4,7 +4,7 @@
  * secret store (CW_SECRETS_DIR) when they deliver, so no secret value is kept in the database.
  */
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
-import { ConnectorRegistry, Outbox, PostgresOutboxStore, type NewOutboxEntry, type OutboxEntry } from '@chainwright/connector-sdk';
+import { ConnectorRegistry, Outbox, PostgresOutboxStore, type Connector, type NewOutboxEntry, type OutboxEntry } from '@chainwright/connector-sdk';
 import type { SecretProvider } from '@chainwright/engine';
 import { githubConnector } from '@chainwright/github';
 import { jiraConnector } from '@chainwright/jira';
@@ -53,7 +53,7 @@ export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy 
   onApplicationBootstrap(): void {
     if (this.config.github) {
       try {
-        this.github();
+        this.gitHost('github');
       } catch (err) {
         this.logger.warn(`GitHub writes cannot be delivered: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -65,10 +65,14 @@ export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy 
     await this.poller?.stop();
   }
 
-  /** The GitHub connector, registered the first time it is needed. Throws when the API has no GitHub App. */
-  github() {
-    const known = this.registry.get('github');
+  /**
+   * A Git host's connector (ADR 0072), registered the first time it is needed. Throws a plain 409 when the API is not
+   * connected to that host.
+   */
+  gitHost(provider: string): Connector {
+    const known = this.registry.get(provider);
     if (known) return known;
+    this.repos.host(provider);
     const c = githubConnector(this.repos.github());
     this.registry.register(c);
     return c;

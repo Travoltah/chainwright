@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Pull request checks on the Git host interface: `GitHost` gains commit statuses, the host's webhook signature
+  scheme and `readEvent`, which reads a verified webhook into events every host shares. `decidePullRequest` and
+  `gitHostConnector` in the connector SDK give every host the same pull request trigger and commit status sink, and
+  each host has its own webhook route (`POST /v1/webhooks/<host>`; GitHub's is unchanged). `gitHostContract` now
+  also checks statuses and signed webhooks. No change in behaviour. See
+  [integrations](docs/architecture/integrations.md#git-hosts) and ADR 0072.
 - A Git host interface: `GitHost` in the connector SDK covers linking, pulling and saving flows as pull requests,
   GitHub implements it, and the API's repository and save code uses only the interface. `gitHostContract`
   (`@chainwright/connector-sdk/testing`) is the behaviour every host must have, run against GitHub's stand-in. No
