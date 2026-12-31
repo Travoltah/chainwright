@@ -112,9 +112,18 @@ describe('the Helm chart', { skip }, () => {
     const studio = env(find(objects, 'Deployment', 'cw-chainwright-studio'));
     assert.equal(studio.CW_STUDIO_API_URL, 'http://cw-chainwright-api:3000');
     assert.equal(studio.CW_STUDIO_URL, 'https://chainwright.example.com');
+    assert.equal(studio.CW_STUDIO_SIGN_IN_PROVIDERS, undefined, 'no organisation sign-in unless studio.signInProviders is set');
     assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-mcp')).CW_API_URL, 'http://cw-chainwright-api:3000');
     const claim = find(objects, 'PersistentVolumeClaim', 'cw-chainwright-shared');
     assert.deepEqual(claim.spec.accessModes, ['ReadWriteMany']);
+  });
+
+  it("offers the organisation's identity providers on the studio's sign-in page", () => {
+    const { objects, stderr } = render(['ci/minimal-values.yaml'], ['studio.signInProviders[0].alias=acme', 'studio.signInProviders[0].name=Acme Corp', 'studio.signInProviders[1].alias=partner']);
+    assert.equal(env(find(objects, 'Deployment', 'cw-chainwright-studio')).CW_STUDIO_SIGN_IN_PROVIDERS, 'acme=Acme Corp,partner=partner', stderr);
+    const missing = render(['ci/minimal-values.yaml'], ['studio.signInProviders[0].name=Acme']);
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /needs an alias/);
   });
 
   it('makes one Deployment per worker, serving its queues', () => {

@@ -247,6 +247,8 @@ services:
       CW_STUDIO_API_URL: http://api:3000
       # Encrypts the sign-in cookie: at least 32 random characters.
       CW_STUDIO_SESSION_SECRET: ${CW_STUDIO_SESSION_SECRET}
+      # Optional: identity providers Keycloak brokers, offered as "Sign in with ...", for example acme=Acme Corp.
+      CW_STUDIO_SIGN_IN_PROVIDERS: ${CW_STUDIO_SIGN_IN_PROVIDERS:-}
     depends_on:
       api:
         condition: service_started

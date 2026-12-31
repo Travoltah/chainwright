@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { Shell } from '../components/Shell';
 import { can } from '../lib/access';
 import { formatDate } from '../lib/format';
-import { callApi, currentSession, whoAmI, type ApiErrorBody, type Project } from '../server/studio';
+import { callApi, currentSession, studioConfig, whoAmI, type ApiErrorBody, type Project } from '../server/studio';
 
 export const dynamic = 'force-dynamic';
 
 function SignIn({ problem }: { problem?: string | undefined }) {
+  const providers = studioConfig().signInProviders;
   return (
     <main className="work signin">
       {problem ? (
@@ -18,9 +19,14 @@ function SignIn({ problem }: { problem?: string | undefined }) {
         <p className="eyebrow">Chainwright Studio</p>
         <h1>Sign in</h1>
         <p className="hint">Use your company account. What you can change depends on your role: Viewer, Runner, Author, Admin or Owner.</p>
-        <p>
-          <a className="btn primary" href="/auth/login">
-            Sign in
+        <p className="signin-ways">
+          {providers.map((p) => (
+            <a key={p.alias} className="btn primary" href={`/auth/login?provider=${encodeURIComponent(p.alias)}`} data-provider={p.alias}>
+              Sign in with {p.name}
+            </a>
+          ))}
+          <a className={providers.length > 0 ? 'btn' : 'btn primary'} href="/auth/login">
+            {providers.length > 0 ? 'Sign in with a Chainwright account' : 'Sign in'}
           </a>
         </p>
       </section>

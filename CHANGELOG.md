@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Sign-in with your organisation's account: `npm run keycloak:identity-provider` adds an OpenID Connect or SAML
+  identity provider (Entra ID, Okta, ...) to the chainwright realm, brokered by Keycloak, optionally giving everyone
+  from it a role. With `CW_STUDIO_SIGN_IN_PROVIDERS` (Helm: `studio.signInProviders`) the studio's sign-in page
+  offers **Sign in with <Name>**, straight to that provider. See the
+  [studio guide](docs/guides/studio.md#signing-in-with-your-organisations-account) and ADR 0070.
 - SCIM groups: the directory keeps groups and their members in step at `/v1/scim/v2/Groups`, and a project gives a
   group a role with `PUT /v1/projects/:projectId/groups/:group`, so access follows group membership. A person's own
   project role still comes first. `GET /v1/groups` lists the directory's groups. New tables `groups`, `group_members`

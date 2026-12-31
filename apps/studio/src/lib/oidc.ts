@@ -22,8 +22,11 @@ export function randomState(): string {
 
 export const callbackUrl = (config: StudioConfig): string => `${config.publicUrl}/auth/callback`;
 
-/** Where to send the browser to sign in. */
-export function authorizeUrl(config: StudioConfig, state: string, challenge: string): string {
+/**
+ * Where to send the browser to sign in. With `provider`, the alias of an identity provider Keycloak brokers, Keycloak
+ * skips its own page and goes straight to that provider (`kc_idp_hint`, ADR 0070).
+ */
+export function authorizeUrl(config: StudioConfig, state: string, challenge: string, provider?: string): string {
   const url = new URL(`${config.issuer}/protocol/openid-connect/auth`);
   url.search = new URLSearchParams({
     client_id: config.clientId,
@@ -33,6 +36,7 @@ export function authorizeUrl(config: StudioConfig, state: string, challenge: str
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
+    ...(provider !== undefined ? { kc_idp_hint: provider } : {}),
   }).toString();
   return url.toString();
 }

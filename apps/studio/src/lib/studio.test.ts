@@ -23,6 +23,17 @@ describe('studio settings', () => {
     assert.equal(loadStudioConfig({ CW_STUDIO_OIDC_ISSUER: 'https://sso.example.com/realms/x', CW_STUDIO_SESSION_SECRET: SECRET }).internalIssuer, 'https://sso.example.com/realms/x', 'the internal address defaults to the public one');
   });
 
+  it('reads the identity providers the sign-in page offers', () => {
+    assert.deepEqual(config.signInProviders, []);
+    const base = { CW_STUDIO_OIDC_ISSUER: 'http://localhost:8080/realms/chainwright', CW_STUDIO_SESSION_SECRET: SECRET };
+    assert.deepEqual(loadStudioConfig({ ...base, CW_STUDIO_SIGN_IN_PROVIDERS: ' acme = Acme Corp , partner ' }).signInProviders, [
+      { alias: 'acme', name: 'Acme Corp' },
+      { alias: 'partner', name: 'partner' },
+    ]);
+    assert.throws(() => loadStudioConfig({ ...base, CW_STUDIO_SIGN_IN_PROVIDERS: 'Acme Corp' }), /each entry is alias=Name, for example acme=Acme Corp/);
+    assert.throws(() => loadStudioConfig({ ...base, CW_STUDIO_SIGN_IN_PROVIDERS: 'acme=A,acme=B' }), /names acme twice/);
+  });
+
   it('lists every problem at once, in plain words', () => {
     assert.throws(
       () => loadStudioConfig({ CW_STUDIO_SESSION_SECRET: 'short', CW_STUDIO_API_URL: 'api:3000' }),
@@ -72,6 +83,8 @@ describe('Keycloak sign-in', () => {
     assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost:3001/auth/callback');
     assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
     assert.equal(url.searchParams.get('state'), 'state-1');
+    assert.equal(url.searchParams.get('kc_idp_hint'), null);
+    assert.equal(new URL(authorizeUrl(config, 's', pkce.challenge, 'acme')).searchParams.get('kc_idp_hint'), 'acme', 'straight to the organisation provider');
   });
 
   it('swaps the code for tokens at the internal address, and refreshes them', async () => {

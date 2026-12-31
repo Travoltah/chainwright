@@ -12,6 +12,37 @@ export interface StudioConfig {
   apiUrl: string;
   /** Encrypts the session cookie: at least 32 random characters. */
   sessionSecret: string;
+  /**
+   * CW_STUDIO_SIGN_IN_PROVIDERS: the organisation identity providers Keycloak brokers that the sign-in page offers
+   * by name, each going straight to that provider (ADR 0070).
+   */
+  signInProviders: SignInProvider[];
+}
+
+export interface SignInProvider {
+  /** The identity provider's alias in Keycloak. */
+  alias: string;
+  /** What the button says after "Sign in with". */
+  name: string;
+}
+
+/** A Keycloak identity provider alias, as scripts/keycloak-identity-provider.mjs makes them. */
+export const PROVIDER_ALIAS = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+
+/** Reads `acme=Acme Corp, partner=Partner SSO`; a name defaults to the alias. */
+export function readSignInProviders(raw: string | undefined, problems: string[]): SignInProvider[] {
+  const out: SignInProvider[] = [];
+  for (const item of (raw ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    const at = item.indexOf('=');
+    const alias = (at === -1 ? item : item.slice(0, at)).trim();
+    const name = (at === -1 ? alias : item.slice(at + 1)).trim() || alias;
+    if (!PROVIDER_ALIAS.test(alias)) {
+      problems.push(`CW_STUDIO_SIGN_IN_PROVIDERS has "${item}"; each entry is alias=Name, for example acme=Acme Corp, with the alias in lowercase letters, digits, - and _ as in Keycloak.`);
+    } else if (out.some((p) => p.alias === alias)) {
+      problems.push(`CW_STUDIO_SIGN_IN_PROVIDERS names ${alias} twice; list each provider once.`);
+    } else out.push({ alias, name: name.slice(0, 80) });
+  }
+  return out;
 }
 
 export class StudioConfigError extends Error {
@@ -44,6 +75,7 @@ export function loadStudioConfig(env: Env): StudioConfig {
     clientId: env['CW_STUDIO_OIDC_CLIENT_ID']?.trim() || 'chainwright-studio',
     apiUrl: url('CW_STUDIO_API_URL', 'http://localhost:3000'),
     sessionSecret: env['CW_STUDIO_SESSION_SECRET'] ?? '',
+    signInProviders: readSignInProviders(env['CW_STUDIO_SIGN_IN_PROVIDERS'], problems),
   };
   if (config.sessionSecret.trim().length < 32) {
     problems.push('CW_STUDIO_SESSION_SECRET must be at least 32 random characters. It encrypts the sign-in cookie; generate one with: openssl rand -base64 32');

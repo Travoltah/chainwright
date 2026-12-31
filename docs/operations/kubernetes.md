@@ -80,6 +80,9 @@ Then set `image.registry: registry.example.com` (and `imagePullSecrets` if the r
   [`deploy/compose/keycloak/chainwright-realm.json`](../../deploy/compose/keycloak/chainwright-realm.json), then
   change the `chainwright-studio` client's redirect URI, web origin and post-logout redirect URI from
   `http://localhost:3001` to your studio address. Add people and give them roles as in [the studio guide](../guides/studio.md).
+  To let people sign in with your organisation's account, add your identity provider with
+  `scripts/keycloak-identity-provider.mjs` and list it in `studio.signInProviders`
+  ([studio guide](../guides/studio.md#signing-in-with-your-organisations-account)).
 
 ## 3. Make the Secret
 

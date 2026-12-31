@@ -107,6 +107,7 @@ textarea { width: 100%; min-height: 150px; font-family: var(--f-mono); font-size
 .inline-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .inline-form > .problem { flex-basis: 100%; }
 .work.signin { margin: 0 auto; max-width: 520px; padding-top: 12vh; }
+.signin-ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .err { color: var(--bad); font-size: 0.86em; }
 .rows { display: grid; gap: 8px; }
 .rowgrid { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }

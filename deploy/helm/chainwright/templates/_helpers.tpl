@@ -317,3 +317,13 @@ annotations:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end -}}
+
+{{/* studio.signInProviders as CW_STUDIO_SIGN_IN_PROVIDERS: alias=Name, comma-separated (ADR 0070). */}}
+{{- define "chainwright.signInProviders" -}}
+{{- $items := list -}}
+{{- range . -}}
+{{- if not .alias -}}{{- fail "Each of studio.signInProviders needs an alias: the identity provider's alias in Keycloak." -}}{{- end -}}
+{{- $items = append $items (printf "%s=%s" .alias (default .alias .name)) -}}
+{{- end -}}
+{{- join "," $items -}}
+{{- end -}}

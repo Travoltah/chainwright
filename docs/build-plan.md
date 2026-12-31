@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.3c
-- **Last completed:** 23.3b SCIM groups
+- **Next slice:** 23.4
+- **Last completed:** 23.3c Sign-in through the organisation's identity provider
 
 ### Waiting on you
 
@@ -761,7 +761,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   role, so access follows group membership.
   *Done when:* an integration test adds a person to a group through SCIM, they gain the group's role in a project,
   and lose it when removed from the group.
-- [ ] **23.3c Sign-in through the organisation's identity provider.** Keycloak brokers an organisation's OIDC or
+- [x] **23.3c Sign-in through the organisation's identity provider.** Keycloak brokers an organisation's OIDC or
   SAML provider, added with a script, and the studio's sign-in offers it.
   *Done when:* in CI, a person signs in to the studio through a stand-in OIDC provider brokered by Keycloak.
 - [ ] **23.4 Audit hardening.** The audit log is tamper-evident (each entry chained to the one before) and can be

@@ -43,6 +43,10 @@ spec:
             - name: CW_STUDIO_API_URL
               value: {{ printf "http://%s-api:3000" (include "chainwright.fullname" .) | quote }}
             {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_STUDIO_SESSION_SECRET" "key" "studio-session-secret") | nindent 12 }}
+            {{- with .Values.studio.signInProviders }}
+            - name: CW_STUDIO_SIGN_IN_PROVIDERS
+              value: {{ include "chainwright.signInProviders" . | quote }}
+            {{- end }}
             {{- with .Values.studio.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

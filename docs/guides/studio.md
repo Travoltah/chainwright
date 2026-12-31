@@ -391,6 +391,34 @@ Inside a project, every page shows and hides actions by your role there, and the
 bar is that role. A person still needs a Keycloak role to sign in; it applies in every project that gives them none.
 API tokens keep the role they were made with ([API guide](api.md#13-roles-per-project-for-people), ADR 0067).
 
+## Signing in with your organisation's account
+
+Keycloak can pass the sign-in to your organisation's identity provider (Entra ID, Okta, Google Workspace, ADFS,
+another Keycloak), so people use the account they already have (ADR 0070).
+
+1. Register a client for Chainwright at your provider (OpenID Connect), or a service provider (SAML 2.0).
+2. Add the provider to the chainwright realm. With OpenID Connect, put the client secret in `CW_IDP_CLIENT_SECRET`
+   first; the script reads it from there so it stays out of your shell history:
+
+   ```bash
+   npm run keycloak:identity-provider -- --alias acme --name "Acme" \
+     --oidc https://login.acme.example/realms/staff --client-id chainwright --role viewer
+   # or, for SAML 2.0:
+   npm run keycloak:identity-provider -- --alias acme --name "Acme" --saml-metadata https://idp.acme.example/metadata
+   ```
+
+   It prints the redirect URI to register with your provider
+   (`<keycloak>/realms/chainwright/broker/acme/endpoint`). `--role` gives everyone from the provider that role on
+   first sign-in; leave it out to give roles yourself. Run it again to change the provider, or with `--remove acme`
+   to take it away. It reads `KEYCLOAK_ADMIN_PASSWORD` and `KEYCLOAK_URL` like `keycloak:dev-users`.
+3. Set `CW_STUDIO_SIGN_IN_PROVIDERS=acme=Acme` for the studio (Helm: `studio.signInProviders`). The sign-in page then
+   shows **Sign in with Acme**, which goes straight to your provider, and **Sign in with a Chainwright account** for
+   local accounts.
+
+On first sign-in Keycloak makes the person a Keycloak account with the username your provider gives, which is the
+username projects give roles to and SCIM matches. If a Keycloak account with the same email already exists,
+Keycloak asks the person to link the two.
+
 ## Settings
 
 | Variable | Meaning |
@@ -401,6 +429,7 @@ API tokens keep the role they were made with ([API guide](api.md#13-roles-per-pr
 | `CW_STUDIO_OIDC_CLIENT_ID` | The Keycloak client. Default `chainwright-studio` |
 | `CW_STUDIO_API_URL` | The API as the studio server reaches it. Default `http://localhost:3000` |
 | `CW_STUDIO_SESSION_SECRET` | Required, at least 32 random characters. Encrypts the sign-in cookie; changing it signs everyone out |
+| `CW_STUDIO_SIGN_IN_PROVIDERS` | Optional. Identity providers Keycloak brokers, as `alias=Name` separated by commas, for example `acme=Acme Corp`. Each becomes a **Sign in with Name** button that goes straight to that provider ([above](#signing-in-with-your-organisations-account)) |
 
 The API needs `CW_OIDC_ISSUER` (and, in Compose, `CW_OIDC_JWKS_URL`) to accept studio sign-ins; see the
 [control plane](../architecture/control-plane.md#single-sign-on-built-in-slice-41).
@@ -408,7 +437,8 @@ The API needs `CW_OIDC_ISSUER` (and, in Compose, `CW_OIDC_JWKS_URL`) to accept s
 ## How sign-in works
 
 1. **Sign in** sends the browser to Keycloak with a PKCE challenge. The studio remembers the verifier in a
-   short-lived encrypted cookie.
+   short-lived encrypted cookie. **Sign in with <Name>** adds `kc_idp_hint`, so Keycloak passes the browser straight
+   on to that identity provider and back.
 2. Keycloak sends the browser back to `/auth/callback` with a code. The studio server swaps it for tokens.
 3. The tokens stay on the server side, in an encrypted, httpOnly cookie that page scripts cannot read. The studio
    server calls the API with the access token, and renews it with the refresh token when it expires (5 minutes in

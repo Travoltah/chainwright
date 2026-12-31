@@ -184,6 +184,9 @@ studio:
   # Required: the address people open the studio at, for example https://chainwright.example.com. Pull request
   # results link to runs there.
   url: ""
+  # Identity providers Keycloak brokers that the sign-in page offers as "Sign in with <name>", each going straight to
+  # that provider. Add them with scripts/keycloak-identity-provider.mjs. For example: [{alias: acme, name: Acme Corp}]
+  signInProviders: []
   replicas: 1
   resources: {}
   nodeSelector: {}

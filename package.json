@@ -25,6 +25,7 @@
     "sync:mcp-reference": "node scripts/sync-mcp-reference.mjs",
     "test:e2e": "node --test --test-concurrency=1 \"apps/studio/e2e/*.e2e.mjs\"",
     "keycloak:dev-users": "node scripts/keycloak-dev-users.mjs",
+    "keycloak:identity-provider": "node scripts/keycloak-identity-provider.mjs",
     "demo:seed": "node services/demo-money/dist/seed-main.js",
     "stack:env": "node scripts/stack-env.mjs",
     "audit:deps": "npm audit --audit-level=moderate",
