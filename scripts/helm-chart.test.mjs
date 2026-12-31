@@ -196,6 +196,10 @@ describe('the Helm chart', { skip }, () => {
     const api = env(find(objects, 'Deployment', 'cw-chainwright-api'));
     assert.equal(api.CW_DB_HOST, 'cw-chainwright-postgres');
     assert.equal(api.CW_TEMPORAL_ADDRESS, 'cw-chainwright-temporal:7233');
+    const temporal = find(objects, 'Deployment', 'cw-chainwright-temporal');
+    const dynamicConfig = find(objects, 'ConfigMap', 'cw-chainwright-temporal-config').data['dynamic-config.yaml'];
+    assert.match(dynamicConfig, /frontend\.namespaceRPS\.visibility:\s+- value: 200/, 'KEDA\'s task queue lookups are not refused');
+    assert.equal(env(temporal).DYNAMIC_CONFIG_FILE_PATH, '/etc/temporal/dynamic/dynamic-config.yaml');
     assert.equal(api.CW_ARTIFACTS_ENDPOINT, 'http://cw-chainwright-storage:8333');
     assert.equal(api.CW_ARTIFACTS_PUBLIC_ENDPOINT, 'http://localhost:8333');
     assert.equal(api.CW_OIDC_ISSUER, 'http://localhost:8080/realms/chainwright');

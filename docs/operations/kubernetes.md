@@ -210,6 +210,11 @@ worker while a run is using its browser ends that run's later web steps in error
 `scaleDownStabilizationSeconds` (10 minutes) before any is stopped. With autoscaling on, each worker's `replicas` is
 ignored.
 
+KEDA asks Temporal about each queue on every poll (`pollingInterval`, 15 seconds by default), and Temporal counts those
+questions against its visibility limit for the namespace, `frontend.namespaceRPS.visibility`, which is 10 a second
+by default. When KEDA's log shows `namespace rate limit exceeded`, the workers never wake: raise that limit in your
+Temporal server's dynamic config (the trial's Temporal sets it to 200) or give KEDA a longer `pollingInterval`.
+
 ## Shared storage
 
 The API and the workers share one volume (`sharedStorage`): the flow folder (`/data/flows`, where the studio saves
