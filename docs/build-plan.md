@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.1
+- **Next slice:** 24.1a
 - **Last completed:** 23.4 Audit hardening (M23 Secrets and identity is complete)
 
 ### Waiting on you
@@ -772,9 +772,15 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
 
 Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
 
-- [ ] **24.1 A Git host interface.** What the GitHub connector does (read, pull requests from saves, checks,
-  webhooks) behind one interface, with GitHub moved onto it.
-  *Done when:* every GitHub test still passes on the interface.
+- [ ] **24.1a A Git host interface: reading and saving.** A `GitHost` interface in the connector SDK for what
+  Chainwright asks of a Git host when it links a repository, pulls it and saves flows as pull requests (repository,
+  branch head, files, branches, pull requests, labels, clone address and token), with GitHub implementing it and the
+  API's repository and save code using only the interface.
+  *Done when:* every repository and save-as-pull-request test passes on the interface.
+- [ ] **24.1b A Git host interface: checks and webhooks.** Commit statuses and webhooks (checking the signature,
+  reading pull request and push events) on the same interface, with a webhook route per host, and the GitHub
+  connector's checks moved onto it.
+  *Done when:* every pull request check test and the GitHub end-to-end test pass on the interface.
 - [ ] **24.2 GitLab.** Merge requests from saves, pipeline statuses and webhooks.
   *Done when:* the GitHub e2e loop passes against a stand-in GitLab.
 - [ ] **24.3 Bitbucket and Azure DevOps.** The same for Bitbucket Cloud and Azure Repos.
