@@ -40,6 +40,7 @@ export {
   type SecretSettings,
   type VaultSettings,
 } from './secret-providers.js';
+export { AwsSecretsManagerProvider, type AwsSecretsSettings } from './aws-secrets.js';
 export { commitFolder, mirrorFolder, projectFlows, type FlowLocations, type ProjectFlows, type ProjectSource } from './sources.js';
 export {
   failingSteps,

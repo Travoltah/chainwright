@@ -117,7 +117,10 @@ Two more Secrets are optional:
   (`${secrets.login_pin}` reads the key `login_pin`). The API and workers read them as files. To read them from
   HashiCorp Vault instead, set `flowSecrets.provider: vault` and `flowSecrets.vault.address` (and `mount`, `path`,
   `namespace` as needed), with the token in the Secret's `vault-token` key or a file Vault Agent keeps
-  (`flowSecrets.vault.tokenFile`); see [Secrets for flows](secrets.md).
+  (`flowSecrets.vault.tokenFile`). To read them from AWS Secrets Manager, set `flowSecrets.provider: aws` and
+  `flowSecrets.aws.region` (and `secretId`, `endpoint` as needed), and give the pods an IAM role: with IRSA, annotate
+  the service account (`serviceAccount.annotations`, for example `eks.amazonaws.com/role-arn: arn:aws:iam::...`), or
+  associate the role with it through EKS Pod Identity. See [Secrets for flows](secrets.md).
 
 To try the chart without making a Secret, set `secrets.values` with the same keys instead; the chart makes the
 Secret. Those values are kept in plain text in the release's history, so use `secrets.existingSecret` for anything

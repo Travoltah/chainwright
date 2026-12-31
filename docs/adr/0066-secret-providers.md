@@ -38,6 +38,21 @@ for them to leak and go stale. Milestone M23 adds those stores (build plan 23.1a
 - Compose and the Helm chart pass the settings (`flowSecrets.provider: vault`), and the token comes from the chart's
   Secret (`vault-token`) or Vault Agent's file.
 
+## As built (23.1b): AWS Secrets Manager
+
+- `CW_SECRETS_PROVIDER=aws` reads one secret (`CW_AWS_SECRET_ID`, default `chainwright`) whose value is a JSON object,
+  one key per flow secret: the same shape as the Vault secret, and what the console's key/value editor makes.
+- It uses the AWS SDK's Secrets Manager client (`@aws-sdk/client-secrets-manager`, the same release as the S3 client
+  already used for evidence) rather than signing requests by hand, so every credential source the SDK knows (IRSA, EKS
+  Pod Identity, instance and task roles, profiles, environment keys) works with nothing Chainwright-specific. The chart
+  adds `serviceAccount.annotations` for IRSA.
+- The region is required (`CW_AWS_REGION`, or the SDK's `AWS_REGION`) and checked at start; `CW_AWS_SECRETS_ENDPOINT`
+  allows a VPC endpoint.
+- No secret by that name is a missing name, as in Vault. Refused or missing credentials, KMS refusals, a value that is
+  not a JSON object, and an unreachable endpoint each end the step with a message saying which.
+- Tests use a stand-in Secrets Manager (`@chainwright/runs/testing`) that checks each request's Signature Version 4
+  itself, so a test passes only when the SDK signed the request with the expected credentials.
+
 ## Alternatives considered
 
 - **One Vault secret per flow secret:** a read per name and a policy line per secret, for no gain.

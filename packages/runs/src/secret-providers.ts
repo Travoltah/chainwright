@@ -1,9 +1,11 @@
 /**
- * Where flow secrets (${secrets.name}) come from on the server (build plan 23.1a): the mounted folder, or HashiCorp
- * Vault's key/value store. Values are read only in the process that runs the step, when the step needs them.
+ * Where flow secrets (${secrets.name}) come from on the server (build plan 23.1): the mounted folder, HashiCorp
+ * Vault's key/value store, or AWS Secrets Manager. Values are read only in the process that runs the step, when the
+ * step needs them.
  */
 import { readFile } from 'node:fs/promises';
 import { EngineError, FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
+import { AwsSecretsManagerProvider, type AwsSecretsSettings } from './aws-secrets.js';
 
 /** One key/value (version 2) secret in Vault holds every flow secret, one field per secret name. */
 export interface VaultSettings {
@@ -20,9 +22,12 @@ export interface VaultSettings {
   namespace?: string;
 }
 
-export type SecretSettings = { provider: 'folder'; dir: string } | { provider: 'vault'; vault: VaultSettings };
+export type SecretSettings =
+  | { provider: 'folder'; dir: string }
+  | { provider: 'vault'; vault: VaultSettings }
+  | { provider: 'aws'; aws: AwsSecretsSettings };
 
-export const SECRET_PROVIDERS = ['folder', 'vault'] as const;
+export const SECRET_PROVIDERS = ['folder', 'vault', 'aws'] as const;
 
 type Env = Record<string, string | undefined>;
 
@@ -72,20 +77,44 @@ export function readSecretSettings(env: Env, problems: string[]): SecretSettings
     if (namespace !== undefined) vault.namespace = namespace;
     return { provider: 'vault', vault };
   }
-  problems.push(`CW_SECRETS_PROVIDER is "${provider}"; set it to ${SECRET_PROVIDERS.join(' or ')}, or leave it unset to use CW_SECRETS_DIR.`);
+  if (provider === 'aws') {
+    const region = read(env, 'CW_AWS_REGION') ?? read(env, 'AWS_REGION');
+    if (region === undefined) problems.push('CW_SECRETS_PROVIDER is aws, but neither CW_AWS_REGION nor AWS_REGION is set. Set one to the secret\'s region, for example eu-west-1.');
+    else if (!/^[a-z]{2}(-[a-z0-9]+)+-\d+$/.test(region)) problems.push(`The AWS region is "${region}"; set CW_AWS_REGION to a region name such as eu-west-1.`);
+    const secretId = read(env, 'CW_AWS_SECRET_ID') ?? 'chainwright';
+    const endpoint = read(env, 'CW_AWS_SECRETS_ENDPOINT');
+    if (endpoint !== undefined && !/^https?:\/\/[^\s/@]+(\/|$)/.test(endpoint)) {
+      problems.push(`CW_AWS_SECRETS_ENDPOINT is "${endpoint}"; set it to an http:// or https:// address without a user name or password, or leave it unset.`);
+    }
+    if (region === undefined) return undefined;
+    return { provider: 'aws', aws: { secretId, region, ...(endpoint !== undefined ? { endpoint } : {}) } };
+  }
+  problems.push(`CW_SECRETS_PROVIDER is "${provider}"; set it to ${SECRET_PROVIDERS.join(', ')}, or leave it unset to use CW_SECRETS_DIR.`);
   return undefined;
 }
 
 /** The provider for these settings. */
 export function secretProviderFrom(settings: SecretSettings): SecretProvider {
-  return settings.provider === 'folder' ? new FolderSecretProvider(settings.dir) : new VaultSecretProvider(settings.vault);
+  switch (settings.provider) {
+    case 'folder':
+      return new FolderSecretProvider(settings.dir);
+    case 'vault':
+      return new VaultSecretProvider(settings.vault);
+    case 'aws':
+      return new AwsSecretsManagerProvider(settings.aws);
+  }
 }
 
 /** Where secrets come from, for the startup log. Never includes a token. */
 export function describeSecretSettings(settings: SecretSettings): string {
-  return settings.provider === 'folder'
-    ? `the folder ${settings.dir}`
-    : `Vault at ${settings.vault.address}, secret ${settings.vault.mount}/${settings.vault.path}${settings.vault.namespace ? ` in namespace ${settings.vault.namespace}` : ''}`;
+  switch (settings.provider) {
+    case 'folder':
+      return `the folder ${settings.dir}`;
+    case 'vault':
+      return `Vault at ${settings.vault.address}, secret ${settings.vault.mount}/${settings.vault.path}${settings.vault.namespace ? ` in namespace ${settings.vault.namespace}` : ''}`;
+    case 'aws':
+      return `AWS Secrets Manager in ${settings.aws.region}, secret ${settings.aws.secretId}${settings.aws.endpoint ? ` at ${settings.aws.endpoint}` : ''}`;
+  }
 }
 
 /** Reads flow secrets from one key/value (version 2) secret in Vault, over its HTTP API. */

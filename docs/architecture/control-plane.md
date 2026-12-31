@@ -13,7 +13,7 @@ flowchart LR
   API --> PG[("Postgres: projects, environments, runs, audit")]
   API -->|"RunExecutor"| EX{{"in-process (M1) or Temporal (M2)"}}
   EX --> ENG["Run engine"]
-  ENG -->|"SecretProvider"| SEC[("Secrets folder / Vault")]
+  ENG -->|"SecretProvider"| SEC[("Secrets folder / Vault / AWS")]
   API -->|"SSE"| Client
 ```
 
@@ -699,7 +699,7 @@ data: {"position":0,"file":"public-api-smoke.flow.yaml","flowId":"examples.publi
 
 Secret values never go through the API or the database. The process that runs flows reads them from the provider
 `CW_SECRETS_PROVIDER` picks ([Secrets for flows](../operations/secrets.md)): the folder in `CW_SECRETS_DIR` (the
-default when it is set), or HashiCorp Vault (build plan 23.1a). In the folder, each secret is one file named after it,
+default when it is set), HashiCorp Vault (build plan 23.1a) or AWS Secrets Manager (23.1b). In the folder, each secret is one file named after it,
 holding only the value. In Compose that folder is `deploy/compose/secrets/`, mounted read-only at
 `/run/chainwright/secrets`:
 
@@ -717,8 +717,8 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin   # used by ${secrets.logi
   `Secret "login_pin" is not set. Add a file named "login_pin" holding the value to the secrets folder (/run/chainwright/secrets).`
   Without `CW_SECRETS_DIR` or another provider, the message says to set it. The API also logs where it reads secrets
   from (or that it has none) at startup.
-- Files in `deploy/compose/secrets/` are ignored by Git. Vault (`packages/runs/src/secret-providers.ts`) is behind the
-  same `SecretProvider` interface; AWS Secrets Manager follows in 23.1b.
+- Files in `deploy/compose/secrets/` are ignored by Git. Vault (`packages/runs/src/secret-providers.ts`) and AWS
+  Secrets Manager (`packages/runs/src/aws-secrets.ts`) are behind the same `SecretProvider` interface.
 
 ## OpenAPI document (built in slice 1.10)
 
@@ -857,7 +857,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_SLACK_API_URL` | Optional. The Slack Web API address for bot token channels (default `https://slack.com/api`); tests point it at a stand-in |
 | `CW_JIRA_HTTP_HOSTS` | Optional. Comma-separated host names a linked Jira site may use over plain `http://` (a local stand-in such as `demo-jira`); every other site must be `https://` |
 | `CW_SECRETS_DIR` | Folder of secret files, one per secret, named after it (`/run/chainwright/secrets` in Compose). Without it or another provider, in-process runs get no secret values. In `temporal` mode the API reads secrets only for datasets from database queries (ADR 0035), which run when a run starts, and for its connectors' tokens |
-| `CW_SECRETS_PROVIDER`, `CW_VAULT_*` | Optional. `folder` (the default with `CW_SECRETS_DIR`) or `vault`: HashiCorp Vault with `CW_VAULT_ADDR`, `CW_VAULT_TOKEN` or `CW_VAULT_TOKEN_FILE`, and optionally `CW_VAULT_MOUNT`, `CW_VAULT_PATH`, `CW_VAULT_NAMESPACE` ([Secrets for flows](../operations/secrets.md)). Settings that cannot work stop the API at start, saying which |
+| `CW_SECRETS_PROVIDER`, `CW_VAULT_*`, `CW_AWS_*` | Optional. `folder` (the default with `CW_SECRETS_DIR`), `vault`: HashiCorp Vault with `CW_VAULT_ADDR`, `CW_VAULT_TOKEN` or `CW_VAULT_TOKEN_FILE`, and optionally `CW_VAULT_MOUNT`, `CW_VAULT_PATH`, `CW_VAULT_NAMESPACE`, or `aws`: AWS Secrets Manager with `CW_AWS_REGION` (or `AWS_REGION`), and optionally `CW_AWS_SECRET_ID`, `CW_AWS_SECRETS_ENDPOINT`, with the AWS SDK's usual credentials ([Secrets for flows](../operations/secrets.md)). Settings that cannot work stop the API at start, saying which |
 | `CW_ARTIFACTS_ENDPOINT` | S3-compatible evidence storage as this API reaches it (`http://evidence:8333` in Compose). Without it, screenshots are not kept |
 | `CW_ARTIFACTS_PUBLIC_ENDPOINT` | The same storage as browsers reach it, used in download links (default: `CW_ARTIFACTS_ENDPOINT`) |
 | `CW_ARTIFACTS_ACCESS_KEY`, `CW_ARTIFACTS_SECRET_KEY` | Storage credentials, as separate settings (never inside the endpoint address) |

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.1b
-- **Last completed:** 23.1a Secret providers and Vault
+- **Next slice:** 23.2
+- **Last completed:** 23.1b AWS Secrets Manager
 
 ### Waiting on you
 
@@ -743,7 +743,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   today), and HashiCorp Vault's key/value store, in the API, the workers, Docker Compose and the Helm chart. Secrets
   are still read only in the process that runs the step.
   *Done when:* a flow run reads its secret from Vault in an integration test.
-- [ ] **23.1b AWS Secrets Manager.** The same for AWS Secrets Manager, with the AWS SDK's usual credentials.
+- [x] **23.1b AWS Secrets Manager.** The same for AWS Secrets Manager, with the AWS SDK's usual credentials.
   *Done when:* a flow run reads its secret from a stand-in Secrets Manager in a test, with the request signed.
 - [ ] **23.2 Roles per project for people.** A signed-in person's role can differ per project; the studio and API
   enforce it.

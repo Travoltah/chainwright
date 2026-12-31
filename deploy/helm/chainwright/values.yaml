@@ -126,7 +126,8 @@ secrets:
 
 # Secrets that flows use (${secrets.name} in a flow; docs/operations/secrets.md).
 flowSecrets:
-  # folder: a Kubernetes Secret mounted as files. vault: one key/value secret in HashiCorp Vault.
+  # folder: a Kubernetes Secret mounted as files. vault: one key/value secret in HashiCorp Vault. aws: one JSON
+  # secret in AWS Secrets Manager.
   provider: folder
   # With folder: the name of a Secret whose keys are the secret names. Empty means flows have no secrets.
   existingSecret: ""
@@ -139,6 +140,15 @@ flowSecrets:
     namespace: ""
     # A token file kept by Vault Agent (for example with its injector's annotations in podAnnotations).
     tokenFile: ""
+  # With aws. Credentials come the usual AWS way: an IAM role for the service account (serviceAccount.annotations)
+  # or EKS Pod Identity, or AWS_* variables in extraEnv.
+  aws:
+    # Required with aws, for example eu-west-1.
+    region: ""
+    # The secret's name or ARN. Its value is JSON with one key per secret name.
+    secretId: chainwright
+    # Another address for Secrets Manager, such as a VPC endpoint. Empty means AWS's usual one.
+    endpoint: ""
 
 # ---------- Chainwright ----------
 
@@ -262,6 +272,8 @@ serviceAccount:
   create: true
   # Defaults to the release's full name.
   name: ""
+  # For example eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/chainwright, for flowSecrets.provider aws.
+  annotations: {}
 
 podAnnotations: {}
 

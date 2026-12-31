@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Flow secrets from AWS Secrets Manager: `CW_SECRETS_PROVIDER=aws` reads them from one JSON secret with the AWS SDK's
+  usual credentials, on the API and the workers, in Docker Compose and with the Helm chart's
+  `flowSecrets.provider: aws` (and `serviceAccount.annotations` for an IAM role). See
+  [Secrets for flows](docs/operations/secrets.md) and ADR 0066.
 - Flow secrets from HashiCorp Vault: `CW_SECRETS_PROVIDER=vault` reads them from one key/value secret, on the API and
   the workers, in Docker Compose and with the Helm chart's `flowSecrets.provider: vault`. See
   [Secrets for flows](docs/operations/secrets.md) and ADR 0066.

@@ -295,6 +295,32 @@ describe('the Helm chart', { skip }, () => {
     assert.equal(file.CW_VAULT_TOKEN_FILE, '/vault/secrets/token');
     assert.equal(file.CW_VAULT_TOKEN, undefined);
     assert.match(render(['ci/minimal-values.yaml'], ['flowSecrets.provider=vault']).stderr, /flowSecrets\.vault\.address is not set/);
-    assert.match(render(['ci/minimal-values.yaml'], ['flowSecrets.provider=aws']).stderr, /flowSecrets\.provider is "aws"; set it to folder or vault/);
+    assert.match(render(['ci/minimal-values.yaml'], ['flowSecrets.provider=gcp']).stderr, /flowSecrets\.provider is "gcp"; set it to folder, vault or aws/);
+  });
+
+  it('reads flow secrets from AWS Secrets Manager with flowSecrets.provider aws, with the role on the service account', () => {
+    const aws = [
+      'flowSecrets.provider=aws',
+      'flowSecrets.aws.region=eu-west-1',
+      'flowSecrets.aws.secretId=teams/payments',
+      'serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn=arn:aws:iam::111122223333:role/chainwright',
+    ];
+    const { objects, stderr } = render(['ci/full-values.yaml'], aws);
+    assert.equal(stderr, '');
+    for (const name of ['cw-chainwright-api', 'cw-chainwright-web']) {
+      const d = find(objects, 'Deployment', name);
+      const e = env(d);
+      assert.equal(e.CW_SECRETS_PROVIDER, 'aws', name);
+      assert.equal(e.CW_AWS_REGION, 'eu-west-1');
+      assert.equal(e.CW_AWS_SECRET_ID, 'teams/payments');
+      assert.equal(e.CW_AWS_SECRETS_ENDPOINT, undefined);
+      assert.equal(e.CW_SECRETS_DIR, undefined, 'no folder');
+      assert.equal(d.spec.template.spec.volumes.some((v) => v.name === 'flow-secrets'), false);
+    }
+    const account = find(objects, 'ServiceAccount', 'cw-chainwright');
+    assert.equal(account.metadata.annotations['eks.amazonaws.com/role-arn'], 'arn:aws:iam::111122223333:role/chainwright');
+    const endpoint = env(find(render(['ci/minimal-values.yaml'], [...aws, 'flowSecrets.aws.endpoint=https://vpce-1.secretsmanager.example']).objects, 'Deployment', 'cw-chainwright-worker'));
+    assert.equal(endpoint.CW_AWS_SECRETS_ENDPOINT, 'https://vpce-1.secretsmanager.example');
+    assert.match(render(['ci/minimal-values.yaml'], ['flowSecrets.provider=aws']).stderr, /flowSecrets\.aws\.region is not set/);
   });
 });

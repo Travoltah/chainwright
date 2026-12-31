@@ -11,6 +11,7 @@ everywhere they would appear ([control plane](../architecture/control-plane.md#s
 |---|---|---|
 | A folder | `folder`, or unset with `CW_SECRETS_DIR` set | A file named after the secret in `CW_SECRETS_DIR`, holding only the value |
 | HashiCorp Vault | `vault` | A key named after the secret in one key/value (version 2) secret |
+| AWS Secrets Manager | `aws` | A key named after the secret in one secret whose value is JSON |
 
 Without either setting, flows get no secret values, and a step that needs one ends in `error` saying what to set.
 
@@ -58,3 +59,42 @@ logs. At start, the API and workers log where they read secrets from.
 In Docker Compose, set `CW_SECRETS_PROVIDER=vault`, `CW_VAULT_ADDR` and `CW_VAULT_TOKEN` (and optionally
 `CW_VAULT_MOUNT`, `CW_VAULT_PATH`, `CW_VAULT_NAMESPACE`) in `deploy/compose/.env`. On Kubernetes, see
 [Kubernetes](kubernetes.md#3-make-the-secret) (`flowSecrets.provider: vault`).
+
+## AWS Secrets Manager
+
+Every flow secret is a key of one secret whose value is JSON (the console's "key/value" view):
+
+```bash
+aws secretsmanager create-secret --name chainwright --secret-string '{"login_pin": "4321", "api_key": "..."}'
+```
+
+| Setting | Meaning |
+|---|---|
+| `CW_AWS_REGION` | The secret's region, for example `eu-west-1`. Without it, `AWS_REGION` is used; one of them is required |
+| `CW_AWS_SECRET_ID` | The secret's name or ARN (default `chainwright`) |
+| `CW_AWS_SECRETS_ENDPOINT` | Another address for Secrets Manager, such as a VPC endpoint. Usually unset |
+
+Credentials come the AWS SDK's usual way, with nothing Chainwright-specific: an IAM role for the pod's service account
+(IRSA) or EKS Pod Identity, an EC2 instance profile or ECS task role, a profile in `~/.aws`, or `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`). Their policy needs only:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": "secretsmanager:GetSecretValue",
+  "Resource": "arn:aws:secretsmanager:eu-west-1:111122223333:secret:chainwright-*"
+}
+```
+
+plus `kms:Decrypt` on the secret's key if it has its own customer-managed key.
+
+As with Vault, workers read the secret once for each step and the API once when a run starts, so a changed value
+applies to the next step or run. A key that is not there (or no secret by that name) makes the step say:
+`Add the key "login_pin" to the secret "chainwright" in AWS Secrets Manager (eu-west-1); its value is JSON with one key
+per secret name.` Refused credentials, no credentials at all, a value that is not a JSON object, or an unreachable
+endpoint end the step in `error` with a message saying which.
+
+In Docker Compose, set `CW_SECRETS_PROVIDER=aws` and `CW_AWS_REGION` (and optionally `CW_AWS_SECRET_ID`) in
+`deploy/compose/.env`, with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` unless the host gives credentials another
+way. On Kubernetes, set `flowSecrets.provider: aws` and `flowSecrets.aws.region`, with the IAM role on the service
+account ([Kubernetes](kubernetes.md#3-make-the-secret)).

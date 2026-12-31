@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { FolderSecretProvider } from '@chainwright/engine';
+import { AwsSecretsManagerProvider } from './aws-secrets.js';
 import { describeSecretSettings, readSecretSettings, secretProviderFrom, VaultSecretProvider, type VaultSettings } from './secret-providers.js';
+import { startSecretsManagerStandIn, type SecretsManagerStandIn } from './testing.js';
 
 const TOKEN = 'vault-token-for-tests-only';
 
@@ -44,7 +46,19 @@ describe('secret settings', () => {
     assert.match(read({ CW_SECRETS_PROVIDER: 'vault', CW_VAULT_ADDR: 'http://vault', CW_VAULT_TOKEN: 'x', CW_VAULT_TOKEN_FILE: '/t' }).problems[0] ?? '', /Set only one/);
     assert.match(read({ CW_SECRETS_PROVIDER: 'vault', CW_VAULT_ADDR: 'http://vault', CW_VAULT_TOKEN: 'x', CW_VAULT_PATH: 'a/../b' }).problems[0] ?? '', /CW_VAULT_PATH is "a\/..\/b"/);
     assert.match(read({ CW_SECRETS_PROVIDER: 'folder' }).problems[0] ?? '', /CW_SECRETS_DIR is not set/);
-    assert.match(read({ CW_SECRETS_PROVIDER: 'vaults' }).problems[0] ?? '', /CW_SECRETS_PROVIDER is "vaults"; set it to folder or vault/);
+    assert.match(read({ CW_SECRETS_PROVIDER: 'vaults' }).problems[0] ?? '', /CW_SECRETS_PROVIDER is "vaults"; set it to folder, vault, aws/);
+  });
+
+  it('reads AWS Secrets Manager settings, with the region from AWS_REGION when CW_AWS_REGION is unset', () => {
+    assert.deepEqual(read({ CW_SECRETS_PROVIDER: 'aws', AWS_REGION: 'eu-west-1' }), {
+      settings: { provider: 'aws', aws: { secretId: 'chainwright', region: 'eu-west-1' } },
+      problems: [],
+    });
+    const { settings } = read({ CW_SECRETS_PROVIDER: 'aws', AWS_REGION: 'eu-west-1', CW_AWS_REGION: 'us-gov-west-1', CW_AWS_SECRET_ID: 'teams/payments', CW_AWS_SECRETS_ENDPOINT: 'https://vpce-1.secretsmanager.example' });
+    assert.deepEqual(settings, { provider: 'aws', aws: { secretId: 'teams/payments', region: 'us-gov-west-1', endpoint: 'https://vpce-1.secretsmanager.example' } });
+    assert.match(read({ CW_SECRETS_PROVIDER: 'aws' }).problems[0] ?? '', /neither CW_AWS_REGION nor AWS_REGION is set/);
+    assert.match(read({ CW_SECRETS_PROVIDER: 'aws', CW_AWS_REGION: 'Ireland' }).problems[0] ?? '', /The AWS region is "Ireland"/);
+    assert.match(read({ CW_SECRETS_PROVIDER: 'aws', CW_AWS_REGION: 'eu-west-1', CW_AWS_SECRETS_ENDPOINT: 'vpce-1' }).problems[0] ?? '', /CW_AWS_SECRETS_ENDPOINT is "vpce-1"/);
   });
 
   it('describes where secrets come from without the token', () => {
@@ -52,6 +66,9 @@ describe('secret settings', () => {
     assert.equal(describeSecretSettings(vault), 'Vault at http://vault:8200, secret secret/chainwright');
     assert.ok(secretProviderFrom(vault) instanceof VaultSecretProvider);
     assert.ok(secretProviderFrom({ provider: 'folder', dir: '/s' }) instanceof FolderSecretProvider);
+    const aws = { provider: 'aws', aws: { secretId: 'chainwright', region: 'eu-west-1' } } as const;
+    assert.equal(describeSecretSettings(aws), 'AWS Secrets Manager in eu-west-1, secret chainwright');
+    assert.ok(secretProviderFrom(aws) instanceof AwsSecretsManagerProvider);
   });
 });
 
@@ -127,5 +144,62 @@ describe('VaultSecretProvider against a stand-in Vault', () => {
     await assert.rejects(vault().resolve(['x']), /has no data\. Check that secret is a key\/value \(version 2\) engine/);
     await assert.rejects(new VaultSecretProvider({ address: 'http://127.0.0.1:1', token: TOKEN, mount: 'secret', path: 'chainwright' }).resolve(['x']), /Cannot reach Vault at http:\/\/127\.0\.0\.1:1/);
     await assert.rejects(vault({ token: undefined, tokenFile: join(dir, 'none') } as Partial<VaultSettings>).resolve(['x']), /Cannot read the Vault token file .*none \(ENOENT\)/);
+  });
+});
+
+describe('AwsSecretsManagerProvider against a stand-in Secrets Manager', () => {
+  let standIn: SecretsManagerStandIn;
+
+  before(async () => {
+    standIn = await startSecretsManagerStandIn({
+      chainwright: JSON.stringify({ login_pin: '4321', retries: 3, other: 'not asked' }),
+      'not-json': 'just text',
+    });
+  });
+
+  after(async () => standIn.close());
+
+  const aws = (secretId = 'chainwright', credentials: SecretsManagerStandIn['credentials'] | undefined = standIn.credentials) =>
+    new AwsSecretsManagerProvider({ secretId, region: 'eu-west-1', endpoint: standIn.endpoint }, credentials);
+
+  it('reads the asked names from one JSON secret, with a signed request', async () => {
+    standIn.requests.length = 0;
+    assert.deepEqual(await aws().resolve(['login_pin', 'retries', 'missing', 'login_pin']), { login_pin: '4321', retries: '3' });
+    assert.equal(standIn.requests.length, 1, 'one request for all names');
+    assert.equal(standIn.requests[0]?.secretId, 'chainwright');
+    assert.match(standIn.requests[0]?.scope ?? '', /^\d{8}\/eu-west-1\/secretsmanager\/aws4_request$/);
+  });
+
+  it("uses the SDK's usual credentials, such as AWS_ACCESS_KEY_ID in the environment", async () => {
+    const saved = { id: process.env['AWS_ACCESS_KEY_ID'], key: process.env['AWS_SECRET_ACCESS_KEY'] };
+    process.env['AWS_ACCESS_KEY_ID'] = standIn.credentials.accessKeyId;
+    process.env['AWS_SECRET_ACCESS_KEY'] = standIn.credentials.secretAccessKey;
+    try {
+      assert.deepEqual(await aws('chainwright', undefined).resolve(['login_pin']), { login_pin: '4321' });
+    } finally {
+      for (const [name, value] of [['AWS_ACCESS_KEY_ID', saved.id], ['AWS_SECRET_ACCESS_KEY', saved.key]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
+  it('asks nothing when a flow uses no secrets', async () => {
+    standIn.requests.length = 0;
+    assert.deepEqual(await aws().resolve([]), {});
+    assert.equal(standIn.requests.length, 0);
+  });
+
+  it('treats a missing secret as missing names, with a hint naming the secret', async () => {
+    assert.deepEqual(await aws('not-there').resolve(['login_pin']), {});
+    assert.equal(aws().missingHint('login_pin'), 'Add the key "login_pin" to the secret "chainwright" in AWS Secrets Manager (eu-west-1); its value is JSON with one key per secret name.');
+  });
+
+  it('explains refused signatures, values that are not JSON, and an unreachable endpoint', async () => {
+    await assert.rejects(aws('chainwright', { ...standIn.credentials, secretAccessKey: 'wrong' }).resolve(['x']), (e: Error) =>
+      /AWS refused to read the secret "chainwright" in AWS Secrets Manager \(eu-west-1\) \(InvalidSignatureException\)\. Check the credentials/.test(e.message) && !e.message.includes('wrong'));
+    await assert.rejects(aws('not-json').resolve(['x']), /The secret "not-json" .* is not a JSON object\. Store it as key\/value pairs/);
+    const unreachable = new AwsSecretsManagerProvider({ secretId: 'chainwright', region: 'eu-west-1', endpoint: 'http://127.0.0.1:1' }, standIn.credentials);
+    await assert.rejects(unreachable.resolve(['x']), /Cannot reach Secrets Manager at http:\/\/127\.0\.0\.1:1 .*Check CW_AWS_REGION and CW_AWS_SECRETS_ENDPOINT/);
   });
 });
