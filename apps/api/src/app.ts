@@ -17,6 +17,7 @@ import type { Db } from './db/database.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { MeController } from './auth/me.controller.js';
 import { PeopleController } from './auth/people.controller.js';
+import { ScimController } from './scim/scim.controller.js';
 import { TokensController } from './auth/tokens.controller.js';
 import { DataSetsController } from './data-sets/data-sets.controller.js';
 import { HealProposalsController } from './heal/proposals.controller.js';
@@ -79,6 +80,7 @@ export const CONTROLLERS = [
   MeController,
   TokensController,
   PeopleController,
+  ScimController,
   ProjectsController,
   RepositoryController,
   RepositoryChecksController,
@@ -179,7 +181,8 @@ export async function createApp(config: ApiConfig, options: CreateAppOptions): P
     rawBody: true,
   });
   // 2 MB: a data set may hold 1 MB of rows, and its CSV or YAML text arrives inside a JSON body (ADR 0047).
-  app.useBodyParser('json', { limit: '2mb' });
+  // SCIM clients send application/scim+json (ADR 0068).
+  app.useBodyParser('json', { limit: '2mb', type: ['application/json', 'application/scim+json'] });
   app.setGlobalPrefix('v1', {
     exclude: [
       { path: 'health', method: RequestMethod.GET },

@@ -513,6 +513,24 @@ export interface ProjectRolesTable {
   granted_at: UpdatedAt;
 }
 
+/** A person from the organisation's directory, kept in step through SCIM (ADR 0068). */
+export interface PeopleTable {
+  /** The SCIM id. A person removed and created again gets a new one. */
+  id: Generated<string>;
+  /** Lowercase; matched against the Keycloak username of whoever signs in. */
+  user_name: string;
+  external_id: string | null;
+  display_name: string | null;
+  given_name: string | null;
+  family_name: string | null;
+  email: string | null;
+  active: Generated<boolean>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+  /** Set when the directory removed the person; they stay refused. */
+  removed_at: Timestamp | null;
+}
+
 export interface AuditLogTable {
   id: Generated<string>;
   at: CreatedAt;
@@ -583,6 +601,7 @@ export interface Database {
   audit_log: AuditLogTable;
   api_tokens: ApiTokensTable;
   project_roles: ProjectRolesTable;
+  people: PeopleTable;
   run_flows: RunFlowsTable;
   run_recordings: RunRecordingsTable;
   schedules: SchedulesTable;
@@ -606,6 +625,7 @@ export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;
 export type ApiToken = Selectable<ApiTokensTable>;
 export type ProjectRole = Selectable<ProjectRolesTable>;
+export type Person = Selectable<PeopleTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
 export type RunRecording = Selectable<RunRecordingsTable>;
 export type Schedule = Selectable<SchedulesTable>;

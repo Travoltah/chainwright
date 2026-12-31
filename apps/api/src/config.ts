@@ -37,6 +37,8 @@ export interface ApiConfig {
   sampleData: boolean;
   /** First admin token, used to create real tokens. */
   bootstrapToken?: string;
+  /** CW_SCIM_TOKEN: the token the organisation's directory sends to /v1/scim; SCIM is off without it (ADR 0068). */
+  scimToken?: string;
   /** Where flow secrets come from (CW_SECRETS_PROVIDER, CW_SECRETS_DIR, CW_VAULT_*); none when unset. */
   secrets?: SecretSettings;
   /** Where runs execute: in this process, or in Temporal workers (ADR 0017). */
@@ -181,6 +183,12 @@ export function loadConfig(env: Env): ApiConfig {
       problems.push('CW_BOOTSTRAP_TOKEN is too short; use at least 32 random characters, or leave it unset.');
     }
     config.bootstrapToken = bootstrapToken;
+  }
+  const scimToken = readOptional(env, 'CW_SCIM_TOKEN');
+  if (scimToken !== undefined) {
+    if (scimToken.length < 32) problems.push('CW_SCIM_TOKEN is too short; use at least 32 random characters, or leave it unset to turn SCIM off.');
+    else if (scimToken === bootstrapToken) problems.push('CW_SCIM_TOKEN is the same as CW_BOOTSTRAP_TOKEN; give the directory a token of its own.');
+    else config.scimToken = scimToken;
   }
   const secrets = readSecretSettings(env, problems);
   if (secrets !== undefined) config.secrets = secrets;

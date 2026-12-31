@@ -8,7 +8,7 @@ import type { Role } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { createOidcVerifier, looksLikeJwt, type OidcVerifier } from './oidc.js';
-import { PUBLIC_ROUTE, REQUIRED_ROLE, type AuthenticatedRequest, type Principal } from './principal.js';
+import { PUBLIC_ROUTE, REQUIRED_ROLE, SCIM_ROUTE, type AuthenticatedRequest, type Principal } from './principal.js';
 import { inProject, projectOfRequest } from './project-roles.js';
 import { hashToken, parseAuthorization, roleAtLeast, sameToken } from './tokens.js';
 
@@ -35,11 +35,26 @@ export class AuthGuard implements CanActivate {
     const http = context.switchToHttp();
     const req = http.getRequest<AuthenticatedRequest>();
     const res = http.getResponse<Response>();
+    const scim = this.reflector.getAllAndOverride<boolean>(SCIM_ROUTE, targets) === true;
     try {
-      req.principal = await this.authenticate(req.headers.authorization);
+      req.principal = scim ? this.authenticateScim(req.headers.authorization) : await this.authenticate(req.headers.authorization);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) res.setHeader('WWW-Authenticate', 'Bearer');
       throw err;
+    }
+    if (scim) return true;
+
+    // While SCIM is on, a person the organisation's directory turned off or removed is refused, whatever Keycloak
+    // says (ADR 0068).
+    if (this.config.scimToken !== undefined && req.principal.kind === 'user' && req.principal.username !== undefined) {
+      const person = await this.db.selectFrom('people').select(['active', 'removed_at']).where('user_name', '=', req.principal.username).executeTakeFirst();
+      if (person && (!person.active || person.removed_at !== null)) {
+        throw new ApiError(
+          403,
+          'account_disabled',
+          `Your account (${req.principal.username}) is ${person.removed_at !== null ? 'removed from' : 'turned off in'} your organisation's directory, so Chainwright refuses it. Ask your directory admin if this is a mistake.`,
+        );
+      }
     }
 
     // A signed-in person may have a role of their own in the project this request is about (ADR 0067).
@@ -62,6 +77,22 @@ export class AuthGuard implements CanActivate {
       );
     }
     return true;
+  }
+
+  /** SCIM routes take only CW_SCIM_TOKEN; without it set, SCIM is off. */
+  private authenticateScim(header: string | undefined): Principal {
+    const expected = this.config.scimToken;
+    if (expected === undefined) {
+      throw new ApiError(404, 'scim_off', 'SCIM is turned off on this API. Set CW_SCIM_TOKEN to at least 32 random characters, and give your directory the same token.');
+    }
+    const parsed = parseAuthorization(header);
+    if (parsed.kind !== 'bearer') {
+      throw new ApiError(401, 'unauthenticated', 'SCIM requests need the SCIM token in the header "Authorization: Bearer <token>". It is the value of CW_SCIM_TOKEN.');
+    }
+    if (!sameToken(parsed.token, expected)) {
+      throw new ApiError(401, 'invalid_token', 'This is not the SCIM token. Give your directory the value of CW_SCIM_TOKEN; API tokens and sign-ins do not work here.');
+    }
+    return { kind: 'scim', id: 'scim', role: 'viewer', projectId: null, actor: 'scim' };
   }
 
   private async authenticate(header: string | undefined): Promise<Principal> {

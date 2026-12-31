@@ -102,6 +102,7 @@ kubectl -n chainwright create secret generic chainwright \
 | `gateway-token` | Always | Callers' token for the LLM gateway: at least 32 random characters |
 | `studio-session-secret` | Always | Encrypts the studio's sign-in cookie: at least 32 random characters |
 | `bootstrap-token` | Once | Creates the first API token on start ([control plane](../architecture/control-plane.md)); remove it afterwards |
+| `scim-token` | If your directory uses SCIM | The bearer token your directory (Entra ID, Okta) sends to `/v1/scim/v2` ([control plane](../architecture/control-plane.md#scim-built-in-slice-233a-adr-0068)) |
 | `clickhouse-password` | With `clickhouse.host` | The ClickHouse user's password |
 | `github-app-private-key` | With `github.appId` | The GitHub App's private key ([GitHub guide](../guides/github.md)) |
 | `github-webhook-secret` | With `github.appId` | The GitHub App's webhook secret, for pull request checks |

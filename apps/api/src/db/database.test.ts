@@ -56,7 +56,7 @@ describe('API database (integration)', { skip: enabled ? false : 'set CW_TEST_PG
       order by table_name`.execute(db);
     assert.deepEqual(
       rows.rows.map((r) => r.table_name),
-      ['api_tokens', 'audit_log', 'connector_outbox', 'data_sets', 'element_fingerprints', 'environments', 'flow_drafts', 'heal_proposals', 'pool_leases', 'project_roles', 'projects', 'run_flows', 'run_recordings', 'run_steps', 'run_triage', 'runs', 'schedules', 'screenshot_baselines', 'screenshot_reviews'],
+      ['api_tokens', 'audit_log', 'connector_outbox', 'data_sets', 'element_fingerprints', 'environments', 'flow_drafts', 'heal_proposals', 'people', 'pool_leases', 'project_roles', 'projects', 'run_flows', 'run_recordings', 'run_steps', 'run_triage', 'runs', 'schedules', 'screenshot_baselines', 'screenshot_reviews'],
     );
   });
 

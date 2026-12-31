@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.3a
-- **Last completed:** 23.2b Roles per project in the studio
+- **Next slice:** 23.3b
+- **Last completed:** 23.3a SCIM people
 
 ### Waiting on you
 
@@ -753,7 +753,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   being viewed, and a project's settings list its people and let admins give, change and remove their roles.
   *Done when:* an end-to-end test shows the studio offering a flow edit in one project and not in another, and an admin
   giving a person a role in the settings.
-- [ ] **23.3a SCIM people.** The API serves SCIM 2.0 Users, so an organisation's directory (Entra ID, Okta and the
+- [x] **23.3a SCIM people.** The API serves SCIM 2.0 Users, so an organisation's directory (Entra ID, Okta and the
   like) creates, changes, turns off and removes people; a person turned off or removed is refused even with a valid
   sign-in.
   *Done when:* an integration test creates and removes a person through SCIM and their access follows.

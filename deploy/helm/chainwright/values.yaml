@@ -111,6 +111,7 @@ secrets:
   #   studio-session-secret  encrypts the studio's sign-in cookie: at least 32 random characters
   # and, only if you use them:
   #   bootstrap-token        creates the first API token on start, then remove it
+  #   scim-token             your directory's token for SCIM at /v1/scim/v2 (docs/architecture/control-plane.md)
   #   keycloak-admin-password with trial.enabled: the in-chart Keycloak's admin password
   #   vault-token            with flowSecrets.provider vault and no tokenFile: a token that may read the secret
   #   clickhouse-password    with clickhouse.host

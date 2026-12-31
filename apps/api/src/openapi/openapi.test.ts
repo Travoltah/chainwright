@@ -21,6 +21,8 @@ function servedRoutes(): string[] {
       const sub = String(Reflect.getMetadata(PATH_METADATA, handler) ?? '/');
       const path = `/${[base, sub].map((p) => p.replace(/^\/|\/$/g, '')).filter(Boolean).join('/')}`;
       const verb = RequestMethod[method];
+      // SCIM describes itself through its own discovery routes (ADR 0068), so it is not in the OpenAPI document.
+      if (path.startsWith('/scim/')) continue;
       out.push(UNPREFIXED.has(`${verb} ${path}`) ? `${verb} ${path}` : `${verb} /v1${path}`);
     }
   }

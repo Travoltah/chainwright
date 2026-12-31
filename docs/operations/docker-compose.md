@@ -71,6 +71,7 @@ Optional profiles:
 | `CW_STUDIO_URL` | api, studio | Optional. The studio's address as people reach it (default `http://localhost:3001`): sign-in returns there, and pull request results link to runs there. When you change it, add the new address to the `chainwright-studio` client's redirect URIs and web origins in Keycloak |
 | `CW_MCP_ALLOWED_ORIGINS` | mcp | Optional. Comma-separated origins of web pages allowed to call the MCP server (for example `https://claude.ai`); empty by default, so requests from web pages are refused. Assistants outside a browser need none |
 | `CW_BOOTSTRAP_TOKEN` | api | Optional. Set it to create the first API token, then remove it ([control plane](../architecture/control-plane.md#authentication-built-in-slice-14)) |
+| `CW_SCIM_TOKEN` | api | Optional. Turns SCIM on for your directory (Entra ID, Okta) ([control plane](../architecture/control-plane.md#scim-built-in-slice-233a-adr-0068)) |
 
 To use the API, follow the [API guide](../guides/api.md).
 

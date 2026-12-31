@@ -3,10 +3,13 @@ import type { Request } from 'express';
 import type { Role } from '../db/types.js';
 import { roleAtLeast } from './tokens.js';
 
-/** Who is calling: a stored API token, the bootstrap token from CW_BOOTSTRAP_TOKEN, or a person signed in through Keycloak. */
+/**
+ * Who is calling: a stored API token, the bootstrap token from CW_BOOTSTRAP_TOKEN, a person signed in through Keycloak,
+ * or the organisation's directory with CW_SCIM_TOKEN (on SCIM routes only).
+ */
 export interface Principal {
-  kind: 'token' | 'bootstrap' | 'user';
-  /** Token id, `bootstrap`, or the user's subject id. */
+  kind: 'token' | 'bootstrap' | 'user' | 'scim';
+  /** Token id, `bootstrap`, `scim`, or the user's subject id. */
   id: string;
   role: Role;
   /** Null means every project. */
@@ -26,10 +29,14 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export const PUBLIC_ROUTE = 'cw:public';
+export const SCIM_ROUTE = 'cw:scim';
 export const REQUIRED_ROLE = 'cw:required-role';
 
 /** Marks a route that needs no token, such as `/health`. */
 export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(PUBLIC_ROUTE, true);
+
+/** Marks a SCIM route: only CW_SCIM_TOKEN is accepted there, and it is accepted nowhere else (ADR 0068). */
+export const ScimRoute = (): MethodDecorator & ClassDecorator => SetMetadata(SCIM_ROUTE, true);
 
 /** The lowest role that may call the route. Routes without it need any valid token (Viewer). */
 export const RequireRole = (role: Role): MethodDecorator & ClassDecorator => SetMetadata(REQUIRED_ROLE, role);

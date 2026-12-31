@@ -63,6 +63,7 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_BOOTSTRAP_TOKEN" "key" "bootstrap-token" "optional" true) | nindent 12 }}
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_SCIM_TOKEN" "key" "scim-token" "optional" true) | nindent 12 }}
             {{- if .Values.clickhouse.host }}
             - name: CW_CLICKHOUSE_HOST
               value: {{ .Values.clickhouse.host | quote }}

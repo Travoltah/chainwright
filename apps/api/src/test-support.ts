@@ -93,6 +93,8 @@ export interface TestApi {
 export async function startTestApi(
   options: {
     bootstrapToken?: string;
+    /** CW_SCIM_TOKEN: turns SCIM on (ADR 0068). */
+    scimToken?: string;
     flowsRoot?: string;
     /** CW_REPOS_DIR; default: a fresh temporary folder. */
     reposDir?: string;
@@ -135,6 +137,7 @@ export async function startTestApi(
     temporal: { address: 'unused', namespace: 'default' },
   };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
+  if (options.scimToken !== undefined) config.scimToken = options.scimToken;
   if (options.secretsDir !== undefined) config.secrets = { provider: 'folder', dir: options.secretsDir };
   if (options.github !== undefined) config.github = options.github;
   if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;

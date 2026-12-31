@@ -226,6 +226,14 @@ describe('loadConfig', () => {
     assert.throws(() => loadConfig({ ...baseEnv, CW_OIDC_ISSUER: 'keycloak' }), /CW_OIDC_ISSUER is "keycloak"; set it to a URL/);
   });
 
+  it('reads the SCIM token, which must be long and differ from the bootstrap token', () => {
+    const long = 'x'.repeat(32);
+    assert.equal(loadConfig({ ...baseEnv, CW_SCIM_TOKEN: long }).scimToken, long);
+    assert.equal(loadConfig(baseEnv).scimToken, undefined);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_SCIM_TOKEN: 'short' }), /CW_SCIM_TOKEN is too short/);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_SCIM_TOKEN: long, CW_BOOTSTRAP_TOKEN: long }), /give the directory a token of its own/);
+  });
+
   it('lists every problem at once, in plain words', () => {
     assert.throws(
       () => loadConfig({ CW_API_PORT: 'eighty', CW_BOOTSTRAP_TOKEN: 'short' }),

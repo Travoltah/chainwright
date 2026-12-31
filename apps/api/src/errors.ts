@@ -2,6 +2,8 @@ import { Catch, HttpException, HttpStatus, Logger, type ArgumentsHost, type Exce
 import type { Request, Response } from 'express';
 import { RunSelectionError } from '@chainwright/runs';
 
+export const SCIM_ERROR = 'urn:ietf:params:scim:api:messages:2.0:Error';
+
 /** The body of every error response (ADR 0016). */
 export interface ErrorBody {
   error: {
@@ -43,6 +45,15 @@ export class ErrorFilter implements ExceptionFilter {
         `${req.method} ${req.originalUrl} failed`,
         exception instanceof Error ? exception.stack : String(exception),
       );
+    }
+    // SCIM clients expect SCIM's own error shape (RFC 7644, section 3.12), with the same plain message as detail.
+    if (req.originalUrl.startsWith('/v1/scim/') || req.originalUrl === '/v1/scim') {
+      const scimType = (payload.error.details as { scimType?: unknown } | undefined)?.scimType;
+      res
+        .status(status)
+        .type('application/scim+json')
+        .json({ schemas: [SCIM_ERROR], status: String(status), detail: payload.error.message, ...(typeof scimType === 'string' ? { scimType } : {}) });
+      return;
     }
     res.status(status).json(payload);
   }

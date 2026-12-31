@@ -136,6 +136,9 @@ expiry; anything else is treated as an API token, as before.
   about (`:projectId`, or the run's project on `/v1/runs/:runId` routes) and checks the action against their role
   there. Routes outside any project use the Keycloak role. A refusal says which role applied, for example
   `your role in this project is viewer`. API tokens keep their own role and project.
+- **Turned off in the directory** (built in slice 23.3a, [ADR 0068](../adr/0068-scim-people.md)): while SCIM is on,
+  a person the organisation's directory turned off or removed through SCIM is refused with 403 `account_disabled`, whatever
+  Keycloak says. People SCIM does not know keep their access (below).
 - **Audit:** changes are recorded with the actor `user:<username>`.
 - **Actions:** each route that needs more than Viewer declares an action from `apps/api/src/auth/permissions.ts`:
 
@@ -731,6 +734,33 @@ printf '%s' '4321' > deploy/compose/secrets/login_pin   # used by ${secrets.logi
 - Files in `deploy/compose/secrets/` are ignored by Git. Vault (`packages/runs/src/secret-providers.ts`) and AWS
   Secrets Manager (`packages/runs/src/aws-secrets.ts`) are behind the same `SecretProvider` interface.
 
+## SCIM (built in slice 23.3a, [ADR 0068](../adr/0068-scim-people.md))
+
+An organisation's directory (Microsoft Entra ID, Okta, ...) keeps Chainwright's people in step through SCIM 2.0 at
+`/v1/scim/v2`. Set `CW_SCIM_TOKEN` to at least 32 random characters and give the directory that value as its bearer
+token, and `https://<api>/v1/scim/v2` as its address. SCIM routes accept only that token, and it works nowhere else;
+without it SCIM answers 404.
+
+| Route | What it does |
+|---|---|
+| `GET /Users` | Lists people, with `filter=userName eq "..."` or `externalId eq "..."`, `startIndex` and `count` (at most 200) |
+| `POST /Users` | Creates a person (201); 409 `uniqueness` if the `userName` is taken. A removed person created again gets a new `id` |
+| `GET /Users/:id` | One person; 404 once removed |
+| `PUT /Users/:id` | Replaces a person; attributes left out are cleared |
+| `PATCH /Users/:id` | `add`, `replace`, `remove` on `active`, `userName`, `displayName`, `externalId`, `name.*`, `emails` (`"True"`/`"False"` accepted for `active`) |
+| `DELETE /Users/:id` | Removes the person (204); they stay refused |
+| `GET /ServiceProviderConfig`, `/ResourceTypes`, `/Schemas` | What this SCIM supports: PATCH and filters; no bulk, sorting or ETags |
+
+- `userName` is the Keycloak username, lowercase. Chainwright keeps `externalId`, `displayName`, `name.givenName`,
+  `name.familyName`, one email (the primary or work one) and `active`, and ignores other attributes.
+- While SCIM is on, a signed-in person whose `userName` is turned off (`active: false`) or removed is refused with
+  403 `account_disabled` on every request. Everyone else, including people SCIM never mentioned, keeps their Keycloak
+  and project roles. With `CW_SCIM_TOKEN` unset, the API does not look people up, and Keycloak alone decides.
+- Bodies and answers are `application/scim+json`; errors are SCIM errors
+  (`{"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "409", "scimType": "uniqueness", "detail": "..."}`).
+- Changes are audited as `person.create`, `person.update` and `person.remove`, with the actor `scim`.
+- SCIM is not in the OpenAPI document; its discovery routes describe it.
+
 ## OpenAPI document (built in slice 1.10)
 
 `GET /openapi.json` (no token needed) is an OpenAPI 3.1 document built from the code in `apps/api/src/openapi/`:
@@ -801,6 +831,8 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 ([ADR 0048](../adr/0048-self-healing-and-triage.md)), so the database must have pgvector (below).
 `0016_heal_proposals` (slice 12.4) adds `heal_proposals`.
 `0017_run_triage` (slice 12.5) adds `run_triage` and `runs.triaged_at`; runs that finished before it count as triaged.
+`0024_project_roles` (slice 23.2a) adds `project_roles` ([ADR 0067](../adr/0067-roles-per-project.md)).
+`0025_people` (slice 23.3a) adds `people` ([ADR 0068](../adr/0068-scim-people.md)).
 `0023_run_trends` (slice 21.1) adds `runs.commit`, `runs.trends_at` and `runs.trends_failures` ([ADR 0064](../adr/0064-run-results-in-clickhouse.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
@@ -818,6 +850,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `run_triage` | `id`, `run_id`, `test` (unique together), `step_id`, `category` (`product_bug`, `test_needs_update`, `environment`, `flaky`, or null), `confidence`, `summary`, `evidence` (jsonb), `next_step`, `source` (`rule`, `model`, `none`), `rule`, `created_at` | What each failing test of a run most likely failed for (ADR 0048 section 6), written once by `RunTriager`. Deleted with the run |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `project_roles` | `project_id`, `username` (together the key), `role`, `granted_by`, `granted_at` | A person's role inside one project (ADR 0067); removed with the project |
+| `people` | `id` (uuid, the SCIM id), `user_name` (unique, lowercase), `external_id`, `display_name`, `given_name`, `family_name`, `email`, `active`, `created_at`, `updated_at`, `removed_at` | People from the organisation's directory through SCIM (ADR 0068). Turned off or removed means refused; a removed person keeps their row |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at`, `commit`, `trends_at`, `trends_failures` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued; `commit` the commit its tests came from; `trends_at` when it was copied to ClickHouse |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |
@@ -858,6 +891,7 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME` | Postgres location (defaults `localhost`, `5432`, `chainwright`). Postgres needs the [pgvector](https://github.com/pgvector/pgvector) extension, which the migrations enable (the Compose file's `pgvector/pgvector:pg16` image has it); without it the API stops at start and says so |
 | `CW_DB_USER`, `CW_DB_PASSWORD` | Postgres login (required) |
 | `CW_BOOTSTRAP_TOKEN` | Optional all-projects Owner token (at least 32 characters) for creating the first real token; the API logs a warning while it is set. Remove it afterwards |
+| `CW_SCIM_TOKEN` | Optional, at least 32 characters, different from `CW_BOOTSTRAP_TOKEN`: the bearer token your directory sends to `/v1/scim/v2`. SCIM is off without it ([SCIM](#scim-built-in-slice-233a-adr-0068)) |
 | `CW_FLOWS_ROOT` | Folder that holds every project's flows; `flowsPath` is relative to it (default: the current folder; `/flows` in the image). The API logs it at startup and warns if it is missing. The orchestrator needs the same folder for schedules |
 | `CW_REPOS_DIR` | Where linked repositories are mirrored and each pulled commit is checked out (default `.chainwright/repos`; `/repos` in the image). Give the orchestrator the same folder |
 | `CW_GITHUB_APP_ID`, `CW_GITHUB_APP_PRIVATE_KEY_FILE` | Optional. The Chainwright GitHub App's id and the path of its private key (`.pem`), read at start. Without them, projects cannot be linked to GitHub |

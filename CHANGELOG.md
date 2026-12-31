@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- SCIM people: with `CW_SCIM_TOKEN` set, an organisation's directory (Entra ID, Okta) creates, changes, turns off
+  and removes people through SCIM 2.0 at `/v1/scim/v2`. A person turned off or removed is refused with 403
+  `account_disabled` on every request, even with a valid sign-in. New `people` table (migration `0025`). See the
+  [control plane](docs/architecture/control-plane.md#scim-built-in-slice-233a-adr-0068) and ADR 0068.
 - Roles per project in the studio: pages inside a project show and hide actions by the person's role there, and the
   project's settings have a People section where admins give, change and remove roles. See the
   [studio guide](docs/guides/studio.md#roles-per-project).
