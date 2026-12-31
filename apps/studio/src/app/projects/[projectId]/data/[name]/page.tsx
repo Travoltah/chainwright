@@ -19,7 +19,7 @@ export default async function DataSetPage({
   const { projectId, name } = await params;
   const { saved, released } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/data/${encodeURIComponent(name)}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

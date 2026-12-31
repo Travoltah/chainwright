@@ -352,10 +352,11 @@ ul.templates li { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 ul.templates li:last-child { border-bottom: 0; }
 
 /* Notification channels and rules in Project settings (build plan 14.3). */
-ul.channels, ul.rules { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
-ul.channels li, ul.rules li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
-ul.channels li:last-child, ul.rules li:last-child { border-bottom: 0; }
+ul.channels, ul.rules, ul.people { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+ul.channels li, ul.rules li, ul.people li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+ul.channels li:last-child, ul.rules li:last-child, ul.people li:last-child { border-bottom: 0; }
 ul.channels .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+ul.people .inline-form { margin-left: auto; }
 ul.rules .inline-form { margin-left: auto; }
 
 /* Recording in the studio (build plan 17.2b). */

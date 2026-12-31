@@ -14,7 +14,7 @@ export default async function DashboardPage({ params, searchParams }: { params: 
   const { created, days: daysParam } = await searchParams;
   const days = windowFrom(daysParam);
   const here = `/projects/${encodeURIComponent(projectId)}${daysParam ? `?days=${days}` : ''}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

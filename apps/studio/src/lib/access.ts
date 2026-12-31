@@ -11,6 +11,8 @@ export interface Me {
   name: string | null;
   role: Role;
   projectId: string | null;
+  /** The project `role` and `can` are for, when the page is inside one (ADR 0067). */
+  project?: { id: string; slug: string } | null;
   can: Record<string, boolean>;
 }
 
@@ -27,5 +29,7 @@ export function roleName(role: Role): string {
 
 /** A plain sentence for an action the person cannot take, e.g. on a page they opened by link. */
 export function notAllowed(me: Me, what: string): string {
-  return `Your role (${roleName(me.role)}) cannot ${what}. Ask an admin for more access.`;
+  return me.project
+    ? `Your role in this project (${roleName(me.role)}) cannot ${what}. Ask an admin of the project for more access.`
+    : `Your role (${roleName(me.role)}) cannot ${what}. Ask an admin for more access.`;
 }

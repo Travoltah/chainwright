@@ -31,7 +31,7 @@ export default async function TrendsPage({ params, searchParams }: { params: Pro
   const days = trendWindow(daysParam);
   const environment = envParam?.trim() ? envParam.trim() : null;
   const here = trendsHref(projectId, days, environment);
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

@@ -31,7 +31,7 @@ export default async function ScreenshotsPage({
   const { projectId } = await params;
   const query = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/screenshots`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

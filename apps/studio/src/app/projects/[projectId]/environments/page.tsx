@@ -30,7 +30,7 @@ export default async function EnvironmentsPage({ params, searchParams }: { param
   const { projectId } = await params;
   const { deleted } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/environments`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

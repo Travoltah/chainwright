@@ -16,7 +16,7 @@ export default async function RunsPage({ params, searchParams }: { params: Promi
   const { projectId } = await params;
   const { before } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/runs`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

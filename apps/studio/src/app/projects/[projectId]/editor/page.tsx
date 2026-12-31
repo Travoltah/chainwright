@@ -19,7 +19,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
   const { projectId } = await params;
   const { file, folder } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/editor${file ? `?file=${encodeURIComponent(file)}` : ''}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

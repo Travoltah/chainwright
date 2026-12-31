@@ -17,7 +17,7 @@ export default async function EnvironmentPage({ params, searchParams }: { params
   const { projectId, name } = await params;
   const { saved } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/environments/${encodeURIComponent(name)}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

@@ -107,7 +107,7 @@ async function waitFor(what, check, seconds = 90) {
 /** Creates (or resets) the Keycloak test users and returns their passwords by role. */
 function keycloakUsers() {
   return new Promise((done, fail) => {
-    execFile(process.execPath, [join(repo, 'scripts/keycloak-dev-users.mjs'), 'author', 'viewer'], { cwd: repo, env: { ...process.env, KEYCLOAK_URL: KEYCLOAK } }, (error, stdout, stderr) => {
+    execFile(process.execPath, [join(repo, 'scripts/keycloak-dev-users.mjs'), 'author', 'viewer', 'admin'], { cwd: repo, env: { ...process.env, KEYCLOAK_URL: KEYCLOAK } }, (error, stdout, stderr) => {
       if (error) return fail(new Error(`Could not create the Keycloak test users: ${stderr || error.message}`));
       const rows = stdout.split(/\r?\n/).map((l) => l.trim().split(/\s+/)).filter((p) => p[0]?.startsWith('dev-'));
       done(Object.fromEntries(rows.map(([username, password, role]) => [role, { username, password }])));
@@ -859,6 +859,49 @@ describe('studio end to end: a cash-out test without YAML (M4 done-when)', { tim
     await shot(t, '9c-template-run');
     assert.ok(standIns.state.echoed.includes('4821'), 'the run called the core API with the value given');
     await ctx.close();
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it("shows each person what their role in the project allows, and lets an admin give roles (build plan 23.2b)", async () => {
+    // A second project, and the same test in both.
+    mkdirSync(join(root, 'lending'));
+    const call = async (method, path, body) => {
+      const res = await fetch(`${API}${path}`, { method, headers: H, body: JSON.stringify(body) });
+      assert.ok(res.ok, `${method} ${path}: HTTP ${res.status} ${await res.text()}`);
+    };
+    await call('POST', '/v1/projects', { slug: 'lending', name: 'Lending', flowsPath: 'lending' });
+    const content = ['flow: Roles check', 'id: e2e.roles-check', 'steps:', '  - id: ping', '    channel: api', '    request: { url: "${env.coreApi}/transactions/none" }', ''].join('\n');
+    for (const project of ['payments', 'lending']) await call('PUT', `/v1/projects/${project}/flows/source`, { file: 'roles-check.flow.yaml', content, hash: null });
+
+    // An admin gives the viewer the Author role in lending, from its settings; they cannot offer the Owner role.
+    const { ctx: actx, page: a } = await signIn('admin');
+    await a.goto(`${STUDIO}/projects/lending/settings`);
+    await a.waitForSelector('#pp-username');
+    assert.deepEqual(await a.$$eval('#pp-role option', (options) => options.map((o) => o.value)), ['viewer', 'runner', 'author', 'admin']);
+    await a.fill('#pp-username', users.viewer.username);
+    await a.selectOption('#pp-role', 'author');
+    await shot(a, '10a-people');
+    await a.click('button:has-text("Give the role")');
+    await a.waitForURL(/\/settings\?people=given/);
+    assert.equal(await a.textContent('#people-h ~ .notice[role="status"]'), `${users.viewer.username} now has the Author role in this project.`);
+    assert.match(await a.textContent(`ul.people li[data-person="${users.viewer.username}"]`), /Author/);
+    await actx.close();
+
+    // The viewer may edit the test in lending, and only look at it in payments.
+    const { ctx: vctx, page: v } = await signIn('viewer');
+    const editLinks = async (project) => {
+      await v.goto(`${STUDIO}/projects/${project}/tests/roles-check.flow.yaml`);
+      await v.waitForSelector('p.actions');
+      return { edit: await v.locator('p.actions a:has-text("Edit in plain English")').count(), role: (await v.textContent('.who .pill'))?.trim() };
+    };
+    assert.deepEqual(await editLinks('lending'), { edit: 1, role: 'Author' });
+    await shot(v, '10b-author-here');
+    assert.deepEqual(await editLinks('payments'), { edit: 0, role: 'Viewer' });
+    // People without people.manage see the list but cannot change it.
+    await v.goto(`${STUDIO}/projects/lending/settings`);
+    await v.waitForSelector(`ul.people li[data-person="${users.viewer.username}"]`);
+    assert.equal(await v.locator('#pp-username').count(), 0);
+    await vctx.close();
     assert.deepEqual(pageErrors, []);
   });
 });

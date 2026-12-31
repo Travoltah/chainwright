@@ -30,6 +30,14 @@ project, enforced by the API; 23.2b shows it in the studio.
   exactly what the API would refuse there.
 - **API tokens are unchanged:** they keep the role and project they were made with.
 
+## As built (23.2b): the studio
+
+- Every page inside a project asks `GET /v1/me?project=`, so its actions, and the role next to the person's name, are
+  the ones for that project. A project the API does not show them falls back to their usual role, so the page can say
+  it was not found.
+- Project settings have a **People** section: the list for everyone, and for Admins of the project a form offering only
+  roles up to their own, and a Remove button per person.
+
 ## Consequences
 
 - Every request a signed-in person makes inside a project reads one more row; the lookup is by primary key.

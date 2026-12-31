@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Roles per project in the studio: pages inside a project show and hide actions by the person's role there, and the
+  project's settings have a People section where admins give, change and remove roles. See the
+  [studio guide](docs/guides/studio.md#roles-per-project).
 - Roles per project for people: `PUT /v1/projects/:projectId/people/:username` gives a signed-in person a role inside
   one project that replaces their Keycloak role there, higher or lower; project admins manage them without granting
   above their own, and `GET /v1/me?project=` reports the role and actions inside a project. See the

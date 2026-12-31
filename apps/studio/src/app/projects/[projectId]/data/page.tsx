@@ -12,7 +12,7 @@ export default async function DataSetsPage({ params, searchParams }: { params: P
   const { projectId } = await params;
   const { deleted } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/data`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

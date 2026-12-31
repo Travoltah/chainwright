@@ -16,6 +16,7 @@ import { acceptedQuery, type AcceptedFix } from '../lib/heal';
 import { flowHref } from '../lib/flows';
 import { recordingFile, type RecordingInput } from '../lib/recorder';
 import { templateErrors, templateFile, templateValuesFrom } from '../lib/templates';
+import { personBody, personErrors } from '../lib/people';
 import { callApi, loadNotifications } from './studio';
 
 const ENVIRONMENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -113,6 +114,28 @@ export async function linkJira(_prev: FormState, data: FormData): Promise<FormSt
 }
 
 /** Stops filing failed runs in Jira; issues already filed stay. */
+/** Gives a person a role in the project, or changes it (build plan 23.2b); the API refuses roles above the caller's. */
+export async function givePersonRole(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const values = { username: text(data, 'username'), role: text(data, 'role') };
+  const checked = personBody(values.username, values.role);
+  if ('errors' in checked) return { errors: checked.errors, values };
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/people/${enc(checked.username)}`, here, { method: 'PUT', body: { role: checked.role } });
+  if (res.status !== 200) return { errors: personErrors(res.status, res.body), values };
+  redirect(`${here}?people=given&person=${enc(checked.username)}&role=${checked.role}#people-h`);
+}
+
+/** Removes a person's role in the project, so their usual role applies there again. */
+export async function removePersonRole(_prev: FormState, data: FormData): Promise<FormState> {
+  const project = text(data, 'project');
+  const username = text(data, 'username');
+  const here = `/projects/${enc(project)}/settings`;
+  const res = await callApi<unknown>(`/v1/projects/${enc(project)}/people/${enc(username)}`, here, { method: 'DELETE' });
+  if (res.status !== 204) return { errors: personErrors(res.status, res.body) };
+  redirect(`${here}?people=removed&person=${enc(username)}#people-h`);
+}
+
 export async function unlinkJira(_prev: FormState, data: FormData): Promise<FormState> {
   const project = text(data, 'project');
   const here = `/projects/${enc(project)}/settings`;

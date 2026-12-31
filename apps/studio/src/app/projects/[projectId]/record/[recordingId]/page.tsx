@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function RecordingPage({ params }: { params: Promise<{ projectId: string; recordingId: string }> }) {
   const { projectId, recordingId } = await params;
   const here = `/projects/${encodeURIComponent(projectId)}/record/${encodeURIComponent(recordingId)}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

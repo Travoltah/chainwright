@@ -14,7 +14,7 @@ export default async function RunPage({ params, searchParams }: { params: Promis
   const { projectId, runId } = await params;
   const { cancelled, rerunOf } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

@@ -20,7 +20,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
   const q = query.q?.trim() || undefined;
   const repoEvent = query.repository;
   const here = `/projects/${encodeURIComponent(projectId)}/tests`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

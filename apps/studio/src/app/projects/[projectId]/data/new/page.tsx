@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function NewDataSet({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
   const here = `/projects/${encodeURIComponent(projectId)}/data/new`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

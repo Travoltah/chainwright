@@ -34,7 +34,7 @@ export default async function FixesPage({
   const { projectId } = await params;
   const query = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/fixes`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

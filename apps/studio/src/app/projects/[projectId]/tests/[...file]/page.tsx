@@ -55,7 +55,7 @@ export default async function FlowPage({ params, searchParams }: { params: Promi
   const { made, recorded, secrets } = await searchParams;
   const file = parts.map(decodePart).join('/');
   const here = `/projects/${encodeURIComponent(projectId)}/tests/${parts.join('/')}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

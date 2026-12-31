@@ -1,20 +1,21 @@
 import Link from 'next/link';
 import { Shell } from '../../../../components/Shell';
-import { ChecksForm, DeleteProjectForm, JiraForm, NotificationChannelForm, NotificationRuleForm, RemoveChannelForm, RemoveRuleForm, TestMessageForm, UnlinkJiraForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
-import { can } from '../../../../lib/access';
+import { ChecksForm, DeleteProjectForm, PersonRoleForm, RemovePersonForm, JiraForm, NotificationChannelForm, NotificationRuleForm, RemoveChannelForm, RemoveRuleForm, TestMessageForm, UnlinkJiraForm, ProjectSettingsForm, RepositoryForm, SyncRepositoryForm, TurnOffChecksForm, UnlinkRepositoryForm } from '../../../../components/forms';
+import { can, roleName } from '../../../../lib/access';
+import { personNotice, rolesUpTo } from '../../../../lib/people';
 import { formatDate } from '../../../../lib/format';
 import { jiraForm, jiraText } from '../../../../lib/jira';
 import { channelText, notificationsText, ruleText } from '../../../../lib/notifications';
 import { checksForm, checksText, repositoryName, shortCommit } from '../../../../lib/repository';
-import { environmentNames, loadJira, loadNotifications, loadProject, whoAmI } from '../../../../server/studio';
+import { environmentNames, loadJira, loadNotifications, loadPeople, loadProject, whoAmI } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProjectSettings({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ saved?: string; repository?: string; jira?: string; notifications?: string; channel?: string }> }) {
+export default async function ProjectSettings({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ saved?: string; repository?: string; jira?: string; notifications?: string; channel?: string; people?: string; person?: string; role?: string }> }) {
   const { projectId } = await params;
-  const { saved, repository: repoEvent, jira: jiraEvent, notifications: notifyEvent, channel: testedChannel } = await searchParams;
+  const { saved, repository: repoEvent, jira: jiraEvent, notifications: notifyEvent, channel: testedChannel, people: peopleEvent, person, role: givenRole } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/settings`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (
@@ -30,6 +31,9 @@ export default async function ProjectSettings({ params, searchParams }: { params
   const environments = mayEdit ? await environmentNames(project.slug, here) : [];
   const jira = await loadJira(project.slug, here);
   const notifications = await loadNotifications(project.slug, here);
+  const people = await loadPeople(project.slug, here);
+  const mayManagePeople = can(me, 'people.manage');
+  const peopleNotice = personNotice(peopleEvent, person, givenRole);
   const notifyNotice: Record<string, string> = {
     'channel-added': 'Added the channel. Send a test message to check it, then add a rule for it.',
     'channel-removed': 'Removed the channel and its rules.',
@@ -228,6 +232,39 @@ export default async function ProjectSettings({ params, searchParams }: { params
               </details>
             ) : null}
           </>
+        ) : null}
+      </section>
+      <section className="card" aria-labelledby="people-h">
+        <h2 id="people-h">People</h2>
+        {peopleNotice ? (
+          <p className="notice" role="status">
+            {peopleNotice}
+          </p>
+        ) : null}
+        <p className="hint">
+          Everyone signed in has their usual role here, from Keycloak. A role given here replaces it inside this project only, higher or lower: a Viewer elsewhere can
+          write tests here, or someone trusted elsewhere can only look.
+        </p>
+        {people.length > 0 ? (
+          <ul className="people">
+            {people.map((p) => (
+              <li key={p.username} data-person={p.username}>
+                <span className="mono">{p.username}</span> <span className="pill">{roleName(p.role)}</span>{' '}
+                <span className="hint">
+                  given by {p.grantedBy.replace(/^user:/, '')}, {formatDate(p.grantedAt)}
+                </span>
+                {mayManagePeople ? <RemovePersonForm project={project.slug} username={p.username} /> : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint">Nobody has a role of their own in this project yet.</p>
+        )}
+        {mayManagePeople ? (
+          <details className="adv" open={people.length === 0 || Boolean(peopleEvent)}>
+            <summary>Give someone a role in this project</summary>
+            <PersonRoleForm project={project.slug} roles={rolesUpTo(me.role)} />
+          </details>
         ) : null}
       </section>
       {can(me, 'projects.delete') ? <DeleteProjectForm project={project.slug} /> : null}

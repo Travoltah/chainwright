@@ -10,8 +10,10 @@ import type { ChecksForm as ChecksValues } from '../lib/repository';
 import type { JiraForm as JiraValues } from '../lib/jira';
 import { KIND_CHOICES, WHEN_CHOICES, type NotificationChannel } from '../lib/notifications';
 import { PARALLEL_CHOICES } from '../lib/runs';
+import { roleName, type Role } from '../lib/access';
+import { ROLE_HINTS } from '../lib/people';
 import type { DataSetForm as DataSetValues } from '../lib/data-sets';
-import { addNotificationChannel, addNotificationRule, removeNotificationChannel, removeNotificationRule, sendTestMessage, createProject, deleteDataSet, deleteEnvironment, deleteProject, releaseLease, saveDataSet, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
+import { givePersonRole, removePersonRole, addNotificationChannel, addNotificationRule, removeNotificationChannel, removeNotificationRule, sendTestMessage, createProject, deleteDataSet, deleteEnvironment, deleteProject, releaseLease, saveDataSet, linkJira, linkRepository, saveChecks, saveEnvironment, syncRepositoryNow, turnOffChecks, unlinkJira, unlinkRepository, updateProject } from '../server/actions';
 
 const initial: FormState = {};
 
@@ -278,6 +280,45 @@ export function JiraForm({ project, current, linked }: { project: string; curren
       <div className="actions">
         <Submit busy="Checking with Jira…">{linked ? 'Save the Jira link' : 'Link Jira'}</Submit>
       </div>
+    </form>
+  );
+}
+
+/** Gives a person a role in this project, or changes it (build plan 23.2b). `roles` are the ones the caller may give. */
+export function PersonRoleForm({ project, roles }: { project: string; roles: Role[] }) {
+  const [state, action] = useActionState(givePersonRole, initial);
+  const f = state.errors?.fields ?? {};
+  return (
+    <form action={action} noValidate>
+      <Problems errors={state.errors} />
+      <input type="hidden" name="project" value={project} />
+      <Field id="pp-username" label="Username" hint="As Keycloak shows it. They need not have signed in yet." error={f['username']}>
+        <input id="pp-username" name="username" className="mono" autoComplete="off" defaultValue={state.values?.['username'] ?? ''} placeholder="alice" aria-invalid={Boolean(f['username'])} aria-describedby={describedBy('pp-username', f['username'], true)} />
+      </Field>
+      <Field id="pp-role" label="Role in this project" error={f['role']}>
+        <select id="pp-role" name="role" defaultValue={state.values?.['role'] ?? 'viewer'} aria-invalid={Boolean(f['role'])} aria-describedby={describedBy('pp-role', f['role'])}>
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {roleName(r)}: {ROLE_HINTS[r]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Submit busy="Saving…">Give the role</Submit>
+    </form>
+  );
+}
+
+export function RemovePersonForm({ project, username }: { project: string; username: string }) {
+  const [state, action] = useActionState(removePersonRole, initial);
+  return (
+    <form action={action} className="inline-form">
+      <input type="hidden" name="project" value={project} />
+      <input type="hidden" name="username" value={username} />
+      <Submit className="btn danger" busy="Removing…">
+        Remove
+      </Submit>
+      <Problems errors={state.errors} />
     </form>
   );
 }

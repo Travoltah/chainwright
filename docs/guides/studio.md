@@ -375,7 +375,21 @@ the same table the API enforces. A Viewer sees no Edit button for an environment
 link they are told their role cannot change environments; the API would answer 403 anyway. A person with no
 Chainwright role can sign in but is refused by the API with a message saying an admin must give them one.
 
-In this version a role covers every project. Roles per project for signed-in people are planned.
+### Roles per project
+
+A project can give a person a role of its own, which replaces their Keycloak role inside that project only, higher or
+lower: a Viewer everywhere else can write tests in one project, or someone who is an Admin elsewhere can only look in
+a sensitive one. Open the project's **Settings**, then **People**:
+
+- Everyone who can open the project sees who has a role of their own there, who gave it and when.
+- An Admin of the project gives a role under **Give someone a role in this project**: the person's Keycloak username
+  (they need not have signed in yet) and the role. The list offers only roles up to your own in the project, and you
+  cannot change or remove someone whose role there is above yours.
+- **Remove** gives the person back their Keycloak role in the project.
+
+Inside a project, every page shows and hides actions by your role there, and the role next to your name in the side
+bar is that role. A person still needs a Keycloak role to sign in; it applies in every project that gives them none.
+API tokens keep the role they were made with ([API guide](api.md#13-roles-per-project-for-people), ADR 0067).
 
 ## Settings
 

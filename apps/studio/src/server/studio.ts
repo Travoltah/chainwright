@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation';
 import type { Me } from '../lib/access';
 import type { JiraView } from '../lib/jira';
 import type { NotificationsView } from '../lib/notifications';
+import type { PersonView } from '../lib/people';
 import type { RepositoryView } from '../lib/repository';
 import { loadStudioConfig, type StudioConfig } from '../lib/config';
 import { needsRefresh, refreshSession } from '../lib/oidc';
@@ -63,11 +64,26 @@ export async function callApi<T>(path: string, returnTo: string, init: { method?
   return { status: res.status, body };
 }
 
-/** Who is signed in and what they may do, from GET /v1/me. */
-export async function whoAmI(returnTo: string): Promise<Me> {
+/**
+ * Who is signed in and what they may do, from GET /v1/me: inside `project` when given, where a person may have a role
+ * of their own (ADR 0067). A project the API does not show them falls back to their usual role, so the page can say
+ * the project was not found.
+ */
+export async function whoAmI(returnTo: string, project?: string): Promise<Me> {
+  if (project !== undefined) {
+    const inProject = await callApi<Me | ApiErrorBody>(`/v1/me?project=${encodeURIComponent(project)}`, returnTo);
+    if (inProject.status === 200) return inProject.body as Me;
+    if (inProject.status !== 404) throw new Error((inProject.body as ApiErrorBody).error?.message ?? `The API answered ${inProject.status}.`);
+  }
   const res = await callApi<Me | ApiErrorBody>('/v1/me', returnTo);
   if (res.status !== 200) throw new Error((res.body as ApiErrorBody).error?.message ?? `The API answered ${res.status}.`);
   return res.body as Me;
+}
+
+/** The people a project gives a role of their own; empty when they cannot be read. */
+export async function loadPeople(project: string, returnTo: string): Promise<PersonView[]> {
+  const res = await callApi<{ people: PersonView[] }>(`/v1/projects/${encodeURIComponent(project)}/people`, returnTo);
+  return res.status === 200 ? res.body.people : [];
 }
 
 export interface Project {

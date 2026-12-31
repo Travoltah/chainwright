@@ -12,7 +12,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ proje
   const { projectId, name: rawName } = await params;
   const name = decodeURIComponent(rawName);
   const here = `/projects/${encodeURIComponent(projectId)}/templates/${encodeURIComponent(name)}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (

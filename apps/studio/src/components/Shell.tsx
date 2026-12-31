@@ -74,7 +74,7 @@ export function Shell({ me, project, current, children }: { me: Me; project?: Sh
               {initials(me)}
             </span>
             <span className="uname">{me.name ?? me.actor}</span>
-            <span className="pill" title="Your role decides what you can change">
+            <span className="pill" title={me.project ? 'Your role in this project decides what you can change here' : 'Your role decides what you can change'}>
               {roleName(me.role)}
             </span>
           </div>

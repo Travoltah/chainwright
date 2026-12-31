@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.2b
-- **Last completed:** 23.2a Roles per project in the API
+- **Next slice:** 23.3
+- **Last completed:** 23.2b Roles per project in the studio
 
 ### Waiting on you
 
@@ -749,7 +749,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   Keycloak role inside that project; project admins manage these roles through the API, without granting above their
   own, and the API enforces the role for the project each request is about.
   *Done when:* an integration test shows a person who is an Author in one project and a Viewer in another.
-- [ ] **23.2b Roles per project in the studio.** The studio shows and hides actions by the person's role in the project
+- [x] **23.2b Roles per project in the studio.** The studio shows and hides actions by the person's role in the project
   being viewed, and a project's settings list its people and let admins give, change and remove their roles.
   *Done when:* an end-to-end test shows the studio offering a flow edit in one project and not in another, and an admin
   giving a person a role in the settings.

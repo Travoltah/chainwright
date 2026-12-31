@@ -11,7 +11,7 @@ export default async function BuilderPage({ params, searchParams }: { params: Pr
   const { projectId } = await params;
   const { file } = await searchParams;
   const here = `/projects/${encodeURIComponent(projectId)}/builder${file ? `?file=${encodeURIComponent(file)}` : ''}`;
-  const me = await whoAmI(here);
+  const me = await whoAmI(here, projectId);
   const { project, problem } = await loadProject(projectId, here);
   if (!project) {
     return (
