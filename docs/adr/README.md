@@ -77,3 +77,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0069](0069-scim-groups.md) | Projects give directory groups roles, kept in step through SCIM | Accepted |
 | [0070](0070-brokered-sign-in.md) | People sign in with their organisation's account, brokered by Keycloak | Accepted |
 | [0071](0071-tamper-evident-audit-log.md) | The audit log is a hash chain the database keeps, checked and exported through the API | Accepted |
+| [0072](0072-git-host-interface.md) | One Git host interface, with GitHub as its first host | Accepted |

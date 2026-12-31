@@ -2,4 +2,5 @@
 export * from './app.js';
 export * from './mirror.js';
 export * from './connector.js';
+export * from './host.js';
 export * from './triggers.js';

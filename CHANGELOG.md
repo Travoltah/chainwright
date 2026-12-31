@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- A Git host interface: `GitHost` in the connector SDK covers linking, pulling and saving flows as pull requests,
+  GitHub implements it, and the API's repository and save code uses only the interface. `gitHostContract`
+  (`@chainwright/connector-sdk/testing`) is the behaviour every host must have, run against GitHub's stand-in. No
+  change in behaviour. See [integrations](docs/architecture/integrations.md#git-hosts) and ADR 0072.
 - A tamper-evident audit log: the database chains each entry to the one before it with SHA-256 and refuses changes
   and deletes. `GET /v1/audit/verify` reports the first changed or removed entry, and catches a rewritten chain
   against a recorded checkpoint; `GET /v1/audit/export` downloads the log with its hashes as JSON Lines or CSV.

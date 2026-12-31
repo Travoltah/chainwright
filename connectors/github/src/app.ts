@@ -1,4 +1,7 @@
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
+import { GitHostError, type CommitState, type PullRequest, type RepositoryFile, type RepositoryInfo } from '@chainwright/connector-sdk';
+
+export type { CommitState, PullRequest, RepositoryFile, RepositoryInfo } from '@chainwright/connector-sdk';
 
 /**
  * Signing in as the Chainwright GitHub App (ADR 0030). The app proves who it is with a short JWT signed by its
@@ -28,37 +31,13 @@ export type GitHubErrorCode =
   | 'github_error';
 
 /** A GitHub call failed. `status` is what the API answers: 409 for a setup to fix, 502 when GitHub itself failed. */
-export class GitHubError extends Error {
-  constructor(
-    readonly code: GitHubErrorCode,
-    message: string,
-    readonly status: 409 | 502 = code === 'github_unreachable' || code === 'github_error' ? 502 : 409,
-  ) {
-    super(message);
+export class GitHubError extends GitHostError {
+  declare readonly code: GitHubErrorCode;
+
+  constructor(code: GitHubErrorCode, message: string, status: 409 | 502 = code === 'github_unreachable' || code === 'github_error' ? 502 : 409) {
+    super(code, message, status);
     this.name = 'GitHubError';
   }
-}
-
-/** A file on a branch, as the contents API returns it. `sha` is the blob's id, needed to change the file. */
-export interface RepositoryFile {
-  sha: string;
-  content: string;
-}
-
-export interface PullRequest {
-  number: number;
-  url: string;
-  state: 'open' | 'closed';
-  merged: boolean;
-}
-
-/** A commit status's state, as GitHub names it. */
-export type CommitState = 'pending' | 'success' | 'failure' | 'error';
-
-export interface RepositoryInfo {
-  fullName: string;
-  defaultBranch: string;
-  private: boolean;
 }
 
 type Fetch = typeof fetch;

@@ -6,7 +6,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { posix } from 'node:path';
-import { GitHubError, type GitHubApp, type PullRequest, type RepositoryFile } from '@chainwright/github';
+import { GIT_HOST_FILE_CHANGED, GitHostError, type GitHost, type PullRequest, type RepositoryFile, type RepositoryRef } from '@chainwright/connector-sdk';
 import { parseFlow } from '@chainwright/flow-schema';
 import type { Principal } from '../auth/principal.js';
 import type { Db } from '../db/database.js';
@@ -52,6 +52,8 @@ export function linked(project: Project): Linked {
   return project as Linked;
 }
 
+const refOf = (p: Linked): RepositoryRef => ({ owner: p.repo_owner, name: p.repo_name, access: p.repo_installation_id });
+
 /** The file's path inside the repository. */
 const repoPathOf = (p: Linked, file: string): string => (p.repo_path ? posix.join(p.repo_path, file) : file);
 
@@ -79,31 +81,31 @@ export function draftBranch(principal: Pick<Principal, 'name' | 'actor'>, file: 
   return `chainwright/${who}/${what}-${randomBytes(2).toString('hex')}`;
 }
 
-/** A GitHub failure as the API answers it; a file changed on GitHub is the same conflict as a file changed on disk. */
+/** A Git host failure as the API answers it; a file changed on the host is the same conflict as a file changed on disk. */
 function toApiError(err: unknown): unknown {
-  if (err instanceof GitHubError) {
-    if (err.code === 'file_changed') return new ApiError(409, 'flow_changed', err.message);
+  if (err instanceof GitHostError) {
+    if (err.code === GIT_HOST_FILE_CHANGED) return new ApiError(409, 'flow_changed', err.message);
     return new ApiError(err.status, err.code, err.message);
   }
   return err;
 }
 
 /** The person's open pull request for `file`, or undefined (also when it was merged or closed meanwhile). */
-export async function openDraft(db: Db, app: GitHubApp, project: Linked, actor: string, file: string): Promise<{ branch: string; pull: PullRequest; base: string } | undefined> {
+export async function openDraft(db: Db, host: GitHost, project: Linked, actor: string, file: string): Promise<{ branch: string; pull: PullRequest; base: string } | undefined> {
   const row = await db.selectFrom('flow_drafts').selectAll().where('project_id', '=', project.id).where('actor', '=', actor).where('file', '=', file).executeTakeFirst();
   if (!row || row.repo_owner !== project.repo_owner || row.repo_name !== project.repo_name) return undefined;
-  const pull = await app.pullRequest(project.repo_owner, project.repo_name, row.pr_number, project.repo_installation_id);
+  const pull = await host.pullRequest(refOf(project), row.pr_number);
   if (!pull || pull.state !== 'open') return undefined;
   return { branch: row.branch, pull, base: row.base_branch };
 }
 
 /** The person's open version of `file`, for the editor (`GET .../flows/source?version=mine`). */
-export async function myVersion(db: Db, app: GitHubApp, project: Linked, actor: string, file: string): Promise<{ content: string; pullRequest: PullRequestView } | undefined> {
+export async function myVersion(db: Db, host: GitHost, project: Linked, actor: string, file: string): Promise<{ content: string; pullRequest: PullRequestView } | undefined> {
   const wanted = checkFlowPath(file);
   try {
-    const draft = await openDraft(db, app, project, actor, wanted);
+    const draft = await openDraft(db, host, project, actor, wanted);
     if (!draft) return undefined;
-    const found = await app.fileAt(project.repo_owner, project.repo_name, repoPathOf(project, wanted), draft.branch, project.repo_installation_id);
+    const found = await host.fileAt(refOf(project), repoPathOf(project, wanted), draft.branch);
     if (!found) return undefined;
     return { content: found.content, pullRequest: { number: draft.pull.number, url: draft.pull.url, branch: draft.branch, base: draft.base } };
   } catch (err) {
@@ -115,12 +117,12 @@ export async function myVersion(db: Db, app: GitHubApp, project: Linked, actor: 
  * The text a save by this person builds on (build plan 12.4b): their open pull request's version of `file`, otherwise
  * the project's branch on GitHub; undefined when neither has the file.
  */
-export async function latestVersion(db: Db, app: GitHubApp, project: Linked, actor: string, file: string): Promise<string | undefined> {
-  const mine = await myVersion(db, app, project, actor, file);
+export async function latestVersion(db: Db, host: GitHost, project: Linked, actor: string, file: string): Promise<string | undefined> {
+  const mine = await myVersion(db, host, project, actor, file);
   if (mine) return mine.content;
   try {
-    const head = await app.branchHead(project.repo_owner, project.repo_name, project.repo_branch, project.repo_installation_id);
-    return (await app.fileAt(project.repo_owner, project.repo_name, repoPathOf(project, checkFlowPath(file)), head, project.repo_installation_id))?.content;
+    const head = await host.branchHead(refOf(project), project.repo_branch);
+    return (await host.fileAt(refOf(project), repoPathOf(project, checkFlowPath(file)), head))?.content;
   } catch (err) {
     throw toApiError(err);
   }
@@ -139,51 +141,50 @@ function describe(principal: Pick<Principal, 'name' | 'actor'>, ai: AiChange | u
  */
 export async function saveAsPullRequest(
   db: Db,
-  app: GitHubApp,
+  host: GitHost,
   project: Linked,
   principal: Pick<Principal, 'name' | 'actor'>,
   body: { file: string; content: string; hash: string | null; ai?: AiChange | undefined },
 ): Promise<PullRequestSave> {
   const wanted = checkFlowPath(body.file);
   checkFlowContent(body.content);
-  const { repo_owner: owner, repo_name: repo, repo_installation_id: inst } = project;
+  const { repo_owner: owner, repo_name: repo } = project;
+  const ref = refOf(project);
   const path = repoPathOf(project, wanted);
   try {
-    const draft = await openDraft(db, app, project, principal.actor, wanted);
+    const draft = await openDraft(db, host, project, principal.actor, wanted);
     let branch: string;
     let base: string;
     let current: RepositoryFile | undefined;
     if (draft) {
       ({ branch, base } = draft);
-      current = await app.fileAt(owner, repo, path, branch, inst);
+      current = await host.fileAt(ref, path, branch);
     } else {
       base = project.repo_branch;
-      const head = await app.branchHead(owner, repo, base, inst);
-      current = await app.fileAt(owner, repo, path, head, inst);
+      const head = await host.branchHead(ref, base);
+      current = await host.fileAt(ref, path, head);
       branch = draftBranch(principal, wanted);
       checkHash(wanted, current, body.hash, undefined);
-      await app.createBranch(owner, repo, branch, head, inst);
+      await host.createBranch(ref, branch, head);
     }
     if (draft) checkHash(wanted, current, body.hash, draft.pull);
 
     const verb = current ? 'Update' : 'Add';
     const name = parseFlow(body.content).flow?.flow ?? wanted;
-    const commit = await app.putFile(owner, repo, { path, branch, content: body.content, message: `${verb} ${path}\n\n${describe(principal, body.ai)}`, ...(current ? { sha: current.sha } : {}) }, inst);
+    const commit = await host.putFile(ref, { path, branch, content: body.content, message: `${verb} ${path}\n\n${describe(principal, body.ai)}`, ...(current ? { sha: current.sha } : {}) });
 
     let pull: PullRequest;
     const labels: string[] = [];
     if (draft) pull = draft.pull;
     else {
-      pull = await app.openPullRequest(
-        owner,
-        repo,
+      pull = await host.openPullRequest(
+        ref,
         {
           title: `${verb} test: ${name}`,
           head: branch,
           base,
           body: `${describe(principal, body.ai)}\n\nFile: \`${path}\`. Merge it to take the change into the project; Chainwright picks it up at the next pull.`,
         },
-        inst,
       );
       labels.push(STUDIO_LABEL);
       await db
@@ -195,7 +196,7 @@ export async function saveAsPullRequest(
         .execute();
     }
     if (body.ai && body.ai.steps.length > 0) labels.push(AI_LABEL);
-    if (labels.length > 0) await app.addLabels(owner, repo, pull.number, labels, inst);
+    if (labels.length > 0) await host.addLabels(ref, pull.number, labels);
     if (draft) await db.updateTable('flow_drafts').set({ updated_at: new Date() }).where('project_id', '=', project.id).where('actor', '=', principal.actor).where('file', '=', wanted).execute();
 
     return {

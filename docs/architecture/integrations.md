@@ -81,6 +81,26 @@ Rules every connector follows (the SDK enforces them):
 | AI ecosystem | MCP server and client, Claude, OpenAI-compatible and self-hosted models |
 | Files and exports | Excel (.xlsx), CSV, Gherkin, PDF, HTML, JUnit XML, Allure |
 
+## Git hosts
+
+`GitHost` in `@chainwright/connector-sdk` ([ADR 0072](../adr/0072-git-host-interface.md), built in slice 24.1a) is what
+Chainwright asks of any Git host when it links a repository, pulls it and saves flows as pull requests:
+
+| Method | Used for |
+|---|---|
+| `access(owner, name)` | Linking: how Chainwright reaches the repository (GitHub: the app installation), stored as the project's access |
+| `repository(repo)` | Linking: the default branch |
+| `clone(repo)` | Pulling: the clone address and a short-lived token sent as a header |
+| `branchHead`, `fileAt` | Saves: the branch's commit and a file's text and version on it |
+| `createBranch`, `putFile` | Saves: the person's branch and the commit on it; a stale version fails with `file_changed` |
+| `pullRequest`, `openPullRequest`, `addLabels` | Saves: the person's open pull request, a new one, and its labels |
+
+A host fails with `GitHostError` (a `code` the API answers with, and 409 or 502). The API's repository and save code
+(`apps/api/src/projects/repository.ts`, `flow-pull-requests.ts`) uses only this interface, choosing the host by
+`projects.repo_provider`. `@chainwright/connector-sdk/testing` exports `gitHostContract`, the behaviour every host
+must have, as test cases a host runs against its stand-in; GitHub runs it in `connectors/github/src/host.test.ts`.
+Commit statuses and webhooks move onto the interface in slice 24.1b.
+
 ## GitHub
 
 `connectors/github` (`@chainwright/github`, [ADR 0030](../adr/0030-flows-from-github.md)) signs in as the
@@ -92,6 +112,8 @@ repository's owner, kept in memory for its hour. Built so far:
   never see a half-updated folder ([control plane](control-plane.md#flows-from-github-built-in-slice-52)).
 - **Health.** The connector's `health()` checks the app can sign in.
 - **Branch source.** `sources.branch` returns the commit a branch points at.
+- **Git host.** `gitHubHost(app)` is GitHub as a `GitHost` ([above](#git-hosts)); a repository's access is the
+  installation id.
 
 - **Saves as pull requests.** Saving a flow of a linked project commits it to the person's own branch and opens or
   adds to their pull request, labelled `ai-authored` when the AI Author wrote steps

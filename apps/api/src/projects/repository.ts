@@ -14,7 +14,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Logger, Param, Post, Put, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { GitError, GitHubApp, GitHubError, isBranchName, removeProjectRepository, syncRepository } from '@chainwright/github';
+import { GitHostError, type GitHost, type RepositoryRef } from '@chainwright/connector-sdk';
+import { GitError, GitHubApp, gitHubHost, isBranchName, removeProjectRepository, syncRepository } from '@chainwright/github';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
@@ -86,10 +87,18 @@ export function repositoryView(p: Project): RepositoryView | null {
 const NOT_CONFIGURED =
   'This API is not connected to GitHub. Create the Chainwright GitHub App, then set CW_GITHUB_APP_ID and CW_GITHUB_APP_PRIVATE_KEY_FILE on the API and restart it (see the GitHub guide).';
 
-/** A GitHub or Git failure as the API answers it. */
+/** How the project's Git host reaches its repository (ADR 0072). */
+export function repositoryRef(p: Project): RepositoryRef {
+  if (!p.repo_owner || !p.repo_name || !p.repo_installation_id) {
+    throw new ApiError(404, 'no_repository', `Project "${p.slug}" is not linked to a repository.`);
+  }
+  return { owner: p.repo_owner, name: p.repo_name, access: p.repo_installation_id };
+}
+
+/** A Git host or Git failure as the API answers it. */
 function apiErrorFrom(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
-  if (err instanceof GitHubError) return new ApiError(err.status, err.code, err.message);
+  if (err instanceof GitHostError) return new ApiError(err.status, err.code, err.message);
   if (err instanceof GitError) {
     const status = err.code === 'branch_not_found' ? 409 : err.code === 'git_missing' ? 503 : 502;
     return new ApiError(status, err.code, err.message);
@@ -102,6 +111,7 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('RepositorySync');
   private readonly running = new Map<string, Promise<Project>>();
   private app: GitHubApp | undefined;
+  private hosts = new Map<string, GitHost>();
   private timer: NodeJS.Timeout | undefined;
   private round: Promise<void> | undefined;
 
@@ -135,6 +145,20 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
     return this.app;
   }
 
+  /**
+   * The Git host a project's repository is on (ADR 0072), by `projects.repo_provider`; GitHub when none is given.
+   * Throws a plain 409 when the API is not connected to that host.
+   */
+  host(provider: string | null = 'github'): GitHost {
+    const id = provider ?? 'github';
+    const known = this.hosts.get(id);
+    if (known) return known;
+    if (id !== 'github') throw new ApiError(409, 'git_host_unknown', `This API does not know the Git host "${id}". It can link repositories on GitHub.`);
+    const host = gitHubHost(this.github());
+    this.hosts.set(id, host);
+    return host;
+  }
+
   /** Pulls the project's repository; one pull per project at a time. Records the result either way. */
   sync(project: Project): Promise<Project> {
     const current = this.running.get(project.id);
@@ -157,14 +181,13 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
       throw new ApiError(404, 'no_repository', `Project "${project.slug}" is not linked to a repository.`);
     }
     try {
-      const app = this.github();
-      const token = await app.installationToken(project.repo_installation_id);
+      const clone = await this.host(project.repo_provider).clone(repositoryRef(project));
       const result = await syncRepository({
         reposDir: this.config.reposDir,
         projectId: project.id,
-        cloneUrl: app.cloneUrl(project.repo_owner, project.repo_name),
+        cloneUrl: clone.url,
         branch: project.repo_branch,
-        token,
+        ...(clone.token !== undefined ? { token: clone.token } : {}),
       });
       await requireFolder(result.folder, project.repo_path ?? '', `${project.repo_owner}/${project.repo_name}`, result.commit);
       return await this.db
@@ -208,22 +231,24 @@ export class RepositoryController {
   @RequireAction('projects.update')
   async link(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(LinkRepositoryBody)) body: LinkRepositoryBody): Promise<RepositoryView> {
     const project = await findProject(this.db, ref, principal);
-    const app = this.repos.github();
+    const host = this.repos.host('github');
     const path = body.path ?? '';
     let installation: string;
     let branch: string;
     let commit: string;
     try {
-      installation = await app.installationFor(body.owner, body.repo);
-      branch = body.branch ?? (await app.repository(body.owner, body.repo, installation)).defaultBranch;
+      installation = await host.access(body.owner, body.repo);
+      const repo: RepositoryRef = { owner: body.owner, name: body.repo, access: installation };
+      branch = body.branch ?? (await host.repository(repo)).defaultBranch;
       // A different repository starts from an empty mirror.
       if (project.repo_owner !== body.owner || project.repo_name !== body.repo) await removeProjectRepository(this.config.reposDir, project.id);
+      const clone = await host.clone(repo);
       const result = await syncRepository({
         reposDir: this.config.reposDir,
         projectId: project.id,
-        cloneUrl: app.cloneUrl(body.owner, body.repo),
+        cloneUrl: clone.url,
         branch,
-        token: await app.installationToken(installation),
+        ...(clone.token !== undefined ? { token: clone.token } : {}),
       });
       await requireFolder(result.folder, path, `${body.owner}/${body.repo}`, result.commit);
       commit = result.commit;

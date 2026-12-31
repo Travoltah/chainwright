@@ -137,7 +137,7 @@ export class HealProposalsController {
     const file = row.flow_file;
     const repo = project.repo_provider ? linked(project) : undefined;
     let current: string | undefined;
-    if (repo) current = await latestVersion(this.db, this.repos.github(), repo, principal.actor, file);
+    if (repo) current = await latestVersion(this.db, this.repos.host(repo.repo_provider), repo, principal.actor, file);
     else {
       const { folder, root } = await projectFlows(this.config, project);
       current = await readFlowSource(folder, root, file).then(
@@ -161,7 +161,7 @@ export class HealProposalsController {
     let change: AcceptedProposal['change'];
     const hash = hashOf(current ?? '');
     if (repo) {
-      const saved = await saveAsPullRequest(this.db, this.repos.github(), repo, principal, { file, content: outcome.content, hash });
+      const saved = await saveAsPullRequest(this.db, this.repos.host(repo.repo_provider), repo, principal, { file, content: outcome.content, hash });
       const { labels: _labels, ...pullRequest } = saved.pullRequest;
       change = { file: saved.file, hash: saved.hash, commit: saved.commit, pullRequest };
     } else {

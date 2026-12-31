@@ -98,7 +98,7 @@ export class FlowsController {
     const { folder, root } = await projectFlows(this.config, project);
     if (query.version !== 'mine') return readFlowSource(folder, root, query.file);
     // The editor asks for the caller's open pull request, when the project is linked and they have one (ADR 0031).
-    const mine = project.repo_provider ? await myVersion(this.db, this.repos.github(), linked(project), principal.actor, query.file) : undefined;
+    const mine = project.repo_provider ? await myVersion(this.db, this.repos.host(project.repo_provider), linked(project), principal.actor, query.file) : undefined;
     if (!mine) return { ...(await readFlowSource(folder, root, query.file)), pullRequest: null };
     return { ...(await readFlowSource(folder, root, query.file, mine.content)), pullRequest: mine.pullRequest };
   }
@@ -127,7 +127,7 @@ export class FlowsController {
     const project = await findProject(this.db, ref, principal);
     if (project.repo_provider) {
       // The checkout is never written: the save becomes a commit on the caller's branch and a pull request (ADR 0031).
-      const saved = await saveAsPullRequest(this.db, this.repos.github(), linked(project), principal, body);
+      const saved = await saveAsPullRequest(this.db, this.repos.host(project.repo_provider), linked(project), principal, body);
       await writeAudit(this.db, principal, {
         action: 'flow.pull_request',
         targetType: 'flow',

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.1a
-- **Last completed:** 23.4 Audit hardening (M23 Secrets and identity is complete)
+- **Next slice:** 24.1b
+- **Last completed:** 24.1a A Git host interface: reading and saving
 
 ### Waiting on you
 
@@ -772,7 +772,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
 
 Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
 
-- [ ] **24.1a A Git host interface: reading and saving.** A `GitHost` interface in the connector SDK for what
+- [x] **24.1a A Git host interface: reading and saving.** A `GitHost` interface in the connector SDK for what
   Chainwright asks of a Git host when it links a repository, pulls it and saves flows as pull requests (repository,
   branch head, files, branches, pull requests, labels, clone address and token), with GitHub implementing it and the
   API's repository and save code using only the interface.
