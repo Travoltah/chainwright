@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- SCIM groups: the directory keeps groups and their members in step at `/v1/scim/v2/Groups`, and a project gives a
+  group a role with `PUT /v1/projects/:projectId/groups/:group`, so access follows group membership. A person's own
+  project role still comes first. `GET /v1/groups` lists the directory's groups. New tables `groups`, `group_members`
+  and `project_group_roles` (migration `0026`). See the
+  [control plane](docs/architecture/control-plane.md#scim-built-in-slice-233a-adr-0068) and ADR 0069.
 - SCIM people: with `CW_SCIM_TOKEN` set, an organisation's directory (Entra ID, Okta) creates, changes, turns off
   and removes people through SCIM 2.0 at `/v1/scim/v2`. A person turned off or removed is refused with 403
   `account_disabled` on every request, even with a valid sign-in. New `people` table (migration `0025`). See the

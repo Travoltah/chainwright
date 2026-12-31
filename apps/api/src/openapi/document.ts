@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { MeQuery } from '../auth/me.controller.js';
+import { SetGroupRoleBody } from '../auth/group-roles.controller.js';
 import { SetPersonRoleBody } from '../auth/people.controller.js';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
@@ -111,6 +112,44 @@ export const ROUTES: RouteDoc[] = [
     tag: 'People',
     summary: "Remove a person's role in this project",
     description: 'They have their Keycloak role here again. Removing a role nobody has is harmless. Audited as `project_role.remove`.',
+    role: 'admin',
+    responses: { 204: ok('Removed') },
+  },
+  {
+    method: 'get',
+    path: '/v1/groups',
+    tag: 'People',
+    summary: "List the groups your organisation's directory sent through SCIM",
+    description: 'Projects give these groups roles. Groups and their members are kept in step by the directory (ADR 0069).',
+    role: 'viewer',
+    responses: { 200: ok('Groups by name', S.DirectoryGroupList) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/groups',
+    tag: 'People',
+    summary: 'List the directory groups this project gives a role',
+    description: "A person's own role here comes first; otherwise the highest role of their groups here replaces their Keycloak role.",
+    role: 'viewer',
+    responses: { 200: ok('Groups by name', S.GroupRoleList) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/groups/:group',
+    tag: 'People',
+    summary: 'Give a directory group a role in this project, or change it',
+    description:
+      "`:group` is the group's SCIM id or its name. Everyone in the group has the role here unless they have a role of their own. Nobody gives a role above their own here, or changes a group whose role here is above theirs. Audited as `project_group_role.set`.",
+    role: 'admin',
+    body: SetGroupRoleBody,
+    responses: { 200: ok("The group's role in this project", S.GroupRole) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/groups/:group',
+    tag: 'People',
+    summary: "Remove a group's role in this project",
+    description: 'Its members have their own or Keycloak role here again. Removing a role no group has is harmless. Audited as `project_group_role.remove`.',
     role: 'admin',
     responses: { 204: ok('Removed') },
   },
@@ -903,6 +942,7 @@ const PARAMS: Record<string, string> = {
   scheduleId: 'Schedule name or id.',
   proposalId: 'Proposed fix id.',
   recordingId: 'Recording id, from starting the recording.',
+  group: "A directory group's SCIM id or name.",
 };
 
 /** Named schemas published under components.schemas. */

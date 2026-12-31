@@ -8,6 +8,7 @@ import type { Role } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { UUID } from '../projects/lookup.js';
 import type { Principal } from './principal.js';
+import { roleRank } from './tokens.js';
 
 /** Keycloak's usernames: lowercase, starting with a letter or digit. */
 export const USERNAME = /^[a-z0-9][a-z0-9._@+-]{0,254}$/;
@@ -32,13 +33,39 @@ export async function projectRoleOf(db: Db, projectId: string, username: string)
 }
 
 /**
- * The caller as they act inside one project: a signed-in person with a role there takes it in place of their Keycloak
- * role. Anyone else is unchanged.
+ * The highest role a project gives a directory group this person is in (ADR 0069), and that group's name. Only active
+ * people SCIM knows are in groups.
+ */
+export async function groupRoleOf(db: Db, projectId: string, username: string): Promise<{ role: Role; group: string } | undefined> {
+  const rows = await db
+    .selectFrom('project_group_roles as r')
+    .innerJoin('groups as g', 'g.id', 'r.group_id')
+    .innerJoin('group_members as m', 'm.group_id', 'r.group_id')
+    .innerJoin('people as p', 'p.id', 'm.person_id')
+    .select(['r.role', 'g.display_name'])
+    .where('r.project_id', '=', projectId)
+    .where('p.user_name', '=', username)
+    .where('p.active', '=', true)
+    .where('p.removed_at', 'is', null)
+    .execute();
+  let best: { role: Role; group: string } | undefined;
+  for (const row of rows) {
+    if (!best || roleRank(row.role) > roleRank(best.role) || (row.role === best.role && row.display_name < best.group)) best = { role: row.role, group: row.display_name };
+  }
+  return best;
+}
+
+/**
+ * The caller as they act inside one project: a signed-in person with a role of their own there takes it in place of
+ * their Keycloak role; failing that, the highest role the project gives one of their directory groups (ADR 0069).
+ * Anyone else is unchanged.
  */
 export async function inProject(db: Db, principal: Principal, projectId: string): Promise<Principal> {
   if (principal.kind !== 'user' || principal.username === undefined) return principal;
   const role = await projectRoleOf(db, projectId, principal.username);
-  return role === undefined ? principal : { ...principal, role, roleFrom: 'project' };
+  if (role !== undefined) return { ...principal, role, roleFrom: 'project' };
+  const viaGroup = await groupRoleOf(db, projectId, principal.username);
+  return viaGroup === undefined ? principal : { ...principal, role: viaGroup.role, roleFrom: 'group', roleGroup: viaGroup.group };
 }
 
 /**

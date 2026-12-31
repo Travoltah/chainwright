@@ -148,7 +148,13 @@ for (const mode of RUN_MODES) describe(`copying finished runs to ClickHouse (int
       steps.map((s) => `${s.test} ${s.step_id} ${s.channel} ${s.status}`),
       ['broken.flow.yaml create api failed', 'ping.flow.yaml ping api passed', 'ping.flow.yaml again api passed'],
     );
-    const marked = await api.db.selectFrom('runs').select(['trends_at', 'trends_failures']).where('id', '=', started.id).executeTakeFirstOrThrow();
+    // The copier marks the run just after ClickHouse has the rows, so wait for the mark.
+    const markedBy = Date.now() + 10_000;
+    let marked = await api.db.selectFrom('runs').select(['trends_at', 'trends_failures']).where('id', '=', started.id).executeTakeFirstOrThrow();
+    while (!marked.trends_at && Date.now() < markedBy) {
+      await new Promise((r) => setTimeout(r, 100));
+      marked = await api.db.selectFrom('runs').select(['trends_at', 'trends_failures']).where('id', '=', started.id).executeTakeFirstOrThrow();
+    }
     assert.ok(marked.trends_at, 'the run is marked copied in Postgres');
     assert.equal(marked.trends_failures, 0);
   });

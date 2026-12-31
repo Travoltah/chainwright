@@ -6,12 +6,14 @@ import { ScimRoute } from '../auth/principal.js';
 import type { Db } from '../db/database.js';
 import type { Person } from '../db/types.js';
 import { UUID } from '../projects/lookup.js';
+import { GROUP_SCHEMA } from './groups.js';
 import { LIST_SCHEMA, readFilter, readPatch, readUser, scimError, toScimUser, USER_SCHEMA, type PersonFields, type ScimUser } from './users.js';
 import { DATABASE } from '../injection.js';
 
-const SCIM = 'application/scim+json';
+export const SCIM_CONTENT = 'application/scim+json';
+const SCIM = SCIM_CONTENT;
 const ACTOR = { actor: 'scim' };
-const MAX_COUNT = 200;
+export const MAX_COUNT = 200;
 
 const columns = (f: PersonFields) => ({
   ...(f.userName !== undefined ? { user_name: f.userName } : {}),
@@ -24,7 +26,7 @@ const columns = (f: PersonFields) => ({
 });
 
 /** Where this API's SCIM lives, as the caller reached it. */
-function baseOf(req: Request): string {
+export function baseOf(req: Request): string {
   return `${req.protocol}://${req.get('host') ?? 'localhost'}/v1/scim/v2`;
 }
 
@@ -61,8 +63,16 @@ export class ScimController {
   @Get('ResourceTypes')
   @Header('Content-Type', SCIM)
   resourceTypes(@Req() req: Request): unknown {
-    const user = { schemas: ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'], id: 'User', name: 'User', endpoint: '/Users', schema: USER_SCHEMA, meta: { resourceType: 'ResourceType', location: `${baseOf(req)}/ResourceTypes/User` } };
-    return { schemas: [LIST_SCHEMA], totalResults: 1, startIndex: 1, itemsPerPage: 1, Resources: [user] };
+    const type = (name: string, endpoint: string, schema: string) => ({
+      schemas: ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'],
+      id: name,
+      name,
+      endpoint,
+      schema,
+      meta: { resourceType: 'ResourceType', location: `${baseOf(req)}/ResourceTypes/${name}` },
+    });
+    const types = [type('User', '/Users', USER_SCHEMA), type('Group', '/Groups', GROUP_SCHEMA)];
+    return { schemas: [LIST_SCHEMA], totalResults: types.length, startIndex: 1, itemsPerPage: types.length, Resources: types };
   }
 
   @Get('Schemas')
@@ -84,7 +94,19 @@ export class ScimController {
       ],
       meta: { resourceType: 'Schema', location: `${baseOf(req)}/Schemas/${USER_SCHEMA}` },
     };
-    return { schemas: [LIST_SCHEMA], totalResults: 1, startIndex: 1, itemsPerPage: 1, Resources: [user] };
+    const group = {
+      schemas: ['urn:ietf:params:scim:schemas:core:2.0:Schema'],
+      id: GROUP_SCHEMA,
+      name: 'Group',
+      description: 'A group of people; projects give groups roles',
+      attributes: [
+        attr('displayName', { required: true, uniqueness: 'server', description: 'Unique without regard to case; projects name the group by it' }),
+        attr('externalId', { caseExact: true }),
+        attr('members', { type: 'complex', multiValued: true, subAttributes: [attr('value', { description: 'The SCIM id of a person' }), attr('display', { mutability: 'readOnly' })] }),
+      ],
+      meta: { resourceType: 'Schema', location: `${baseOf(req)}/Schemas/${GROUP_SCHEMA}` },
+    };
+    return { schemas: [LIST_SCHEMA], totalResults: 2, startIndex: 1, itemsPerPage: 2, Resources: [user, group] };
   }
 
   @Get('Users')
@@ -143,6 +165,8 @@ export class ScimController {
     await this.db.transaction().execute(async (trx) => {
       const row = await this.find(trx, id, true);
       await trx.updateTable('people').set({ active: false, removed_at: sql<Date>`now()`, updated_at: sql<Date>`now()` }).where('id', '=', row.id).execute();
+      // A removed person leaves their groups (ADR 0069).
+      await trx.deleteFrom('group_members').where('person_id', '=', row.id).execute();
       await writeAudit(trx, ACTOR, { action: 'person.remove', targetType: 'person', targetId: row.id, details: { userName: row.user_name } });
     });
   }

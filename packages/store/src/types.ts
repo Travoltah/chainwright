@@ -531,6 +531,31 @@ export interface PeopleTable {
   removed_at: Timestamp | null;
 }
 
+/** A group from the organisation's directory, kept in step through SCIM (ADR 0069). */
+export interface GroupsTable {
+  /** The SCIM id. */
+  id: Generated<string>;
+  /** Unique without regard to case; projects name groups by it. */
+  display_name: string;
+  external_id: string | null;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+export interface GroupMembersTable {
+  group_id: string;
+  person_id: string;
+}
+
+/** The role a project gives everyone in a group (ADR 0069). */
+export interface ProjectGroupRolesTable {
+  project_id: string;
+  group_id: string;
+  role: Role;
+  granted_by: string;
+  granted_at: UpdatedAt;
+}
+
 export interface AuditLogTable {
   id: Generated<string>;
   at: CreatedAt;
@@ -602,6 +627,9 @@ export interface Database {
   api_tokens: ApiTokensTable;
   project_roles: ProjectRolesTable;
   people: PeopleTable;
+  groups: GroupsTable;
+  group_members: GroupMembersTable;
+  project_group_roles: ProjectGroupRolesTable;
   run_flows: RunFlowsTable;
   run_recordings: RunRecordingsTable;
   schedules: SchedulesTable;
@@ -626,6 +654,8 @@ export type AuditEntry = Selectable<AuditLogTable>;
 export type ApiToken = Selectable<ApiTokensTable>;
 export type ProjectRole = Selectable<ProjectRolesTable>;
 export type Person = Selectable<PeopleTable>;
+export type Group = Selectable<GroupsTable>;
+export type ProjectGroupRole = Selectable<ProjectGroupRolesTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
 export type RunRecording = Selectable<RunRecordingsTable>;
 export type Schedule = Selectable<SchedulesTable>;

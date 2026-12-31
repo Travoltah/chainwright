@@ -74,3 +74,4 @@ ADRs are not edited after acceptance; a new ADR supersedes an old one.
 | [0066](0066-secret-providers.md) | Flow secrets come from a provider picked by one setting, starting with Vault's key/value store | Accepted |
 | [0067](0067-roles-per-project.md) | A project can give a signed-in person a role of its own, by Keycloak username | Accepted |
 | [0068](0068-scim-people.md) | An organisation's directory keeps Chainwright's people in step through SCIM | Accepted |
+| [0069](0069-scim-groups.md) | Projects give directory groups roles, kept in step through SCIM | Accepted |

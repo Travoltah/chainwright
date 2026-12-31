@@ -65,7 +65,7 @@ export class AuthGuard implements CanActivate {
 
     const required = this.reflector.getAllAndOverride<Role>(REQUIRED_ROLE, targets) ?? 'viewer';
     if (!roleAtLeast(req.principal.role, required)) {
-      const { kind, role, roleFrom } = req.principal;
+      const { kind, role, roleFrom, roleGroup } = req.principal;
       throw new ApiError(
         403,
         'forbidden',
@@ -73,6 +73,8 @@ export class AuthGuard implements CanActivate {
           ? `This needs the ${required} role or higher; your token has the ${role} role. Ask an admin for a token with more access.`
           : roleFrom === 'project'
             ? `This needs the ${required} role or higher; your role in this project is ${role}. Ask an admin of the project for more access.`
+            : roleFrom === 'group'
+              ? `This needs the ${required} role or higher; your role in this project is ${role}, from your group ${roleGroup ?? ''}. Ask an admin of the project for more access.`
             : `This needs the ${required} role or higher; your account has the ${role} role. Ask an admin to give you more access in Keycloak, or a role in this project.`,
       );
     }

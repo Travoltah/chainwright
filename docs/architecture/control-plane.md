@@ -136,6 +136,11 @@ expiry; anything else is treated as an API token, as before.
   about (`:projectId`, or the run's project on `/v1/runs/:runId` routes) and checks the action against their role
   there. Routes outside any project use the Keycloak role. A refusal says which role applied, for example
   `your role in this project is viewer`. API tokens keep their own role and project.
+- **Roles for directory groups** (built in slice 23.3b, [ADR 0069](../adr/0069-scim-groups.md)): a project can give a
+  group from the directory a role (`/v1/projects/:projectId/groups/:group`, by SCIM id or name). Inside the project,
+  a person's own role comes first; otherwise the highest role of their groups there replaces their Keycloak role. A
+  refusal names the group: `your role in this project is runner, from your group Runners`. `GET /v1/groups` lists
+  the directory's groups.
 - **Turned off in the directory** (built in slice 23.3a, [ADR 0068](../adr/0068-scim-people.md)): while SCIM is on,
   a person the organisation's directory turned off or removed through SCIM is refused with 403 `account_disabled`, whatever
   Keycloak says. People SCIM does not know keep their access (below).
@@ -154,7 +159,7 @@ expiry; anything else is treated as an API token, as before.
 | `schedules.write` | admin | `POST`, `PATCH` and `DELETE` on schedules |
 | `schedules.trigger` | runner | `POST /v1/projects/:projectId/schedules/:scheduleId/trigger` |
 | `tokens.manage` | admin | every `/v1/tokens` route |
-| `people.manage` | admin | `PUT` and `DELETE /v1/projects/:projectId/people/:username` |
+| `people.manage` | admin | `PUT` and `DELETE /v1/projects/:projectId/people/:username` and `/v1/projects/:projectId/groups/:group` |
 
 `GET /v1/me` (any role) says who is calling and returns this table as `can`, for example
 `{"role": "viewer", "can": {"environments.write": false, ...}}`. With `?project=<id or slug>`, `role` and `can` are
@@ -749,6 +754,10 @@ without it SCIM answers 404.
 | `PUT /Users/:id` | Replaces a person; attributes left out are cleared |
 | `PATCH /Users/:id` | `add`, `replace`, `remove` on `active`, `userName`, `displayName`, `externalId`, `name.*`, `emails` (`"True"`/`"False"` accepted for `active`) |
 | `DELETE /Users/:id` | Removes the person (204); they stay refused |
+| `GET /Groups` | Lists groups, with `filter=displayName eq "..."` or `externalId eq "..."`, paging, and `excludedAttributes=members` (built in slice 23.3b, [ADR 0069](../adr/0069-scim-groups.md)) |
+| `POST /Groups` | Creates a group with its `members` (people's SCIM ids); 409 `uniqueness` if the name is taken, without regard to case |
+| `GET`, `PUT`, `DELETE /Groups/:id` | One group; `PUT` replaces its name and members; `DELETE` also removes the roles projects gave it |
+| `PATCH /Groups/:id` | 204. `add`/`replace` on `members`, `remove` with `members[value eq "<id>"]`, `members` and a value, or `members` alone; `replace` of `displayName` |
 | `GET /ServiceProviderConfig`, `/ResourceTypes`, `/Schemas` | What this SCIM supports: PATCH and filters; no bulk, sorting or ETags |
 
 - `userName` is the Keycloak username, lowercase. Chainwright keeps `externalId`, `displayName`, `name.givenName`,
@@ -758,7 +767,9 @@ without it SCIM answers 404.
   and project roles. With `CW_SCIM_TOKEN` unset, the API does not look people up, and Keycloak alone decides.
 - Bodies and answers are `application/scim+json`; errors are SCIM errors
   (`{"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "409", "scimType": "uniqueness", "detail": "..."}`).
-- Changes are audited as `person.create`, `person.update` and `person.remove`, with the actor `scim`.
+- Only people created through `/Users` can be group members; removing a person takes them out of their groups.
+- Changes are audited as `person.create`, `person.update`, `person.remove`, `group.create`, `group.update` and
+  `group.remove`, with the actor `scim`.
 - SCIM is not in the OpenAPI document; its discovery routes describe it.
 
 ## OpenAPI document (built in slice 1.10)
@@ -833,6 +844,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0017_run_triage` (slice 12.5) adds `run_triage` and `runs.triaged_at`; runs that finished before it count as triaged.
 `0024_project_roles` (slice 23.2a) adds `project_roles` ([ADR 0067](../adr/0067-roles-per-project.md)).
 `0025_people` (slice 23.3a) adds `people` ([ADR 0068](../adr/0068-scim-people.md)).
+`0026_groups` (slice 23.3b) adds `groups`, `group_members` and `project_group_roles` ([ADR 0069](../adr/0069-scim-groups.md)).
 `0023_run_trends` (slice 21.1) adds `runs.commit`, `runs.trends_at` and `runs.trends_failures` ([ADR 0064](../adr/0064-run-results-in-clickhouse.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
 Types are in `apps/api/src/db/types.ts`. Projects are deleted with their environments, schedules, runs and steps; the audit
@@ -851,6 +863,9 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
 | `project_roles` | `project_id`, `username` (together the key), `role`, `granted_by`, `granted_at` | A person's role inside one project (ADR 0067); removed with the project |
 | `people` | `id` (uuid, the SCIM id), `user_name` (unique, lowercase), `external_id`, `display_name`, `given_name`, `family_name`, `email`, `active`, `created_at`, `updated_at`, `removed_at` | People from the organisation's directory through SCIM (ADR 0068). Turned off or removed means refused; a removed person keeps their row |
+| `groups` | `id` (uuid, the SCIM id), `display_name` (unique without regard to case), `external_id`, `created_at`, `updated_at` | Groups from the directory through SCIM (ADR 0069) |
+| `group_members` | `group_id`, `person_id` (together the key) | Deleted with the group or the person; removing a person through SCIM deletes theirs |
+| `project_group_roles` | `project_id`, `group_id` (together the key), `role`, `granted_by`, `granted_at` | The role a project gives everyone in a group; removed with the project or the group |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at`, `commit`, `trends_at`, `trends_failures` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued; `commit` the commit its tests came from; `trends_at` when it was copied to ClickHouse |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |

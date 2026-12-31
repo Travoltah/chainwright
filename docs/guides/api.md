@@ -289,6 +289,11 @@ changes someone whose role there is above theirs. `DELETE /v1/projects/walkthrou
 Keycloak role here. `GET /v1/me?project=walkthrough` answers with the caller's role and actions inside the project.
 API tokens are not affected: they keep the role they were made with.
 
+If your organisation's directory sends people and groups through SCIM ([control plane](../architecture/control-plane.md#scim-built-in-slice-233a-adr-0068)),
+a project can also give a group a role: `PUT /v1/projects/walkthrough/groups/<group name or id>` with
+`{"role": "runner"}`. Everyone in the group then has that role here, unless they have a role of their own here.
+`GET /v1/groups` lists the directory's groups.
+
 ## Errors
 
 Every error has the same shape, with a plain message that says how to fix it:

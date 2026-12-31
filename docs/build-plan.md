@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.3b
-- **Last completed:** 23.3a SCIM people
+- **Next slice:** 23.3c
+- **Last completed:** 23.3b SCIM groups
 
 ### Waiting on you
 
@@ -757,7 +757,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   like) creates, changes, turns off and removes people; a person turned off or removed is refused even with a valid
   sign-in.
   *Done when:* an integration test creates and removes a person through SCIM and their access follows.
-- [ ] **23.3b SCIM groups.** Groups and their members kept in step through SCIM, and a project can give a group a
+- [x] **23.3b SCIM groups.** Groups and their members kept in step through SCIM, and a project can give a group a
   role, so access follows group membership.
   *Done when:* an integration test adds a person to a group through SCIM, they gain the group's role in a project,
   and lose it when removed from the group.

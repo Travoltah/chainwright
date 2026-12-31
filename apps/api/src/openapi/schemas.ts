@@ -61,6 +61,20 @@ export const Person = z.strictObject({
   grantedAt: Timestamp,
 });
 export const PeopleList = z.strictObject({ people: z.array(Person) });
+export const DirectoryGroup = z.strictObject({
+  id: Id.describe('The SCIM id'),
+  displayName: z.string().describe("The group's name in the directory"),
+  members: z.number().int().describe('People in the group who have not been removed'),
+});
+export const DirectoryGroupList = z.strictObject({ groups: z.array(DirectoryGroup) });
+export const GroupRole = z.strictObject({
+  group: z.strictObject({ id: Id, displayName: z.string() }),
+  role: z.enum(ROLES).describe('The role everyone in the group has inside this project, unless they have a role of their own here'),
+  members: z.number().int(),
+  grantedBy: z.string().describe('Who gave or last changed the role, as the audit log names them'),
+  grantedAt: Timestamp,
+});
+export const GroupRoleList = z.strictObject({ groups: z.array(GroupRole) });
 
 export const CreatedToken = Token.extend({ token: z.string().describe('The token itself. Shown only in this response') });
 export const TokenList = z.strictObject({ tokens: z.array(Token) });

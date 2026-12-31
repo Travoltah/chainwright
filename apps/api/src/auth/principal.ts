@@ -20,8 +20,13 @@ export interface Principal {
   name?: string;
   /** A signed-in person's Keycloak username, lowercase; project roles are given to it (ADR 0067). */
   username?: string;
-  /** For a signed-in person: whether `role` is their Keycloak role or the one the request's project gives them. */
-  roleFrom?: 'account' | 'project';
+  /**
+   * For a signed-in person: whether `role` is their Keycloak role, the one the request's project gives them, or the one
+   * it gives a directory group they are in (ADR 0069).
+   */
+  roleFrom?: 'account' | 'project' | 'group';
+  /** With roleFrom `group`: the group's name. */
+  roleGroup?: string;
 }
 
 export interface AuthenticatedRequest extends Request {

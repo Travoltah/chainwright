@@ -16,7 +16,9 @@ import type { ApiConfig } from './config.js';
 import type { Db } from './db/database.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { MeController } from './auth/me.controller.js';
+import { GroupRolesController, GroupsController } from './auth/group-roles.controller.js';
 import { PeopleController } from './auth/people.controller.js';
+import { ScimGroupsController } from './scim/groups.controller.js';
 import { ScimController } from './scim/scim.controller.js';
 import { TokensController } from './auth/tokens.controller.js';
 import { DataSetsController } from './data-sets/data-sets.controller.js';
@@ -80,7 +82,10 @@ export const CONTROLLERS = [
   MeController,
   TokensController,
   PeopleController,
+  GroupsController,
+  GroupRolesController,
   ScimController,
+  ScimGroupsController,
   ProjectsController,
   RepositoryController,
   RepositoryChecksController,
