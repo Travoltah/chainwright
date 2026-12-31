@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.2
+- **Next slice:** 23.2a
 - **Last completed:** 23.1b AWS Secrets Manager
 
 ### Waiting on you
@@ -745,9 +745,14 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   *Done when:* a flow run reads its secret from Vault in an integration test.
 - [x] **23.1b AWS Secrets Manager.** The same for AWS Secrets Manager, with the AWS SDK's usual credentials.
   *Done when:* a flow run reads its secret from a stand-in Secrets Manager in a test, with the request signed.
-- [ ] **23.2 Roles per project for people.** A signed-in person's role can differ per project; the studio and API
-  enforce it.
+- [ ] **23.2a Roles per project in the API.** A project can give a signed-in person a role of its own, replacing their
+  Keycloak role inside that project; project admins manage these roles through the API, without granting above their
+  own, and the API enforces the role for the project each request is about.
   *Done when:* an integration test shows a person who is an Author in one project and a Viewer in another.
+- [ ] **23.2b Roles per project in the studio.** The studio shows and hides actions by the person's role in the project
+  being viewed, and a project's settings list its people and let admins give, change and remove their roles.
+  *Done when:* an end-to-end test shows the studio offering a flow edit in one project and not in another, and an admin
+  giving a person a role in the settings.
 - [ ] **23.3 SSO and SCIM.** Sign-in through an organisation's identity provider (OIDC or SAML through Keycloak), and
   people and groups kept in step with SCIM.
   *Done when:* an integration test creates and removes a person through SCIM and their access follows.
