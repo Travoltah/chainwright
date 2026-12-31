@@ -348,7 +348,9 @@ jobs:
         # Scales the workers on Temporal's queues (build plan 22.2).
         run: |
           helm repo add kedacore https://kedacore.github.io/charts
-          helm install keda kedacore/keda --version 2.21.1 -n keda --create-namespace --wait --timeout 5m
+          # Debug logs show each poll's backlog and running-run count, which KEDA otherwise keeps to itself.
+          helm install keda kedacore/keda --version 2.21.1 -n keda --create-namespace --wait --timeout 5m \
+            --set logging.operator.level=debug
       - name: Install the chart
         run: |
           helm install cw deploy/helm/chainwright -n chainwright --create-namespace \
@@ -361,7 +363,7 @@ jobs:
         run: |
           kubectl -n chainwright get pods -o wide || true
           kubectl -n chainwright get scaledobject,hpa -o wide || true
-          kubectl -n keda logs deploy/keda-operator --tail=60 || true
+          kubectl -n keda logs deploy/keda-operator --tail=5000 | grep -E 'polled Temporal|running workflow|ERROR|scaleexecutor' | tail -80 || true
           kubectl -n chainwright get events --sort-by=.lastTimestamp | tail -60 || true
           for d in $(kubectl -n chainwright get deploy -o name); do
             echo "===== $d"
