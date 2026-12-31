@@ -130,6 +130,9 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     await call('PUT', '/v1/projects/demo/groups/missing', { role: 'runner' }); // 404
     await call('GET', '/v1/projects/demo/groups');
     await call('DELETE', '/v1/projects/demo/groups/testers');
+    await call('GET', '/v1/audit/verify');
+    await call('GET', '/v1/audit/verify?checkpoint=latest'); // 400
+    await call('GET', '/v1/audit/export?format=jsonl');
     await call('PUT', '/v1/projects/demo/environments/local', { env: { baseUrl } });
     await call('PUT', '/v1/projects/demo/environments/bad', { env: { pin: '1234' } }); // 400 secret_value
     await call('GET', '/v1/projects/demo/environments');

@@ -22,6 +22,7 @@ export const ACTIONS = {
   'schedules.trigger': 'runner',
   'tokens.manage': 'admin',
   'people.manage': 'admin',
+  'audit.read': 'admin',
 } as const satisfies Record<string, Role>;
 
 export type Action = keyof typeof ACTIONS;

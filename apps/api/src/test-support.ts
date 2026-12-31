@@ -193,7 +193,8 @@ export async function startTestApi(
       if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
       const res = await fetch(base + path, init);
       const text = await res.text();
-      const json = res.headers.get('content-type')?.includes('json') ?? false;
+      // application/json and the +json types; not JSON Lines (application/x-ndjson).
+      const json = /^application\/([\w.-]+\+)?json\b/.test(res.headers.get('content-type') ?? '');
       return { status: res.status, headers: res.headers, body: text === '' ? undefined : json ? JSON.parse(text) : text };
     },
     close: async () => {

@@ -564,6 +564,10 @@ export interface AuditLogTable {
   target_type: string;
   target_id: string | null;
   details: JSONColumnType<Record<string, unknown>>;
+  /** The hash of the entry before, or 64 zeros for the first; set by the database (ADR 0071). */
+  prev_hash: Generated<string>;
+  /** sha256 over prev_hash and this entry's content; set by the database (ADR 0071). */
+  hash: Generated<string>;
 }
 
 export const OUTBOX_STATUSES = ['pending', 'delivering', 'delivered', 'dead'] as const;

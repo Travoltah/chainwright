@@ -294,6 +294,25 @@ a project can also give a group a role: `PUT /v1/projects/walkthrough/groups/<gr
 `{"role": "runner"}`. Everyone in the group then has that role here, unless they have a role of their own here.
 `GET /v1/groups` lists the directory's groups.
 
+## 14. Check and export the audit log
+
+Every change is in the audit log, and each entry is chained to the one before it, so a changed or removed entry
+shows. Check the chain, and keep the head somewhere else so a later check can prove nothing was rewritten since:
+
+```bash
+curl -s $API/v1/audit/verify -H "$AUTH" | jq '{ok, entries, problem}'
+HEAD=$(curl -s $API/v1/audit/verify -H "$AUTH" | jq -r '"\(.head.id):\(.head.hash)"')
+curl -s "$API/v1/audit/verify?checkpoint=$HEAD" -H "$AUTH" | jq '.ok'
+```
+
+Download it, with each entry's hashes, as JSON Lines (or `?format=csv`):
+
+```bash
+curl -s "$API/v1/audit/export" -H "$AUTH" | head -n 2 | jq -c '{id, action, actor, hash}'
+```
+
+Both need an Admin with access to every project.
+
 ## Errors
 
 Every error has the same shape, with a plain message that says how to fix it:

@@ -49,7 +49,7 @@ The order of work and the definition of done for each piece are in the [build pl
 - [x] Flows as load tests (k6): `perf` steps with `cw run`, through the API and the orchestrator, and their results and charts on the studio's run page ([Load tests](guides/load-tests.md), [ADR 0063](adr/0063-load-tests-with-k6.md))
 - [x] ClickHouse dashboards: finished runs copied to ClickHouse, trends and flaky tests in the API and on the studio's Trends page ([ADR 0064](adr/0064-run-results-in-clickhouse.md))
 - [x] Kubernetes with Helm and KEDA runner autoscaling
-- [ ] SSO, RBAC and audit hardening
+- [x] SSO, RBAC and audit hardening: flow secrets from Vault or AWS Secrets Manager, roles per project, people and groups from the organisation's directory through SCIM, sign-in through its identity provider, and a tamper-evident, exportable audit log ([ADR 0066](adr/0066-secret-providers.md) to [ADR 0071](adr/0071-tamper-evident-audit-log.md))
 - [ ] GitLab, Bitbucket and Azure DevOps
 
 ## Phase 4: Enterprise

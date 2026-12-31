@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { MeQuery } from '../auth/me.controller.js';
+import { ExportAuditQuery, VerifyAuditQuery } from '../audit-log/audit.controller.js';
 import { SetGroupRoleBody } from '../auth/group-roles.controller.js';
 import { SetPersonRoleBody } from '../auth/people.controller.js';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
@@ -152,6 +153,27 @@ export const ROUTES: RouteDoc[] = [
     description: 'Its members have their own or Keycloak role here again. Removing a role no group has is harmless. Audited as `project_group_role.remove`.',
     role: 'admin',
     responses: { 204: ok('Removed') },
+  },
+  {
+    method: 'get',
+    path: '/v1/audit/verify',
+    tag: 'Audit',
+    summary: "Check the audit log's hash chain",
+    description:
+      'Each entry carries the hash of the one before it (ADR 0071). Recomputes every hash and reports the first entry that was changed, removed or put in later. Needs access to every project.',
+    role: 'admin',
+    query: VerifyAuditQuery,
+    responses: { 200: ok('What the check found', S.AuditReport) },
+  },
+  {
+    method: 'get',
+    path: '/v1/audit/export',
+    tag: 'Audit',
+    summary: 'Export the audit log',
+    description: 'Every entry with its hashes, oldest first, as a download: JSON Lines or CSV, with `at` to the microsecond as hashed. Needs access to every project.',
+    role: 'admin',
+    query: ExportAuditQuery,
+    responses: { 200: { description: 'JSON Lines, one entry per line (CSV with format=csv)', contentType: 'application/x-ndjson' } },
   },
   {
     method: 'post',
@@ -1086,7 +1108,7 @@ export function buildOpenApiDocument(version: string): Json {
         'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
     },
     security: [{ bearer: [] }],
-    tags: ['Service', 'Tokens', 'People', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Healing', 'Webhooks'].map((name) => ({ name })),
+    tags: ['Service', 'Tokens', 'People', 'Audit', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Healing', 'Webhooks'].map((name) => ({ name })),
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...), the bootstrap token, or a Keycloak access token when CW_OIDC_ISSUER is set' } },

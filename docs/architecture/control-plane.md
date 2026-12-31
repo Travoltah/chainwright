@@ -160,6 +160,7 @@ expiry; anything else is treated as an API token, as before.
 | `schedules.trigger` | runner | `POST /v1/projects/:projectId/schedules/:scheduleId/trigger` |
 | `tokens.manage` | admin | every `/v1/tokens` route |
 | `people.manage` | admin | `PUT` and `DELETE /v1/projects/:projectId/people/:username` and `/v1/projects/:projectId/groups/:group` |
+| `audit.read` | admin | `GET /v1/audit/verify` and `/v1/audit/export`, only with access to every project |
 
 `GET /v1/me` (any role) says who is calling and returns this table as `can`, for example
 `{"role": "viewer", "can": {"environments.write": false, ...}}`. With `?project=<id or slug>`, `role` and `can` are
@@ -772,6 +773,24 @@ without it SCIM answers 404.
   `group.remove`, with the actor `scim`.
 - SCIM is not in the OpenAPI document; its discovery routes describe it.
 
+## Audit log (built in slice 23.4, [ADR 0071](../adr/0071-tamper-evident-audit-log.md))
+
+Every change is written to `audit_log` in the same transaction as the change. The log is tamper-evident:
+
+- **Chained:** the database gives each entry the hash of the entry before it (`prev_hash`, 64 zeros for the first)
+  and its own `hash`, SHA-256 over `prev_hash` and the entry's content. One writer at a time joins the chain, so ids
+  follow chain order.
+- **Not changeable:** the database refuses updates, deletes and truncation of `audit_log`.
+- **`GET /v1/audit/verify`** recomputes every hash and answers `{ok, entries, head, problem}`. `problem` names the
+  first entry that does not fit: `changed` (its content no longer matches its hash) or `removed_or_reordered` (it does
+  not follow the entry before it). Keep `head` (`id` and `hash`) somewhere else, for example in your change tickets,
+  and pass it later as `?checkpoint=<id>:<hash>`: the check then also fails (`checkpoint`) if that entry is gone or
+  different, which catches a rewritten chain or entries cut off the end.
+- **`GET /v1/audit/export`** downloads every entry with `prevHash` and `hash`, oldest first: JSON Lines (default) or
+  `?format=csv`, optionally `?from=` and `?to=` (ISO times). `at` is given to the microsecond, as hashed.
+
+Both need `audit.read` (Admin) and access to every project; a token limited to one project is refused.
+
 ## OpenAPI document (built in slice 1.10)
 
 `GET /openapi.json` (no token needed) is an OpenAPI 3.1 document built from the code in `apps/api/src/openapi/`:
@@ -844,6 +863,7 @@ Built in migration `0001_initial` (slice 1.3), except `api_tokens`, which arrive
 `0017_run_triage` (slice 12.5) adds `run_triage` and `runs.triaged_at`; runs that finished before it count as triaged.
 `0024_project_roles` (slice 23.2a) adds `project_roles` ([ADR 0067](../adr/0067-roles-per-project.md)).
 `0025_people` (slice 23.3a) adds `people` ([ADR 0068](../adr/0068-scim-people.md)).
+`0027_audit_chain` (slice 23.4) adds `audit_log.prev_hash` and `hash`, chains the entries already there, and adds the triggers that chain new entries and refuse changes ([ADR 0071](../adr/0071-tamper-evident-audit-log.md)).
 `0026_groups` (slice 23.3b) adds `groups`, `group_members` and `project_group_roles` ([ADR 0069](../adr/0069-scim-groups.md)).
 `0023_run_trends` (slice 21.1) adds `runs.commit`, `runs.trends_at` and `runs.trends_failures` ([ADR 0064](../adr/0064-run-results-in-clickhouse.md)).
 The schema, its types and migrations live in `packages/store` (`@chainwright/store`), shared by the API and the orchestrator.
@@ -873,7 +893,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `run_flows` | `id`, `run_id`, `position`, `file`, `flow` (jsonb snapshot), `row_number`, `row_label`, `row_data`, `state` (jsonb `RunState`), `status`, `updated_at`, `finished_at`, `pool` (jsonb: name, `waitMs`, rows, `run`, `of`), `lease_id`, `error` | One flow (or data row) of an orchestrated run. `state` holds no secret values. A run of a pool flow gets its row columns and `lease_id` when it leases a row, or `error` with row 0 when none came free (migration `0014_run_flow_pools`) |
 | `connector_outbox` | `id`, `connector`, `operation`, `idempotency_key` (unique per connector), `project_id`, `payload` (jsonb), `status`, `attempts`, `max_attempts`, `next_attempt_at`, `locked_until`, `last_error`, `result` (jsonb), timestamps, `delivered_at` | One write to an outside service. `status`: `pending`, `delivering`, `delivered`, `dead`. Written and delivered by `packages/connector-sdk`; deleted with its project |
 | `flow_drafts` | `id`, `project_id`, `actor`, `file` (unique together), `repo_owner`, `repo_name`, `base_branch`, `branch`, `pr_number`, `pr_url`, timestamps | A person's pull request for one flow file of a linked project (ADR 0031); replaced when that pull request is merged or closed and they save again; deleted with its project |
-| `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb) | Written in the same transaction as the change |
+| `audit_log` | `id` (bigserial), `at`, `actor`, `action`, `target_type`, `target_id`, `details` (jsonb), `prev_hash`, `hash` | Written in the same transaction as the change; chained and unchangeable ([above](#audit-log-built-in-slice-234-adr-0071)) |
 
 Run status `error` means the platform could not finish the run (for example, the server restarted
 mid-run). It is different from `failed`, which means the system under test did not behave as expected.

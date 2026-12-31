@@ -49,9 +49,9 @@ A slice is finished only when all of these are true, in one commit:
 
 ## Current position
 
-- **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.4
-- **Last completed:** 23.3c Sign-in through the organisation's identity provider
+- **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
+- **Next slice:** 24.1
+- **Last completed:** 23.4 Audit hardening (M23 Secrets and identity is complete)
 
 ### Waiting on you
 
@@ -764,7 +764,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
 - [x] **23.3c Sign-in through the organisation's identity provider.** Keycloak brokers an organisation's OIDC or
   SAML provider, added with a script, and the studio's sign-in offers it.
   *Done when:* in CI, a person signs in to the studio through a stand-in OIDC provider brokered by Keycloak.
-- [ ] **23.4 Audit hardening.** The audit log is tamper-evident (each entry chained to the one before) and can be
+- [x] **23.4 Audit hardening.** The audit log is tamper-evident (each entry chained to the one before) and can be
   exported.
   *Done when:* changing a stored entry is detected by the check, in a test.
 

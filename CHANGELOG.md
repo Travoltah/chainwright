@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- A tamper-evident audit log: the database chains each entry to the one before it with SHA-256 and refuses changes
+  and deletes. `GET /v1/audit/verify` reports the first changed or removed entry, and catches a rewritten chain
+  against a recorded checkpoint; `GET /v1/audit/export` downloads the log with its hashes as JSON Lines or CSV.
+  Migration `0027` chains existing entries. See the
+  [control plane](docs/architecture/control-plane.md#audit-log-built-in-slice-234-adr-0071) and ADR 0071.
 - Sign-in with your organisation's account: `npm run keycloak:identity-provider` adds an OpenID Connect or SAML
   identity provider (Entra ID, Okta, ...) to the chainwright realm, brokered by Keycloak, optionally giving everyone
   from it a role. With `CW_STUDIO_SIGN_IN_PROVIDERS` (Helm: `studio.signInProviders`) the studio's sign-in page

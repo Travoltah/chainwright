@@ -75,6 +75,22 @@ export const GroupRole = z.strictObject({
   grantedAt: Timestamp,
 });
 export const GroupRoleList = z.strictObject({ groups: z.array(GroupRole) });
+const Hash = z.string().regex(/^[0-9a-f]{64}$/).describe('A SHA-256 hash, as 64 hex characters');
+export const AuditReport = z.strictObject({
+  ok: z.boolean().describe('Every entry fits the chain (and the checkpoint, if given)'),
+  entries: z.number().int().describe('Entries checked; the check stops at the first that does not fit'),
+  head: z
+    .strictObject({ id: z.string(), at: Timestamp, hash: Hash })
+    .nullable()
+    .describe('The last entry that fits. Record its id and hash elsewhere, and pass them as checkpoint later'),
+  problem: z
+    .strictObject({
+      id: z.string().describe('The first entry that does not fit'),
+      kind: z.enum(['changed', 'removed_or_reordered', 'checkpoint']),
+      message: z.string(),
+    })
+    .nullable(),
+});
 
 export const CreatedToken = Token.extend({ token: z.string().describe('The token itself. Shown only in this response') });
 export const TokenList = z.strictObject({ tokens: z.array(Token) });

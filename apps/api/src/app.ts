@@ -17,6 +17,7 @@ import type { Db } from './db/database.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { MeController } from './auth/me.controller.js';
 import { GroupRolesController, GroupsController } from './auth/group-roles.controller.js';
+import { AuditController } from './audit-log/audit.controller.js';
 import { PeopleController } from './auth/people.controller.js';
 import { ScimGroupsController } from './scim/groups.controller.js';
 import { ScimController } from './scim/scim.controller.js';
@@ -84,6 +85,7 @@ export const CONTROLLERS = [
   PeopleController,
   GroupsController,
   GroupRolesController,
+  AuditController,
   ScimController,
   ScimGroupsController,
   ProjectsController,
