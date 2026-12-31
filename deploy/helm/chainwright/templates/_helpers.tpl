@@ -96,6 +96,21 @@ Where each service is. With trial.enabled, a setting left empty points at the sm
 {{- .Values.studio.url | default (and .Values.trial.enabled "http://localhost:3001") | default "" -}}
 {{- end -}}
 
+{{/*
+Temporal's address as KEDA reaches it. KEDA runs in its own namespace, so a short service name (no dot in the host)
+gets the release's namespace added.
+*/}}
+{{- define "chainwright.kedaTemporalEndpoint" -}}
+{{- $address := include "chainwright.temporalAddress" . -}}
+{{- $parts := splitList ":" $address -}}
+{{- $host := first $parts -}}
+{{- if contains "." $host -}}
+{{- $address -}}
+{{- else -}}
+{{- printf "%s.%s.svc%s" $host .Release.Namespace (ternary (printf ":%s" (last $parts)) "" (gt (len $parts) 1)) -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Required settings, checked once with plain messages. */}}
 {{- define "chainwright.validate" -}}
 {{- $missing := list -}}

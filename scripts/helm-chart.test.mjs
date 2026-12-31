@@ -259,6 +259,10 @@ describe('the Helm chart', { skip }, () => {
     assert.equal(find(objects, 'Deployment', 'cw-chainwright-web').spec.replicas, undefined, 'KEDA sets the replicas');
     const every = render(['ci/minimal-values.yaml'], ['orchestrator.autoscaling.enabled=true']).objects;
     assert.equal(find(every, 'ScaledObject', 'cw-chainwright-worker').spec.triggers.length, 6, 'a worker serving every queue watches all six');
+    // KEDA runs in its own namespace: a short service name gets the release's namespace (here helm template's "default").
+    const short = render(['ci/kind-values.yaml']).objects;
+    assert.equal(find(short, 'ScaledObject', 'cw-chainwright-worker').spec.triggers[0].metadata.endpoint, 'cw-chainwright-temporal.default.svc:7233');
+    assert.equal(env(find(short, 'Deployment', 'cw-chainwright-worker')).CW_TEMPORAL_ADDRESS, 'cw-chainwright-temporal:7233', 'workers keep the short name');
     assert.equal(render(['ci/minimal-values.yaml']).objects.filter((o) => o.kind === 'ScaledObject').length, 0, 'off by default');
   });
 

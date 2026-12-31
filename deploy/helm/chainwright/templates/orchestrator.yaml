@@ -78,7 +78,7 @@ spec:
     {{- range $queues }}
     - type: temporal
       metadata:
-        endpoint: {{ include "chainwright.temporalAddress" $ | quote }}
+        endpoint: {{ include "chainwright.kedaTemporalEndpoint" $ | quote }}
         namespace: {{ $.Values.temporal.namespace | quote }}
         taskQueue: {{ printf "chainwright-%s" . | quote }}
         # Runs and their own work wait on the flows queue as workflow and activity tasks; steps as activity tasks.
