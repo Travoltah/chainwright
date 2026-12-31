@@ -211,8 +211,8 @@ orchestrator:
 
 A run started while its workers are at zero waits for one to start (steps wait up to 10 minutes for a worker), so the
 first run after a quiet spell is slower; keep `minReplicas: 1` where that matters. Scaling past one worker follows the
-backlog Temporal reports for each queue; a Temporal server that reports no task queue statistics (the trial's 1.25.2
-among them) still wakes a worker for each run and lets it go afterwards, but never adds a second. Stopping a web
+backlog Temporal reports for each queue; a Temporal server that reports no task queue statistics still wakes a worker
+for each run and lets it go afterwards, but never adds a second. Stopping a web
 worker while a run is using its browser ends that run's later web steps in error, so fewer workers must be enough for
 `scaleDownStabilizationSeconds` (10 minutes) before any is stopped. With autoscaling on, each worker's `replicas` is
 ignored.
@@ -221,6 +221,10 @@ KEDA asks Temporal about each queue on every poll (`pollingInterval`, 15 seconds
 questions against its visibility limit for the namespace, `frontend.namespaceRPS.visibility`, which is 10 a second
 by default. When KEDA's log shows `namespace rate limit exceeded`, the workers never wake: raise that limit in your
 Temporal server's dynamic config (the trial's Temporal sets it to 200) or give KEDA a longer `pollingInterval`.
+
+Autoscaling needs Temporal 1.27 or later. KEDA counts a worker's running runs with the `TemporalWorkerDeploymentVersion`
+search attribute, which older servers reject; KEDA then counts no runs and logs why only at debug level, so workers at
+zero never wake. The trial runs Temporal 1.29.7.
 
 ## Shared storage
 

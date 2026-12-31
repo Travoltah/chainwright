@@ -97,7 +97,7 @@ spec:
 {{- if not .Values.temporal.address }}
 {{- $labels := dict "root" $ "component" "temporal" }}
 ---
-# Temporal 1.25 counts task queue lookups as visibility calls, 10 a second per namespace by default; KEDA's scaler
+# Temporal counts task queue lookups as visibility calls, 10 a second per namespace by default; KEDA's scaler
 # makes one per queue type each poll, so the limit is raised to keep its lookups from being refused.
 apiVersion: v1
 kind: ConfigMap

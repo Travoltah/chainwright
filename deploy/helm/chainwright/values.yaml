@@ -33,7 +33,8 @@ trial:
     storageSize: 5Gi
   images:
     postgres: pgvector/pgvector:pg16
-    temporal: temporalio/auto-setup:1.25.2
+    # 1.27 or later, for KEDA's count of running runs (orchestrator.autoscaling).
+    temporal: temporalio/auto-setup:1.29.7
     storage: chrislusf/seaweedfs:4.52
     keycloak: quay.io/keycloak/keycloak:26.8.2
 

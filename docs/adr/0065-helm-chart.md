@@ -55,7 +55,12 @@ databases tend to be left in place for production by accident.
   per queue it serves (`workflow,activity` tasks for `flows`, `activity` for step queues). Every trigger keeps the
   worker while any run is in progress (`includeRunningWorkflowCount` on the `chainwright-flows` queue): steps are only
   queued when their run reaches them, web workers hold browsers between steps, and Temporal servers that report no
-  backlog (1.25.2, the trial's) would otherwise never wake a worker at zero.
+  backlog would otherwise never wake a worker at zero.
+- That count needs Temporal 1.27 or later (KEDA's query names the `TemporalWorkerDeploymentVersion` search attribute),
+  so the trial's Temporal moved from 1.25.2 to 1.29.7, the last `auto-setup` image; Compose stays on 1.25.2, which has
+  no autoscaling. KEDA's lookups count against Temporal's visibility limit of 10 a second per namespace, so the trial
+  raises `frontend.namespaceRPS.visibility` to 200, and KEDA's Temporal address is fully qualified because KEDA runs in
+  its own namespace.
 - Scale-down waits `scaleDownStabilizationSeconds` (10 minutes by default), because stopping a web worker mid-run
   loses that run's browser.
 - In CI the `kubernetes` job installs KEDA 2.21.1 on kind and checks that the worker is at zero, that a run through the
