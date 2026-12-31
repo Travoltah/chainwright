@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.3
+- **Next slice:** 23.3a
 - **Last completed:** 23.2b Roles per project in the studio
 
 ### Waiting on you
@@ -753,9 +753,17 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   being viewed, and a project's settings list its people and let admins give, change and remove their roles.
   *Done when:* an end-to-end test shows the studio offering a flow edit in one project and not in another, and an admin
   giving a person a role in the settings.
-- [ ] **23.3 SSO and SCIM.** Sign-in through an organisation's identity provider (OIDC or SAML through Keycloak), and
-  people and groups kept in step with SCIM.
+- [ ] **23.3a SCIM people.** The API serves SCIM 2.0 Users, so an organisation's directory (Entra ID, Okta and the
+  like) creates, changes, turns off and removes people; a person turned off or removed is refused even with a valid
+  sign-in.
   *Done when:* an integration test creates and removes a person through SCIM and their access follows.
+- [ ] **23.3b SCIM groups.** Groups and their members kept in step through SCIM, and a project can give a group a
+  role, so access follows group membership.
+  *Done when:* an integration test adds a person to a group through SCIM, they gain the group's role in a project,
+  and lose it when removed from the group.
+- [ ] **23.3c Sign-in through the organisation's identity provider.** Keycloak brokers an organisation's OIDC or
+  SAML provider, added with a script, and the studio's sign-in offers it.
+  *Done when:* in CI, a person signs in to the studio through a stand-in OIDC provider brokered by Keycloak.
 - [ ] **23.4 Audit hardening.** The audit log is tamper-evident (each entry chained to the one before) and can be
   exported.
   *Done when:* changing a stored entry is detected by the check, in a test.
