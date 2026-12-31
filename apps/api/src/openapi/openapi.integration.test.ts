@@ -119,6 +119,11 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
 
     const baseUrl = process.env['OPENAPI_TEST_BASE_URL'];
     await call('PUT', '/v1/projects/demo/environments/local', { env: { baseUrl }, secrets: ['pin'] });
+    await call('PUT', '/v1/projects/demo/people/alice', { role: 'author' });
+    await call('PUT', '/v1/projects/demo/people/bad%20name', { role: 'author' }); // 400
+    await call('GET', '/v1/projects/demo/people');
+    await call('GET', '/v1/me?project=demo');
+    await call('DELETE', '/v1/projects/demo/people/alice');
     await call('PUT', '/v1/projects/demo/environments/local', { env: { baseUrl } });
     await call('PUT', '/v1/projects/demo/environments/bad', { env: { pin: '1234' } }); // 400 secret_value
     await call('GET', '/v1/projects/demo/environments');

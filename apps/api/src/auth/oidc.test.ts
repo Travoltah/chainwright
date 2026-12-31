@@ -87,13 +87,15 @@ describe('sign-in tokens on the API', () => {
     return { status: res.status, body: (await res.json()) as unknown };
   };
 
-  it('refuses a viewer who tries to change an environment, before touching the database (done when)', async () => {
+  // Routes inside a project first read the person's role there (ADR 0067), so they need the database; a Viewer's
+  // refused environment change is in people.integration.test.ts. Routes outside any project refuse straight away.
+  it('refuses a viewer who tries to create a project, before touching the database (done when)', async () => {
     const viewer = await token(withRoles('viewer'));
-    const put = await call('PUT', '/v1/projects/payments/environments/staging', viewer, { content: 'env:\n  api: https://staging.example.com\n' });
-    assert.equal(put.status, 403);
-    assert.equal((put.body as ErrorBody).error.code, 'forbidden');
-    assert.match((put.body as ErrorBody).error.message, /needs the admin role or higher; your account has the viewer role\. Ask an admin to give you more access in Keycloak/);
-    assert.equal((await call('DELETE', '/v1/projects/payments/environments/staging', viewer)).status, 403);
+    const post = await call('POST', '/v1/projects', viewer, { slug: 'payments', name: 'Payments', flowsPath: 'payments' });
+    assert.equal(post.status, 403);
+    assert.equal((post.body as ErrorBody).error.code, 'forbidden');
+    assert.match((post.body as ErrorBody).error.message, /needs the admin role or higher; your account has the viewer role\. Ask an admin to give you more access in Keycloak/);
+    assert.equal((await call('POST', '/v1/tokens', viewer, { name: 'x', role: 'viewer' })).status, 403);
   });
 
   it('lets an admin past the role check (the unreachable database answers next)', async () => {

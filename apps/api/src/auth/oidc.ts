@@ -70,6 +70,8 @@ export function createOidcVerifier(settings: OidcSettings, keys: JWTVerifyGetKey
         kind: 'user',
         id: claims.sub ?? who,
         role,
+        roleFrom: 'account',
+        username: who.toLowerCase(),
         projectId: null,
         actor: `user:${who}`,
         ...(claims.name ? { name: claims.name } : { name: who }),

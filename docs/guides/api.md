@@ -56,7 +56,8 @@ curl -s $API/v1/me -H "$AUTH" | jq '{actor, role, canEditEnvironments: .can["env
 
 People signed in to the studio call the API with their Keycloak access token instead of an API token, when the API
 has `CW_OIDC_ISSUER` set. Their role comes from the Keycloak client roles of `chainwright-api`
-([studio guide](studio.md)).
+([studio guide](studio.md)), and a project can give them a different role inside it
+([section 13](#13-roles-per-project-for-people)).
 
 ## 3. Create a project
 
@@ -270,6 +271,23 @@ curl -s -X POST $API/v1/tokens -H "$AUTH" -H 'content-type: application/json' \
 
 A pipeline then starts a run with `"wait": true`, fails the build unless `status` is `passed`, and archives the
 JUnit report. Revoke a token with `DELETE /v1/tokens/<id>`.
+
+## 13. Roles per project for people
+
+A project can give a signed-in person a role of its own, by their Keycloak username. Inside that project it replaces
+their Keycloak role, higher or lower; everywhere else they keep their Keycloak role. Here `alice` becomes an Author
+in this project only:
+
+```bash
+curl -s -X PUT $API/v1/projects/walkthrough/people/alice -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"role": "author"}' | jq '{username, role, grantedBy}'
+curl -s $API/v1/projects/walkthrough/people -H "$AUTH" | jq '.people[] | {username, role}'
+```
+
+Giving and changing roles needs the Admin role in the project, and nobody gives a role above their own there or
+changes someone whose role there is above theirs. `DELETE /v1/projects/walkthrough/people/alice` gives her back her
+Keycloak role here. `GET /v1/me?project=walkthrough` answers with the caller's role and actions inside the project.
+API tokens are not affected: they keep the role they were made with.
 
 ## Errors
 

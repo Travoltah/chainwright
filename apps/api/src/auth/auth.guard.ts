@@ -9,6 +9,7 @@ import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { createOidcVerifier, looksLikeJwt, type OidcVerifier } from './oidc.js';
 import { PUBLIC_ROUTE, REQUIRED_ROLE, type AuthenticatedRequest, type Principal } from './principal.js';
+import { inProject, projectOfRequest } from './project-roles.js';
 import { hashToken, parseAuthorization, roleAtLeast, sameToken } from './tokens.js';
 
 /**
@@ -41,14 +42,23 @@ export class AuthGuard implements CanActivate {
       throw err;
     }
 
+    // A signed-in person may have a role of their own in the project this request is about (ADR 0067).
+    if (req.principal.kind === 'user') {
+      const projectId = await projectOfRequest(this.db, req.params as Record<string, string | undefined>);
+      if (projectId !== null) req.principal = await inProject(this.db, req.principal, projectId);
+    }
+
     const required = this.reflector.getAllAndOverride<Role>(REQUIRED_ROLE, targets) ?? 'viewer';
     if (!roleAtLeast(req.principal.role, required)) {
+      const { kind, role, roleFrom } = req.principal;
       throw new ApiError(
         403,
         'forbidden',
-        req.principal.kind === 'user'
-          ? `This needs the ${required} role or higher; your account has the ${req.principal.role} role. Ask an admin to give you more access in Keycloak.`
-          : `This needs the ${required} role or higher; your token has the ${req.principal.role} role. Ask an admin for a token with more access.`,
+        kind !== 'user'
+          ? `This needs the ${required} role or higher; your token has the ${role} role. Ask an admin for a token with more access.`
+          : roleFrom === 'project'
+            ? `This needs the ${required} role or higher; your role in this project is ${role}. Ask an admin of the project for more access.`
+            : `This needs the ${required} role or higher; your account has the ${role} role. Ask an admin to give you more access in Keycloak, or a role in this project.`,
       );
     }
     return true;

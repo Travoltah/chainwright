@@ -502,6 +502,17 @@ export interface ApiTokensTable {
   revoked_at: Timestamp | null;
 }
 
+/** A person's role inside one project, replacing their Keycloak role there (ADR 0067). */
+export interface ProjectRolesTable {
+  project_id: string;
+  /** Keycloak username, lowercase. */
+  username: string;
+  role: Role;
+  granted_by: string;
+  /** When the role was last given or changed. */
+  granted_at: UpdatedAt;
+}
+
 export interface AuditLogTable {
   id: Generated<string>;
   at: CreatedAt;
@@ -571,6 +582,7 @@ export interface Database {
   run_steps: RunStepsTable;
   audit_log: AuditLogTable;
   api_tokens: ApiTokensTable;
+  project_roles: ProjectRolesTable;
   run_flows: RunFlowsTable;
   run_recordings: RunRecordingsTable;
   schedules: SchedulesTable;
@@ -593,6 +605,7 @@ export type Run = Selectable<RunsTable>;
 export type RunStep = Selectable<RunStepsTable>;
 export type AuditEntry = Selectable<AuditLogTable>;
 export type ApiToken = Selectable<ApiTokensTable>;
+export type ProjectRole = Selectable<ProjectRolesTable>;
 export type RunFlow = Selectable<RunFlowsTable>;
 export type RunRecording = Selectable<RunRecordingsTable>;
 export type Schedule = Selectable<SchedulesTable>;

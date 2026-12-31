@@ -15,6 +15,10 @@ export interface Principal {
   actor: string;
   /** A signed-in person's display name. */
   name?: string;
+  /** A signed-in person's Keycloak username, lowercase; project roles are given to it (ADR 0067). */
+  username?: string;
+  /** For a signed-in person: whether `role` is their Keycloak role or the one the request's project gives them. */
+  roleFrom?: 'account' | 'project';
 }
 
 export interface AuthenticatedRequest extends Request {

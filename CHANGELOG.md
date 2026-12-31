@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Roles per project for people: `PUT /v1/projects/:projectId/people/:username` gives a signed-in person a role inside
+  one project that replaces their Keycloak role there, higher or lower; project admins manage them without granting
+  above their own, and `GET /v1/me?project=` reports the role and actions inside a project. See the
+  [API guide](docs/guides/api.md#13-roles-per-project-for-people) and ADR 0067.
 - Flow secrets from AWS Secrets Manager: `CW_SECRETS_PROVIDER=aws` reads them from one JSON secret with the AWS SDK's
   usual credentials, on the API and the workers, in Docker Compose and with the Helm chart's
   `flowSecrets.provider: aws` (and `serviceAccount.annotations` for an IAM role). See

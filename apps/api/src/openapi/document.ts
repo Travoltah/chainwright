@@ -4,6 +4,8 @@
  * the app serves is listed in ROUTES, and openapi.integration.test.ts checks real responses against them.
  */
 import { z } from 'zod';
+import { MeQuery } from '../auth/me.controller.js';
+import { SetPersonRoleBody } from '../auth/people.controller.js';
 import { CreateTokenBody, ListTokensQuery } from '../auth/tokens.controller.js';
 import type { Role } from '../db/types.js';
 import { DataSetBody } from '../data-sets/content.js';
@@ -77,9 +79,40 @@ export const ROUTES: RouteDoc[] = [
     path: '/v1/me',
     tag: 'Tokens',
     summary: 'Who is calling, and what they may do',
-    description: 'The studio uses `can` to show only the actions the API would allow.',
+    description:
+      'The studio uses `can` to show only the actions the API would allow. With `?project=`, `role` and `can` are for that project, where a signed-in person may have a role of their own.',
     role: 'viewer',
+    query: MeQuery,
     responses: { 200: ok('The caller, their role and allowed actions', S.Me) },
+  },
+  {
+    method: 'get',
+    path: '/v1/projects/:projectId/people',
+    tag: 'People',
+    summary: 'List the people this project gives a role of their own',
+    description: 'Everyone else has their Keycloak role here.',
+    role: 'viewer',
+    responses: { 200: ok('People by username', S.PeopleList) },
+  },
+  {
+    method: 'put',
+    path: '/v1/projects/:projectId/people/:username',
+    tag: 'People',
+    summary: "Give a person a role in this project, or change it",
+    description:
+      "The role replaces the person's Keycloak role inside this project, higher or lower. Nobody gives a role above their own here, or changes someone whose role here is above theirs. Audited as `project_role.set`.",
+    role: 'admin',
+    body: SetPersonRoleBody,
+    responses: { 200: ok("The person's role in this project", S.Person) },
+  },
+  {
+    method: 'delete',
+    path: '/v1/projects/:projectId/people/:username',
+    tag: 'People',
+    summary: "Remove a person's role in this project",
+    description: 'They have their Keycloak role here again. Removing a role nobody has is harmless. Audited as `project_role.remove`.',
+    role: 'admin',
+    responses: { 204: ok('Removed') },
   },
   {
     method: 'post',
@@ -1013,7 +1046,7 @@ export function buildOpenApiDocument(version: string): Json {
         'Projects, environments, flows and runs. Every route except /health and /openapi.json needs Authorization: Bearer <token>. Guide: docs/guides/api.md.',
     },
     security: [{ bearer: [] }],
-    tags: ['Service', 'Tokens', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Healing', 'Webhooks'].map((name) => ({ name })),
+    tags: ['Service', 'Tokens', 'People', 'Projects', 'Environments', 'Data sets', 'Flows', 'Runs', 'Schedules', 'Healing', 'Webhooks'].map((name) => ({ name })),
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'An API token (cwt_...), the bootstrap token, or a Keycloak access token when CW_OIDC_ISSUER is set' } },

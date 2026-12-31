@@ -48,10 +48,19 @@ export const Me = z.strictObject({
   name: z.string().nullable().describe("A signed-in person's display name"),
   role: z.enum(ROLES),
   projectId: Id.nullable().describe('Null: every project'),
+  project: ProjectRef.nullable().describe('The project `role` and `can` are for, when `?project=` asked about one'),
   can: z
     .strictObject(Object.fromEntries(Object.keys(ACTIONS).map((a) => [a, z.boolean()])) as Record<keyof typeof ACTIONS, z.ZodBoolean>)
     .describe('Each action that needs more than the viewer role, and whether the caller may take it'),
 });
+
+export const Person = z.strictObject({
+  username: z.string().describe('Keycloak username, lowercase'),
+  role: z.enum(ROLES).describe("The person's role inside this project, in place of their Keycloak role"),
+  grantedBy: z.string().describe('Who gave or last changed the role, as the audit log names them'),
+  grantedAt: Timestamp,
+});
+export const PeopleList = z.strictObject({ people: z.array(Person) });
 
 export const CreatedToken = Token.extend({ token: z.string().describe('The token itself. Shown only in this response') });
 export const TokenList = z.strictObject({ tokens: z.array(Token) });

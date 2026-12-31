@@ -22,6 +22,7 @@ import * as m0020 from './0020_zephyr.js';
 import * as m0021 from './0021_xray.js';
 import * as m0022 from './0022_screenshots.js';
 import * as m0023 from './0023_run_trends.js';
+import * as m0024 from './0024_project_roles.js';
 
 /**
  * Every migration, in order. Listed here instead of read from a folder, so the compiled app needs no
@@ -51,6 +52,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   '0021_xray': m0021,
   '0022_screenshots': m0022,
   '0023_run_trends': m0023,
+  '0024_project_roles': m0024,
 };
 
 export const migrationProvider: MigrationProvider = {

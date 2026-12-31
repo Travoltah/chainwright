@@ -29,6 +29,9 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `POST /tokens` | Create a token (returned once) | Admin | 1.4 |
 | `GET /tokens` | List tokens (no secrets) | Admin | 1.4 |
 | `DELETE /tokens/:tokenId` | Revoke a token | Admin | 1.4 |
+| `GET /projects/:projectId/people` | The people the project gives a role of their own (built) | Viewer | 23.2a |
+| `PUT /projects/:projectId/people/:username` | Give a person a role in the project, or change it; never above the caller's own there; audited as `project_role.set` (built) | Admin | 23.2a |
+| `DELETE /projects/:projectId/people/:username` | Remove it, so their Keycloak role applies again; harmless when there is none; audited as `project_role.remove` (built) | Admin | 23.2a |
 | `GET /projects`, `POST /projects` | List and create projects (built) | Viewer / Admin (all projects) | 1.5 |
 | `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project (built) | Viewer / Admin / Owner | 1.5 |
 | `GET /projects/:projectId/repository`, `PUT`, `DELETE` | Read, link or unlink the GitHub repository the flows come from (built) | Viewer / Admin / Admin | 5.2 |
@@ -126,7 +129,13 @@ looks like a JWT is checked against the realm's signing keys, issuer, audience (
 expiry; anything else is treated as an API token, as before.
 
 - **Role:** the highest client role of `chainwright-api` in the token (`viewer` ... `owner`). No role: 403 `no_role`.
-  The role covers every project.
+  It covers every project, unless a project gives the person a role of its own (below).
+- **Roles per project** (built in slice 23.2a, [ADR 0067](../adr/0067-roles-per-project.md)): a project can give a
+  person, by Keycloak username (lowercase), a role that replaces their Keycloak role inside it, higher or lower
+  (`/v1/projects/:projectId/people`). For each request a signed-in person makes, the guard finds the project it is
+  about (`:projectId`, or the run's project on `/v1/runs/:runId` routes) and checks the action against their role
+  there. Routes outside any project use the Keycloak role. A refusal says which role applied, for example
+  `your role in this project is viewer`. API tokens keep their own role and project.
 - **Audit:** changes are recorded with the actor `user:<username>`.
 - **Actions:** each route that needs more than Viewer declares an action from `apps/api/src/auth/permissions.ts`:
 
@@ -142,9 +151,11 @@ expiry; anything else is treated as an API token, as before.
 | `schedules.write` | admin | `POST`, `PATCH` and `DELETE` on schedules |
 | `schedules.trigger` | runner | `POST /v1/projects/:projectId/schedules/:scheduleId/trigger` |
 | `tokens.manage` | admin | every `/v1/tokens` route |
+| `people.manage` | admin | `PUT` and `DELETE /v1/projects/:projectId/people/:username` |
 
 `GET /v1/me` (any role) says who is calling and returns this table as `can`, for example
-`{"role": "viewer", "can": {"environments.write": false, ...}}`. The studio hides actions from it; the API still
+`{"role": "viewer", "can": {"environments.write": false, ...}}`. With `?project=<id or slug>`, `role` and `can` are
+for that project, and `project` names it. The studio hides actions from it; the API still
 checks every request.
 
 Sign-in tokens need care with addresses: the issuer in tokens is the address browsers use
@@ -806,6 +817,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 | `heal_proposals` | `id`, `project_id`, `flow_file`, `step_id`, `action_index`, `to_key` (unique together), `from_target`, `to_target` (jsonb), `description`, `score`, `evidence`, `best` (jsonb), `before_picture` (base64 PNG), `after_screenshot` (stored evidence), `status` (`proposed`, `accepted`, `rejected`, `stale`), `seen`, `first_run_id`, `last_run_id`, `decided_by`, `decided_at`, `created_at`, `updated_at` | Fixes self-healing proposed (ADR 0048 section 5), written by runs in either executor for each heal candidate except carried ones. The same fix found again updates its row: an open one counts the run in `seen`, an accepted or stale one opens again, a rejected one stays rejected. `before_picture` is the element from its fingerprint; `after_screenshot` is the step's "Likely fix outlined" screenshot. Deleted with the project |
 | `run_triage` | `id`, `run_id`, `test` (unique together), `step_id`, `category` (`product_bug`, `test_needs_update`, `environment`, `flaky`, or null), `confidence`, `summary`, `evidence` (jsonb), `next_step`, `source` (`rule`, `model`, `none`), `rule`, `created_at` | What each failing test of a run most likely failed for (ADR 0048 section 6), written once by `RunTriager`. Deleted with the run |
 | `api_tokens` | `id`, `name`, `token_hash` (unique), `role`, `project_id` (null = all projects), `created_at`, `last_used_at`, `revoked_at` | Only the SHA-256 hash is stored |
+| `project_roles` | `project_id`, `username` (together the key), `role`, `granted_by`, `granted_at` | A person's role inside one project (ADR 0067); removed with the project |
 | `runs` | `id`, `project_id`, `environment_id`, `status`, `selection` (jsonb), `trigger`, `created_by`, `queued_at`, `started_at`, `finished_at`, `summary` (jsonb), `message`, `junit_xml`, `schedule_id`, `trigger_key`, `trigger_details` (jsonb), `report_to` (jsonb), `reported_at`, `defects_at`, `commit`, `trends_at`, `trends_failures` | `status`: `queued`, `running`, `passed`, `failed`, `incomplete`, `cancelled`, `error`. `trigger`: `api`, `mcp` (started through the MCP server), `schedule` or `pull_request`. `(project_id, trigger_key)` is unique; `report_to` is where the result goes (a commit status), `reported_at` when it was queued; `defects_at` when a failed run's Jira defects were queued; `commit` the commit its tests came from; `trends_at` when it was copied to ClickHouse |
 | `schedules` | `id` (also the Temporal schedule id), `project_id`, `name` (unique per project), `cron`, `timezone`, `environment_name`, `selection` (jsonb), `paused`, `created_by`, timestamps | Deleting a schedule sets its runs' `schedule_id` to null |
 | `run_steps` | `id`, `run_id`, `position`, `flow_id`, `flow_file`, `row_number`, `row_label`, `phase`, `step_id`, `status`, `attempts`, `started_at`, `duration_ms`, `outputs` (jsonb), `message`, `evidence` (jsonb), `run_flow_id`, `flow_step` | Step statuses match the engine's; everything is masked before it is written. `(run_flow_id, flow_step)` is unique |

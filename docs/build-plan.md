@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.2a
-- **Last completed:** 23.1b AWS Secrets Manager
+- **Next slice:** 23.2b
+- **Last completed:** 23.2a Roles per project in the API
 
 ### Waiting on you
 
@@ -745,7 +745,7 @@ Goal: use an organisation's own secrets store and sign-in, with roles per projec
   *Done when:* a flow run reads its secret from Vault in an integration test.
 - [x] **23.1b AWS Secrets Manager.** The same for AWS Secrets Manager, with the AWS SDK's usual credentials.
   *Done when:* a flow run reads its secret from a stand-in Secrets Manager in a test, with the request signed.
-- [ ] **23.2a Roles per project in the API.** A project can give a signed-in person a role of its own, replacing their
+- [x] **23.2a Roles per project in the API.** A project can give a signed-in person a role of its own, replacing their
   Keycloak role inside that project; project admins manage these roles through the API, without granting above their
   own, and the API enforces the role for the project each request is about.
   *Done when:* an integration test shows a person who is an Author in one project and a Viewer in another.

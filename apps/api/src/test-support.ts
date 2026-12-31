@@ -113,6 +113,8 @@ export async function startTestApi(
     gatewayUrl?: string;
     /** CW_CLICKHOUSE_*: finished runs are copied there (ADR 0064). */
     clickhouse?: ClickHouseSettings;
+    /** Accept sign-in tokens from this issuer, checked against these keys instead of a real Keycloak's. */
+    oidc?: { settings: NonNullable<ApiConfig['oidc']>; keys: NonNullable<ApiConfig['oidcKeys']> };
   } = {},
 ): Promise<TestApi> {
   const name = `cw_api_test_${randomBytes(4).toString('hex')}`;
@@ -139,6 +141,10 @@ export async function startTestApi(
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
   if (options.gatewayUrl !== undefined) config.gatewayUrl = options.gatewayUrl;
   if (options.clickhouse !== undefined) config.clickhouse = options.clickhouse;
+  if (options.oidc !== undefined) {
+    config.oidc = options.oidc.settings;
+    config.oidcKeys = options.oidc.keys;
+  }
   config.checksPollMs = options.checksPollMs ?? 200;
 
   // Temporal mode: a local Temporal server and orchestrator workers in this process, sharing the database
