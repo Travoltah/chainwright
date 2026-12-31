@@ -141,7 +141,7 @@ describe('loadConfig', () => {
     assert.equal(config.db.host, 'db');
     assert.equal(config.db.port, 6543);
     assert.equal(config.db.database, 'cw');
-    assert.equal(config.secretsDir, '/run/secrets');
+    assert.deepEqual(config.secrets, { provider: 'folder', dir: '/run/secrets' });
   });
 
   it('reads the ClickHouse settings as separate fields, and turns copying off without a host', () => {

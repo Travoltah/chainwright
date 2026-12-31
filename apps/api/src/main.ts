@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { Client, Connection } from '@temporalio/client';
+import { describeSecretSettings } from '@chainwright/runs';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
 import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from './db/database.js';
@@ -67,13 +68,14 @@ try {
     console.log(`Linked GitHub repositories are pulled into ${config.reposDir} ${every}.`);
   }
   if (config.runExecutor === 'temporal') {
-    console.log('Secrets for runs are read by the orchestrator workers (their CW_SECRETS_DIR).');
-  } else if (config.secretsDir === undefined) {
-    console.warn('CW_SECRETS_DIR is not set, so runs get no secret values. Steps that use ${secrets.name} will fail.');
-  } else if ((await stat(config.secretsDir).catch(() => undefined))?.isDirectory()) {
-    console.log(`Reading secrets from ${config.secretsDir}`);
+    console.log('Secrets for runs are read by the orchestrator workers (their CW_SECRETS_PROVIDER or CW_SECRETS_DIR).');
+  }
+  if (config.secrets === undefined) {
+    if (config.runExecutor !== 'temporal') console.warn('Neither CW_SECRETS_PROVIDER nor CW_SECRETS_DIR is set, so runs get no secret values. Steps that use ${secrets.name} will fail.');
+  } else if (config.secrets.provider === 'folder' && !(await stat(config.secrets.dir).catch(() => undefined))?.isDirectory()) {
+    console.warn(`CW_SECRETS_DIR is ${config.secrets.dir}, which is not a folder. Steps that use \${secrets.name} will fail until it exists.`);
   } else {
-    console.warn(`CW_SECRETS_DIR is ${config.secretsDir}, which is not a folder. Steps that use \${secrets.name} will fail until it exists.`);
+    console.log(`Reading secrets from ${describeSecretSettings(config.secrets)}`);
   }
   if (config.artifacts === undefined) console.warn('CW_ARTIFACTS_ENDPOINT is not set, so screenshots are not kept and evidence files have no download links.');
   else console.log(`Evidence files: bucket ${config.artifacts.bucket} at ${config.artifacts.endpoint}, links valid ${config.artifacts.linkSeconds} s`);

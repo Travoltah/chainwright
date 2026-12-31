@@ -126,6 +126,12 @@ gets the release's namespace added.
 {{- if and .Values.trial.enabled (not .Values.secrets.existingSecret) (not (hasKey .Values.secrets.values "keycloak-admin-password")) (not .Values.oidc.issuer) -}}
 {{- fail "trial.enabled starts Keycloak, which needs an admin password: add keycloak-admin-password to secrets.values (or to your Secret)." -}}
 {{- end -}}
+{{- if not (has .Values.flowSecrets.provider (list "folder" "vault")) -}}
+{{- fail (printf "flowSecrets.provider is %q; set it to folder or vault." .Values.flowSecrets.provider) -}}
+{{- end -}}
+{{- if and (eq .Values.flowSecrets.provider "vault") (not .Values.flowSecrets.vault.address) -}}
+{{- fail "flowSecrets.provider is vault, but flowSecrets.vault.address is not set. Set it to Vault's address, for example https://vault.example.com:8200." -}}
+{{- end -}}
 {{- if not (has .Values.api.runExecutor (list "temporal" "in-process")) -}}
 {{- fail (printf "api.runExecutor is %q; set it to temporal or in-process." .Values.api.runExecutor) -}}
 {{- end -}}
@@ -207,7 +213,27 @@ gets the release's namespace added.
   value: /data/flows
 - name: CW_REPOS_DIR
   value: /data/repos
-{{- if .Values.flowSecrets.existingSecret }}
+{{- $fs := .Values.flowSecrets }}
+{{- if eq $fs.provider "vault" }}
+- name: CW_SECRETS_PROVIDER
+  value: vault
+- name: CW_VAULT_ADDR
+  value: {{ $fs.vault.address | quote }}
+- name: CW_VAULT_MOUNT
+  value: {{ $fs.vault.mount | quote }}
+- name: CW_VAULT_PATH
+  value: {{ $fs.vault.path | quote }}
+{{- with $fs.vault.namespace }}
+- name: CW_VAULT_NAMESPACE
+  value: {{ . | quote }}
+{{- end }}
+{{- if $fs.vault.tokenFile }}
+- name: CW_VAULT_TOKEN_FILE
+  value: {{ $fs.vault.tokenFile | quote }}
+{{- else }}
+{{ include "chainwright.secretEnv" (dict "root" . "name" "CW_VAULT_TOKEN" "key" "vault-token") }}
+{{- end }}
+{{- else if $fs.existingSecret }}
 - name: CW_SECRETS_DIR
   value: /run/chainwright/secrets
 {{- end }}
@@ -217,10 +243,10 @@ gets the release's namespace added.
 - name: shared
   persistentVolumeClaim:
     claimName: {{ include "chainwright.sharedClaimName" . }}
-{{- with .Values.flowSecrets.existingSecret }}
+{{- if and (ne .Values.flowSecrets.provider "vault") .Values.flowSecrets.existingSecret }}
 - name: flow-secrets
   secret:
-    secretName: {{ . }}
+    secretName: {{ .Values.flowSecrets.existingSecret }}
 {{- end }}
 - name: tmp
   emptyDir: {}
@@ -233,7 +259,7 @@ gets the release's namespace added.
   {{- if .readOnly }}
   readOnly: true
   {{- end }}
-{{- if .root.Values.flowSecrets.existingSecret }}
+{{- if and (ne .root.Values.flowSecrets.provider "vault") .root.Values.flowSecrets.existingSecret }}
 - name: flow-secrets
   mountPath: /run/chainwright/secrets
   readOnly: true

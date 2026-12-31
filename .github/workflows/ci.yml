@@ -39,6 +39,18 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      # Throwaway Vault in development mode for the Vault secret provider's integration test (build plan 23.1a).
+      vault:
+        image: hashicorp/vault:2.2.2
+        env:
+          VAULT_DEV_ROOT_TOKEN_ID: ci-only-not-secret
+        ports:
+          - 8200:8200
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://127.0.0.1:8200/v1/sys/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
       # Throwaway MySQL for the MySQL driver's integration tests.
       mysql:
         image: mysql:8.4
@@ -96,6 +108,8 @@ jobs:
           CW_TEST_TEMPORAL: '1'
           # The Helm chart's checks run Helm and kubeconform in Docker (scripts/helm-chart.test.mjs).
           CW_TEST_HELM: '1'
+          CW_TEST_VAULT_ADDR: http://127.0.0.1:8200
+          CW_TEST_VAULT_TOKEN: ci-only-not-secret
           CW_TEST_S3_ENDPOINT: http://127.0.0.1:8333
           CW_TEST_S3_ACCESS_KEY: ci
           CW_TEST_S3_SECRET_KEY: ci-only-not-secret

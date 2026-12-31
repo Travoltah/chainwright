@@ -111,6 +111,7 @@ secrets:
   # and, only if you use them:
   #   bootstrap-token        creates the first API token on start, then remove it
   #   keycloak-admin-password with trial.enabled: the in-chart Keycloak's admin password
+  #   vault-token            with flowSecrets.provider vault and no tokenFile: a token that may read the secret
   #   clickhouse-password    with clickhouse.host
   #   github-app-private-key with github.appId
   #   github-webhook-secret  with github.appId, for pull request checks
@@ -123,10 +124,21 @@ secrets:
   # the release's history in plain text, so use existingSecret for anything real.
   values: {}
 
-# Secrets that flows use (${secrets.name} in a flow): the name of a Secret whose keys are the secret names. Each key
-# becomes a file in the folder the API and workers read them from. Empty means flows have no secrets.
+# Secrets that flows use (${secrets.name} in a flow; docs/operations/secrets.md).
 flowSecrets:
+  # folder: a Kubernetes Secret mounted as files. vault: one key/value secret in HashiCorp Vault.
+  provider: folder
+  # With folder: the name of a Secret whose keys are the secret names. Empty means flows have no secrets.
   existingSecret: ""
+  # With vault. The token is the vault-token key of the secret (see "secrets" above), unless tokenFile is set.
+  vault:
+    # Required with vault, for example https://vault.example.com:8200.
+    address: ""
+    mount: secret
+    path: chainwright
+    namespace: ""
+    # A token file kept by Vault Agent (for example with its injector's annotations in podAnnotations).
+    tokenFile: ""
 
 # ---------- Chainwright ----------
 

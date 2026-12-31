@@ -105,6 +105,7 @@ kubectl -n chainwright create secret generic chainwright \
 | `clickhouse-password` | With `clickhouse.host` | The ClickHouse user's password |
 | `github-app-private-key` | With `github.appId` | The GitHub App's private key ([GitHub guide](../guides/github.md)) |
 | `github-webhook-secret` | With `github.appId` | The GitHub App's webhook secret, for pull request checks |
+| `vault-token` | With `flowSecrets.provider: vault` and no `tokenFile` | A Vault token that may read the flows' secret |
 
 A pod whose Secret lacks a key it needs does not start, and `kubectl describe pod` names the key.
 
@@ -113,7 +114,10 @@ Two more Secrets are optional:
 - **Provider keys for the gateway** (`llmGateway.providerSecret`): keys named after the variables, such as
   `ANTHROPIC_API_KEY` or `NVIDIA_API_KEY` ([LLM gateway](llm-gateway.md)). Only the gateway sees them.
 - **Secrets that flows use** (`flowSecrets.existingSecret`): one key per secret, named as flows use it
-  (`${secrets.login_pin}` reads the key `login_pin`). The API and workers read them as files.
+  (`${secrets.login_pin}` reads the key `login_pin`). The API and workers read them as files. To read them from
+  HashiCorp Vault instead, set `flowSecrets.provider: vault` and `flowSecrets.vault.address` (and `mount`, `path`,
+  `namespace` as needed), with the token in the Secret's `vault-token` key or a file Vault Agent keeps
+  (`flowSecrets.vault.tokenFile`); see [Secrets for flows](secrets.md).
 
 To try the chart without making a Secret, set `secrets.values` with the same keys instead; the chart makes the
 Secret. Those values are kept in plain text in the release's history, so use `secrets.existingSecret` for anything

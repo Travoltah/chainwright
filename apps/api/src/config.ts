@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { StepCompiler } from '@chainwright/author';
 import type { JWTVerifyGetKey } from 'jose';
 import { keycloakJwksUrl, type OidcSettings } from './auth/oidc.js';
-import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
+import { readArtifactSettings, readSecretSettings, type ArtifactSettings, type SecretSettings } from '@chainwright/runs';
 
 /** Settings for the API service, read from environment variables (ADR 0016). */
 export interface ApiConfig {
@@ -37,8 +37,8 @@ export interface ApiConfig {
   sampleData: boolean;
   /** First admin token, used to create real tokens. */
   bootstrapToken?: string;
-  /** Folder the secret provider reads, one file per secret name. */
-  secretsDir?: string;
+  /** Where flow secrets come from (CW_SECRETS_PROVIDER, CW_SECRETS_DIR, CW_VAULT_*); none when unset. */
+  secrets?: SecretSettings;
   /** Where runs execute: in this process, or in Temporal workers (ADR 0017). */
   runExecutor: 'in-process' | 'temporal';
   /** Temporal frontend, host:port, and namespace (temporal mode). */
@@ -182,8 +182,8 @@ export function loadConfig(env: Env): ApiConfig {
     }
     config.bootstrapToken = bootstrapToken;
   }
-  const secretsDir = readOptional(env, 'CW_SECRETS_DIR');
-  if (secretsDir !== undefined) config.secretsDir = secretsDir;
+  const secrets = readSecretSettings(env, problems);
+  if (secrets !== undefined) config.secrets = secrets;
   const executor = readOptional(env, 'CW_RUN_EXECUTOR') ?? 'in-process';
   if (executor === 'in-process' || executor === 'temporal') config.runExecutor = executor;
   else problems.push(`CW_RUN_EXECUTOR is "${executor}"; set it to in-process or temporal.`);

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M23 Secrets and identity (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 23.1a
-- **Last completed:** 22.2 Autoscaling workers (M22 complete)
+- **Next slice:** 23.1b
+- **Last completed:** 23.1a Secret providers and Vault
 
 ### Waiting on you
 
@@ -739,7 +739,7 @@ Goal: run Chainwright on Kubernetes, with workers that scale with the work waiti
 
 Goal: use an organisation's own secrets store and sign-in, with roles per project.
 
-- [ ] **23.1a Secret providers and Vault.** A setting that picks where flow secrets come from (the mounted folder
+- [x] **23.1a Secret providers and Vault.** A setting that picks where flow secrets come from (the mounted folder
   today), and HashiCorp Vault's key/value store, in the API, the workers, Docker Compose and the Helm chart. Secrets
   are still read only in the process that runs the step.
   *Done when:* a flow run reads its secret from Vault in an integration test.

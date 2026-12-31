@@ -31,6 +31,15 @@ export {
   type PostgresLeaserOptions,
 } from './pool-leases.js';
 export { needsQueryRows, resolveQueryRows, type QueryRowsEnvironment, type ResolvedEntries } from './query-rows.js';
+export {
+  describeSecretSettings,
+  readSecretSettings,
+  SECRET_PROVIDERS,
+  secretProviderFrom,
+  VaultSecretProvider,
+  type SecretSettings,
+  type VaultSettings,
+} from './secret-providers.js';
 export { commitFolder, mirrorFolder, projectFlows, type FlowLocations, type ProjectFlows, type ProjectSource } from './sources.js';
 export {
   failingSteps,

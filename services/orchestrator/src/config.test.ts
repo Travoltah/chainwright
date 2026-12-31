@@ -32,4 +32,17 @@ describe('orchestrator settings', () => {
       (e: unknown) => e instanceof OrchestratorConfigError && e.problems.length === 3 && /unknown queue\(s\): nope/.test(e.message),
     );
   });
+
+  it('reads where flow secrets come from: the folder, or Vault (build plan 23.1a)', () => {
+    assert.deepEqual(loadConfig({ ...base, CW_SECRETS_DIR: '/run/secrets' }).secrets, { provider: 'folder', dir: '/run/secrets' });
+    assert.equal(loadConfig(base).secrets, undefined);
+    assert.deepEqual(loadConfig({ ...base, CW_SECRETS_PROVIDER: 'vault', CW_VAULT_ADDR: 'http://vault:8200', CW_VAULT_TOKEN_FILE: '/vault/token' }).secrets, {
+      provider: 'vault',
+      vault: { address: 'http://vault:8200', tokenFile: '/vault/token', mount: 'secret', path: 'chainwright' },
+    });
+    assert.throws(
+      () => loadConfig({ ...base, CW_SECRETS_PROVIDER: 'vault' }),
+      (e: unknown) => e instanceof OrchestratorConfigError && /CW_VAULT_ADDR is not set/.test(e.message),
+    );
+  });
 });

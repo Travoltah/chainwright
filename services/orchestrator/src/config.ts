@@ -1,6 +1,6 @@
 /** Settings for the orchestrator worker, read from environment variables. */
 import { resolve } from 'node:path';
-import { readArtifactSettings, type ArtifactSettings } from '@chainwright/runs';
+import { readArtifactSettings, readSecretSettings, type ArtifactSettings, type SecretSettings } from '@chainwright/runs';
 import type { DatabaseSettings } from '@chainwright/store';
 import { QUEUE_NAMES, type QueueName } from './types.js';
 
@@ -11,7 +11,8 @@ export interface OrchestratorConfig {
   /** Queues this worker serves. */
   queues: QueueName[];
   db: DatabaseSettings;
-  secretsDir?: string;
+  /** Where flow secrets come from (CW_SECRETS_PROVIDER, CW_SECRETS_DIR, CW_VAULT_*); none when unset. */
+  secrets?: SecretSettings;
   /** Evidence storage (CW_ARTIFACTS_*); without it, screenshots are not kept. */
   artifacts?: ArtifactSettings;
   /** The flows folder (CW_FLOWS_ROOT), the same one the API reads; scheduled runs read their flows from it. */
@@ -58,6 +59,7 @@ export function loadConfig(env: Env): OrchestratorConfig {
   if (password === undefined || password === '') problems.push("CW_DB_PASSWORD is not set. Set it to that user's password.");
   const artifacts = readArtifactSettings(env);
   problems.push(...artifacts.problems);
+  const secrets = readSecretSettings(env, problems);
   const gatewayUrl = read(env, 'CW_GATEWAY_URL');
   const gatewayToken = read(env, 'CW_GATEWAY_TOKEN');
   if (gatewayUrl !== undefined) {
@@ -78,8 +80,7 @@ export function loadConfig(env: Env): OrchestratorConfig {
       database: read(env, 'CW_DB_NAME') ?? 'chainwright',
     },
   };
-  const secretsDir = read(env, 'CW_SECRETS_DIR');
-  if (secretsDir !== undefined) config.secretsDir = secretsDir;
+  if (secrets !== undefined) config.secrets = secrets;
   if (artifacts.settings) config.artifacts = artifacts.settings;
   const flowsRoot = read(env, 'CW_FLOWS_ROOT');
   if (flowsRoot !== undefined) config.flowsRoot = resolve(flowsRoot);

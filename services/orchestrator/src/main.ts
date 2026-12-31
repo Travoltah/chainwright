@@ -1,7 +1,6 @@
 /** The orchestrator worker process: `node dist/main.js` (ADR 0017). */
-import { FolderSecretProvider } from '@chainwright/engine';
 import { GatewayClient } from '@chainwright/llm';
-import { S3ArtifactStore } from '@chainwright/runs';
+import { describeSecretSettings, S3ArtifactStore, secretProviderFrom } from '@chainwright/runs';
 import { createDatabase, DatabaseStartupError, describeDatabase, migrateToLatest, waitForDatabase } from '@chainwright/store';
 import { loadConfig, OrchestratorConfigError } from './config.js';
 import { QUEUES } from './types.js';
@@ -14,8 +13,8 @@ try {
   // The API applies migrations too; the migrator's lock makes running it from both safe.
   await migrateToLatest(db, 'orchestrator');
   const connection = await connectToTemporal(config.temporalAddress);
-  if (config.secretsDir === undefined) console.warn('CW_SECRETS_DIR is not set, so flows get no secret values.');
-  else console.log(`Reading secrets from ${config.secretsDir}`);
+  if (config.secrets === undefined) console.warn('Neither CW_SECRETS_PROVIDER nor CW_SECRETS_DIR is set, so flows get no secret values.');
+  else console.log(`Reading secrets from ${describeSecretSettings(config.secrets)}`);
   if (config.artifacts === undefined) console.warn('CW_ARTIFACTS_ENDPOINT is not set, so screenshots are not kept.');
   else console.log(`Storing evidence files in bucket ${config.artifacts.bucket} at ${config.artifacts.endpoint}`);
   if (config.queues.includes('flows')) {
@@ -31,7 +30,7 @@ try {
     namespace: config.namespace,
     db,
     queues: config.queues,
-    ...(config.secretsDir !== undefined ? { secrets: new FolderSecretProvider(config.secretsDir) } : {}),
+    ...(config.secrets !== undefined ? { secrets: secretProviderFrom(config.secrets) } : {}),
     ...(config.artifacts !== undefined ? { artifacts: new S3ArtifactStore(config.artifacts) } : {}),
     ...(config.flowsRoot !== undefined ? { flowsRoot: config.flowsRoot } : {}),
     ...(config.reposDir !== undefined ? { reposDir: config.reposDir } : {}),

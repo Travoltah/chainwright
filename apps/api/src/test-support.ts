@@ -133,7 +133,7 @@ export async function startTestApi(
     temporal: { address: 'unused', namespace: 'default' },
   };
   if (options.bootstrapToken !== undefined) config.bootstrapToken = options.bootstrapToken;
-  if (options.secretsDir !== undefined) config.secretsDir = options.secretsDir;
+  if (options.secretsDir !== undefined) config.secrets = { provider: 'folder', dir: options.secretsDir };
   if (options.github !== undefined) config.github = options.github;
   if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;

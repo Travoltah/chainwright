@@ -42,6 +42,15 @@ file. Turn them on with `CW_TEST_HELM=1` and Docker running; kubeconform downloa
 CW_TEST_HELM=1 node --test scripts/helm-chart.test.mjs
 ```
 
+The Vault secret provider's integration test needs a Vault in development mode (`CW_TEST_VAULT_ADDR`,
+`CW_TEST_VAULT_TOKEN`) as well as Postgres; each run writes its own secret path and deletes it afterwards:
+
+```bash
+docker run -d --name cw-test-vault -e VAULT_DEV_ROOT_TOKEN_ID=local-test-only -p 127.0.0.1:58200:8200 hashicorp/vault:2.2.2
+CW_TEST_VAULT_ADDR=http://127.0.0.1:58200 CW_TEST_VAULT_TOKEN=local-test-only CW_TEST_PG_HOST=... npm test
+docker rm -f cw-test-vault
+```
+
 ## Where tests live
 
 Next to the code, as `*.test.ts`:
@@ -164,7 +173,9 @@ Next to the code, as `*.test.ts`:
 | `services/orchestrator/src/config.test.ts` | Worker settings, including `CW_FLOWS_ROOT`, `CW_REPOS_DIR` and `CW_GATEWAY_URL` (which needs `CW_GATEWAY_TOKEN`) |
 | `services/orchestrator/src/activities.test.ts` | Real Postgres: step plans with time budgets; the example flow run step by step stores the same results as `runFlow`; a repeated call returns the stored outcome without calling the system again; out-of-order steps refused; cancelled and lost-browser steps; the re-run note in evidence; secrets masked in results and in the stored state (skipped unless `CW_TEST_PG_HOST` is set) |
 | `services/orchestrator/src/workflows.integration.test.ts` | Temporal's local development server and real Postgres: the example flow one activity per step; two web steps sharing one browser; cancellation that still runs cleanup; **a worker process killed mid-step, after which a new worker finishes the run** with each step stored once (skipped unless `CW_TEST_PG_HOST` and `CW_TEST_TEMPORAL=1` are set; the first run downloads the Temporal CLI) |
-| `scripts/helm-chart.test.mjs` | The Helm chart (22.1a, `CW_TEST_HELM=1`): `helm lint --strict` and rendering with the least settings and with every part on, every object valid against Kubernetes 1.34's schemas (kubeconform, strict); one message naming every missing setting; passwords and keys only through the Secret, and the Secret made from `secrets.values` with a checksum that restarts pods; the settings each container gets; one Deployment per worker with its queues, and refused queue and worker names; non-root pods without extra privileges; the studio, MCP server and gateway left out when turned off; with `trial.enabled` (22.1b), the in-chart PostgreSQL, Temporal, storage and Keycloak with everything pointed at them, only where their setting is empty, the realm equal to Compose's with the studio address put in, and the Keycloak admin password asked for; with `orchestrator.autoscaling` (22.2), one KEDA ScaledObject per worker with a trigger per queue and the running-run count, valid against the ScaledObject schema, and refused sizes |
+| `packages/runs/src/secret-providers.test.ts` | Secret providers (23.1a): `CW_SECRETS_PROVIDER` and the Vault settings with their defaults and plain messages; against a stand-in Vault, one read for every name with the token in a header, nested mounts and paths, the namespace, a token file read again each time, a missing secret as missing names with a hint, and refusals, a sealed Vault and a wrong engine explained without the token |
+| `apps/api/src/runs/vault.integration.test.ts` | **A flow run reads its secret from Vault** (23.1a), in process and in the workers: real Postgres and a Vault dev server (`CW_TEST_VAULT_ADDR`, `CW_TEST_VAULT_TOKEN`); the value appears in no table, and a missing key's message names where to add it |
+| `scripts/helm-chart.test.mjs` | The Helm chart (22.1a, `CW_TEST_HELM=1`): `helm lint --strict` and rendering with the least settings and with every part on, every object valid against Kubernetes 1.34's schemas (kubeconform, strict); one message naming every missing setting; passwords and keys only through the Secret, and the Secret made from `secrets.values` with a checksum that restarts pods; the settings each container gets; one Deployment per worker with its queues, and refused queue and worker names; non-root pods without extra privileges; the studio, MCP server and gateway left out when turned off; with `trial.enabled` (22.1b), the in-chart PostgreSQL, Temporal, storage and Keycloak with everything pointed at them, only where their setting is empty, the realm equal to Compose's with the studio address put in, and the Keycloak admin password asked for; with `orchestrator.autoscaling` (22.2), one KEDA ScaledObject per worker with a trigger per queue and the running-run count, valid against the ScaledObject schema, and refused sizes; `flowSecrets.provider: vault` (23.1a) with the token from the Secret or a file, and no folder |
 | `apps/api/src/app.test.ts` | API starts in-process on a free port with an unreachable database: protected routes answer 401 without a token, `/health` answers 503, standard error shape for unknown paths, invalid JSON and oversized bodies, no `X-Powered-By`; configuration defaults and plain messages for every invalid setting |
 
 ## Browser tests

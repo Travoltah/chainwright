@@ -1,4 +1,4 @@
-import { S3ArtifactStore, type ArtifactStore } from '@chainwright/runs';
+import { S3ArtifactStore, secretProviderFrom, type ArtifactStore } from '@chainwright/runs';
 import 'reflect-metadata';
 import {
   Inject,
@@ -40,7 +40,7 @@ import { RunTriager } from './runs/triage.js';
 import { RunCopier } from './trends/copy.js';
 import { RepositoryController, RepositorySync } from './projects/repository.js';
 import { RunEventHub } from './runs/events.js';
-import { FolderSecretProvider, type SecretProvider } from '@chainwright/engine';
+import type { SecretProvider } from '@chainwright/engine';
 import type { Client } from '@temporalio/client';
 import { ARTIFACT_STORE, InProcessRunExecutor, noSecretProvider, RUN_EXECUTOR, SECRET_PROVIDER } from './runs/executor.js';
 import { TEMPORAL_CLIENT, TemporalRunExecutor } from './runs/temporal-executor.js';
@@ -142,9 +142,9 @@ class AppModule {
   }
 }
 
-/** The secrets folder from CW_SECRETS_DIR, or a provider that explains how to set one up. */
+/** The provider CW_SECRETS_PROVIDER (or CW_SECRETS_DIR) picks, or one that explains how to set one up. */
 export function secretProviderFor(config: ApiConfig): SecretProvider {
-  return config.secretsDir !== undefined ? new FolderSecretProvider(config.secretsDir) : noSecretProvider;
+  return config.secrets !== undefined ? secretProviderFrom(config.secrets) : noSecretProvider;
 }
 
 export interface CreateAppOptions {

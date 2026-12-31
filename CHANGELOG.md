@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Flow secrets from HashiCorp Vault: `CW_SECRETS_PROVIDER=vault` reads them from one key/value secret, on the API and
+  the workers, in Docker Compose and with the Helm chart's `flowSecrets.provider: vault`. See
+  [Secrets for flows](docs/operations/secrets.md) and ADR 0066.
 - Workers that scale with the work waiting on Kubernetes: the Helm chart's `orchestrator.autoscaling` scales each
   worker with KEDA on its Temporal queues, keeps it while runs are in progress and lets it go to zero afterwards. See
   [Kubernetes](docs/operations/kubernetes.md#autoscaling).

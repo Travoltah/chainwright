@@ -275,4 +275,26 @@ describe('the Helm chart', { skip }, () => {
     assert.match(r.stderr, /minReplicas 4 and maxReplicas 2; use a minReplicas from 0 to maxReplicas/);
     assert.match(render(['ci/minimal-values.yaml'], ['orchestrator.workers[0].queues={web}']).stderr, /a worker without a name; give each worker a name/);
   });
+
+  it('reads flow secrets from Vault with flowSecrets.provider vault', () => {
+    const vault = ['flowSecrets.provider=vault', 'flowSecrets.vault.address=https://vault.example.com:8200', 'flowSecrets.vault.path=teams/payments'];
+    const { objects, stderr } = render(['ci/full-values.yaml'], vault);
+    assert.equal(stderr, '');
+    for (const name of ['cw-chainwright-api', 'cw-chainwright-web']) {
+      const d = find(objects, 'Deployment', name);
+      const e = env(d);
+      assert.equal(e.CW_SECRETS_PROVIDER, 'vault', name);
+      assert.equal(e.CW_VAULT_ADDR, 'https://vault.example.com:8200');
+      assert.equal(e.CW_VAULT_MOUNT, 'secret');
+      assert.equal(e.CW_VAULT_PATH, 'teams/payments');
+      assert.deepEqual(e.CW_VAULT_TOKEN, { secretKeyRef: { name: 'chainwright', key: 'vault-token' } });
+      assert.equal(e.CW_SECRETS_DIR, undefined, 'no folder');
+      assert.equal(d.spec.template.spec.volumes.some((v) => v.name === 'flow-secrets'), false);
+    }
+    const file = env(find(render(['ci/minimal-values.yaml'], [...vault, 'flowSecrets.vault.tokenFile=/vault/secrets/token']).objects, 'Deployment', 'cw-chainwright-worker'));
+    assert.equal(file.CW_VAULT_TOKEN_FILE, '/vault/secrets/token');
+    assert.equal(file.CW_VAULT_TOKEN, undefined);
+    assert.match(render(['ci/minimal-values.yaml'], ['flowSecrets.provider=vault']).stderr, /flowSecrets\.vault\.address is not set/);
+    assert.match(render(['ci/minimal-values.yaml'], ['flowSecrets.provider=aws']).stderr, /flowSecrets\.provider is "aws"; set it to folder or vault/);
+  });
 });

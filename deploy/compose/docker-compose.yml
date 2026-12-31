@@ -115,6 +115,13 @@ services:
       CW_FLOWS_ROOT: /flows
       # One file per secret, named after it (for example secrets/login_pin). See docs/operations/docker-compose.md.
       CW_SECRETS_DIR: /run/chainwright/secrets
+      # Optional: read flow secrets from HashiCorp Vault instead (CW_SECRETS_PROVIDER=vault; docs/operations/secrets.md).
+      CW_SECRETS_PROVIDER: ${CW_SECRETS_PROVIDER:-}
+      CW_VAULT_ADDR: ${CW_VAULT_ADDR:-}
+      CW_VAULT_TOKEN: ${CW_VAULT_TOKEN:-}
+      CW_VAULT_MOUNT: ${CW_VAULT_MOUNT:-}
+      CW_VAULT_PATH: ${CW_VAULT_PATH:-}
+      CW_VAULT_NAMESPACE: ${CW_VAULT_NAMESPACE:-}
       # Evidence files (screenshots, transcripts) in the evidence service; links use the address browsers reach.
       CW_ARTIFACTS_ENDPOINT: http://evidence:8333
       CW_ARTIFACTS_PUBLIC_ENDPOINT: ${CW_ARTIFACTS_PUBLIC_ENDPOINT:-http://127.0.0.1:8333}
@@ -177,6 +184,13 @@ services:
       CW_DB_USER: ${POSTGRES_USER}
       CW_DB_PASSWORD: ${POSTGRES_PASSWORD}
       CW_SECRETS_DIR: /run/chainwright/secrets
+      # Optional: read flow secrets from HashiCorp Vault instead (CW_SECRETS_PROVIDER=vault; docs/operations/secrets.md).
+      CW_SECRETS_PROVIDER: ${CW_SECRETS_PROVIDER:-}
+      CW_VAULT_ADDR: ${CW_VAULT_ADDR:-}
+      CW_VAULT_TOKEN: ${CW_VAULT_TOKEN:-}
+      CW_VAULT_MOUNT: ${CW_VAULT_MOUNT:-}
+      CW_VAULT_PATH: ${CW_VAULT_PATH:-}
+      CW_VAULT_NAMESPACE: ${CW_VAULT_NAMESPACE:-}
       # The same flows the API reads; runs started by schedules are prepared from them (ADR 0019).
       CW_FLOWS_ROOT: /flows
       # The API's checkouts of linked repositories, for scheduled runs of projects linked to GitHub (ADR 0030).

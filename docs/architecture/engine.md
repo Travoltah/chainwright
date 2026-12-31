@@ -288,7 +288,8 @@ built in milestone M2. The engine's part is the step API above; everything else 
 | `CW_ARTIFACTS_*` | Evidence storage, as for the API ([control plane](control-plane.md)): workers upload screenshots and transcripts before storing each step ([ADR 0018](../adr/0018-evidence-storage.md)) |
 | `CW_WORKER_QUEUES` | Queues to serve, comma-separated: `flows`, `api`, `web`, `telco`, `mobile`, `perf` (default all). A step whose queue no worker serves ends in `error` after 10 minutes, naming the queue |
 | `CW_DB_HOST`, `CW_DB_PORT`, `CW_DB_NAME`, `CW_DB_USER`, `CW_DB_PASSWORD` | The control-plane Postgres, as for the API. The worker applies pending migrations at start, like the API |
-| `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it, steps that use `${secrets.name}` fail with a message saying so |
+| `CW_SECRETS_DIR` | Secrets folder, one file per secret (Compose mounts `deploy/compose/secrets/`). Without it or another provider, steps that use `${secrets.name}` fail with a message saying so |
+| `CW_SECRETS_PROVIDER`, `CW_VAULT_*` | Optional. `vault` reads flow secrets from HashiCorp Vault instead, with `CW_VAULT_ADDR`, `CW_VAULT_TOKEN` or `CW_VAULT_TOKEN_FILE`, and optionally `CW_VAULT_MOUNT`, `CW_VAULT_PATH`, `CW_VAULT_NAMESPACE`; read for each step ([Secrets for flows](../operations/secrets.md)) |
 | `CW_FLOWS_ROOT` | The flows folder the API reads (`/flows` in Compose). Workers serving `flows` read it when a schedule fires; without it, scheduled runs end in `error` with a message saying to set it |
 | `CW_GATEWAY_URL`, `CW_GATEWAY_TOKEN` | Optional. The LLM gateway (`http://llm-gateway:8090` in Compose) and its token. Healing compares names by meaning through its embedding model, when it has an `embed:` section; without them, rules alone. A URL without a token stops the worker with a message saying to set it |
 
