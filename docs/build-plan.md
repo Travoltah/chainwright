@@ -785,9 +785,12 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
   token (gitlab.com or self-managed), GitLab as a `GitHost` (merge requests, labels, commit statuses), GitLab's webhook
   token check in the SDK's webhook schemes, and a stand-in GitLab for tests.
   *Done when:* `gitHostContract` passes against the stand-in GitLab.
-- [ ] **24.2b Projects from GitLab.** API settings for GitLab, linking a project to a GitLab repository (nested groups
-  too), saves as merge requests, merge request checks at `POST /v1/webhooks/gitlab` with pipeline statuses, and the
-  studio's choice of host; the GitLab guide.
+- [ ] **24.2b Projects from GitLab in the API.** API settings for GitLab, linking a project to a GitLab repository
+  (nested groups too), saves as merge requests, and merge request checks at `POST /v1/webhooks/gitlab` with pipeline
+  statuses.
+  *Done when:* an API integration test runs the loop (link, pull, run, check, save) against a stand-in GitLab.
+- [ ] **24.2c Projects from GitLab in the studio.** The studio's choice of host when linking, GitLab settings in
+  Compose and Helm, and the GitLab guide.
   *Done when:* the GitHub e2e loop (link, pull, run, check, save) passes against a stand-in GitLab.
 - [ ] **24.3 Bitbucket and Azure DevOps.** The same for Bitbucket Cloud and Azure Repos.
   *Done when:* the same loop passes against stand-ins for both.
