@@ -50,7 +50,9 @@ Rules every connector follows (the SDK enforces them):
 - **Webhooks verified by HMAC** before anything in them is read. A connector declares its `WebhookScheme` (signature
   header, prefix, algorithm, encoding, and optionally a signed timestamp that refuses replays); `receiveWebhook`
   verifies in constant time, answers 401 for a bad signature and 400 for a body that is not JSON, and gives the
-  trigger an event with its name and delivery id. `GITHUB_WEBHOOK` ships with the SDK.
+  trigger an event with its name and delivery id. A service that sends the shared secret itself instead of a
+  signature uses `algorithm: 'token'`, also compared in constant time. `GITHUB_WEBHOOK` and `GITLAB_WEBHOOK` ship with
+  the SDK.
 - **Outside writes through the outbox.** Code calls `outbox.enqueue({ connector, operation, idempotencyKey,
   payload })`; it never calls a sink itself. The same key twice returns the first entry, so a retry never creates a
   duplicate Jira defect. A worker delivers due entries: a failure waits 30 seconds, then twice as long each time (up
@@ -106,6 +108,24 @@ in the SDK, and `gitHostConnector(host)` gives every host the same `pull_request
 under the host's id. Each host has its own webhook route, `POST /v1/webhooks/<host>`. `@chainwright/connector-sdk/testing`
 exports `gitHostContract`, the behaviour every host must have, as test cases a host runs against its stand-in; GitHub
 runs it in `connectors/github/src/host.test.ts`.
+
+## GitLab
+
+`connectors/gitlab` (`@chainwright/gitlab`, [ADR 0073](../adr/0073-gitlab-connector.md), built in slice 24.2a) is GitLab
+(gitlab.com or self-managed) as a [Git host](#git-hosts), signed in with one access token (`api` scope, sent as
+`PRIVATE-TOKEN`):
+
+- **Git host.** `gitLabHost(client)`: a repository's access is the project's numeric id, owners may be nested groups
+  (`acme/qa`), saves use the commits API with `last_commit_id` so a stale save fails with `file_changed`, pull
+  requests are merge requests (by `iid`), and commit statuses are pipeline statuses (`failure` and `error` show as
+  `failed`; setting a state the commit already has counts as done).
+- **Webhooks.** `GITLAB_WEBHOOK` checks `X-Gitlab-Token`; `readGitLabEvent` reads `Merge Request Hook` (checks run when
+  one is opened, reopened or updated with new commits) and `Push Hook` events.
+- **Connector.** `gitlabConnector(client)`: the shared pull request trigger and commit status sink, and a health check
+  that the token signs in.
+
+Tests use `@chainwright/gitlab/testing`, a stand-in GitLab on a local port with local bare repositories. Linking
+projects to GitLab in the API and studio comes in slice 24.2b.
 
 ## GitHub
 

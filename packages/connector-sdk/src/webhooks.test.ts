@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { GITHUB_WEBHOOK, receiveWebhook, signWebhook, verifyWebhook, type WebhookScheme } from './webhooks.js';
+import { GITHUB_WEBHOOK, GITLAB_WEBHOOK, receiveWebhook, signWebhook, verifyWebhook, type WebhookScheme } from './webhooks.js';
 
 const SECRET = 'webhook-test-secret';
 const body = Buffer.from('{"action":"opened","number":7}');
@@ -65,5 +65,22 @@ describe('webhook verification', () => {
     assert.ok(!bad.ok);
     assert.equal(bad.status, 400);
     assert.match(bad.message, /application\/json/);
+  });
+
+  it('checks a secret token sent as it is (GitLab), refusing a wrong or missing one', () => {
+    assert.equal(signWebhook(GITLAB_WEBHOOK, SECRET, body), SECRET);
+    const check = (headers: Record<string, string>) => {
+      const r = verifyWebhook(GITLAB_WEBHOOK, { headers, body }, SECRET);
+      return r.ok ? 'ok' : r.reason;
+    };
+    assert.equal(check({ 'x-gitlab-token': SECRET }), 'ok');
+    assert.equal(check({ 'x-gitlab-token': `${SECRET}x` }), 'mismatch');
+    assert.equal(check({ 'x-gitlab-token': 'short' }), 'mismatch');
+    assert.equal(check({}), 'missing-signature');
+    const got = receiveWebhook(GITLAB_WEBHOOK, { headers: { 'x-gitlab-token': SECRET, 'x-gitlab-event': 'Merge Request Hook', 'x-gitlab-event-uuid': 'u-1' }, body }, SECRET);
+    assert.ok(got.ok);
+    assert.deepEqual([got.event.name, got.event.deliveryId], ['Merge Request Hook', 'u-1']);
+    const wrong = verifyWebhook(GITLAB_WEBHOOK, { headers: { 'x-gitlab-token': 'nope' }, body }, SECRET);
+    assert.ok(!wrong.ok && /secret token does not match/.test(wrong.message));
   });
 });

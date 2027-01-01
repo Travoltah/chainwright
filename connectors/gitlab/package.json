@@ -1,0 +1,28 @@
+{
+  "name": "@chainwright/gitlab",
+  "version": "0.2.0",
+  "private": true,
+  "description": "The GitLab connector: signs in to GitLab (gitlab.com or self-managed) with an access token, and is GitLab as a Git host for linked projects, merge requests and pipeline statuses.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@chainwright/connector-sdk": "0.2.0"
+  }
+}

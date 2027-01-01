@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The GitLab connector (`@chainwright/gitlab`, ADR 0073): GitLab (gitlab.com or self-managed) as a Git host, signed in
+  with an access token, with merge requests, labels, pipeline statuses and its merge request and push webhooks, and a
+  stand-in GitLab for tests. It passes the same Git host contract as GitHub. The connector SDK checks GitLab's
+  webhook secret token (`GITLAB_WEBHOOK`). Linking projects to GitLab comes next.
 - Pull request checks on the Git host interface: `GitHost` gains commit statuses, the host's webhook signature
   scheme and `readEvent`, which reads a verified webhook into events every host shares. `decidePullRequest` and
   `gitHostConnector` in the connector SDK give every host the same pull request trigger and commit status sink, and

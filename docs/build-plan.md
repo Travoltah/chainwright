@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.2a
-- **Last completed:** 24.1b A Git host interface: checks and webhooks
+- **Next slice:** 24.2b
+- **Last completed:** 24.2a GitLab as a Git host
 
 ### Waiting on you
 
@@ -781,7 +781,7 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
   reading pull request and push events) on the same interface, with a webhook route per host, and the GitHub
   connector's checks moved onto it.
   *Done when:* every pull request check test and the GitHub end-to-end test pass on the interface.
-- [ ] **24.2a GitLab as a Git host.** A `connectors/gitlab` package: a GitLab REST client signed in with an access
+- [x] **24.2a GitLab as a Git host.** A `connectors/gitlab` package: a GitLab REST client signed in with an access
   token (gitlab.com or self-managed), GitLab as a `GitHost` (merge requests, labels, commit statuses), GitLab's webhook
   token check in the SDK's webhook schemes, and a stand-in GitLab for tests.
   *Done when:* `gitHostContract` passes against the stand-in GitLab.

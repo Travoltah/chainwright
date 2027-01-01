@@ -14,6 +14,7 @@ COPY packages/llm/package.json packages/llm/
 COPY packages/author/package.json packages/author/
 COPY packages/connector-sdk/package.json packages/connector-sdk/
 COPY connectors/github/package.json connectors/github/
+COPY connectors/gitlab/package.json connectors/gitlab/
 COPY connectors/jira/package.json connectors/jira/
 COPY connectors/slack/package.json connectors/slack/
 COPY connectors/teams/package.json connectors/teams/
@@ -48,6 +49,7 @@ COPY --from=build /repo/packages/llm/package.json packages/llm/
 COPY --from=build /repo/packages/author/package.json packages/author/
 COPY --from=build /repo/packages/connector-sdk/package.json packages/connector-sdk/
 COPY --from=build /repo/connectors/github/package.json connectors/github/
+COPY --from=build /repo/connectors/gitlab/package.json connectors/gitlab/
 COPY --from=build /repo/connectors/jira/package.json connectors/jira/
 COPY --from=build /repo/connectors/slack/package.json connectors/slack/
 COPY --from=build /repo/connectors/teams/package.json connectors/teams/

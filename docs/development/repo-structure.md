@@ -142,6 +142,13 @@ chainwright/
 │        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
 ├─ connectors/
+│  ├─ gitlab/                 The GitLab connector (@chainwright/gitlab, ADR 0073)
+│  │  └─ src/
+│  │     ├─ client.ts         GitLabClient: REST v4 with an access token, projects, files, commits, merge requests, statuses
+│  │     ├─ events.ts         readGitLabEvent(): merge request and push webhooks as shared Git host events
+│  │     ├─ host.ts           gitLabHost(): GitLab as a GitHost (ADR 0072)
+│  │     ├─ connector.ts      gitlabConnector(): the shared trigger and status sink, and a token health check
+│  │     └─ testing.ts        startFakeGitLab(): a stand-in GitLab for tests (@chainwright/gitlab/testing)
 │  └─ github/                 The GitHub connector (@chainwright/github, ADR 0030)
 │     └─ src/
 │        ├─ app.ts            GitHubApp: app JWT, installation tokens, repository and branch calls, plain errors
