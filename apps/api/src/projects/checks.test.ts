@@ -21,7 +21,8 @@ describe('pull request check results', () => {
   it('names the check after the project, and reads the pull request of a run', () => {
     assert.equal(checkContext('payments'), 'chainwright/payments');
     const details = { repository: 'acme/t', number: 4, title: 'Fix', url: 'https://github.com/acme/t/pull/4', commit: 'a'.repeat(40), author: 'amina' };
-    assert.deepEqual(pullRequestRun('pull_request', details), details);
+    assert.deepEqual(pullRequestRun('pull_request', details), { provider: 'github', ...details }, 'runs from before GitLab were GitHub pull requests');
+    assert.equal(pullRequestRun('pull_request', { ...details, provider: 'gitlab' })?.provider, 'gitlab');
     assert.equal(pullRequestRun('api', details), null);
     assert.equal(pullRequestRun('pull_request', null), null);
     assert.equal(pullRequestRun('pull_request', { number: 'x' }), null);

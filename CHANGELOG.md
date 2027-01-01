@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Projects from GitLab in the studio (ADR 0073): **Project settings** offers GitHub or GitLab when linking (GitLab
+  projects in nested groups, pasted addresses included), and the studio uses GitLab's words for GitLab projects
+  (merge request !7, **Merge request checks**). A pull request run's `pullRequest` now has `provider`. Compose reads
+  `CW_GITLAB_URL`, `CW_GITLAB_API_URL` and `CW_GITLAB_WEBHOOK_SECRET` with the token in `deploy/compose/gitlab/token`;
+  the Helm chart has `gitlab.url` and `gitlab.apiUrl` with the Secret keys `gitlab-token` and `gitlab-webhook-secret`.
+  New guide: [Tests from GitLab](docs/guides/gitlab.md). The studio's end-to-end test runs the GitHub loop against a
+  stand-in GitLab.
 - Projects from GitLab in the API (ADR 0073): `PUT /v1/projects/:projectId/repository` takes `"provider": "gitlab"`
   and a group with subgroups as `owner`; saves become merge requests; `POST /v1/webhooks/gitlab` runs checks on merge
   requests (reported as pipeline statuses) and pulls on pushes. New settings `CW_GITLAB_TOKEN_FILE`, `CW_GITLAB_URL`,

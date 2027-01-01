@@ -191,6 +191,7 @@ describe('who started a run', () => {
     const pullRequest = { repository: 'acme/t', number: 7, title: 'Fix', url: 'https://github.com/acme/t/pull/7', commit: 'a'.repeat(40), author: 'amina' };
     assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:amina', pullRequest }), 'Pull request #7 by amina');
     assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'github:unknown', pullRequest: { ...pullRequest, author: null } }), 'Pull request #7');
+    assert.equal(startedBy({ trigger: 'pull_request', createdBy: 'gitlab:amina', pullRequest: { ...pullRequest, provider: 'gitlab' } }), 'Merge request !7 by amina');
     assert.equal(startedBy({ trigger: 'api', createdBy: 'user:Amina Otieno', pullRequest: null }), 'Amina Otieno');
     assert.equal(startedBy({ trigger: 'mcp', createdBy: 'token:assistant', pullRequest: null }), 'token:assistant through an AI assistant (MCP)');
   });

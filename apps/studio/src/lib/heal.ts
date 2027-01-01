@@ -3,6 +3,7 @@
  * stores and changes them; these helpers only describe them.
  */
 import { targetWords, viewEvidence, type Evidence, type EvidenceView, type RunStep, type WebTarget } from './runs.ts';
+import { gitWords, requestName, type GitProvider } from './git-hosts.ts';
 
 export const PROPOSAL_STATUSES = ['proposed', 'accepted', 'rejected', 'stale'] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
@@ -101,11 +102,13 @@ export function acceptedQuery(a: AcceptedFix): string {
 }
 
 /** What the queue says after accepting, in one sentence. `pr` is a linked project's pull request. */
-export function acceptedLine(p: Pick<HealProposal, 'file' | 'to'>, pr?: { number: number; opened: boolean }): string {
+export function acceptedLine(p: Pick<HealProposal, 'file' | 'to'>, pr?: { number: number; opened: boolean }, provider?: GitProvider | null): string {
   if (!pr) return `Accepted: ${p.file} now uses ${targetWords(p.to)}. The next run uses it.`;
+  const name = requestName(pr.number, provider);
+  const request = gitWords(provider).request;
   return pr.opened
-    ? `Accepted: pull request #${pr.number} changes ${p.file} to use ${targetWords(p.to)}. Runs use it once the pull request is merged.`
-    : `Accepted: added to your pull request #${pr.number}, which changes ${p.file}. Runs use it once the pull request is merged.`;
+    ? `Accepted: ${name} changes ${p.file} to use ${targetWords(p.to)}. Runs use it once the ${request} is merged.`
+    : `Accepted: added to your ${name}, which changes ${p.file}. Runs use it once the ${request} is merged.`;
 }
 
 /** The same target, whatever order its keys come in (stored targets come back reordered). */

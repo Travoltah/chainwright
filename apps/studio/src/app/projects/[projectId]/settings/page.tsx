@@ -6,7 +6,7 @@ import { personNotice, rolesUpTo } from '../../../../lib/people';
 import { formatDate } from '../../../../lib/format';
 import { jiraForm, jiraText } from '../../../../lib/jira';
 import { channelText, notificationsText, ruleText } from '../../../../lib/notifications';
-import { checksForm, checksText, repositoryName, shortCommit } from '../../../../lib/repository';
+import { checksForm, checksText, gitWords, repositoryName, shortCommit } from '../../../../lib/repository';
 import { environmentNames, loadJira, loadNotifications, loadPeople, loadProject, whoAmI } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
@@ -45,12 +45,15 @@ export default async function ProjectSettings({ params, searchParams }: { params
     linked: 'Linked Jira. Failing tests of the next failed runs are filed there.',
     unlinked: 'Stopped filing in Jira. Issues already filed stay in Jira.',
   };
+  // The host's own words: GitHub's pull requests, GitLab's merge requests.
+  const words = gitWords(repo?.provider);
+  const Request = `${words.request[0]?.toUpperCase()}${words.request.slice(1)}`;
   const repoNotice: Record<string, string> = {
-    linked: 'Linked the repository. The tests now come from GitHub.',
+    linked: `Linked the repository. The tests now come from ${words.host}.`,
     synced: 'Pulled the repository.',
     unlinked: 'Unlinked the repository. The tests come from the project folder again.',
-    checks: 'Saved the pull request checks. The next pull request runs them.',
-    'checks-off': 'Turned pull request checks off.',
+    checks: `Saved the ${words.request} checks. The next ${words.request} runs them.`,
+    'checks-off': `Turned ${words.request} checks off.`,
   };
 
   return (
@@ -103,7 +106,7 @@ export default async function ProjectSettings({ params, searchParams }: { params
       </section>
       {mayEdit ? <ProjectSettingsForm project={project.slug} name={project.name} flowsPath={project.flowsPath} linked={Boolean(repo)} /> : null}
       <section className="card" aria-labelledby="repo-h">
-        <h2 id="repo-h">Tests from GitHub</h2>
+        <h2 id="repo-h">{repo ? `Tests from ${words.host}` : 'Tests from a Git repository'}</h2>
         {repo ? (
           <>
             <dl className="kv">
@@ -127,34 +130,36 @@ export default async function ProjectSettings({ params, searchParams }: { params
           </>
         ) : (
           <p className="hint">
-            The tests come from the folder <span className="mono">{project.flowsPath}</span>. Link a GitHub repository to take them from a branch instead; the
-            Chainwright GitHub App must be installed on it (see the GitHub guide in the docs).
+            The tests come from the folder <span className="mono">{project.flowsPath}</span>. Link a GitHub or GitLab repository to take them from a branch instead;
+            on GitHub the Chainwright GitHub App must be installed on it, on GitLab the server&apos;s access token must reach it (see the GitHub and GitLab guides in
+            the docs).
           </p>
         )}
         {mayEdit ? (
           <details className="adv" open={!repo}>
             <summary>{repo ? 'Change the repository, branch or folder' : 'Link a repository'}</summary>
-            <RepositoryForm project={project.slug} current={repo ? { repository: `${repo.owner}/${repo.repo}`, branch: repo.branch, path: repo.path } : undefined} />
+            <RepositoryForm project={project.slug} current={repo ? { provider: repo.provider ?? 'github', repository: `${repo.owner}/${repo.repo}`, branch: repo.branch, path: repo.path } : undefined} />
           </details>
         ) : null}
         {mayEdit && repo ? <UnlinkRepositoryForm project={project.slug} flowsPath={project.flowsPath} /> : null}
       </section>
       {repo ? (
         <section className="card" aria-labelledby="checks-h">
-          <h2 id="checks-h">Pull request checks</h2>
-          <p>{checksText(repo.checks, repo.branch)}</p>
+          <h2 id="checks-h">{Request} checks</h2>
+          <p>{checksText(repo.checks, repo.branch, repo.provider)}</p>
           <p className="hint">
-            The tests run from each pull request&apos;s own commit when it is opened or gets new commits, and the pull request shows a status named{' '}
-            <span className="mono">chainwright/{project.slug}</span>. Pull requests from forks are not run, because the tests would use this project&apos;s environment and
-            its secrets. The GitHub App&apos;s webhook must be set up (see the GitHub guide in the docs).
+            The tests run from each {words.request}&apos;s own commit when it is opened or gets new commits, and the {words.request} shows a status named{' '}
+            <span className="mono">chainwright/{project.slug}</span>. {Request}s from forks are not run, because the tests would use this project&apos;s environment and
+            its secrets. {repo.provider === 'gitlab' ? "The project's webhook must be set up" : "The GitHub App's webhook must be set up"} (see the {words.host} guide in the
+            docs).
           </p>
           {mayEdit ? (
             <>
               <details className="adv" open={!repo.checks}>
-                <summary>{repo.checks ? 'Change the tests or environment' : 'Choose the tests to run on pull requests'}</summary>
-                <ChecksForm project={project.slug} branch={repo.branch} environments={environments} current={checksForm(repo.checks)} on={Boolean(repo.checks)} />
+                <summary>{repo.checks ? 'Change the tests or environment' : `Choose the tests to run on ${words.request}s`}</summary>
+                <ChecksForm project={project.slug} branch={repo.branch} environments={environments} current={checksForm(repo.checks)} on={Boolean(repo.checks)} request={words.request} />
               </details>
-              {repo.checks ? <TurnOffChecksForm project={project.slug} /> : null}
+              {repo.checks ? <TurnOffChecksForm project={project.slug} request={words.request} /> : null}
             </>
           ) : null}
         </section>

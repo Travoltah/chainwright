@@ -6,6 +6,7 @@ import { useFormStatus } from 'react-dom';
 import type { FormState } from '../lib/forms';
 import { count } from '../lib/format';
 import { channelName } from '../lib/flows';
+import { gitWords } from '../lib/git-hosts';
 import {
   applyEvent,
   describeHeal,
@@ -553,10 +554,11 @@ export function RunView({
             <dd className="wrap-any">{startedBy(run)}</dd>
             {run.pullRequest ? (
               <>
-                <dt>Pull request</dt>
+                <dt>{run.pullRequest.provider === 'gitlab' ? 'Merge request' : 'Pull request'}</dt>
                 <dd className="wrap-any">
                   <a href={run.pullRequest.url} target="_blank" rel="noreferrer">
-                    #{run.pullRequest.number} {run.pullRequest.title}
+                    {gitWords(run.pullRequest.provider).mark}
+                    {run.pullRequest.number} {run.pullRequest.title}
                   </a>{' '}
                   <span className="hint">
                     in {run.pullRequest.repository}, commit <span className="mono">{run.pullRequest.commit.slice(0, 7)}</span>

@@ -15,6 +15,7 @@ import {
   proposalStatus,
   type HealProposal,
 } from '../../../../lib/heal';
+import { gitWords } from '../../../../lib/repository';
 import { targetWords } from '../../../../lib/runs';
 import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
@@ -55,7 +56,8 @@ export default async function FixesPage({
   const filter = proposalFilter(query.status);
   const shown = all?.filter((p) => filter === 'all' || p.status === filter) ?? [];
   const mayDecide = can(me, 'flows.write');
-  const linked = project.repository !== null;
+  // What the project's Git host calls a pull request, when it takes its tests from one.
+  const request = project.repository ? gitWords(project.repository.provider).request : null;
   const accepted = query.accepted ? all?.find((p) => p.id === query.accepted) : undefined;
   const rejected = query.rejected ? all?.find((p) => p.id === query.rejected) : undefined;
   const pr = query.pr && /^\d+$/.test(query.pr) ? { number: Number(query.pr), opened: query.opened === '1' } : undefined;
@@ -67,7 +69,7 @@ export default async function FixesPage({
       </p>
       {accepted ? (
         <p className="notice" role="status">
-          {acceptedLine(accepted, pr)}
+          {acceptedLine(accepted, pr, project.repository?.provider)}
         </p>
       ) : null}
       {rejected ? (
@@ -81,7 +83,7 @@ export default async function FixesPage({
           <h1>Proposed fixes</h1>
           <p>
             When a button, link or field a web test uses is missing, the run looks for the element it most likely is now. Each fix it finds waits here.
-            Accepting one changes only that target in the test{linked ? ', as a pull request' : ''}; rejecting one means it is not proposed again.
+            Accepting one changes only that target in the test{request ? `, as a ${request}` : ''}; rejecting one means it is not proposed again.
           </p>
         </div>
       </div>
@@ -108,13 +110,13 @@ export default async function FixesPage({
           </div>
         </section>
       ) : (
-        shown.map((p) => <Proposal key={p.id} p={p} project={project.slug} base={base} mayDecide={mayDecide} linked={linked} />)
+        shown.map((p) => <Proposal key={p.id} p={p} project={project.slug} base={base} mayDecide={mayDecide} request={request} />)
       )}
     </Shell>
   );
 }
 
-function Proposal({ p, project, base, mayDecide, linked }: { p: HealProposal; project: string; base: string; mayDecide: boolean; linked: boolean }) {
+function Proposal({ p, project, base, mayDecide, request }: { p: HealProposal; project: string; base: string; mayDecide: boolean; request: string | null }) {
   const status = proposalStatus(p.status);
   const before = beforeImage(p);
   const after = afterView(p);
@@ -174,7 +176,7 @@ function Proposal({ p, project, base, mayDecide, linked }: { p: HealProposal; pr
         </details>
       ) : null}
       {mayDecide && (actions.accept || actions.reject) ? (
-        <FixActions project={project} proposal={p.id} accept={actions.accept} reject={actions.reject} linked={linked} />
+        <FixActions project={project} proposal={p.id} accept={actions.accept} reject={actions.reject} request={request} />
       ) : null}
     </section>
   );

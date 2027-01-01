@@ -93,8 +93,16 @@ github:
   # For GitHub Enterprise Server, for example https://github.example.com and https://github.example.com/api/v3.
   url: ""
   apiUrl: ""
-  # How often linked repositories are pulled, in seconds.
+  # How often linked repositories are pulled, in seconds (GitLab projects too).
   syncSeconds: 300
+
+# Optional: GitLab (docs/guides/gitlab.md). Without its address, GitLab stays off. The access token (api scope) is the
+# gitlab-token key of the secret; the webhook's secret token is gitlab-webhook-secret.
+gitlab:
+  # https://gitlab.com, or your own GitLab server.
+  url: ""
+  # Only when the REST API is not at url + /api/v4.
+  apiUrl: ""
 
 # Jira sites must use https://, except these hosts (comma-separated).
 jira:
@@ -117,6 +125,8 @@ secrets:
   #   clickhouse-password    with clickhouse.host
   #   github-app-private-key with github.appId
   #   github-webhook-secret  with github.appId, for pull request checks
+  #   gitlab-token           with gitlab.url: an access token with the api scope
+  #   gitlab-webhook-secret  with gitlab.url, for merge request checks
   # For example:
   #   kubectl create secret generic chainwright --from-literal=db-password=... --from-literal=storage-access-key=... \
   #     --from-literal=storage-secret-key=... --from-literal=gateway-token="$(openssl rand -base64 32)" \

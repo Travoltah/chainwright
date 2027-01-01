@@ -16,7 +16,8 @@ function Submit({ children, busy, className }: { children: React.ReactNode; busy
   );
 }
 
-export function FixActions({ project, proposal, accept, reject, linked }: { project: string; proposal: string; accept: boolean; reject: boolean; linked: boolean }) {
+/** `request` is what the project's Git host calls a pull request, when the project takes its tests from one. */
+export function FixActions({ project, proposal, accept, reject, request }: { project: string; proposal: string; accept: boolean; reject: boolean; request: string | null }) {
   const [accepted, acceptAction] = useActionState(acceptFix, initial);
   const [rejected, rejectAction] = useActionState(rejectFix, initial);
   const problems = [...(accepted.errors?.general ?? []), ...(rejected.errors?.general ?? [])];
@@ -28,7 +29,7 @@ export function FixActions({ project, proposal, accept, reject, linked }: { proj
             <input type="hidden" name="project" value={project} />
             <input type="hidden" name="proposal" value={proposal} />
             <Submit className="btn primary" busy="Accepting…">
-              {linked ? 'Accept as a pull request' : 'Accept fix'}
+              {request ? `Accept as a ${request}` : 'Accept fix'}
             </Submit>
           </form>
         ) : null}

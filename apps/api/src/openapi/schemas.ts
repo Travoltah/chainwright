@@ -305,6 +305,7 @@ export const Run = z
     scheduleId: Id.nullable().describe('The schedule that started the run'),
     pullRequest: z
       .strictObject({
+        provider: z.enum(['github', 'gitlab']).describe('The Git host; github for runs from before GitLab was supported'),
         repository: z.string(),
         number: z.number().int(),
         title: z.string(),

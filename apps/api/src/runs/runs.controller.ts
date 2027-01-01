@@ -51,6 +51,8 @@ export interface RunView {
 
 /** The pull request a run checked, and the commit it ran. */
 export interface PullRequestRun {
+  /** The Git host: github or gitlab. Runs from before GitLab (slice 24.2c) stored none and were GitHub's. */
+  provider: string;
   repository: string;
   number: number;
   title: string;
@@ -64,7 +66,7 @@ export function pullRequestRun(trigger: string, details: Record<string, unknown>
   if (trigger !== 'pull_request' || !details) return null;
   const d = details as Partial<PullRequestRun>;
   if (typeof d.number !== 'number' || typeof d.commit !== 'string') return null;
-  return { repository: d.repository ?? '', number: d.number, title: d.title ?? '', url: d.url ?? '', commit: d.commit, author: d.author ?? null };
+  return { provider: typeof d.provider === 'string' ? d.provider : 'github', repository: d.repository ?? '', number: d.number, title: d.title ?? '', url: d.url ?? '', commit: d.commit, author: d.author ?? null };
 }
 
 export interface StepView {

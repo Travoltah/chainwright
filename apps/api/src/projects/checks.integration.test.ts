@@ -144,7 +144,7 @@ describe('pull request checks (integration)', { skip: pgSkip }, () => {
     assert.equal(run.status, 'failed', 'the run used the pull request version of the flow, which expects 500');
     assert.equal(run.environment, 'staging');
     assert.equal(run.createdBy, 'github:amina');
-    assert.deepEqual(run.pullRequest, { repository: REPO, number: 1, title: 'Break the status check', url: `https://github.example/${REPO}/pull/1`, commit: sha, author: 'amina' });
+    assert.deepEqual(run.pullRequest, { provider: 'github', repository: REPO, number: 1, title: 'Break the status check', url: `https://github.example/${REPO}/pull/1`, commit: sha, author: 'amina' });
     assert.deepEqual(run.selection['paths'], ['smoke']);
     assert.equal(((await call('GET', '/v1/projects/payments/repository')).body as RepositoryView).commit, gh.head(REPO, 'main'), 'the project still runs main');
   });

@@ -21,7 +21,7 @@ import {
   type Phase,
 } from '../lib/editor';
 import { channelName } from '../lib/flows';
-import { aiSteps, saveHint, savedText, type PullRequestRef } from '../lib/repository';
+import { aiSteps, requestLinkText, saveHint, savedText, type GitProvider, type PullRequestRef } from '../lib/repository';
 import { authorStep, saveFlow, type AuthorStepResult } from '../server/actions';
 
 const SECTION: Record<Phase, { title: string; hint: string; add: string }> = {
@@ -42,8 +42,8 @@ interface Props {
   environments: string[];
   canAuthor: boolean;
   idPrefix: string;
-  /** Set when the project takes its tests from GitHub: saves become pull requests into this branch (ADR 0031). */
-  linked?: { branch: string };
+  /** Set when the project takes its tests from a Git host: saves become pull requests into this branch (ADR 0031). */
+  linked?: { branch: string; provider?: GitProvider };
   /** The person's open pull request the test was loaded from. */
   pullRequest?: PullRequestRef | null;
 }
@@ -217,8 +217,8 @@ export function FlowEditor({ project, mode, file: startFile, folder = '', start,
     const waiting = readDraft(answer.content).steps.filter((s) => !s.written).length;
     setMessage({
       tone: 'notice',
-      text: `${savedText(answer.file, answer.pullRequest)}${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; ask the Author to write ${waiting === 1 ? 'it' : 'them'} before running the test.` : ''}`,
-      ...(answer.pullRequest ? { link: { href: answer.pullRequest.url, text: `Open pull request #${answer.pullRequest.number} on GitHub` } } : {}),
+      text: `${savedText(answer.file, answer.pullRequest, linked?.provider)}${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; ask the Author to write ${waiting === 1 ? 'it' : 'them'} before running the test.` : ''}`,
+      ...(answer.pullRequest ? { link: { href: answer.pullRequest.url, text: requestLinkText(answer.pullRequest.number, linked?.provider) } } : {}),
     });
     if (mode === 'new') router.replace(`/projects/${encodeURIComponent(project)}/editor?file=${encodeURIComponent(answer.file)}`);
   }

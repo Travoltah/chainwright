@@ -12,6 +12,8 @@ deploy/compose/secrets/*
 !deploy/compose/secrets/.gitkeep
 deploy/compose/github/*
 !deploy/compose/github/.gitkeep
+deploy/compose/gitlab/*
+!deploy/compose/gitlab/.gitkeep
 
 # Session working notes (see docs/build-plan.md)
 .wip/

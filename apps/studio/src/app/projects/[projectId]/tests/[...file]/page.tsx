@@ -3,7 +3,7 @@ import { Shell } from '../../../../../components/Shell';
 import { RunForm } from '../../../../../components/runs';
 import { can } from '../../../../../lib/access';
 import { count } from '../../../../../lib/format';
-import { FROM_GIT_NOTE } from '../../../../../lib/repository';
+import { fromGitNote } from '../../../../../lib/repository';
 import { annotate, channelName, folderOf, isBroken, issueCounts, statusOf, titleOf, yamlTokens, type FlowListing, type Issue } from '../../../../../lib/flows';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../../server/studio';
 
@@ -121,7 +121,7 @@ export default async function FlowPage({ params, searchParams }: { params: Promi
           {secrets ? ` Typed values that looked like secrets were not saved; the test uses ${secrets.split(',').map((s) => `\${secrets.${s}}`).join(', ')}, so the environment needs ${secrets.split(',').length === 1 ? 'that secret' : 'those secrets'}.` : ''}
         </p>
       ) : null}
-      {project.repository ? <p className="hint">{FROM_GIT_NOTE}</p> : null}
+      {project.repository ? <p className="hint">{fromGitNote(project.repository.provider)}</p> : null}
       <p className="actions">
         {mayWrite ? (
           <a className="btn" href={`/projects/${encodeURIComponent(project.slug)}/editor?file=${encodeURIComponent(source.file)}`}>

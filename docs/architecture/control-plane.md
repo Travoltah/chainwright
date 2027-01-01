@@ -398,8 +398,9 @@ pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md))
   are handled the same way for every host.
 - `pull_request` events that open, reopen or add commits to a pull request into the project's branch run the
   checks: the API fetches the head commit, checks it out into its own folder and starts a run with
-  `trigger: "pull_request"`, created by `github:<author>`, and the run's `pullRequest` (`repository`, `number`,
-  `title`, `url`, `commit`, `author`). Pull requests from forks, into other branches, closed ones and other actions
+  `trigger: "pull_request"`, created by `github:<author>`, and the run's `pullRequest` (`provider`, `repository`,
+  `number`, `title`, `url`, `commit`, `author`; `provider` is `github` or `gitlab`, and `github` for runs from before
+  slice 24.2c). Pull requests from forks, into other branches, closed ones and other actions
   are ignored. A delivery repeated for the same pull request and commit starts no second run.
 - The commit status is named `chainwright/<project slug>`: `pending` ("Running 3 tests with staging.") when the
   run starts, then `success`, `failure` (failed or incomplete) or `error` (could not start, cancelled or could not

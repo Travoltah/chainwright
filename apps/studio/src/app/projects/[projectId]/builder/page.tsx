@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { FlowBuilder } from '../../../../components/FlowBuilder';
 import { Shell } from '../../../../components/Shell';
 import { can } from '../../../../lib/access';
-import { FROM_GIT_NOTE, type PullRequestRef } from '../../../../lib/repository';
+import { fromGitNote, type PullRequestRef } from '../../../../lib/repository';
 import { callApi, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +38,7 @@ export default async function BuilderPage({ params, searchParams }: { params: Pr
   );
   if (!file) return fail('Open the visual builder from a test: choose a test on the Tests page, then Open in the visual builder.');
 
-  // For a project linked to GitHub, continue from the person's open pull request when they have one (ADR 0031).
+  // For a project linked to a Git host, continue from the person's open pull request when they have one (ADR 0031).
   const mine = project.repository && can(me, 'flows.write') ? '&version=mine' : '';
   const res = await callApi<{ file: string; content: string; hash: string; pullRequest?: PullRequestRef | null } | ApiErrorBody>(
     `/v1/projects/${encodeURIComponent(project.slug)}/flows/source?file=${encodeURIComponent(file)}${mine}`,
@@ -58,7 +58,7 @@ export default async function BuilderPage({ params, searchParams }: { params: Pr
           <p>
             The test as a diagram next to its YAML. A change in either shows in the other straight away.
             {canWrite ? ' Nothing is saved until you select Save changes.' : ' Your role can look but not change tests.'}
-            {project.repository ? ` ${FROM_GIT_NOTE}` : ''}
+            {project.repository ? ` ${fromGitNote(project.repository.provider)}` : ''}
           </p>
         </div>
       </div>
@@ -67,7 +67,7 @@ export default async function BuilderPage({ params, searchParams }: { params: Pr
         file={source.file}
         start={{ content: source.content, hash: source.hash }}
         canWrite={canWrite}
-        {...(project.repository ? { linked: { branch: project.repository.branch }, pullRequest: source.pullRequest ?? null } : {})}
+        {...(project.repository ? { linked: { branch: project.repository.branch, provider: project.repository.provider }, pullRequest: source.pullRequest ?? null } : {})}
       />
     </Shell>
   );

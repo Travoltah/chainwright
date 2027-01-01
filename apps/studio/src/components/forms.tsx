@@ -142,7 +142,7 @@ export function ProjectSettingsForm({ project, name, flowsPath, linked = false }
       <Field
         id="flowsPath"
         label="Tests folder"
-        hint={linked ? 'Used again if you unlink the GitHub repository below.' : "The folder with this project's test files, inside the flows folder the API reads."}
+        hint={linked ? 'Used again if you unlink the repository below.' : "The folder with this project's test files, inside the flows folder the API reads."}
         error={f['flowsPath']}
       >
         <input id="flowsPath" name="flowsPath" className="mono" defaultValue={state.values?.['flowsPath'] ?? flowsPath} required aria-invalid={Boolean(f['flowsPath'])} aria-describedby={describedBy('flowsPath', f['flowsPath'], true)} />
@@ -154,16 +154,24 @@ export function ProjectSettingsForm({ project, name, flowsPath, linked = false }
   );
 }
 
-/** Link the project to a GitHub repository, or change which one, which branch or which folder. */
-export function RepositoryForm({ project, current }: { project: string; current?: { repository: string; branch: string; path: string } }) {
+/** Link the project to a GitHub or GitLab repository, or change which one, which branch or which folder. */
+export function RepositoryForm({ project, current }: { project: string; current?: { provider: string; repository: string; branch: string; path: string } }) {
   const [state, action] = useActionState(linkRepository, initial);
   const f = state.errors?.fields ?? {};
-  const v = (name: 'repository' | 'branch' | 'path') => state.values?.[name] ?? current?.[name] ?? '';
+  const v = (name: 'provider' | 'repository' | 'branch' | 'path') => state.values?.[name] ?? current?.[name] ?? '';
+  const provider = v('provider') || 'github';
   return (
     <form action={action} noValidate>
       <Problems errors={state.errors} />
       <input type="hidden" name="project" value={project} />
-      <Field id="repository" label="Repository" hint="owner/name, for example acme/payments-tests, or paste its GitHub address." error={f['repository']}>
+      <Field id="provider" label="Git host" hint="Where the repository is. The host must be set up on the server first (see the GitHub or GitLab guide in the docs)." error={f['provider']}>
+        {/* Keyed by its value: after a refused save, React resets the form, and a select keeps its first default otherwise. */}
+        <select key={`provider:${provider}`} id="provider" name="provider" defaultValue={provider} aria-invalid={Boolean(f['provider'])} aria-describedby={describedBy('provider', f['provider'], true)}>
+          <option value="github">GitHub</option>
+          <option value="gitlab">GitLab</option>
+        </select>
+      </Field>
+      <Field id="repository" label="Repository" hint="owner/name, for example acme/payments-tests (on GitLab the group can have subgroups, acme/qa/payments-tests), or paste its address." error={f['repository']}>
         <input id="repository" name="repository" className="mono" autoComplete="off" defaultValue={v('repository')} placeholder="acme/payments-tests" aria-invalid={Boolean(f['repository'])} aria-describedby={describedBy('repository', f['repository'], true)} />
       </Field>
       <Field id="branch" label="Branch" hint="Leave empty for the repository's default branch." error={f['branch']}>
@@ -194,8 +202,8 @@ export function SyncRepositoryForm({ project, back }: { project: string; back: s
   );
 }
 
-/** Choose the tests and environment that run on pull requests into the linked branch (ADR 0032). */
-export function ChecksForm({ project, branch, environments, current, on }: { project: string; branch: string; environments: string[]; current: ChecksValues; on: boolean }) {
+/** Choose the tests and environment that run on pull requests into the linked branch (ADR 0032). `request` is the host's word for one. */
+export function ChecksForm({ project, branch, environments, current, on, request = 'pull request' }: { project: string; branch: string; environments: string[]; current: ChecksValues; on: boolean; request?: string }) {
   const [state, action] = useActionState(saveChecks, initial);
   const f = state.errors?.fields ?? {};
   const v = (name: 'paths' | 'tags' | 'excludeTags' | 'environment') => state.values?.[name] ?? current[name];
@@ -238,19 +246,19 @@ export function ChecksForm({ project, branch, environments, current, on }: { pro
         <input key={`ff:${failFast}`} type="checkbox" name="failFast" defaultChecked={failFast} /> Stop at the first failing test
       </label>
       <div className="actions">
-        <Submit busy="Checking the tests…">{on ? 'Save the checks' : `Run these tests on pull requests into ${branch}`}</Submit>
+        <Submit busy="Checking the tests…">{on ? 'Save the checks' : `Run these tests on ${request}s into ${branch}`}</Submit>
       </div>
     </form>
   );
 }
 
-export function TurnOffChecksForm({ project }: { project: string }) {
+export function TurnOffChecksForm({ project, request = 'pull request' }: { project: string; request?: string }) {
   const [state, action] = useActionState(turnOffChecks, initial);
   return (
     <form action={action} className="inline-form">
       <input type="hidden" name="project" value={project} />
       <Submit className="btn" busy="Turning off…">
-        Turn pull request checks off
+        Turn {request} checks off
       </Submit>
       <Problems errors={state.errors} />
     </form>

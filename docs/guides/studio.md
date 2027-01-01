@@ -62,23 +62,26 @@ about: a setting that holds a password (move it to Secrets), a secret name with 
 the same name, YAML that does not parse, or a slug the API refuses. **New environment** never replaces an existing
 environment with the same name. Viewers, Runners and Authors see the same pages read-only.
 
-### Tests from GitHub
+### Tests from GitHub or GitLab
 
-**Project settings → Tests from GitHub** links a project to a branch of a GitHub repository (Admins and Owners):
-the repository as `owner/name` or its address, an optional branch and an optional folder inside it. The studio
+**Project settings → Tests from a Git repository** links a project to a branch of a GitHub repository or a GitLab
+project (Admins and Owners): the **Git host**, the repository as `owner/name` (on GitLab the group can have subgroups,
+`acme/qa/payments-tests`) or its address, an optional branch and an optional folder inside it. Once linked, the
+section is called **Tests from GitHub** or **Tests from GitLab**, and the studio uses the host's own words everywhere:
+pull request #7 on GitHub, merge request !7 on GitLab. The studio
 pulls it and checks the folder before saving, and puts any problem next to its field. Once linked, the section
 shows the repository, branch and the commit the tests come from, with when it was pulled and why the last pull
 failed, if it did. **Pull now** (Runners and above) pulls straight away; **Change the repository, branch or folder**
-and **Unlink the repository** (back to the tests folder) are for Admins and Owners. Setting up the GitHub App comes
-first: see [Tests from GitHub](github.md).
+and **Unlink the repository** (back to the tests folder) are for Admins and Owners. Setting up the host comes first:
+see [Tests from GitHub](github.md) or [Tests from GitLab](gitlab.md).
 
-**Project settings → Pull request checks** (for a linked project) says in one sentence what runs on pull requests
+**Project settings → Pull request checks** (**Merge request checks** on GitLab, for a linked project) says in one sentence what runs on pull requests
 into the branch, or that checks are off. Admins and Owners choose the folders or files, tags to include or leave
 out, the environment, how many tests run at the same time and whether to stop at the first failure, and can turn
 checks off
 ([ADR 0032](../adr/0032-pull-request-checks.md)). Each pull request then runs those tests from its own commit and
-shows the result on GitHub; a run a pull request started shows the pull request, its commit and its author
-([Tests from GitHub](github.md#5-pull-request-checks)).
+shows the result on the host; a run a pull request started shows the pull request, its commit and its author
+([Tests from GitHub](github.md#5-pull-request-checks), [Tests from GitLab](gitlab.md#4-merge-request-checks)).
 
 ### Defects in Jira
 

@@ -57,10 +57,10 @@ export async function deleteProject(_prev: FormState, data: FormData): Promise<F
   redirect(`/?deleted=${enc(project)}`);
 }
 
-/** Links the project to a GitHub repository, or changes the link. The API pulls it and checks the folder first. */
+/** Links the project to a GitHub or GitLab repository, or changes the link. The API pulls it and checks the folder first. */
 export async function linkRepository(_prev: FormState, data: FormData): Promise<FormState> {
   const project = text(data, 'project');
-  const values = { repository: text(data, 'repository'), branch: text(data, 'branch'), path: text(data, 'path') };
+  const values = { provider: text(data, 'provider'), repository: text(data, 'repository'), branch: text(data, 'branch'), path: text(data, 'path') };
   const here = `/projects/${enc(project)}/settings`;
   const built = repositoryBody(values);
   if (!built.body) return { errors: built.errors, values };
@@ -78,7 +78,7 @@ export async function syncRepositoryNow(_prev: FormState, data: FormData): Promi
   redirect(`${back}${back.includes('?') ? '&' : '?'}repository=synced`);
 }
 
-/** Stops taking flows from GitHub; the project reads its tests folder again. */
+/** Stops taking flows from the Git host; the project reads its tests folder again. */
 export async function unlinkRepository(_prev: FormState, data: FormData): Promise<FormState> {
   const project = text(data, 'project');
   const here = `/projects/${enc(project)}/settings`;

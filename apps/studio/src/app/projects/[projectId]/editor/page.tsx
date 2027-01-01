@@ -3,7 +3,7 @@ import { FlowEditor } from '../../../../components/FlowEditor';
 import { Shell } from '../../../../components/Shell';
 import { can, notAllowed } from '../../../../lib/access';
 import type { FlowListing } from '../../../../lib/flows';
-import { FROM_GIT_NOTE, type PullRequestRef } from '../../../../lib/repository';
+import { fromGitNote, type PullRequestRef } from '../../../../lib/repository';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
 export const dynamic = 'force-dynamic';
@@ -51,7 +51,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
   let broken: string[] = [];
   let pullRequest: PullRequestRef | null = null;
   if (file) {
-    // For a project linked to GitHub, continue from the person's open pull request when they have one (ADR 0031).
+    // For a project linked to a Git host, continue from the person's open pull request when they have one (ADR 0031).
     const mine = project.repository ? '&version=mine' : '';
     const res = await callApi<(Source & { pullRequest?: PullRequestRef | null }) | ApiErrorBody>(
       `/v1/projects/${encodeURIComponent(project.slug)}/flows/source?file=${encodeURIComponent(file)}${mine}`,
@@ -85,7 +85,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
           <p>Write each step as a sentence and choose its channel. The AI Author writes the technical part; you check it and save.</p>
         </div>
       </div>
-      {project.repository ? <p className="hint">{FROM_GIT_NOTE}</p> : null}
+      {project.repository ? <p className="hint">{fromGitNote(project.repository.provider)}</p> : null}
       {broken.length > 0 ? (
         <div className="problem" role="alert">
           <b>
@@ -106,7 +106,7 @@ export default async function EditorPage({ params, searchParams }: { params: Pro
         folder={folder ?? ''}
         {...(start ? { start } : {})}
         environments={environments}
-        {...(project.repository ? { linked: { branch: project.repository.branch }, pullRequest } : {})}
+        {...(project.repository ? { linked: { branch: project.repository.branch, provider: project.repository.provider }, pullRequest } : {})}
         canAuthor={can(me, 'flows.author')}
         idPrefix={idPrefix}
       />

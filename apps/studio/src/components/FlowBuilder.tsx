@@ -38,7 +38,7 @@ import {
 } from '../lib/builder';
 import { CHANNELS, PHASES, type Phase } from '../lib/editor';
 import { channelName } from '../lib/flows';
-import { saveHint, savedText, type PullRequestRef } from '../lib/repository';
+import { requestLinkText, saveHint, savedText, type GitProvider, type PullRequestRef } from '../lib/repository';
 import { saveFlow } from '../server/actions';
 
 interface Props {
@@ -46,8 +46,8 @@ interface Props {
   file: string;
   start: { content: string; hash: string };
   canWrite: boolean;
-  /** Set when the project takes its tests from GitHub: saves become pull requests into this branch (ADR 0031). */
-  linked?: { branch: string };
+  /** Set when the project takes its tests from a Git host: saves become pull requests into this branch (ADR 0031). */
+  linked?: { branch: string; provider?: GitProvider };
   /** The person's open pull request the test was loaded from. */
   pullRequest?: PullRequestRef | null;
 }
@@ -258,8 +258,8 @@ export function FlowBuilder({ project, file, start, canWrite, linked, pullReques
     const waiting = readDiagram(answer.content).steps.filter((s) => !s.written).length;
     setMessage({
       tone: 'notice',
-      ...(answer.pullRequest ? { link: { href: answer.pullRequest.url, text: `Open pull request #${answer.pullRequest.number} on GitHub` } } : {}),
-      text: `${savedText(answer.file, answer.pullRequest)}${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; open the plain-English editor to have the Author write ${waiting === 1 ? 'it' : 'them'}.` : ''}`,
+      ...(answer.pullRequest ? { link: { href: answer.pullRequest.url, text: requestLinkText(answer.pullRequest.number, linked?.provider) } } : {}),
+      text: `${savedText(answer.file, answer.pullRequest, linked?.provider)}${waiting > 0 ? ` ${waiting === 1 ? 'One step is' : `${waiting} steps are`} still in plain English only; open the plain-English editor to have the Author write ${waiting === 1 ? 'it' : 'them'}.` : ''}`,
     });
   }
 

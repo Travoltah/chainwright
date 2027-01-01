@@ -94,8 +94,9 @@ repositories that hold tests. You can add more later in the organisation's **Set
 
 ## 4. Link a project
 
-In the studio, open the project's **Project settings**. Under **Tests from GitHub** (Admins and Owners):
+In the studio, open the project's **Project settings**. Under **Tests from a Git repository** (Admins and Owners):
 
+- **Git host**: **GitHub** (the default; for GitLab see [Tests from GitLab](gitlab.md));
 - **Repository**: `owner/name`, for example `acme/payments-tests`, or paste its GitHub address;
 - **Branch**: leave empty for the repository's default branch;
 - **Tests folder in the repository**: for example `flows`; leave empty to read the whole repository.

@@ -2,6 +2,7 @@
  * The run viewer (build plan slice 4.4): runs and their steps as the API returns them, the live events of a run,
  * and what the studio shows for each.
  */
+import { requestName, type GitProvider } from './git-hosts.ts';
 
 export const RUN_STATUSES = ['queued', 'running', 'passed', 'failed', 'incomplete', 'cancelled', 'error'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -116,6 +117,8 @@ export interface Run {
 
 /** The pull request a run checked, and its commit. */
 export interface PullRequestRun {
+  /** github or gitlab; missing from APIs before slice 24.2c, which only knew GitHub. */
+  provider?: GitProvider;
   repository: string;
   number: number;
   title: string;
@@ -127,7 +130,10 @@ export interface PullRequestRun {
 /** Who or what started a run, in a few words: a schedule, a pull request, or the person or token (and whether through MCP). */
 export function startedBy(run: Pick<Run, 'trigger' | 'createdBy' | 'pullRequest'>): string {
   if (run.trigger === 'schedule') return 'A schedule';
-  if (run.trigger === 'pull_request' && run.pullRequest) return `Pull request #${run.pullRequest.number}${run.pullRequest.author ? ` by ${run.pullRequest.author}` : ''}`;
+  if (run.trigger === 'pull_request' && run.pullRequest) {
+    const name = requestName(run.pullRequest.number, run.pullRequest.provider);
+    return `${name[0]?.toUpperCase()}${name.slice(1)}${run.pullRequest.author ? ` by ${run.pullRequest.author}` : ''}`;
+  }
   if (run.trigger === 'pull_request') return 'A pull request';
   const who = run.createdBy.replace(/^user:/, '');
   // Started by an AI assistant through the MCP server (ADR 0046), with this token or sign-in.

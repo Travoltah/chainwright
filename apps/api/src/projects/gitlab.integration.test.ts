@@ -137,6 +137,7 @@ describe('projects from GitLab (integration)', { skip: pgSkip }, () => {
     const runs = ((await call('GET', '/v1/projects/payments/runs')).body as { runs: RunView[] }).runs.filter((r) => r.trigger === 'pull_request');
     assert.equal(runs.length, 1);
     assert.equal(runs[0]?.createdBy, 'gitlab:amina');
+    assert.equal(runs[0]?.pullRequest?.provider, 'gitlab', 'the run names its Git host, so the studio says merge request !1');
 
     const relabelled = (await send('Merge Request Hook', gl.mergeRequestEvent(FULL, 1, 'update'))).body as WebhookAnswer;
     assert.match(relabelled.results[0]?.reason ?? '', /updated without new commits/);

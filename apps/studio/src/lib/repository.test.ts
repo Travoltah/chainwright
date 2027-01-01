@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { aiSteps, checksBody, checksErrors, checksForm, checksText, flowsSource, parseRepository, repositoryBody, repositoryErrors, repositoryName, saveHint, savedText, shortCommit, type RepositoryView } from './repository.ts';
+import { aiSteps, checksBody, checksErrors, checksForm, checksText, flowsSource, fromGitNote, gitWords, parseRepository, requestLinkText, repositoryBody, repositoryErrors, repositoryName, saveHint, savedText, shortCommit, type RepositoryView } from './repository.ts';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const linked: RepositoryView = { provider: 'github', owner: 'acme', repo: 'tests', branch: 'main', path: 'flows', commit: SHA, syncedAt: null, syncError: null };
@@ -14,9 +14,26 @@ describe('repository form', () => {
     for (const input of ['', 'acme', 'acme/', '/tests', 'acme/te sts', 'acme/..']) assert.equal(parseRepository(input), undefined, input);
   });
 
+  it('reads GitLab projects in nested groups and the GitLab addresses people paste', () => {
+    const nested = { owner: 'acme/qa', repo: 'tests' };
+    for (const input of ['acme/qa/tests', 'https://gitlab.com/acme/qa/tests', 'https://gitlab.com/acme/qa/tests.git', 'git@gitlab.com:acme/qa/tests.git', 'https://gitlab.com/acme/qa/tests/-/tree/main/flows', 'https://gitlab.example.com/acme/qa/tests/']) {
+      assert.deepEqual(parseRepository(input, 'gitlab'), nested, input);
+    }
+    assert.deepEqual(parseRepository('acme/tests', 'gitlab'), { owner: 'acme', repo: 'tests' });
+    assert.deepEqual(parseRepository('acme/qa/tests'), { owner: 'acme', repo: 'qa' }, 'on GitHub only the first two parts name the repository');
+    for (const input of ['acme', 'acme//tests', 'acme/../tests', 'acme/q a/tests']) assert.equal(parseRepository(input, 'gitlab'), undefined, input);
+  });
+
+  it('sends the chosen host, GitHub when none is chosen', () => {
+    assert.deepEqual(repositoryBody({ provider: 'gitlab', repository: 'https://gitlab.com/acme/qa/tests', branch: '', path: 'flows' }).body, { provider: 'gitlab', owner: 'acme/qa', repo: 'tests', path: 'flows' });
+    assert.equal(repositoryBody({ repository: 'acme/tests', branch: '', path: '' }).body?.provider, 'github');
+    assert.match(repositoryBody({ provider: 'bitbucket', repository: 'acme/tests', branch: '', path: '' }).errors.fields['provider'] ?? '', /GitHub or GitLab/);
+    assert.match(repositoryBody({ provider: 'gitlab', repository: 'acme', branch: '', path: '' }).errors.fields['repository'] ?? '', /group\/name.*GitLab address/);
+  });
+
   it('builds the request, leaving out an empty branch and folder', () => {
-    assert.deepEqual(repositoryBody({ repository: 'acme/tests', branch: '', path: '' }).body, { owner: 'acme', repo: 'tests' });
-    assert.deepEqual(repositoryBody({ repository: 'acme/tests', branch: ' release/1 ', path: './flows/' }).body, { owner: 'acme', repo: 'tests', branch: 'release/1', path: 'flows' });
+    assert.deepEqual(repositoryBody({ repository: 'acme/tests', branch: '', path: '' }).body, { provider: 'github', owner: 'acme', repo: 'tests' });
+    assert.deepEqual(repositoryBody({ repository: 'acme/tests', branch: ' release/1 ', path: './flows/' }).body, { provider: 'github', owner: 'acme', repo: 'tests', branch: 'release/1', path: 'flows' });
   });
 
   it('says what to fix next to each field', () => {
@@ -33,7 +50,9 @@ describe('repository form', () => {
     assert.deepEqual(issues, { fields: { repository: 'bad repo', branch: 'bad branch' }, general: ['odd'] });
     assert.deepEqual(repositoryErrors(409, { error: { code: 'repository_path_not_found', message: 'no folder' } }), { fields: { path: 'no folder' }, general: [] });
     assert.deepEqual(repositoryErrors(409, { error: { code: 'app_not_installed', message: 'install it' } }).fields, { repository: 'install it' });
-    assert.deepEqual(repositoryErrors(409, { error: { code: 'github_not_configured', message: 'not connected' } }), { fields: {}, general: ['not connected'] });
+    assert.deepEqual(repositoryErrors(409, { error: { code: 'github_not_configured', message: 'not connected' } }), { fields: { provider: 'not connected' }, general: [] });
+    assert.deepEqual(repositoryErrors(409, { error: { code: 'gitlab_not_configured', message: 'no GitLab' } }).fields, { provider: 'no GitLab' });
+    assert.deepEqual(repositoryErrors(409, { error: { code: 'token_auth', message: 'token refused' } }).fields, { repository: 'token refused' });
     assert.deepEqual(repositoryErrors(502, {}).general, ['The API answered 502. Try again.']);
   });
 });
@@ -43,6 +62,7 @@ describe('where flows come from', () => {
     assert.deepEqual(flowsSource({ flowsPath: 'payments', repository: null }), { kind: 'folder', text: 'The flows in payments' });
     assert.deepEqual(flowsSource({ flowsPath: 'payments', repository: linked }), { kind: 'git', text: 'The flows in acme/tests/flows on GitHub, branch main, commit 0123456' });
     assert.equal(repositoryName({ ...linked, path: '' }), 'acme/tests');
+    assert.equal(flowsSource({ flowsPath: 'payments', repository: { ...linked, provider: 'gitlab', owner: 'acme/qa' } }).text, 'The flows in acme/qa/tests/flows on GitLab, branch main, commit 0123456');
     assert.equal(shortCommit(SHA), '0123456');
   });
 });
@@ -54,6 +74,19 @@ describe('saves as pull requests', () => {
     assert.equal(savedText('pay.flow.yaml'), 'Saved pay.flow.yaml.');
     assert.equal(savedText('pay.flow.yaml', { ...pr, opened: true }), 'Opened pull request #7 with your change to pay.flow.yaml, into main.');
     assert.equal(savedText('pay.flow.yaml', { ...pr, opened: false }), 'Added your change to pay.flow.yaml to pull request #7.');
+  });
+
+  it("uses GitLab's words for a project linked to GitLab", () => {
+    assert.deepEqual(gitWords('gitlab'), { host: 'GitLab', request: 'merge request', mark: '!' });
+    assert.equal(gitWords(undefined).host, 'GitHub');
+    assert.equal(savedText('pay.flow.yaml', { ...pr, opened: true }, 'gitlab'), 'Opened merge request !7 with your change to pay.flow.yaml, into main.');
+    assert.equal(requestLinkText(7, 'gitlab'), 'Open merge request !7 on GitLab');
+    assert.equal(requestLinkText(7), 'Open pull request #7 on GitHub');
+    assert.match(saveHint('pay.flow.yaml', { branch: 'main', provider: 'gitlab' }, null), /opens a merge request into main/);
+    assert.match(saveHint(undefined, { branch: 'main', provider: 'gitlab' }, pr), /open merge request !7\./);
+    assert.match(fromGitNote('gitlab'), /from GitLab\. Saving a change opens a merge request/);
+    assert.equal(checksText(null, 'main', 'gitlab'), 'Off: merge requests into main run no tests.');
+    assert.match(checksText({ environment: 'staging', paths: [], tags: [], excludeTags: [], failFast: false }, 'main', 'gitlab'), /^Merge requests into main run every test with staging, and show the result on the merge request\.$/);
   });
 
   it('explains what saving does under the button', () => {

@@ -4,7 +4,7 @@ import { RunForm } from '../../../../components/runs';
 import { SyncRepositoryForm } from '../../../../components/forms';
 import { can } from '../../../../lib/access';
 import { count, formatDate } from '../../../../lib/format';
-import { flowsSource, FROM_GIT_NOTE } from '../../../../lib/repository';
+import { flowsSource, fromGitNote } from '../../../../lib/repository';
 import { channelName, filterFlows, flowHref, groupByFolder, groupByTag, isBroken, statusOf, tagCounts, titleOf, type FlowListing } from '../../../../lib/flows';
 import { callApi, environmentNames, loadProject, whoAmI, type ApiErrorBody } from '../../../../server/studio';
 
@@ -112,7 +112,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
               The last pull failed, so these are the tests at the commit shown above. {project.repository.syncError}
             </p>
           ) : null}
-          <p className="hint">{FROM_GIT_NOTE}</p>
+          <p className="hint">{fromGitNote(project.repository?.provider)}</p>
           {mayRun ? <SyncRepositoryForm project={project.slug} back={here} /> : null}
         </section>
       ) : null}

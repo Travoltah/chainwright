@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.2c
-- **Last completed:** 24.2b Projects from GitLab in the API
+- **Next slice:** 24.3
+- **Last completed:** 24.2c Projects from GitLab in the studio
 
 ### Waiting on you
 
@@ -789,7 +789,7 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
   (nested groups too), saves as merge requests, and merge request checks at `POST /v1/webhooks/gitlab` with pipeline
   statuses.
   *Done when:* an API integration test runs the loop (link, pull, run, check, save) against a stand-in GitLab.
-- [ ] **24.2c Projects from GitLab in the studio.** The studio's choice of host when linking, GitLab settings in
+- [x] **24.2c Projects from GitLab in the studio.** The studio's choice of host when linking, GitLab settings in
   Compose and Helm, and the GitLab guide.
   *Done when:* the GitHub e2e loop (link, pull, run, check, save) passes against a stand-in GitLab.
 - [ ] **24.3 Bitbucket and Azure DevOps.** The same for Bitbucket Cloud and Azure Repos.

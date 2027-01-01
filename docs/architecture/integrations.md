@@ -126,7 +126,9 @@ runs it in `connectors/github/src/host.test.ts`.
 
 Tests use `@chainwright/gitlab/testing`, a stand-in GitLab on a local port with local bare repositories. The API links
 projects to GitLab (`"provider": "gitlab"`) and takes its webhooks at `POST /v1/webhooks/gitlab` (slice 24.2b,
-[control plane](control-plane.md#flows-from-gitlab-built-in-slice-242b)); the studio's choice of host comes in 24.2c.
+[control plane](control-plane.md#flows-from-gitlab-built-in-slice-242b)); in the studio, people choose GitHub or GitLab
+when linking, and the studio uses GitLab's words (merge request !7) for GitLab projects (slice 24.2c). Setting it up:
+[Tests from GitLab](../guides/gitlab.md).
 
 ## GitHub
 

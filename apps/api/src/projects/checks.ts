@@ -261,7 +261,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         trigger: 'pull_request',
         createdBy: `${provider}:${pr.author ?? 'unknown'}`,
         triggerKey: key,
-        triggerDetails: { repository: `${report.owner}/${report.repo}`, number: pr.number, title: pr.title, url: pr.url, commit: report.sha, author: pr.author },
+        triggerDetails: { provider, repository: `${report.owner}/${report.repo}`, number: pr.number, title: pr.title, url: pr.url, commit: report.sha, author: pr.author },
         reportTo: { ...report, provider, access } satisfies StoredReport,
         commit: report.sha,
       });

@@ -92,6 +92,17 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- end }}
+            {{- if .Values.gitlab.url }}
+            - name: CW_GITLAB_URL
+              value: {{ .Values.gitlab.url | quote }}
+            {{- with .Values.gitlab.apiUrl }}
+            - name: CW_GITLAB_API_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: CW_GITLAB_TOKEN_FILE
+              value: /run/chainwright/gitlab/token
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_GITLAB_WEBHOOK_SECRET" "key" "gitlab-webhook-secret" "optional" true) | nindent 12 }}
+            {{- end }}
             - name: CW_GIT_SYNC_SECONDS
               value: {{ .Values.github.syncSeconds | quote }}
             - name: CW_JIRA_HTTP_HOSTS
@@ -104,6 +115,11 @@ spec:
             {{- if .Values.github.appId }}
             - name: github-app
               mountPath: /run/chainwright/github
+              readOnly: true
+            {{- end }}
+            {{- if .Values.gitlab.url }}
+            - name: gitlab-token
+              mountPath: /run/chainwright/gitlab
               readOnly: true
             {{- end }}
           readinessProbe:
@@ -131,6 +147,14 @@ spec:
             items:
               - key: github-app-private-key
                 path: app.pem
+        {{- end }}
+        {{- if .Values.gitlab.url }}
+        - name: gitlab-token
+          secret:
+            secretName: {{ include "chainwright.secretName" . }}
+            items:
+              - key: gitlab-token
+                path: token
         {{- end }}
 ---
 apiVersion: v1

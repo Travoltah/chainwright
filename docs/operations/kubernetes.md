@@ -109,6 +109,8 @@ kubectl -n chainwright create secret generic chainwright \
 | `clickhouse-password` | With `clickhouse.host` | The ClickHouse user's password |
 | `github-app-private-key` | With `github.appId` | The GitHub App's private key ([GitHub guide](../guides/github.md)) |
 | `github-webhook-secret` | With `github.appId` | The GitHub App's webhook secret, for pull request checks |
+| `gitlab-token` | With `gitlab.url` | A GitLab access token with the `api` scope ([GitLab guide](../guides/gitlab.md)) |
+| `gitlab-webhook-secret` | With `gitlab.url` | The secret token of GitLab's webhook, for merge request checks |
 | `vault-token` | With `flowSecrets.provider: vault` and no `tokenFile` | A Vault token that may read the flows' secret |
 
 A pod whose Secret lacks a key it needs does not start, and `kubectl describe pod` names the key.
@@ -237,5 +239,6 @@ flows of projects not linked to Git) and the checkouts of linked repositories (`
 `ReadWriteMany` claim. On a single node, or with the API and workers kept on one node, `ReadWriteOnce` works too.
 The claim, and the gateway's volume for budgets and its audit log, are kept when the release is uninstalled.
 
-Projects get their flows from Git on Kubernetes ([GitHub guide](../guides/github.md)); the Examples project is off
+Projects get their flows from Git on Kubernetes ([GitHub guide](../guides/github.md), [GitLab guide](../guides/gitlab.md): set
+`github.appId` or `gitlab.url`); the Examples project is off
 (`api.sampleData: false`), because its flows are not in the shared folder.

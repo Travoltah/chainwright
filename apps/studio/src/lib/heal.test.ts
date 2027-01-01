@@ -60,6 +60,7 @@ describe('proposed fixes in the studio (12.4c)', () => {
     assert.equal(acceptedLine(p), 'Accepted: agent-sign-in.flow.yaml now uses button "Sign in". The next run uses it.');
     assert.match(acceptedLine(p, { number: 4, opened: true }), /^Accepted: pull request #4 changes agent-sign-in\.flow\.yaml/);
     assert.match(acceptedLine(p, { number: 4, opened: false }), /^Accepted: added to your pull request #4/);
+    assert.match(acceptedLine(p, { number: 4, opened: true }, 'gitlab'), /^Accepted: merge request !4 changes .* once the merge request is merged\.$/);
     const pr = { number: 4, url: 'https://github.example/pull/4', branch: 'b', base: 'main', opened: true };
     assert.equal(acceptedQuery({ proposal: p, change: { file: p.file, hash: 'h', commit: null, pullRequest: null } }), 'accepted=p-1');
     assert.equal(acceptedQuery({ proposal: p, change: { file: p.file, hash: 'h', commit: 'c', pullRequest: pr } }), 'accepted=p-1&pr=4&opened=1');

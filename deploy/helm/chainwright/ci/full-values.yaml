@@ -25,6 +25,8 @@ github:
   appId: "123456"
   url: https://github.example.com
   apiUrl: https://github.example.com/api/v3
+gitlab:
+  url: https://gitlab.example.com
 jira:
   httpHosts: jira.internal
 secrets:
