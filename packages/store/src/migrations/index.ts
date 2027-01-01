@@ -26,6 +26,7 @@ import * as m0024 from './0024_project_roles.js';
 import * as m0025 from './0025_people.js';
 import * as m0026 from './0026_groups.js';
 import * as m0027 from './0027_audit_chain.js';
+import * as m0028 from './0028_gitlab_repositories.js';
 
 /**
  * Every migration, in order. Listed here instead of read from a folder, so the compiled app needs no
@@ -59,6 +60,7 @@ export const MIGRATIONS: Record<string, Migration> = {
   '0025_people': m0025,
   '0026_groups': m0026,
   '0027_audit_chain': m0027,
+  '0028_gitlab_repositories': m0028,
 };
 
 export const migrationProvider: MigrationProvider = {

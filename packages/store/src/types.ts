@@ -17,6 +17,9 @@ export const PHASES = ['setup', 'steps', 'teardown'] as const;
 export const ROLES = ['viewer', 'runner', 'author', 'admin', 'owner'] as const;
 export type Role = (typeof ROLES)[number];
 
+/** The Git hosts a project's repository can be on (ADR 0072, ADR 0073). */
+export type GitProvider = 'github' | 'gitlab';
+
 export interface ProjectsTable {
   id: Generated<string>;
   slug: string;
@@ -24,8 +27,8 @@ export interface ProjectsTable {
   flows_path: string;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
-  /** Set when the project takes its flows from a Git repository (ADR 0030); all repo_* columns are set together. */
-  repo_provider: ColumnType<'github' | null, 'github' | null | undefined, 'github' | null>;
+  /** Set when the project takes its flows from a Git repository (ADR 0030, ADR 0073); all repo_* columns are set together. */
+  repo_provider: ColumnType<GitProvider | null, GitProvider | null | undefined, GitProvider | null>;
   repo_owner: ColumnType<string | null, string | null | undefined, string | null>;
   repo_name: ColumnType<string | null, string | null | undefined, string | null>;
   repo_branch: ColumnType<string | null, string | null | undefined, string | null>;

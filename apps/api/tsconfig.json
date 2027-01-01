@@ -53,6 +53,9 @@
       "path": "../../connectors/github"
     },
     {
+      "path": "../../connectors/gitlab"
+    },
+    {
       "path": "../../packages/llm"
     }
   ]

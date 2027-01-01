@@ -40,7 +40,9 @@ statuses and file API differ from GitHub's in ways the interface has to hide.
 
 - The GitLab connector passes `gitHostContract` against its stand-in, nested groups included, with no change to the
   contract.
-- Slice 24.2b adds the API settings (`CW_GITLAB_URL`, `CW_GITLAB_TOKEN_FILE`, `CW_GITLAB_WEBHOOK_SECRET`), linking, the
-  `POST /v1/webhooks/gitlab` route, the studio's choice of host and the guide.
+- Slice 24.2b adds the API settings (`CW_GITLAB_URL`, `CW_GITLAB_TOKEN_FILE`, `CW_GITLAB_WEBHOOK_SECRET`), linking with
+  `"provider": "gitlab"`, and the `POST /v1/webhooks/gitlab` route; `projects.repo_provider` accepts `gitlab`
+  (migration 0028). Git sends the token with the user name `oauth2`, GitLab's convention, so `GitHost.clone` names the
+  user a host wants. Slice 24.2c adds the studio's choice of host, the Compose and Helm settings and the guide.
 - One token acts for every linked GitLab project, so it should belong to a bot user or be a group access token limited
   to the groups with test repositories.

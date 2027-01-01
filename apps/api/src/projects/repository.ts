@@ -1,8 +1,10 @@
 /**
- * Projects that take their flows from a GitHub repository (build plan slice 5.2, ADR 0030).
+ * Projects that take their flows from a Git repository on GitHub or GitLab (build plan slices 5.2 and 24.2b,
+ * ADR 0030, ADR 0072, ADR 0073).
  *
- * - PUT    /v1/projects/:projectId/repository       links a repository (Admin): finds the app's installation, pulls
- *                                                    the branch and checks it out before anything is saved.
+ * - PUT    /v1/projects/:projectId/repository       links a repository (Admin): finds how the host reaches it (the
+ *                                                    GitHub App's installation, the GitLab project's id), pulls the
+ *                                                    branch and checks it out before anything is saved.
  * - GET    /v1/projects/:projectId/repository       shows the link, the commit the flows come from and the last sync.
  * - POST   /v1/projects/:projectId/repository/sync  pulls now (Runner).
  * - DELETE /v1/projects/:projectId/repository       unlinks; flows come from flowsPath again (Admin), and pull
@@ -16,22 +18,30 @@ import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { GitHostError, type GitHost, type RepositoryRef } from '@chainwright/connector-sdk';
 import { GitError, GitHubApp, gitHubHost, isBranchName, removeProjectRepository, syncRepository } from '@chainwright/github';
+import { GitLabClient, gitLabHost } from '@chainwright/gitlab';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
 import { RequireAction } from '../auth/permissions.js';
 import { CurrentPrincipal, type Principal } from '../auth/principal.js';
 import type { ApiConfig } from '../config.js';
 import type { Db } from '../db/database.js';
-import type { Project, PullRequestChecks } from '../db/types.js';
+import type { GitProvider, Project, PullRequestChecks } from '../db/types.js';
 import { ApiError } from '../errors.js';
 import { API_CONFIG, DATABASE } from '../injection.js';
 import { ZodPipe } from '../validation.js';
 import { findProject } from './lookup.js';
 
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})$/;
+/** A GitLab group, with its subgroups: `acme` or `acme/qa/mobile`. */
+const GROUP = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})(?:\/[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})){0,19}$/;
+
+/** The Git hosts a project can be linked to, and their names for people. */
+export const GIT_HOSTS: Record<GitProvider, string> = { github: 'GitHub', gitlab: 'GitLab' };
 
 export const LinkRepositoryBody = z.strictObject({
-  owner: z.string().trim().regex(NAME, 'owner is the GitHub user or organisation, for example "acme"'),
+  /** Where the repository is: `github` (the default) or `gitlab` (ADR 0073). */
+  provider: z.enum(['github', 'gitlab']).optional(),
+  owner: z.string().trim().regex(GROUP, 'owner is the GitHub user or organisation, or the GitLab group (with its subgroups, for example "acme/qa")'),
   repo: z
     .string()
     .trim()
@@ -50,11 +60,14 @@ export const LinkRepositoryBody = z.strictObject({
     .refine((p) => !p.startsWith('/') && !/^[A-Za-z]:/.test(p), 'path is a folder inside the repository, so it cannot start with / or a drive letter')
     .refine((p) => !p.split('/').includes('..'), 'path cannot contain ".." segments')
     .optional(),
+}).refine((b) => b.provider === 'gitlab' || NAME.test(b.owner), {
+  path: ['owner'],
+  message: 'owner is a GitHub user or organisation, such as "acme"; only GitLab groups have subgroups',
 });
 type LinkRepositoryBody = z.infer<typeof LinkRepositoryBody>;
 
 export interface RepositoryView {
-  provider: 'github';
+  provider: GitProvider;
   owner: string;
   repo: string;
   branch: string;
@@ -70,9 +83,9 @@ export interface RepositoryView {
 }
 
 export function repositoryView(p: Project): RepositoryView | null {
-  if (p.repo_provider !== 'github' || !p.repo_owner || !p.repo_name || p.repo_branch === null || p.repo_path === null || !p.repo_commit) return null;
+  if (!p.repo_provider || !p.repo_owner || !p.repo_name || p.repo_branch === null || p.repo_path === null || !p.repo_commit) return null;
   return {
-    provider: 'github',
+    provider: p.repo_provider,
     owner: p.repo_owner,
     repo: p.repo_name,
     branch: p.repo_branch,
@@ -86,6 +99,8 @@ export function repositoryView(p: Project): RepositoryView | null {
 
 const NOT_CONFIGURED =
   'This API is not connected to GitHub. Create the Chainwright GitHub App, then set CW_GITHUB_APP_ID and CW_GITHUB_APP_PRIVATE_KEY_FILE on the API and restart it (see the GitHub guide).';
+const GITLAB_NOT_CONFIGURED =
+  'This API is not connected to GitLab. Create an access token with the api scope, then set CW_GITLAB_TOKEN_FILE (and CW_GITLAB_URL for a self-managed GitLab) on the API and restart it (see the GitLab guide).';
 
 /** How the project's Git host reaches its repository (ADR 0072). */
 export function repositoryRef(p: Project): RepositoryRef {
@@ -111,6 +126,7 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('RepositorySync');
   private readonly running = new Map<string, Promise<Project>>();
   private app: GitHubApp | undefined;
+  private gitlab: GitLabClient | undefined;
   private hosts = new Map<string, GitHost>();
   private timer: NodeJS.Timeout | undefined;
   private round: Promise<void> | undefined;
@@ -121,7 +137,7 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   onApplicationBootstrap(): void {
-    if (!this.config.github || this.config.gitSyncSeconds === 0) return;
+    if ((!this.config.github && !this.config.gitlab) || this.config.gitSyncSeconds === 0) return;
     this.timer = setInterval(() => {
       this.round ??= this.syncAll().finally(() => (this.round = undefined));
     }, this.config.gitSyncSeconds * 1000);
@@ -145,6 +161,17 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
     return this.app;
   }
 
+  /** The GitLab client; throws a plain 409 when the API has no GitLab settings (ADR 0073). */
+  gitLab(): GitLabClient {
+    if (!this.config.gitlab) throw new ApiError(409, 'gitlab_not_configured', GITLAB_NOT_CONFIGURED);
+    try {
+      this.gitlab ??= new GitLabClient(this.config.gitlab);
+    } catch (err) {
+      throw apiErrorFrom(err);
+    }
+    return this.gitlab;
+  }
+
   /**
    * The Git host a project's repository is on (ADR 0072), by `projects.repo_provider`; GitHub when none is given.
    * Throws a plain 409 when the API is not connected to that host.
@@ -153,8 +180,10 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
     const id = provider ?? 'github';
     const known = this.hosts.get(id);
     if (known) return known;
-    if (id !== 'github') throw new ApiError(409, 'git_host_unknown', `This API does not know the Git host "${id}". It can link repositories on GitHub.`);
-    const host = gitHubHost(this.github());
+    let host: GitHost;
+    if (id === 'github') host = gitHubHost(this.github());
+    else if (id === 'gitlab') host = gitLabHost(this.gitLab());
+    else throw new ApiError(409, 'git_host_unknown', `This API does not know the Git host "${id}". It can link repositories on ${Object.values(GIT_HOSTS).join(' and ')}.`);
     this.hosts.set(id, host);
     return host;
   }
@@ -188,6 +217,7 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
         cloneUrl: clone.url,
         branch: project.repo_branch,
         ...(clone.token !== undefined ? { token: clone.token } : {}),
+        ...(clone.username !== undefined ? { username: clone.username } : {}),
       });
       await requireFolder(result.folder, project.repo_path ?? '', `${project.repo_owner}/${project.repo_name}`, result.commit);
       return await this.db
@@ -231,7 +261,8 @@ export class RepositoryController {
   @RequireAction('projects.update')
   async link(@CurrentPrincipal() principal: Principal, @Param('projectId') ref: string, @Body(new ZodPipe(LinkRepositoryBody)) body: LinkRepositoryBody): Promise<RepositoryView> {
     const project = await findProject(this.db, ref, principal);
-    const host = this.repos.host('github');
+    const provider: GitProvider = body.provider ?? 'github';
+    const host = this.repos.host(provider);
     const path = body.path ?? '';
     let installation: string;
     let branch: string;
@@ -241,7 +272,7 @@ export class RepositoryController {
       const repo: RepositoryRef = { owner: body.owner, name: body.repo, access: installation };
       branch = body.branch ?? (await host.repository(repo)).defaultBranch;
       // A different repository starts from an empty mirror.
-      if (project.repo_owner !== body.owner || project.repo_name !== body.repo) await removeProjectRepository(this.config.reposDir, project.id);
+      if (project.repo_provider !== provider || project.repo_owner !== body.owner || project.repo_name !== body.repo) await removeProjectRepository(this.config.reposDir, project.id);
       const clone = await host.clone(repo);
       const result = await syncRepository({
         reposDir: this.config.reposDir,
@@ -249,6 +280,7 @@ export class RepositoryController {
         cloneUrl: clone.url,
         branch,
         ...(clone.token !== undefined ? { token: clone.token } : {}),
+        ...(clone.username !== undefined ? { username: clone.username } : {}),
       });
       await requireFolder(result.folder, path, `${body.owner}/${body.repo}`, result.commit);
       commit = result.commit;
@@ -260,7 +292,7 @@ export class RepositoryController {
       const updated = await trx
         .updateTable('projects')
         .set({
-          repo_provider: 'github',
+          repo_provider: provider,
           repo_owner: body.owner,
           repo_name: body.repo,
           repo_branch: branch,
@@ -278,7 +310,7 @@ export class RepositoryController {
         action: 'project.repository.link',
         targetType: 'project',
         targetId: project.id,
-        details: { project: project.slug, repository: `${body.owner}/${body.repo}`, branch, path, commit },
+        details: { project: project.slug, provider, repository: `${body.owner}/${body.repo}`, branch, path, commit },
       });
       return updated;
     });

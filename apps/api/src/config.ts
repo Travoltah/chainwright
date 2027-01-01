@@ -21,6 +21,13 @@ export interface ApiConfig {
   reposDir: string;
   /** The Chainwright GitHub App (CW_GITHUB_*). Without it, projects cannot be linked to GitHub repositories. */
   github?: { appId: string; privateKey: string; apiUrl: string; gitUrl: string };
+  /**
+   * GitLab (CW_GITLAB_*, ADR 0073): the REST API, where projects are cloned from, and the access token. Without it,
+   * projects cannot be linked to GitLab repositories.
+   */
+  gitlab?: { apiUrl: string; gitUrl: string; token: string };
+  /** The secret token GitLab sends with its webhooks (CW_GITLAB_WEBHOOK_SECRET); without it they are refused. */
+  gitlabWebhookSecret?: string;
   /** How often linked repositories are pulled, in seconds (CW_GIT_SYNC_SECONDS); 0 turns the background pull off. */
   gitSyncSeconds: number;
   /**
@@ -150,6 +157,34 @@ function readGitHub(env: Env, problems: string[]): ApiConfig['github'] {
   return { appId: appId ?? '', privateKey, apiUrl: apiUrl.replace(/\/+$/, ''), gitUrl: gitUrl.replace(/\/+$/, '') };
 }
 
+/**
+ * The GitLab settings, when CW_GITLAB_TOKEN_FILE is set (ADR 0073). The token is read from a file, never from a
+ * variable. CW_GITLAB_URL is gitlab.com unless set; the REST API is under it at /api/v4 unless CW_GITLAB_API_URL says
+ * otherwise.
+ */
+function readGitLab(env: Env, problems: string[]): ApiConfig['gitlab'] {
+  const tokenFile = readOptional(env, 'CW_GITLAB_TOKEN_FILE');
+  const url = readOptional(env, 'CW_GITLAB_URL');
+  const api = readOptional(env, 'CW_GITLAB_API_URL');
+  if (tokenFile === undefined) {
+    if (url !== undefined || api !== undefined) problems.push('CW_GITLAB_URL is set, but CW_GITLAB_TOKEN_FILE is not. Set it to the path of a file holding a GitLab access token with the api scope.');
+    return undefined;
+  }
+  let token = '';
+  try {
+    token = readFileSync(tokenFile, 'utf8').trim();
+    if (!token) problems.push(`CW_GITLAB_TOKEN_FILE is "${tokenFile}", but that file is empty. Put a GitLab access token with the api scope in it.`);
+  } catch {
+    problems.push(`CW_GITLAB_TOKEN_FILE is "${tokenFile}", but that file cannot be read. Check the path and that the API can read it.`);
+  }
+  const gitUrl = (url ?? 'https://gitlab.com').replace(/\/+$/, '');
+  const apiUrl = (api ?? `${gitUrl}/api/v4`).replace(/\/+$/, '');
+  for (const [name, value] of [['CW_GITLAB_URL', gitUrl], ['CW_GITLAB_API_URL', apiUrl]] as const) {
+    if (!/^(https?|file):\/\/\S+/.test(value)) problems.push(`${name} is "${value}"; set it to a URL such as https://gitlab.com.`);
+  }
+  return { apiUrl, gitUrl, token };
+}
+
 /** Reads the API configuration. Database settings are separate fields, never a connection URL. */
 export function loadConfig(env: Env): ApiConfig {
   const problems: string[] = [];
@@ -218,6 +253,14 @@ export function loadConfig(env: Env): ApiConfig {
     if (!github) problems.push('CW_GITHUB_WEBHOOK_SECRET is set, but CW_GITHUB_APP_ID is not. Set up the GitHub App first (see the GitHub guide), or unset the webhook secret.');
     if (webhookSecret.length < 16) problems.push('CW_GITHUB_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the webhook secret in the GitHub App.');
     config.githubWebhookSecret = webhookSecret;
+  }
+  const gitlab = readGitLab(env, problems);
+  if (gitlab) config.gitlab = gitlab;
+  const gitlabSecret = readOptional(env, 'CW_GITLAB_WEBHOOK_SECRET');
+  if (gitlabSecret !== undefined) {
+    if (!gitlab) problems.push('CW_GITLAB_WEBHOOK_SECRET is set, but CW_GITLAB_TOKEN_FILE is not. Connect the API to GitLab first (see the GitLab guide), or unset the webhook secret.');
+    if (gitlabSecret.length < 16) problems.push('CW_GITLAB_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the secret token of the webhook in GitLab.');
+    config.gitlabWebhookSecret = gitlabSecret;
   }
   const studioUrl = readOptional(env, 'CW_STUDIO_URL');
   if (studioUrl !== undefined) {

@@ -34,10 +34,11 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `DELETE /projects/:projectId/people/:username` | Remove it, so their Keycloak role applies again; harmless when there is none; audited as `project_role.remove` (built) | Admin | 23.2a |
 | `GET /projects`, `POST /projects` | List and create projects (built) | Viewer / Admin (all projects) | 1.5 |
 | `GET /projects/:projectId`, `PATCH`, `DELETE` | Read, change, delete a project (built) | Viewer / Admin / Owner | 1.5 |
-| `GET /projects/:projectId/repository`, `PUT`, `DELETE` | Read, link or unlink the GitHub repository the flows come from (built) | Viewer / Admin / Admin | 5.2 |
+| `GET /projects/:projectId/repository`, `PUT`, `DELETE` | Read, link or unlink the GitHub or GitLab repository the flows come from (built) | Viewer / Admin / Admin | 5.2, 24.2b |
 | `POST /projects/:projectId/repository/sync` | Pull the linked repository now (built) | Runner | 5.2 |
 | `PUT /projects/:projectId/repository/checks`, `DELETE` | Choose the tests that run on pull requests, or turn them off (built) | Admin | 5.4 |
 | `POST /webhooks/github` | The GitHub App's webhook: pull requests run checks, pushes pull (built) | none (signed) | 5.4 |
+| `POST /webhooks/gitlab` | GitLab's webhook: merge requests run checks, pushes pull (built) | none (secret token) | 24.2b |
 | `GET /projects/:projectId/jira`, `PUT`, `DELETE` | Read, link or unlink the Jira project failed runs file issues in (built) | Viewer / Admin / Admin | 5.5 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
@@ -325,6 +326,26 @@ repository's owner installs on the repositories Chainwright may read.
   the same `CW_REPOS_DIR`.
 - Saving a flow of a linked project makes a pull request instead of writing the checkout ([below](#saves-as-pull-requests-built-in-slice-53)).
 - Pull requests into the branch can run the project's tests and report a commit status ([below](#pull-request-checks-built-in-slice-54)).
+
+### Flows from GitLab (built in slice 24.2b)
+
+A project can also take its flows from a GitLab repository, on gitlab.com or a self-managed GitLab
+([ADR 0073](../adr/0073-gitlab-connector.md)). The API signs in with one access token (`CW_GITLAB_TOKEN_FILE`, `api`
+scope), and everything above works the same through the Git host interface ([ADR 0072](../adr/0072-git-host-interface.md)):
+
+- `PUT /v1/projects/:projectId/repository` with `"provider": "gitlab"` links a GitLab project: `owner` is its group,
+  with subgroups (`"acme/qa"`), and `repo` its name. `provider` defaults to `github`, where `owner` cannot have
+  subgroups (`400`). The API finds the project's numeric id and keeps it, so a project that is renamed or moved keeps
+  working; a project the token cannot read answers `409 repository_not_found`, and an API without GitLab settings
+  `409 gitlab_not_configured`. The link answers `"provider": "gitlab"`.
+- Saves become merge requests on the person's own branch, labelled as on GitHub; a file changed on GitLab meanwhile
+  is refused with `409 flow_changed`.
+- `POST /v1/webhooks/gitlab` takes GitLab's webhook. It needs no token: the `X-Gitlab-Token` header must be
+  `CW_GITLAB_WEBHOOK_SECRET` (`401 webhook_refused`; without a secret `503 webhooks_not_configured`). A
+  `Merge Request Hook` into the project's branch that opens, reopens or adds commits to a merge request runs the
+  checks (created by `gitlab:<author>`), reported as pipeline statuses named `chainwright/<project slug>`: `pending`,
+  then `success` or `failed` (GitLab has no `error`). Other updates and merge requests from forks are ignored with a
+  reason. A `Push Hook` to the project's branch pulls it.
 
 | Answer | When |
 |---|---|
@@ -876,7 +897,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
+| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_provider` is `github` or `gitlab` (migration 0028), and `repo_installation_id` is how that host reaches the repository (the GitHub App installation, the GitLab project id); `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases`, `web`, `ussd` and `sms` sections of an environment file; no secret values |
 | `data_sets` | `id`, `project_id`, `name` (unique per project), `rows` (jsonb), `columns` (text[]), `row_count`, `content_hash`, `secret_names` (text[]), timestamps | Rows for `data: { set }` (migration `0012_data_sets`); no secret values, only `secret:<name>` references |
 | `pool_leases` | `id`, `project_id`, `pool`, `row_key` (unique with project and pool), `row_label`, `run_id`, `flow_file`, `leased_at`, `expires_at` | Pool rows held by a flow run (migration `0013_pool_leases`); deleted after teardown, taken over once expired |
@@ -936,6 +957,9 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_GITHUB_API_URL`, `CW_GITHUB_URL` | GitHub's REST API and clone addresses (defaults `https://api.github.com`, `https://github.com`); set both for GitHub Enterprise Server |
 | `CW_GIT_SYNC_SECONDS` | How often linked repositories are pulled (default `300`; `0` turns the background pull off; at least 30 otherwise) |
 | `CW_GITHUB_WEBHOOK_SECRET` | Optional. The GitHub App's webhook secret (at least 16 characters). Without it, webhooks are refused, so pull requests are not checked |
+| `CW_GITLAB_TOKEN_FILE` | Optional. The path of a file holding a GitLab access token with the `api` scope, read at start ([ADR 0073](../adr/0073-gitlab-connector.md)). Without it, projects cannot be linked to GitLab |
+| `CW_GITLAB_URL`, `CW_GITLAB_API_URL` | GitLab's address (default `https://gitlab.com`) and its REST API (default the address plus `/api/v4`); set `CW_GITLAB_URL` for a self-managed GitLab |
+| `CW_GITLAB_WEBHOOK_SECRET` | Optional. The secret token set on the GitLab webhook (at least 16 characters). Without it, GitLab webhooks are refused, so merge requests are not checked |
 | `CW_STUDIO_URL` | Optional. The studio's address as people reach it; commit statuses link to the run there |
 | `CW_SAMPLE_DATA` | Optional. `on` adds the Examples project (`flowsPath` `flows`) and its `public` environment at startup when the database has no projects and `CW_FLOWS_ROOT` is the repository's examples folder; audit actor `system:sample-data`. Default `off`; Compose sets `on` |
 | `CW_SLACK_API_URL` | Optional. The Slack Web API address for bot token channels (default `https://slack.com/api`); tests point it at a stand-in |

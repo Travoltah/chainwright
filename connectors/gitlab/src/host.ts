@@ -13,7 +13,7 @@ export function gitLabHost(client: GitLabClient): GitHost {
     name: 'GitLab',
     access: async (owner, name) => (await client.project({ path: `${owner}/${name}` })).id,
     repository: async (repo) => (await client.project({ id: repo.access })).info,
-    clone: async (repo) => ({ url: client.cloneUrl(repo.owner, repo.name), token: client.settings.token }),
+    clone: async (repo) => ({ url: client.cloneUrl(repo.owner, repo.name), token: client.settings.token, username: 'oauth2' }),
     branchHead: (repo, branch) => client.branchHead(repo.access, branch, label(repo)),
     fileAt: (repo, path, ref) => client.fileAt(repo.access, path, ref),
     createBranch: (repo, branch, from) => client.createBranch(repo.access, branch, from, label(repo)),

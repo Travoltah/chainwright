@@ -124,8 +124,9 @@ runs it in `connectors/github/src/host.test.ts`.
 - **Connector.** `gitlabConnector(client)`: the shared pull request trigger and commit status sink, and a health check
   that the token signs in.
 
-Tests use `@chainwright/gitlab/testing`, a stand-in GitLab on a local port with local bare repositories. Linking
-projects to GitLab in the API and studio comes in slice 24.2b.
+Tests use `@chainwright/gitlab/testing`, a stand-in GitLab on a local port with local bare repositories. The API links
+projects to GitLab (`"provider": "gitlab"`) and takes its webhooks at `POST /v1/webhooks/gitlab` (slice 24.2b,
+[control plane](control-plane.md#flows-from-gitlab-built-in-slice-242b)); the studio's choice of host comes in 24.2c.
 
 ## GitHub
 

@@ -482,6 +482,22 @@ export const ROUTES: RouteDoc[] = [
     },
   },
   {
+    method: 'post',
+    path: '/v1/webhooks/gitlab',
+    tag: 'Webhooks',
+    summary: "GitLab's webhook",
+    description:
+      "Checked by its X-Gitlab-Token secret token (CW_GITLAB_WEBHOOK_SECRET) instead of an API token. A merge request into a linked branch that is opened, reopened or gets new commits runs the project's checks on its commit; a push to a linked branch pulls it. Answers at once; runs and pipeline statuses follow (ADR 0073).",
+    role: null,
+    responses: {
+      202: ok('Verified; what happens for each linked project', S.WebhookAnswer),
+      400: ok('The body is not JSON', S.ErrorResponse),
+      401: ok('The secret token is missing or wrong', S.ErrorResponse),
+      409: ok('The API is not connected to GitLab', S.ErrorResponse),
+      503: ok('The API has no GitLab webhook secret', S.ErrorResponse),
+    },
+  },
+  {
     method: 'get',
     path: '/v1/projects/:projectId/environments',
     tag: 'Environments',

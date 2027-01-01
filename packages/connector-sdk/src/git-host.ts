@@ -119,8 +119,11 @@ export interface GitHost {
   /** Finds how Chainwright reaches `owner/name` (GitHub: the app installation that covers it), for {@link RepositoryRef.access}. */
   access(owner: string, name: string): Promise<string>;
   repository(repo: RepositoryRef): Promise<RepositoryInfo>;
-  /** Where to clone the repository from, and a short-lived token Git sends as a header (never written to disk). */
-  clone(repo: RepositoryRef): Promise<{ url: string; token?: string }>;
+  /**
+   * Where to clone the repository from, and a token Git sends as a header (never written to disk), with the user name
+   * the host wants with it (GitHub: `x-access-token`, the default; GitLab: `oauth2`).
+   */
+  clone(repo: RepositoryRef): Promise<{ url: string; token?: string; username?: string }>;
   /** The commit a branch points at now. */
   branchHead(repo: RepositoryRef, branch: string): Promise<string>;
   /** A file's text on a branch or commit, or undefined when it is not there. */

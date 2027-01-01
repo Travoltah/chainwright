@@ -7,6 +7,8 @@
  * - POST   /v1/webhooks/github                         the GitHub App's webhook, signed with CW_GITHUB_WEBHOOK_SECRET:
  *                                                      a pull request runs the checks on its head commit, a push to
  *                                                      the linked branch pulls it.
+ * - POST   /v1/webhooks/gitlab                         GitLab's webhook, with CW_GITLAB_WEBHOOK_SECRET as its secret
+ *                                                      token: the same for merge requests and pushes (24.2b).
  *
  * Each Git host has its own webhook route (`/v1/webhooks/<host>`), read through its GitHost. A check reports a commit
  * status on the pull request: pending when the run starts, then the result. Both go through the connector outbox
@@ -84,6 +86,12 @@ const WEBHOOKS: Record<string, HostWebhook> = {
     notConfigured: 'This API is not connected to GitHub, so it does not take GitHub webhooks. Set up the GitHub App first (see the GitHub guide).',
     noSecret: 'This API has no webhook secret, so it cannot check that a webhook came from GitHub. Set CW_GITHUB_WEBHOOK_SECRET on the API to the secret set in the GitHub App, and restart it.',
   },
+  gitlab: {
+    configured: (c) => Boolean(c.gitlab),
+    secret: (c) => c.gitlabWebhookSecret,
+    notConfigured: 'This API is not connected to GitLab, so it does not take GitLab webhooks. Connect it first (see the GitLab guide).',
+    noSecret: 'This API has no GitLab webhook secret, so it cannot check that a webhook came from GitLab. Set CW_GITLAB_WEBHOOK_SECRET on the API to the secret token set on the webhook in GitLab, and restart it.',
+  },
 };
 
 /** The commit status that reports a finished run. */
@@ -123,7 +131,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
   ) {}
 
   onApplicationBootstrap(): void {
-    if (!this.config.github) return;
+    if (!this.config.github && !this.config.gitlab) return;
     this.timer = setInterval(() => {
       this.sweeping ??= this.reportFinished()
         .catch((err: unknown) => this.logger.warn(`Reporting finished checks failed: ${err instanceof Error ? err.message : String(err)}`))
@@ -241,6 +249,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         cloneUrl: clone.url,
         commit: report.sha,
         ...(clone.token ? { token: clone.token } : {}),
+        ...(clone.username ? { username: clone.username } : {}),
         protect: project.repo_commit ? [project.repo_commit] : [],
       });
       const flows = await projectFlows(this.config, { ...project, repo_commit: report.sha });
@@ -316,6 +325,19 @@ export class GitHubWebhookController {
   @HttpCode(202)
   async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
     return this.checks.receive('github', { headers: req.headers, body: req.rawBody });
+  }
+}
+
+/** GitLab's webhook (ADR 0073). Public: it is checked by its secret token instead of an API token. */
+@Controller('webhooks/gitlab')
+export class GitLabWebhookController {
+  constructor(@Inject(PullRequestChecks) private readonly checks: PullRequestChecks) {}
+
+  @Post()
+  @Public()
+  @HttpCode(202)
+  async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
+    return this.checks.receive('gitlab', { headers: req.headers, body: req.rawBody });
   }
 }
 

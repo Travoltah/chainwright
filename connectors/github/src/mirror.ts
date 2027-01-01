@@ -28,6 +28,8 @@ export interface SyncRequest {
   branch: string;
   /** An installation token; sent as an HTTP header, never written into the mirror's settings. */
   token?: string;
+  /** The user name sent with the token; `x-access-token` (GitHub's) when left out. GitLab's is `oauth2`. */
+  username?: string;
   /** How many commit checkouts to keep for the project, the new one included. Default 3. */
   keep?: number;
 }
@@ -47,11 +49,11 @@ export function isBranchName(name: string): boolean {
   return BRANCH.test(name);
 }
 
-function git(args: string[], options: { token?: string | undefined; env?: Record<string, string> } = {}): Promise<string> {
+function git(args: string[], options: { token?: string | undefined; username?: string | undefined; env?: Record<string, string> } = {}): Promise<string> {
   const env: Record<string, string | undefined> = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', ...options.env };
   if (options.token) {
     // The token goes in an environment-provided config entry, so it is in no command line and no file.
-    const basic = Buffer.from(`x-access-token:${options.token}`).toString('base64');
+    const basic = Buffer.from(`${options.username ?? 'x-access-token'}:${options.token}`).toString('base64');
     Object.assign(env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}` });
   }
   return new Promise((resolve, reject) => {
@@ -76,7 +78,7 @@ export async function syncRepository(req: SyncRequest): Promise<SyncResult> {
 
   const ref = `refs/remotes/source/${req.branch}`;
   try {
-    await git(['--git-dir', mirror, 'fetch', '--quiet', '--no-tags', '--depth=1', req.cloneUrl, `+refs/heads/${req.branch}:${ref}`], { token: req.token });
+    await git(['--git-dir', mirror, 'fetch', '--quiet', '--no-tags', '--depth=1', req.cloneUrl, `+refs/heads/${req.branch}:${ref}`], { token: req.token, username: req.username });
   } catch (err) {
     if (err instanceof GitError) throw err;
     const why = err instanceof Error ? err.message : String(err);
@@ -98,6 +100,8 @@ export interface CommitRequest {
   /** The full id of the commit, for example a pull request's head commit. */
   commit: string;
   token?: string;
+  /** The user name sent with the token, as for a branch sync. */
+  username?: string;
   /** Checkouts that must stay, such as the commit the project's flows come from now. */
   protect?: string[];
   /** How many commit checkouts to keep for the project, the new one included. Default 3. */
@@ -114,7 +118,7 @@ export async function checkoutCommit(req: CommitRequest): Promise<SyncResult> {
   const known = await git(['--git-dir', mirror, 'cat-file', '-t', req.commit]).catch(() => '');
   if (known !== 'commit') {
     try {
-      await git(['--git-dir', mirror, 'fetch', '--quiet', '--no-tags', '--depth=1', req.cloneUrl, req.commit], { token: req.token });
+      await git(['--git-dir', mirror, 'fetch', '--quiet', '--no-tags', '--depth=1', req.cloneUrl, req.commit], { token: req.token, username: req.username });
     } catch (err) {
       if (err instanceof GitError) throw err;
       const why = err instanceof Error ? err.message : String(err);

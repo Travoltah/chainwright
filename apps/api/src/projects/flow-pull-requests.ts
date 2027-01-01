@@ -164,10 +164,10 @@ export async function saveAsPullRequest(
       const head = await host.branchHead(ref, base);
       current = await host.fileAt(ref, path, head);
       branch = draftBranch(principal, wanted);
-      checkHash(wanted, current, body.hash, undefined);
+      checkHash(wanted, current, body.hash, undefined, host.name);
       await host.createBranch(ref, branch, head);
     }
-    if (draft) checkHash(wanted, current, body.hash, draft.pull);
+    if (draft) checkHash(wanted, current, body.hash, draft.pull, host.name);
 
     const verb = current ? 'Update' : 'Add';
     const name = parseFlow(body.content).flow?.flow ?? wanted;
@@ -212,20 +212,20 @@ export async function saveAsPullRequest(
 }
 
 /** Refuses a save based on a version other than the one there now. */
-function checkHash(file: string, current: RepositoryFile | undefined, expected: string | null, open: PullRequest | undefined): void {
+function checkHash(file: string, current: RepositoryFile | undefined, expected: string | null, open: PullRequest | undefined, hostName: string): void {
   const where = open ? ` in your open pull request #${open.number}` : '';
   if (expected === null) {
     if (current) throw new ApiError(409, 'flow_exists', `There is already a flow file ${file}${where}. Choose another name, or open that file to change it.`);
     return;
   }
-  if (!current) throw new ApiError(409, 'flow_changed', `${file} was deleted${where || ' on GitHub'} since you opened it. Save it as a new file instead.`);
+  if (!current) throw new ApiError(409, 'flow_changed', `${file} was deleted${where || ` on ${hostName}`} since you opened it. Save it as a new file instead.`);
   if (hashOf(current.content) !== expected) {
     throw new ApiError(
       409,
       'flow_changed',
       open
         ? `Your open pull request #${open.number} has a newer version of ${file} than the one you changed. Reload the test to continue from your pull request, then make your change again.`
-        : `Someone changed ${file} on GitHub since you opened it, so your version was not saved. Pull the repository (Pull now on the Tests page), reload the test, then make your change again.`,
+        : `Someone changed ${file} on ${hostName} since you opened it, so your version was not saved. Pull the repository (Pull now on the Tests page), reload the test, then make your change again.`,
     );
   }
 }

@@ -102,6 +102,10 @@ export async function startTestApi(
     github?: ApiConfig['github'];
     /** CW_GITHUB_WEBHOOK_SECRET. */
     githubWebhookSecret?: string;
+    /** The GitLab settings, for example a stand-in GitLab's (ADR 0073). */
+    gitlab?: ApiConfig['gitlab'];
+    /** CW_GITLAB_WEBHOOK_SECRET. */
+    gitlabWebhookSecret?: string;
     /** CW_STUDIO_URL, for links in commit statuses. */
     studioUrl?: string;
     /** How often pull request checks deliver statuses; default 200 ms in tests. */
@@ -141,6 +145,8 @@ export async function startTestApi(
   if (options.secretsDir !== undefined) config.secrets = { provider: 'folder', dir: options.secretsDir };
   if (options.github !== undefined) config.github = options.github;
   if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;
+  if (options.gitlab !== undefined) config.gitlab = options.gitlab;
+  if (options.gitlabWebhookSecret !== undefined) config.gitlabWebhookSecret = options.gitlabWebhookSecret;
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
   if (options.gatewayUrl !== undefined) config.gatewayUrl = options.gatewayUrl;
   if (options.clickhouse !== undefined) config.clickhouse = options.clickhouse;

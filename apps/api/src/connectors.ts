@@ -7,6 +7,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleD
 import { ConnectorRegistry, Outbox, PostgresOutboxStore, type Connector, type NewOutboxEntry, type OutboxEntry } from '@chainwright/connector-sdk';
 import type { SecretProvider } from '@chainwright/engine';
 import { githubConnector } from '@chainwright/github';
+import { gitlabConnector } from '@chainwright/gitlab';
 import { jiraConnector } from '@chainwright/jira';
 import { slackConnector } from '@chainwright/slack';
 import { teamsConnector } from '@chainwright/teams';
@@ -51,11 +52,12 @@ export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   onApplicationBootstrap(): void {
-    if (this.config.github) {
+    for (const [provider, on, name] of [['github', this.config.github, 'GitHub'], ['gitlab', this.config.gitlab, 'GitLab']] as const) {
+      if (!on) continue;
       try {
-        this.gitHost('github');
+        this.gitHost(provider);
       } catch (err) {
-        this.logger.warn(`GitHub writes cannot be delivered: ${err instanceof Error ? err.message : String(err)}`);
+        this.logger.warn(`${name} writes cannot be delivered: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     this.poller = this.outbox.poll(this.pollMs, (err) => this.logger.warn(`Delivering outbox entries failed: ${err instanceof Error ? err.message : String(err)}`));
@@ -73,7 +75,7 @@ export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy 
     const known = this.registry.get(provider);
     if (known) return known;
     this.repos.host(provider);
-    const c = githubConnector(this.repos.github());
+    const c = provider === 'gitlab' ? gitlabConnector(this.repos.gitLab()) : githubConnector(this.repos.github());
     this.registry.register(c);
     return c;
   }

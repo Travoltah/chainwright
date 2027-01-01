@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Projects from GitLab in the API (ADR 0073): `PUT /v1/projects/:projectId/repository` takes `"provider": "gitlab"`
+  and a group with subgroups as `owner`; saves become merge requests; `POST /v1/webhooks/gitlab` runs checks on merge
+  requests (reported as pipeline statuses) and pulls on pushes. New settings `CW_GITLAB_TOKEN_FILE`, `CW_GITLAB_URL`,
+  `CW_GITLAB_API_URL` and `CW_GITLAB_WEBHOOK_SECRET`; migration 0028 lets `repo_provider` be `gitlab`.
 - The GitLab connector (`@chainwright/gitlab`, ADR 0073): GitLab (gitlab.com or self-managed) as a Git host, signed in
   with an access token, with merge requests, labels, pipeline statuses and its merge request and push webhooks, and a
   stand-in GitLab for tests. It passes the same Git host contract as GitHub. The connector SDK checks GitLab's

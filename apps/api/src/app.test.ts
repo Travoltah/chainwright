@@ -204,6 +204,28 @@ describe('loadConfig', () => {
       assert.match(e.message, /CW_GITHUB_WEBHOOK_SECRET is too short/);
       return true;
     });
+    // GitLab (ADR 0073): a token file turns it on; gitlab.com unless CW_GITLAB_URL says otherwise.
+    const glDir = mkdtempSync(join(tmpdir(), 'cw-gl-config-'));
+    try {
+      const tokenFile = join(glDir, 'token');
+      writeFileSync(tokenFile, 'glpat-not-a-real-token\n');
+      assert.deepEqual(loadConfig({ ...baseEnv, CW_GITLAB_TOKEN_FILE: tokenFile }).gitlab, { apiUrl: 'https://gitlab.com/api/v4', gitUrl: 'https://gitlab.com', token: 'glpat-not-a-real-token' });
+      const own = loadConfig({ ...baseEnv, CW_GITLAB_TOKEN_FILE: tokenFile, CW_GITLAB_URL: 'https://git.acme.example/', CW_GITLAB_WEBHOOK_SECRET: 'a-gitlab-secret-token-long-enough' });
+      assert.deepEqual([own.gitlab?.apiUrl, own.gitlab?.gitUrl, own.gitlabWebhookSecret], ['https://git.acme.example/api/v4', 'https://git.acme.example', 'a-gitlab-secret-token-long-enough']);
+      writeFileSync(tokenFile, '  \n');
+      assert.throws(() => loadConfig({ ...baseEnv, CW_GITLAB_TOKEN_FILE: tokenFile }), /CW_GITLAB_TOKEN_FILE is ".*", but that file is empty/);
+    } finally {
+      rmSync(glDir, { recursive: true, force: true });
+    }
+    assert.equal(loadConfig(baseEnv).gitlab, undefined);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_GITLAB_TOKEN_FILE: join(tmpdir(), 'no-such-token') }), /CW_GITLAB_TOKEN_FILE is ".*", but that file cannot be read/);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_GITLAB_URL: 'https://gitlab.example', CW_GITLAB_WEBHOOK_SECRET: 'short' }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.match(e.message, /CW_GITLAB_URL is set, but CW_GITLAB_TOKEN_FILE is not/);
+      assert.match(e.message, /CW_GITLAB_WEBHOOK_SECRET is set, but CW_GITLAB_TOKEN_FILE is not/);
+      assert.match(e.message, /CW_GITLAB_WEBHOOK_SECRET is too short/);
+      return true;
+    });
     assert.throws(() => loadConfig({ ...baseEnv, CW_STUDIO_URL: 'studio' }), /CW_STUDIO_URL is "studio"/);
     assert.equal(loadConfig({ ...baseEnv, CW_STUDIO_URL: 'https://studio.example/' }).studioUrl, 'https://studio.example');
     assert.throws(() => loadConfig({ ...baseEnv, CW_GIT_SYNC_SECONDS: '5' }), /CW_GIT_SYNC_SECONDS is "5"; set it to 0 \(off\) or a whole number of seconds from 30 up/);

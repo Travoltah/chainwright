@@ -96,7 +96,7 @@ export const CreatedToken = Token.extend({ token: z.string().describe('The token
 export const TokenList = z.strictObject({ tokens: z.array(Token) });
 
 export const Repository = z.strictObject({
-  provider: z.literal('github'),
+  provider: z.enum(['github', 'gitlab']).describe('The Git host (ADR 0072, ADR 0073)'),
   owner: z.string(),
   repo: z.string(),
   branch: z.string(),
