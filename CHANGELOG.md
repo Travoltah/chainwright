@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Bitbucket Cloud as a Git host (ADR 0074): a new `@chainwright/bitbucket` connector signs in with an access token and
+  passes the Git host contract (repositories by UUID, saves through `/src`, pull requests with labels on a description
+  line, build statuses, signed `pullrequest:*` and `repo:push` webhooks). The SDK adds `BITBUCKET_WEBHOOK`. Projects
+  cannot be linked to Bitbucket yet; that comes with the API and studio.
 - Projects from GitLab in the studio (ADR 0073): **Project settings** offers GitHub or GitLab when linking (GitLab
   projects in nested groups, pasted addresses included), and the studio uses GitLab's words for GitLab projects
   (merge request !7, **Merge request checks**). A pull request run's `pullRequest` now has `provider`. Compose reads

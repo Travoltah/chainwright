@@ -52,6 +52,19 @@ export const GITLAB_WEBHOOK: WebhookScheme = {
   deliveryHeader: 'x-gitlab-event-uuid',
 };
 
+/**
+ * Bitbucket Cloud: `X-Hub-Signature: sha256=<hex>` over the raw body, when the webhook has a secret (build plan
+ * 24.3a). The event is in `X-Event-Key` (for example `pullrequest:created`) and the delivery's id in `X-Request-UUID`.
+ */
+export const BITBUCKET_WEBHOOK: WebhookScheme = {
+  signatureHeader: 'x-hub-signature',
+  prefix: 'sha256=',
+  algorithm: 'sha256',
+  encoding: 'hex',
+  eventHeader: 'x-event-key',
+  deliveryHeader: 'x-request-uuid',
+};
+
 /** One header's value; when a header was sent twice, the first. */
 export function header(req: Pick<RawRequest, 'headers'>, name: string): string | undefined {
   const v = req.headers[name.toLowerCase()];

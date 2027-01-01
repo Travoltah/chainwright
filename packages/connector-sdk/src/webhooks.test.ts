@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { GITHUB_WEBHOOK, GITLAB_WEBHOOK, receiveWebhook, signWebhook, verifyWebhook, type WebhookScheme } from './webhooks.js';
+import { BITBUCKET_WEBHOOK, GITHUB_WEBHOOK, GITLAB_WEBHOOK, receiveWebhook, signWebhook, verifyWebhook, type WebhookScheme } from './webhooks.js';
 
 const SECRET = 'webhook-test-secret';
 const body = Buffer.from('{"action":"opened","number":7}');
@@ -82,5 +82,14 @@ describe('webhook verification', () => {
     assert.deepEqual([got.event.name, got.event.deliveryId], ['Merge Request Hook', 'u-1']);
     const wrong = verifyWebhook(GITLAB_WEBHOOK, { headers: { 'x-gitlab-token': 'nope' }, body }, SECRET);
     assert.ok(!wrong.ok && /secret token does not match/.test(wrong.message));
+  });
+
+  it("matches Bitbucket's signature format and reads its event key and request id", () => {
+    const expected = `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}`;
+    assert.equal(signWebhook(BITBUCKET_WEBHOOK, SECRET, body), expected);
+    const got = receiveWebhook(BITBUCKET_WEBHOOK, { headers: { 'x-hub-signature': expected, 'x-event-key': 'pullrequest:created', 'x-request-uuid': 'r-1' }, body }, SECRET);
+    assert.ok(got.ok);
+    assert.deepEqual([got.event.name, got.event.deliveryId], ['pullrequest:created', 'r-1']);
+    assert.equal(verifyWebhook(BITBUCKET_WEBHOOK, { headers: { 'x-hub-signature': 'sha256=00' }, body }, SECRET).ok, false);
   });
 });

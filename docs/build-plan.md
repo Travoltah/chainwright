@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.3a
-- **Last completed:** 24.2c Projects from GitLab in the studio
+- **Next slice:** 24.3b
+- **Last completed:** 24.3a Bitbucket Cloud as a Git host
 
 ### Waiting on you
 
@@ -792,7 +792,7 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
 - [x] **24.2c Projects from GitLab in the studio.** The studio's choice of host when linking, GitLab settings in
   Compose and Helm, and the GitLab guide.
   *Done when:* the GitHub e2e loop (link, pull, run, check, save) passes against a stand-in GitLab.
-- [ ] **24.3a Bitbucket Cloud as a Git host.** A `connectors/bitbucket` package: a Bitbucket Cloud REST client signed
+- [x] **24.3a Bitbucket Cloud as a Git host.** A `connectors/bitbucket` package: a Bitbucket Cloud REST client signed
   in with an access token (workspace or repository), Bitbucket as a `GitHost` (pull requests, commit build statuses;
   Bitbucket has no pull request labels, so labels go in the description), Bitbucket's webhook signature in the SDK's
   webhook schemes, and a stand-in Bitbucket for tests.

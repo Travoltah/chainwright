@@ -142,6 +142,13 @@ chainwright/
 │        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
 ├─ connectors/
+│  ├─ bitbucket/              The Bitbucket Cloud connector (@chainwright/bitbucket, ADR 0074)
+│  │  └─ src/
+│  │     ├─ client.ts         BitbucketClient: REST 2.0 with an access token, repositories, files, commits, pull requests, build statuses
+│  │     ├─ events.ts         readBitbucketEvent(): pull request and push webhooks as shared Git host events
+│  │     ├─ host.ts           bitbucketHost(): Bitbucket as a GitHost (ADR 0072)
+│  │     ├─ connector.ts      bitbucketConnector(): the shared trigger and status sink, and a token health check
+│  │     └─ testing.ts        startFakeBitbucket(): a stand-in Bitbucket for tests (@chainwright/bitbucket/testing)
 │  ├─ gitlab/                 The GitLab connector (@chainwright/gitlab, ADR 0073)
 │  │  └─ src/
 │  │     ├─ client.ts         GitLabClient: REST v4 with an access token, projects, files, commits, merge requests, statuses

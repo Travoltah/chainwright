@@ -130,6 +130,25 @@ projects to GitLab (`"provider": "gitlab"`) and takes its webhooks at `POST /v1/
 when linking, and the studio uses GitLab's words (merge request !7) for GitLab projects (slice 24.2c). Setting it up:
 [Tests from GitLab](../guides/gitlab.md).
 
+## Bitbucket
+
+`connectors/bitbucket` (`@chainwright/bitbucket`, [ADR 0074](../adr/0074-bitbucket-connector.md), built in slice 24.3a)
+is Bitbucket Cloud as a [Git host](#git-hosts), signed in with one access token (repository, project or workspace; sent
+as a bearer token, and by Git with the user name `x-token-auth`):
+
+- **Git host.** `bitbucketHost(client)`: a repository's access is its UUID; files are read at a commit, with the last
+  commit that changed them as their version; saves post to `/src` with the branch head as parent, so a stale save fails
+  with `file_changed`; labels go on a `Labels:` line of the pull request's description, because Bitbucket has none;
+  commit statuses are build statuses (`failure` and `error` show as `FAILED`; a status without a link links to the
+  commit).
+- **Webhooks.** `BITBUCKET_WEBHOOK` checks `X-Hub-Signature` (`sha256=` over the body); `readBitbucketEvent` reads
+  `pullrequest:*` events (created and updated run checks) and `repo:push`. Bitbucket sends the head commit's short hash.
+- **Connector.** `bitbucketConnector(client)`: the shared pull request trigger and commit status sink, and a health
+  check that the token works.
+
+Tests use `@chainwright/bitbucket/testing`, a stand-in Bitbucket on a local port with local bare repositories. The API
+and the studio come in slices 24.3b and 24.3c.
+
 ## GitHub
 
 `connectors/github` (`@chainwright/github`, [ADR 0030](../adr/0030-flows-from-github.md)) signs in as the
