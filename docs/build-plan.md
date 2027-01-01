@@ -50,7 +50,7 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.3
+- **Next slice:** 24.3a
 - **Last completed:** 24.2c Projects from GitLab in the studio
 
 ### Waiting on you
@@ -792,8 +792,29 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
 - [x] **24.2c Projects from GitLab in the studio.** The studio's choice of host when linking, GitLab settings in
   Compose and Helm, and the GitLab guide.
   *Done when:* the GitHub e2e loop (link, pull, run, check, save) passes against a stand-in GitLab.
-- [ ] **24.3 Bitbucket and Azure DevOps.** The same for Bitbucket Cloud and Azure Repos.
-  *Done when:* the same loop passes against stand-ins for both.
+- [ ] **24.3a Bitbucket Cloud as a Git host.** A `connectors/bitbucket` package: a Bitbucket Cloud REST client signed
+  in with an access token (workspace or repository), Bitbucket as a `GitHost` (pull requests, commit build statuses;
+  Bitbucket has no pull request labels, so labels go in the description), Bitbucket's webhook signature in the SDK's
+  webhook schemes, and a stand-in Bitbucket for tests.
+  *Done when:* `gitHostContract` passes against the stand-in Bitbucket.
+- [ ] **24.3b Projects from Bitbucket in the API.** API settings for Bitbucket, linking a project to a Bitbucket
+  repository, saves as pull requests, and pull request checks at `POST /v1/webhooks/bitbucket` with build statuses.
+  *Done when:* an API integration test runs the loop (link, pull, run, check, save) against a stand-in Bitbucket.
+- [ ] **24.3c Projects from Bitbucket in the studio.** Bitbucket in the studio's choice of host, its settings in
+  Compose and Helm, and the Bitbucket guide.
+  *Done when:* the studio e2e loop passes against a stand-in Bitbucket.
+- [ ] **24.3d Azure Repos as a Git host.** A `connectors/azure-repos` package: an Azure DevOps REST client signed in
+  with a personal access token (dev.azure.com or Azure DevOps Server), Azure Repos as a `GitHost` (pull requests,
+  labels, pull request statuses), the service hook's shared secret in the SDK's webhook schemes, and a stand-in Azure
+  DevOps for tests.
+  *Done when:* `gitHostContract` passes against the stand-in Azure DevOps.
+- [ ] **24.3e Projects from Azure Repos in the API.** API settings for Azure DevOps, linking a project to a repository
+  (organisation, project and repository), saves as pull requests, and pull request checks at
+  `POST /v1/webhooks/azure-repos`.
+  *Done when:* an API integration test runs the loop against a stand-in Azure DevOps.
+- [ ] **24.3f Projects from Azure Repos in the studio.** Azure Repos in the studio's choice of host, its settings in
+  Compose and Helm, and the Azure Repos guide.
+  *Done when:* the studio e2e loop passes against a stand-in Azure DevOps.
 
 ### M25 Release 0.3
 
