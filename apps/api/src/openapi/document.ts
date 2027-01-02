@@ -514,6 +514,22 @@ export const ROUTES: RouteDoc[] = [
     },
   },
   {
+    method: 'post',
+    path: '/v1/webhooks/azure-repos',
+    tag: 'Webhooks',
+    summary: "Azure DevOps' service hook",
+    description:
+      "Checked by its basic authentication password (CW_AZURE_DEVOPS_WEBHOOK_SECRET, any user name) instead of an API token. The event is the body's eventType. A pull request into a linked branch that is created or updated runs the project's checks on its commit (each commit once); a push to a linked branch pulls it. Answers at once; runs and statuses follow (ADR 0075).",
+    role: null,
+    responses: {
+      202: ok('Verified; what happens for each linked project', S.WebhookAnswer),
+      400: ok('The body is not JSON', S.ErrorResponse),
+      401: ok('The password is missing or wrong', S.ErrorResponse),
+      409: ok('The API is not connected to Azure DevOps', S.ErrorResponse),
+      503: ok('The API has no Azure DevOps webhook secret', S.ErrorResponse),
+    },
+  },
+  {
     method: 'get',
     path: '/v1/projects/:projectId/environments',
     tag: 'Environments',

@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@chainwright/author": "0.2.0",
+    "@chainwright/azure-repos": "0.2.0",
     "@chainwright/bitbucket": "0.2.0",
     "@chainwright/connector-sdk": "0.2.0",
     "@chainwright/engine": "0.2.0",

@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.3e
-- **Last completed:** 24.3d Azure Repos as a Git host
+- **Next slice:** 24.3f
+- **Last completed:** 24.3e Projects from Azure Repos in the API
 
 ### Waiting on you
 
@@ -808,7 +808,7 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
   labels, pull request statuses), the service hook's shared secret in the SDK's webhook schemes, and a stand-in Azure
   DevOps for tests.
   *Done when:* `gitHostContract` passes against the stand-in Azure DevOps.
-- [ ] **24.3e Projects from Azure Repos in the API.** API settings for Azure DevOps, linking a project to a repository
+- [x] **24.3e Projects from Azure Repos in the API.** API settings for Azure DevOps, linking a project to a repository
   (organisation, project and repository), saves as pull requests, and pull request checks at
   `POST /v1/webhooks/azure-repos`.
   *Done when:* an API integration test runs the loop against a stand-in Azure DevOps.

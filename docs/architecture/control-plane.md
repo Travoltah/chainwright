@@ -40,6 +40,7 @@ All paths below are under `/v1` unless shown otherwise. Every request except `/h
 | `POST /webhooks/github` | The GitHub App's webhook: pull requests run checks, pushes pull (built) | none (signed) | 5.4 |
 | `POST /webhooks/gitlab` | GitLab's webhook: merge requests run checks, pushes pull (built) | none (secret token) | 24.2b |
 | `POST /webhooks/bitbucket` | Bitbucket's webhook: pull requests run checks, pushes pull (built) | none (signature) | 24.3b |
+| `POST /webhooks/azure-repos` | Azure DevOps' service hook: pull requests run checks, pushes pull (built) | none (basic authentication password) | 24.3e |
 | `GET /projects/:projectId/jira`, `PUT`, `DELETE` | Read, link or unlink the Jira project failed runs file issues in (built) | Viewer / Admin / Admin | 5.5 |
 | `GET /projects/:projectId/environments` | List environments (built) | Viewer | 1.5 |
 | `GET /projects/:projectId/environments/:name`, `PUT`, `DELETE` | Read, create or replace, delete an environment (built) | Viewer / Admin / Admin | 1.5 |
@@ -370,6 +371,36 @@ the repository write and pull request write scopes), through the same Git host i
   then `SUCCESSFUL` or `FAILED` (a run that could not finish is `FAILED` too). Other `pullrequest:*` events and pull
   requests from forks are ignored with a reason; `repo:push` to the project's branch pulls it.
 
+### Flows from Azure Repos (built in slice 24.3e)
+
+A project can also take its flows from an Azure Repos repository ([ADR 0075](../adr/0075-azure-repos-connector.md)),
+on Azure DevOps Services or Azure DevOps Server 2022 or later.
+
+The API signs in with one personal access token (`CW_AZURE_DEVOPS_TOKEN_FILE`, with the Code (read and write) and Code
+(status) scopes). It works in one organization or collection (`CW_AZURE_DEVOPS_URL`), through the same Git host
+interface:
+
+- **Linking.** `PUT /v1/projects/:projectId/repository` with `"provider": "azure-repos"` links a repository.
+  - `owner` is its Azure DevOps project and `repo` its name. Both may contain spaces (up to 64 characters), but
+    subgroups are refused with `400`.
+  - The API keeps the repository's id, so renaming the repository or the project does not break the link.
+  - A repository the token cannot read answers `409 repository_not_found`. An API without Azure DevOps settings answers
+    `409 azure_repos_not_configured`.
+  - The link answers `"provider": "azure-repos"`.
+- **Saves** become pull requests on the person's own branch, tagged `chainwright` (and `ai-authored`). A file changed in
+  Azure DevOps meanwhile is refused with `409 flow_changed`.
+- **Service hooks.** `POST /v1/webhooks/azure-repos` takes Azure DevOps' Web Hooks service hook.
+  - It needs no API token: the password of its basic authentication must be `CW_AZURE_DEVOPS_WEBHOOK_SECRET`, with any
+    user name (`401 webhook_refused`; without a secret `503 webhooks_not_configured`).
+  - The event is the body's `eventType`, and the body's `id` is the delivery.
+  - `git.pullrequest.created` and `git.pullrequest.updated` into the project's branch run the checks, created by
+    `azure-repos:<display name>`. Azure DevOps sends `updated` for other changes too; a pull request's commit runs only
+    once, so those start nothing.
+  - Results are statuses named `chainwright/<project slug>` (genre `chainwright`), set on the commit and on the open
+    pull request: `pending`, then `succeeded`, `failed` or `error`. A branch policy can require the pull request's.
+  - Completed or abandoned pull requests, other `git.pullrequest.*` events and pull requests from forks are ignored with
+    a reason. `git.push` to the project's branch pulls it.
+
 | Answer | When |
 |---|---|
 | `409 github_not_configured` | The API has no GitHub App settings |
@@ -422,7 +453,7 @@ pull request as a commit status ([ADR 0032](../adr/0032-pull-request-checks.md))
 - `pull_request` events that open, reopen or add commits to a pull request into the project's branch run the
   checks: the API fetches the head commit, checks it out into its own folder and starts a run with
   `trigger: "pull_request"`, created by `github:<author>`, and the run's `pullRequest` (`provider`, `repository`,
-  `number`, `title`, `url`, `commit`, `author`; `provider` is `github`, `gitlab` or `bitbucket`, and `github` for runs from before
+  `number`, `title`, `url`, `commit`, `author`; `provider` is `github`, `gitlab`, `bitbucket` or `azure-repos`, and `github` for runs from before
   slice 24.2c). Pull requests from forks, into other branches, closed ones and other actions
   are ignored. A delivery repeated for the same pull request and commit starts no second run.
 - The commit status is named `chainwright/<project slug>`: `pending` ("Running 3 tests with staging.") when the
@@ -921,7 +952,7 @@ Check constraints enforce the slug and environment name formats and the run, ste
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_provider` is `github`, `gitlab` (migration 0028) or `bitbucket` (migration 0029), and `repo_installation_id` is how that host reaches the repository (the GitHub App installation, the GitLab project id, the Bitbucket repository's UUID); `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
+| `projects` | `id` (uuid), `slug` (unique), `name`, `flows_path`, `created_at`, `updated_at`, `repo_provider`, `repo_owner`, `repo_name`, `repo_branch`, `repo_path`, `repo_installation_id`, `repo_commit`, `repo_synced_at`, `repo_sync_error`, `repo_checks` (jsonb), `jira` (jsonb) | `repo_*` are set together when the project takes its flows from a repository, all null otherwise; `repo_provider` is `github`, `gitlab` (migration 0028), `bitbucket` (migration 0029) or `azure-repos` (migration 0030), and `repo_installation_id` is how that host reaches the repository (the GitHub App installation, the GitLab project id, the Bitbucket repository's UUID, the Azure Repos repository's id); `repo_commit` is the checkout the flows come from; `repo_checks` is what runs on pull requests (null when off); `jira` is where failed runs file issues (secret names only) |
 | `environments` | `id`, `project_id`, `name` (unique per project), `config` (jsonb), `secret_names` (text[]), timestamps | `config` holds the `env`, `data`, `databases`, `web`, `ussd` and `sms` sections of an environment file; no secret values |
 | `data_sets` | `id`, `project_id`, `name` (unique per project), `rows` (jsonb), `columns` (text[]), `row_count`, `content_hash`, `secret_names` (text[]), timestamps | Rows for `data: { set }` (migration `0012_data_sets`); no secret values, only `secret:<name>` references |
 | `pool_leases` | `id`, `project_id`, `pool`, `row_key` (unique with project and pool), `row_label`, `run_id`, `flow_file`, `leased_at`, `expires_at` | Pool rows held by a flow run (migration `0013_pool_leases`); deleted after teardown, taken over once expired |
@@ -987,6 +1018,10 @@ If a setting is missing or invalid, the API lists every problem and exits with c
 | `CW_BITBUCKET_TOKEN_FILE` | Optional. The path of a file holding a Bitbucket Cloud access token (repository, project or workspace), read at start ([ADR 0074](../adr/0074-bitbucket-connector.md)). Without it, projects cannot be linked to Bitbucket |
 | `CW_BITBUCKET_URL`, `CW_BITBUCKET_API_URL` | Where repositories are cloned from (default `https://bitbucket.org`) and the REST API (default `https://api.bitbucket.org/2.0`); change them only for a proxy |
 | `CW_BITBUCKET_WEBHOOK_SECRET` | Optional. The secret set on the Bitbucket webhook (at least 16 characters). Without it, Bitbucket webhooks are refused, so pull requests are not checked |
+| `CW_AZURE_DEVOPS_TOKEN_FILE` | Optional. The path of a file holding an Azure DevOps personal access token with the Code (read and write) and Code (status) scopes, read at start ([ADR 0075](../adr/0075-azure-repos-connector.md)). Without it, projects cannot be linked to Azure Repos |
+| `CW_AZURE_DEVOPS_URL` | Required with the token: the organization's address (`https://dev.azure.com/<organization>`) or, for Azure DevOps Server 2022 or later, the collection's (`https://<server>/<collection>`) |
+| `CW_AZURE_DEVOPS_GIT_URL` | Where repositories are cloned from, when not `CW_AZURE_DEVOPS_URL`; set it only for a proxy |
+| `CW_AZURE_DEVOPS_WEBHOOK_SECRET` | Optional. The password of the service hook's basic authentication (at least 16 characters). Without it, Azure DevOps service hooks are refused, so pull requests are not checked |
 | `CW_STUDIO_URL` | Optional. The studio's address as people reach it; commit statuses link to the run there |
 | `CW_SAMPLE_DATA` | Optional. `on` adds the Examples project (`flowsPath` `flows`) and its `public` environment at startup when the database has no projects and `CW_FLOWS_ROOT` is the repository's examples folder; audit actor `system:sample-data`. Default `off`; Compose sets `on` |
 | `CW_SLACK_API_URL` | Optional. The Slack Web API address for bot token channels (default `https://slack.com/api`); tests point it at a stand-in |

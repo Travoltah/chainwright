@@ -96,7 +96,7 @@ export const CreatedToken = Token.extend({ token: z.string().describe('The token
 export const TokenList = z.strictObject({ tokens: z.array(Token) });
 
 export const Repository = z.strictObject({
-  provider: z.enum(['github', 'gitlab', 'bitbucket']).describe('The Git host (ADR 0072, ADR 0073, ADR 0074)'),
+  provider: z.enum(['github', 'gitlab', 'bitbucket', 'azure-repos']).describe('The Git host (ADR 0072 to ADR 0075)'),
   owner: z.string(),
   repo: z.string(),
   branch: z.string(),
@@ -305,7 +305,7 @@ export const Run = z
     scheduleId: Id.nullable().describe('The schedule that started the run'),
     pullRequest: z
       .strictObject({
-        provider: z.enum(['github', 'gitlab', 'bitbucket']).describe('The Git host; github for runs from before GitLab was supported'),
+        provider: z.enum(['github', 'gitlab', 'bitbucket', 'azure-repos']).describe('The Git host; github for runs from before GitLab was supported'),
         repository: z.string(),
         number: z.number().int(),
         title: z.string(),

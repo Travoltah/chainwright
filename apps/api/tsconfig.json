@@ -59,6 +59,9 @@
       "path": "../../connectors/bitbucket"
     },
     {
+      "path": "../../connectors/azure-repos"
+    },
+    {
       "path": "../../packages/llm"
     }
   ]

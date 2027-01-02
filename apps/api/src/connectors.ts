@@ -7,6 +7,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleD
 import { ConnectorRegistry, Outbox, PostgresOutboxStore, type Connector, type NewOutboxEntry, type OutboxEntry } from '@chainwright/connector-sdk';
 import type { SecretProvider } from '@chainwright/engine';
 import { githubConnector } from '@chainwright/github';
+import { azureReposConnector } from '@chainwright/azure-repos';
 import { bitbucketConnector } from '@chainwright/bitbucket';
 import { gitlabConnector } from '@chainwright/gitlab';
 import { jiraConnector } from '@chainwright/jira';
@@ -53,7 +54,7 @@ export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   onApplicationBootstrap(): void {
-    for (const [provider, on, name] of [['github', this.config.github, 'GitHub'], ['gitlab', this.config.gitlab, 'GitLab'], ['bitbucket', this.config.bitbucket, 'Bitbucket']] as const) {
+    for (const [provider, on, name] of [['github', this.config.github, 'GitHub'], ['gitlab', this.config.gitlab, 'GitLab'], ['bitbucket', this.config.bitbucket, 'Bitbucket'], ['azure-repos', this.config.azureDevOps, 'Azure DevOps']] as const) {
       if (!on) continue;
       try {
         this.gitHost(provider);
@@ -76,7 +77,14 @@ export class ConnectorOutbox implements OnApplicationBootstrap, OnModuleDestroy 
     const known = this.registry.get(provider);
     if (known) return known;
     this.repos.host(provider);
-    const c = provider === 'gitlab' ? gitlabConnector(this.repos.gitLab()) : provider === 'bitbucket' ? bitbucketConnector(this.repos.bitbucket()) : githubConnector(this.repos.github());
+    const c =
+      provider === 'gitlab'
+        ? gitlabConnector(this.repos.gitLab())
+        : provider === 'bitbucket'
+          ? bitbucketConnector(this.repos.bitbucket())
+          : provider === 'azure-repos'
+            ? azureReposConnector(this.repos.azureRepos())
+            : githubConnector(this.repos.github());
     this.registry.register(c);
     return c;
   }

@@ -9,6 +9,8 @@
  *                                                      the linked branch pulls it.
  * - POST   /v1/webhooks/gitlab                         GitLab's webhook, with CW_GITLAB_WEBHOOK_SECRET as its secret
  * - POST   /v1/webhooks/bitbucket                      Bitbucket's webhook, signed with CW_BITBUCKET_WEBHOOK_SECRET
+ * - POST   /v1/webhooks/azure-repos                    Azure DevOps' service hook, whose basic authentication password
+ *                                                      is CW_AZURE_DEVOPS_WEBHOOK_SECRET (24.3e)
  *                                                      token: the same for merge requests and pushes (24.2b).
  *
  * Each Git host has its own webhook route (`/v1/webhooks/<host>`), read through its GitHost. A check reports a commit
@@ -99,6 +101,12 @@ const WEBHOOKS: Record<string, HostWebhook> = {
     notConfigured: 'This API is not connected to Bitbucket, so it does not take Bitbucket webhooks. Connect it first (see the Bitbucket guide).',
     noSecret: 'This API has no Bitbucket webhook secret, so it cannot check that a webhook came from Bitbucket. Set CW_BITBUCKET_WEBHOOK_SECRET on the API to the secret set on the webhook in Bitbucket, and restart it.',
   },
+  'azure-repos': {
+    configured: (c) => Boolean(c.azureDevOps),
+    secret: (c) => c.azureDevOpsWebhookSecret,
+    notConfigured: 'This API is not connected to Azure DevOps, so it does not take Azure DevOps service hooks. Connect it first (see the Azure Repos guide).',
+    noSecret: "This API has no Azure DevOps webhook secret, so it cannot check that a service hook came from Azure DevOps. Set CW_AZURE_DEVOPS_WEBHOOK_SECRET on the API to the password of the service hook's basic authentication, and restart it.",
+  },
 };
 
 /** A commit id in full, as Git writes it; Bitbucket's webhooks name only a short one. */
@@ -141,7 +149,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
   ) {}
 
   onApplicationBootstrap(): void {
-    if (!this.config.github && !this.config.gitlab && !this.config.bitbucket) return;
+    if (!this.config.github && !this.config.gitlab && !this.config.bitbucket && !this.config.azureDevOps) return;
     this.timer = setInterval(() => {
       this.sweeping ??= this.reportFinished()
         .catch((err: unknown) => this.logger.warn(`Reporting finished checks failed: ${err instanceof Error ? err.message : String(err)}`))
@@ -367,6 +375,19 @@ export class BitbucketWebhookController {
   @HttpCode(202)
   async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
     return this.checks.receive('bitbucket', { headers: req.headers, body: req.rawBody });
+  }
+}
+
+/** Azure DevOps' service hook (ADR 0075). Public: it is checked by its basic authentication password instead of an API token. */
+@Controller('webhooks/azure-repos')
+export class AzureReposWebhookController {
+  constructor(@Inject(PullRequestChecks) private readonly checks: PullRequestChecks) {}
+
+  @Post()
+  @Public()
+  @HttpCode(202)
+  async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
+    return this.checks.receive('azure-repos', { headers: req.headers, body: req.rawBody });
   }
 }
 

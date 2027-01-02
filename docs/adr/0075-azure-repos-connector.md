@@ -73,5 +73,8 @@ differs from the others in ways the interface has to hide:
   reuse them.
 - Setting a status takes one more call to list open pull requests. Only the first 100 are looked at, which is enough
   for one commit.
-- The API gains its settings, linking with `"provider": "azure-repos"` and the route `POST /v1/webhooks/azure-repos`
-  in slice 24.3e. The studio, the Compose and Helm settings and the guide follow in slice 24.3f.
+- Slice 24.3e adds the API settings (`CW_AZURE_DEVOPS_TOKEN_FILE`, `CW_AZURE_DEVOPS_URL`, `CW_AZURE_DEVOPS_GIT_URL`,
+  `CW_AZURE_DEVOPS_WEBHOOK_SECRET`), linking with `"provider": "azure-repos"` (project and repository names may have
+  spaces) and the `POST /v1/webhooks/azure-repos` route; `projects.repo_provider` accepts `azure-repos` (migration
+  0030). The organization is the API's setting, so one API links repositories in one organization or collection. The
+  studio, the Compose and Helm settings and the guide follow in slice 24.3f.

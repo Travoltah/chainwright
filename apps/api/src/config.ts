@@ -35,6 +35,13 @@ export interface ApiConfig {
   bitbucket?: { apiUrl: string; gitUrl: string; token: string };
   /** The secret Bitbucket signs its webhooks with (CW_BITBUCKET_WEBHOOK_SECRET); without it they are refused. */
   bitbucketWebhookSecret?: string;
+  /**
+   * Azure DevOps (CW_AZURE_DEVOPS_*, ADR 0075): the organization's or collection's address, where repositories are
+   * cloned from when that differs, and the personal access token. Without it, projects cannot be linked to Azure Repos.
+   */
+  azureDevOps?: { url: string; gitUrl?: string; token: string };
+  /** The password of Azure DevOps' service hooks (CW_AZURE_DEVOPS_WEBHOOK_SECRET); without it they are refused. */
+  azureDevOpsWebhookSecret?: string;
   /** How often linked repositories are pulled, in seconds (CW_GIT_SYNC_SECONDS); 0 turns the background pull off. */
   gitSyncSeconds: number;
   /**
@@ -220,6 +227,41 @@ function readBitbucket(env: Env, problems: string[]): ApiConfig['bitbucket'] {
   return { apiUrl, gitUrl, token };
 }
 
+/**
+ * The Azure DevOps settings, when CW_AZURE_DEVOPS_TOKEN_FILE is set (ADR 0075). The token is read from a file, never
+ * from a variable. CW_AZURE_DEVOPS_URL is the organization (https://dev.azure.com/acme) or, for Azure DevOps Server,
+ * the collection (https://devops.example.com/DefaultCollection); CW_AZURE_DEVOPS_GIT_URL is only for a proxy or tests.
+ */
+function readAzureDevOps(env: Env, problems: string[]): ApiConfig['azureDevOps'] {
+  const tokenFile = readOptional(env, 'CW_AZURE_DEVOPS_TOKEN_FILE');
+  const url = readOptional(env, 'CW_AZURE_DEVOPS_URL');
+  const git = readOptional(env, 'CW_AZURE_DEVOPS_GIT_URL');
+  if (tokenFile === undefined) {
+    if (url !== undefined || git !== undefined) problems.push('CW_AZURE_DEVOPS_URL or CW_AZURE_DEVOPS_GIT_URL is set, but CW_AZURE_DEVOPS_TOKEN_FILE is not. Set it to the path of a file holding an Azure DevOps personal access token.');
+    return undefined;
+  }
+  let token = '';
+  try {
+    token = readFileSync(tokenFile, 'utf8').trim();
+    if (!token) problems.push(`CW_AZURE_DEVOPS_TOKEN_FILE is "${tokenFile}", but that file is empty. Put an Azure DevOps personal access token in it.`);
+  } catch {
+    problems.push(`CW_AZURE_DEVOPS_TOKEN_FILE is "${tokenFile}", but that file cannot be read. Check the path and that the API can read it.`);
+  }
+  if (url === undefined) {
+    problems.push("CW_AZURE_DEVOPS_TOKEN_FILE is set, but CW_AZURE_DEVOPS_URL is not. Set it to your organization's address, such as https://dev.azure.com/acme, or your Azure DevOps Server collection's.");
+    return undefined;
+  }
+  const clean = url.replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\s/]+\/\S+/.test(clean)) problems.push(`CW_AZURE_DEVOPS_URL is "${url}"; set it to your organization's address, such as https://dev.azure.com/acme (with the organization's name).`);
+  const config: NonNullable<ApiConfig['azureDevOps']> = { url: clean, token };
+  if (git !== undefined) {
+    const gitUrl = git.replace(/\/+$/, '');
+    if (!/^(https?|file):\/\/\S+/.test(gitUrl)) problems.push(`CW_AZURE_DEVOPS_GIT_URL is "${git}"; set it to a URL, or leave it out to clone from CW_AZURE_DEVOPS_URL.`);
+    config.gitUrl = gitUrl;
+  }
+  return config;
+}
+
 /** Reads the API configuration. Database settings are separate fields, never a connection URL. */
 export function loadConfig(env: Env): ApiConfig {
   const problems: string[] = [];
@@ -304,6 +346,14 @@ export function loadConfig(env: Env): ApiConfig {
     if (!bitbucket) problems.push('CW_BITBUCKET_WEBHOOK_SECRET is set, but CW_BITBUCKET_TOKEN_FILE is not. Connect the API to Bitbucket first (see the Bitbucket guide), or unset the webhook secret.');
     if (bitbucketSecret.length < 16) problems.push('CW_BITBUCKET_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the secret of the webhook in Bitbucket.');
     config.bitbucketWebhookSecret = bitbucketSecret;
+  }
+  const azureDevOps = readAzureDevOps(env, problems);
+  if (azureDevOps) config.azureDevOps = azureDevOps;
+  const azureSecret = readOptional(env, 'CW_AZURE_DEVOPS_WEBHOOK_SECRET');
+  if (azureSecret !== undefined) {
+    if (readOptional(env, 'CW_AZURE_DEVOPS_TOKEN_FILE') === undefined) problems.push('CW_AZURE_DEVOPS_WEBHOOK_SECRET is set, but CW_AZURE_DEVOPS_TOKEN_FILE is not. Connect the API to Azure DevOps first (see the Azure Repos guide), or unset the webhook secret.');
+    if (azureSecret.length < 16) problems.push("CW_AZURE_DEVOPS_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the password of the service hook's basic authentication in Azure DevOps.");
+    config.azureDevOpsWebhookSecret = azureSecret;
   }
   const studioUrl = readOptional(env, 'CW_STUDIO_URL');
   if (studioUrl !== undefined) {

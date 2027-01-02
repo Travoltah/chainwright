@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Projects from Azure Repos in the API (ADR 0075): `PUT /v1/projects/:projectId/repository` takes
+  `"provider": "azure-repos"`, with the Azure DevOps project as `owner` (names may have spaces). Saves become tagged pull
+  requests, and `POST /v1/webhooks/azure-repos` takes Azure DevOps' service hook, checked by its basic authentication
+  password. Pull requests run the chosen tests and get statuses on the commit and the pull request, and pushes pull
+  the branch. New settings: `CW_AZURE_DEVOPS_TOKEN_FILE`, `CW_AZURE_DEVOPS_URL`, `CW_AZURE_DEVOPS_GIT_URL` and
+  `CW_AZURE_DEVOPS_WEBHOOK_SECRET`. Migration 0030.
 - Azure Repos as a Git host (ADR 0075): the new `@chainwright/azure-repos` connector signs in to Azure DevOps
   (dev.azure.com or Azure DevOps Server 2022 or later) with a personal access token, and implements the Git host
   interface. It keeps repositories by their id, saves with pushes, tags pull requests, and sets statuses on the commit

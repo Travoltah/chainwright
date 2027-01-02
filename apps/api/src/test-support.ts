@@ -110,6 +110,10 @@ export async function startTestApi(
     bitbucket?: ApiConfig['bitbucket'];
     /** CW_BITBUCKET_WEBHOOK_SECRET. */
     bitbucketWebhookSecret?: string;
+    /** The Azure DevOps settings, for example a stand-in Azure DevOps' (ADR 0075). */
+    azureDevOps?: ApiConfig['azureDevOps'];
+    /** CW_AZURE_DEVOPS_WEBHOOK_SECRET. */
+    azureDevOpsWebhookSecret?: string;
     /** CW_STUDIO_URL, for links in commit statuses. */
     studioUrl?: string;
     /** How often pull request checks deliver statuses; default 200 ms in tests. */
@@ -153,6 +157,8 @@ export async function startTestApi(
   if (options.gitlabWebhookSecret !== undefined) config.gitlabWebhookSecret = options.gitlabWebhookSecret;
   if (options.bitbucket !== undefined) config.bitbucket = options.bitbucket;
   if (options.bitbucketWebhookSecret !== undefined) config.bitbucketWebhookSecret = options.bitbucketWebhookSecret;
+  if (options.azureDevOps !== undefined) config.azureDevOps = options.azureDevOps;
+  if (options.azureDevOpsWebhookSecret !== undefined) config.azureDevOpsWebhookSecret = options.azureDevOpsWebhookSecret;
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
   if (options.gatewayUrl !== undefined) config.gatewayUrl = options.gatewayUrl;
   if (options.clickhouse !== undefined) config.clickhouse = options.clickhouse;

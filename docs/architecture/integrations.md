@@ -149,7 +149,9 @@ for Git too):
   check that the token works.
 
 Tests use `@chainwright/azure-repos/testing`, a stand-in Azure DevOps on a local port with local bare repositories. The
-API and the studio follow in slices 24.3e and 24.3f.
+API links projects to Azure Repos (`"provider": "azure-repos"`, in the organization set on the API) and takes its
+service hooks at `POST /v1/webhooks/azure-repos` (slice 24.3e,
+[control plane](control-plane.md#flows-from-azure-repos-built-in-slice-243e)); the studio follows in slice 24.3f.
 
 ## Bitbucket
 

@@ -260,6 +260,12 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     const bitbucketParsed = ROUTES.find((r) => r.path === '/v1/webhooks/bitbucket')?.responses[409]?.schema?.safeParse(await bitbucket.json());
     assert.ok(bitbucketParsed?.success, `POST /v1/webhooks/bitbucket 409: ${JSON.stringify(bitbucketParsed?.error?.issues)}`);
     checked.add('post /v1/webhooks/bitbucket');
+    // Nor Azure DevOps settings; the Azure Repos loop is in azure-repos.integration.test.ts.
+    const azure = await fetch(`${api.base}/v1/webhooks/azure-repos`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Basic eDp5' }, body: '{"eventType":"git.push"}' });
+    assert.equal(azure.status, 409);
+    const azureParsed = ROUTES.find((r) => r.path === '/v1/webhooks/azure-repos')?.responses[409]?.schema?.safeParse(await azure.json());
+    assert.ok(azureParsed?.success, `POST /v1/webhooks/azure-repos 409: ${JSON.stringify(azureParsed?.error?.issues)}`);
+    checked.add('post /v1/webhooks/azure-repos');
     assert.equal((await call('DELETE', '/v1/projects/linked/repository')).status, 204);
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 404);
 

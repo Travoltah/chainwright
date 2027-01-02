@@ -247,6 +247,29 @@ describe('loadConfig', () => {
       assert.match(e.message, /CW_BITBUCKET_WEBHOOK_SECRET is too short/);
       return true;
     });
+    // Azure DevOps (ADR 0075): a token file and the organization's address turn it on.
+    const azDir = mkdtempSync(join(tmpdir(), 'cw-az-config-'));
+    try {
+      const tokenFile = join(azDir, 'token');
+      writeFileSync(tokenFile, 'az-not-a-real-token\n');
+      assert.deepEqual(loadConfig({ ...baseEnv, CW_AZURE_DEVOPS_TOKEN_FILE: tokenFile, CW_AZURE_DEVOPS_URL: 'https://dev.azure.com/acme/' }).azureDevOps, { url: 'https://dev.azure.com/acme', token: 'az-not-a-real-token' });
+      const own = loadConfig({ ...baseEnv, CW_AZURE_DEVOPS_TOKEN_FILE: tokenFile, CW_AZURE_DEVOPS_URL: 'https://devops.example/DefaultCollection', CW_AZURE_DEVOPS_GIT_URL: 'file:///tmp/git/', CW_AZURE_DEVOPS_WEBHOOK_SECRET: 'an-azure-secret-long-enough' });
+      assert.deepEqual([own.azureDevOps?.gitUrl, own.azureDevOpsWebhookSecret], ['file:///tmp/git', 'an-azure-secret-long-enough']);
+      assert.throws(() => loadConfig({ ...baseEnv, CW_AZURE_DEVOPS_TOKEN_FILE: tokenFile }), /CW_AZURE_DEVOPS_URL is not. Set it to your organization's address/);
+      assert.throws(() => loadConfig({ ...baseEnv, CW_AZURE_DEVOPS_TOKEN_FILE: tokenFile, CW_AZURE_DEVOPS_URL: 'https://dev.azure.com' }), /CW_AZURE_DEVOPS_URL is "https:\/\/dev.azure.com"; .*with the organization's name/);
+      writeFileSync(tokenFile, '  \n');
+      assert.throws(() => loadConfig({ ...baseEnv, CW_AZURE_DEVOPS_TOKEN_FILE: tokenFile, CW_AZURE_DEVOPS_URL: 'https://dev.azure.com/acme' }), /CW_AZURE_DEVOPS_TOKEN_FILE is ".*", but that file is empty/);
+    } finally {
+      rmSync(azDir, { recursive: true, force: true });
+    }
+    assert.equal(loadConfig(baseEnv).azureDevOps, undefined);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_AZURE_DEVOPS_URL: 'https://dev.azure.com/acme', CW_AZURE_DEVOPS_WEBHOOK_SECRET: 'short' }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.match(e.message, /CW_AZURE_DEVOPS_URL or CW_AZURE_DEVOPS_GIT_URL is set, but CW_AZURE_DEVOPS_TOKEN_FILE is not/);
+      assert.match(e.message, /CW_AZURE_DEVOPS_WEBHOOK_SECRET is set, but CW_AZURE_DEVOPS_TOKEN_FILE is not/);
+      assert.match(e.message, /CW_AZURE_DEVOPS_WEBHOOK_SECRET is too short/);
+      return true;
+    });
     assert.throws(() => loadConfig({ ...baseEnv, CW_STUDIO_URL: 'studio' }), /CW_STUDIO_URL is "studio"/);
     assert.equal(loadConfig({ ...baseEnv, CW_STUDIO_URL: 'https://studio.example/' }).studioUrl, 'https://studio.example');
     assert.throws(() => loadConfig({ ...baseEnv, CW_GIT_SYNC_SECONDS: '5' }), /CW_GIT_SYNC_SECONDS is "5"; set it to 0 \(off\) or a whole number of seconds from 30 up/);

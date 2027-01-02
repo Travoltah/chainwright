@@ -18,7 +18,7 @@ export const ROLES = ['viewer', 'runner', 'author', 'admin', 'owner'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** The Git hosts a project's repository can be on (ADR 0072, ADR 0073). */
-export type GitProvider = 'github' | 'gitlab' | 'bitbucket';
+export type GitProvider = 'github' | 'gitlab' | 'bitbucket' | 'azure-repos';
 
 export interface ProjectsTable {
   id: Generated<string>;
