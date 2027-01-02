@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { BITBUCKET_WEBHOOK, GITHUB_WEBHOOK, GITLAB_WEBHOOK, receiveWebhook, signWebhook, verifyWebhook, type WebhookScheme } from './webhooks.js';
+import { AZURE_REPOS_WEBHOOK, BITBUCKET_WEBHOOK, GITHUB_WEBHOOK, GITLAB_WEBHOOK, receiveWebhook, signWebhook, verifyWebhook, type WebhookScheme } from './webhooks.js';
 
 const SECRET = 'webhook-test-secret';
 const body = Buffer.from('{"action":"opened","number":7}');
@@ -91,5 +91,22 @@ describe('webhook verification', () => {
     assert.ok(got.ok);
     assert.deepEqual([got.event.name, got.event.deliveryId], ['pullrequest:created', 'r-1']);
     assert.equal(verifyWebhook(BITBUCKET_WEBHOOK, { headers: { 'x-hub-signature': 'sha256=00' }, body }, SECRET).ok, false);
+  });
+
+  it("takes Azure DevOps' basic authentication password as the secret, with any user name, and reads the event from the body", () => {
+    const azure = Buffer.from('{"id":"e-1","eventType":"git.pullrequest.created","resource":{}}');
+    const basic = (user: string, password: string) => `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+    assert.equal(signWebhook(AZURE_REPOS_WEBHOOK, SECRET, azure), basic('chainwright', SECRET));
+    const got = receiveWebhook(AZURE_REPOS_WEBHOOK, { headers: { authorization: basic('azure-devops', SECRET) }, body: azure }, SECRET);
+    assert.ok(got.ok);
+    assert.deepEqual([got.event.name, got.event.deliveryId], ['git.pullrequest.created', 'e-1']);
+    assert.equal(verifyWebhook(AZURE_REPOS_WEBHOOK, { headers: { authorization: basic('chainwright', `${SECRET}:x`) }, body: azure }, SECRET).ok, false, 'a colon in the password is part of it');
+    const wrong = verifyWebhook(AZURE_REPOS_WEBHOOK, { headers: { authorization: basic('chainwright', 'nope') }, body: azure }, SECRET);
+    assert.ok(!wrong.ok && /password does not match/.test(wrong.message));
+    for (const authorization of [`Bearer ${SECRET}`, 'Basic !!!', `Basic ${Buffer.from(SECRET).toString('base64')}`]) {
+      assert.equal(verifyWebhook(AZURE_REPOS_WEBHOOK, { headers: { authorization }, body: azure }, SECRET).ok, false, authorization);
+    }
+    const none = verifyWebhook(AZURE_REPOS_WEBHOOK, { headers: {}, body: azure }, SECRET);
+    assert.ok(!none.ok && /basic authentication on the service hook/.test(none.message));
   });
 });

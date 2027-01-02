@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Azure Repos as a Git host (ADR 0075): the new `@chainwright/azure-repos` connector signs in to Azure DevOps
+  (dev.azure.com or Azure DevOps Server 2022 or later) with a personal access token, and implements the Git host
+  interface. It keeps repositories by their id, saves with pushes, tags pull requests, and sets statuses on the commit
+  and on its open pull requests. The SDK's webhook schemes can now take a shared secret as a Basic authentication
+  password (`AZURE_REPOS_WEBHOOK`) and read the event from the body. A stand-in Azure DevOps runs the Git host
+  contract. Linking Azure Repos in the API and the studio comes next.
 - Projects from Bitbucket in the studio (ADR 0074): **Project settings** offers Bitbucket as a Git host, reading
   pasted Bitbucket addresses. Compose turns it on with `CW_BITBUCKET=on` and the token in
   `deploy/compose/bitbucket/token`, with `CW_BITBUCKET_WEBHOOK_SECRET`; the Helm chart has `bitbucket.enabled` and the

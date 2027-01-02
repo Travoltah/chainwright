@@ -142,6 +142,13 @@ chainwright/
 │        │                      registry.ts, types.ts
 │        └─ report/junit.ts   JUnit XML
 ├─ connectors/
+│  ├─ azure-repos/            The Azure Repos connector (@chainwright/azure-repos, ADR 0075)
+│  │  └─ src/
+│  │     ├─ client.ts         AzureReposClient: Azure DevOps REST with a personal access token, repositories, files, pushes, pull requests, statuses
+│  │     ├─ events.ts         readAzureReposEvent(): pull request and push service hooks as shared Git host events
+│  │     ├─ host.ts           azureReposHost(): Azure Repos as a GitHost (ADR 0072)
+│  │     ├─ connector.ts      azureReposConnector(): the shared trigger and status sink, and a token health check
+│  │     └─ testing.ts        startFakeAzureDevOps(): a stand-in Azure DevOps for tests (@chainwright/azure-repos/testing)
 │  ├─ bitbucket/              The Bitbucket Cloud connector (@chainwright/bitbucket, ADR 0074)
 │  │  └─ src/
 │  │     ├─ client.ts         BitbucketClient: REST 2.0 with an access token, repositories, files, commits, pull requests, build statuses

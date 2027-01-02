@@ -99,7 +99,7 @@ runs pull request checks:
 | `createBranch`, `putFile` | Saves: the person's branch and the commit on it; a stale version fails with `file_changed` |
 | `pullRequest`, `openPullRequest`, `addLabels` | Saves: the person's open pull request, a new one, and its labels |
 | `setStatus(repo, sha, status)` | Checks: the `chainwright/<project>` commit status; a missing commit fails with `status_refused` |
-| `webhook` | Checks: how the host signs its webhooks (GitHub: `X-Hub-Signature-256`) |
+| `webhook` | Checks: how the host signs its webhooks (GitHub: `X-Hub-Signature-256`; Azure DevOps: a Basic authentication password) |
 | `readEvent(event)` | Checks: a verified webhook as `ping`, `push` (with its branch), `pull_request`, `other` or `invalid` |
 
 A host fails with `GitHostError` (a `code` the API answers with, and 409 or 502). The API's repository, save and
@@ -130,6 +130,26 @@ projects to GitLab (`"provider": "gitlab"`) and takes its webhooks at `POST /v1/
 [control plane](control-plane.md#flows-from-gitlab-built-in-slice-242b)); in the studio, people choose GitHub or GitLab
 when linking, and the studio uses GitLab's words (merge request !7) for GitLab projects (slice 24.2c). Setting it up:
 [Tests from GitLab](../guides/gitlab.md).
+
+## Azure Repos
+
+`connectors/azure-repos` (`@chainwright/azure-repos`, [ADR 0075](../adr/0075-azure-repos-connector.md), built in slice
+24.3d) is Azure Repos as a [Git host](#git-hosts), on Azure DevOps Services (`https://dev.azure.com/<organization>`) or
+Azure DevOps Server 2022 or later, signed in with one personal access token (the password of Basic authentication, and
+for Git too):
+
+- **Git host.** `azureReposHost(client)`: a repository's owner is its project and its access is the repository's id, so
+  renames keep working; a file's version is its blob id; saves are pushes with the branch head as the old id, so a
+  stale save fails with `file_changed`; labels are pull request tags; a status is set on the commit and on each open
+  pull request at that commit, which branch policies can require (context `chainwright/<project>` is genre and name).
+- **Service hooks.** `AZURE_REPOS_WEBHOOK` takes the secret as the password of the service hook's Basic
+  authentication, and reads the event from the body's `eventType`; `readAzureReposEvent` reads `git.pullrequest.*`
+  events (created and updated run checks) and `git.push`.
+- **Connector.** `azureReposConnector(client)`: the shared pull request trigger and commit status sink, and a health
+  check that the token works.
+
+Tests use `@chainwright/azure-repos/testing`, a stand-in Azure DevOps on a local port with local bare repositories. The
+API and the studio follow in slices 24.3e and 24.3f.
 
 ## Bitbucket
 

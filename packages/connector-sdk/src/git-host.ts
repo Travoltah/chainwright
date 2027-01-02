@@ -1,7 +1,7 @@
 /**
  * What Chainwright asks of a Git host (build plan 24.1, ADR 0072): reading a linked repository, pulling it, saving
  * flows as pull requests (24.1a), and pull request checks: reading its webhooks and setting commit statuses (24.1b).
- * GitHub implements it today; GitLab, Bitbucket and Azure Repos follow. The API's repository, save and check code
+ * GitHub, GitLab, Bitbucket and Azure Repos implement it. The API's repository, save and check code
  * talks only to this interface.
  */
 import type { WebhookEvent } from './connector.js';

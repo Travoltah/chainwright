@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.3d
-- **Last completed:** 24.3c Projects from Bitbucket in the studio
+- **Next slice:** 24.3e
+- **Last completed:** 24.3d Azure Repos as a Git host
 
 ### Waiting on you
 
@@ -803,7 +803,7 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
 - [x] **24.3c Projects from Bitbucket in the studio.** Bitbucket in the studio's choice of host, its settings in
   Compose and Helm, and the Bitbucket guide.
   *Done when:* the studio e2e loop passes against a stand-in Bitbucket.
-- [ ] **24.3d Azure Repos as a Git host.** A `connectors/azure-repos` package: an Azure DevOps REST client signed in
+- [x] **24.3d Azure Repos as a Git host.** A `connectors/azure-repos` package: an Azure DevOps REST client signed in
   with a personal access token (dev.azure.com or Azure DevOps Server), Azure Repos as a `GitHost` (pull requests,
   labels, pull request statuses), the service hook's shared secret in the SDK's webhook schemes, and a stand-in Azure
   DevOps for tests.
