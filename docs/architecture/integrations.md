@@ -150,7 +150,8 @@ as a bearer token, and by Git with the user name `x-token-auth`):
 Tests use `@chainwright/bitbucket/testing`, a stand-in Bitbucket on a local port with local bare repositories. The API
 links projects to Bitbucket (`"provider": "bitbucket"`) and takes its webhooks at `POST /v1/webhooks/bitbucket`,
 finding the full commit from the webhook's short hash with `GitHost.commit` (slice 24.3b,
-[control plane](control-plane.md#flows-from-bitbucket-built-in-slice-243b)); the studio comes in 24.3c.
+[control plane](control-plane.md#flows-from-bitbucket-built-in-slice-243b)); in the studio, Bitbucket is one of the Git
+hosts to choose when linking (slice 24.3c). Setting it up: [Tests from Bitbucket](../guides/bitbucket.md).
 
 ## GitHub
 

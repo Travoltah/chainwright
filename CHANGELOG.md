@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Projects from Bitbucket in the studio (ADR 0074): **Project settings** offers Bitbucket as a Git host, reading
+  pasted Bitbucket addresses. Compose turns it on with `CW_BITBUCKET=on` and the token in
+  `deploy/compose/bitbucket/token`, with `CW_BITBUCKET_WEBHOOK_SECRET`; the Helm chart has `bitbucket.enabled` and the
+  Secret keys `bitbucket-token` and `bitbucket-webhook-secret`. New guide: [Tests from Bitbucket](docs/guides/bitbucket.md).
+  The studio's end-to-end test runs the loop against a stand-in Bitbucket.
 - Projects from Bitbucket Cloud in the API (ADR 0074): `PUT /v1/projects/:projectId/repository` takes
   `"provider": "bitbucket"`; saves become pull requests (labels on the description's last line);
   `POST /v1/webhooks/bitbucket` runs checks on pull requests (reported as build statuses, the full commit found from the

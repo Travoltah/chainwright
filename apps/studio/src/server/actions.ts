@@ -57,7 +57,7 @@ export async function deleteProject(_prev: FormState, data: FormData): Promise<F
   redirect(`/?deleted=${enc(project)}`);
 }
 
-/** Links the project to a GitHub or GitLab repository, or changes the link. The API pulls it and checks the folder first. */
+/** Links the project to a GitHub, GitLab or Bitbucket repository, or changes the link. The API pulls it and checks the folder first. */
 export async function linkRepository(_prev: FormState, data: FormData): Promise<FormState> {
   const project = text(data, 'project');
   const values = { provider: text(data, 'provider'), repository: text(data, 'repository'), branch: text(data, 'branch'), path: text(data, 'path') };

@@ -104,6 +104,11 @@ gitlab:
   # Only when the REST API is not at url + /api/v4.
   apiUrl: ""
 
+# Optional: Bitbucket Cloud (docs/guides/bitbucket.md). Off unless enabled. The access token (repository, project or
+# workspace) is the bitbucket-token key of the secret; the webhook's secret is bitbucket-webhook-secret.
+bitbucket:
+  enabled: false
+
 # Jira sites must use https://, except these hosts (comma-separated).
 jira:
   httpHosts: ""
@@ -127,6 +132,8 @@ secrets:
   #   github-webhook-secret  with github.appId, for pull request checks
   #   gitlab-token           with gitlab.url: an access token with the api scope
   #   gitlab-webhook-secret  with gitlab.url, for merge request checks
+  #   bitbucket-token        with bitbucket.enabled: a Bitbucket access token
+  #   bitbucket-webhook-secret with bitbucket.enabled, for pull request checks
   # For example:
   #   kubectl create secret generic chainwright --from-literal=db-password=... --from-literal=storage-access-key=... \
   #     --from-literal=storage-secret-key=... --from-literal=gateway-token="$(openssl rand -base64 32)" \

@@ -91,7 +91,7 @@ export interface Project {
   slug: string;
   name: string;
   flowsPath: string;
-  /** The Git repository (GitHub or GitLab) the flows come from, or null when they come from flowsPath (ADR 0030). */
+  /** The Git repository (GitHub, GitLab or Bitbucket) the flows come from, or null when they come from flowsPath (ADR 0030). */
   repository: RepositoryView | null;
   createdAt: string;
   updatedAt: string;

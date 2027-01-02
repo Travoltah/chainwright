@@ -96,7 +96,7 @@ repositories that hold tests. You can add more later in the organisation's **Set
 
 In the studio, open the project's **Project settings**. Under **Tests from a Git repository** (Admins and Owners):
 
-- **Git host**: **GitHub** (the default; for GitLab see [Tests from GitLab](gitlab.md));
+- **Git host**: **GitHub** (the default; see [Tests from GitLab](gitlab.md) and [Tests from Bitbucket](bitbucket.md) for those);
 - **Repository**: `owner/name`, for example `acme/payments-tests`, or paste its GitHub address;
 - **Branch**: leave empty for the repository's default branch;
 - **Tests folder in the repository**: for example `flows`; leave empty to read the whole repository.

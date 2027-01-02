@@ -86,6 +86,7 @@ describe('the Helm chart', { skip }, () => {
     assert.equal(api.CW_CLICKHOUSE_HOST, undefined, 'ClickHouse is off without a host');
     assert.equal(api.CW_GITHUB_APP_ID, undefined, 'GitHub is off without an app id');
     assert.equal(api.CW_GITLAB_TOKEN_FILE, undefined, 'GitLab is off without its address');
+    assert.equal(api.CW_BITBUCKET_TOKEN_FILE, undefined, 'Bitbucket is off unless enabled');
   });
 
   it('makes the Secret from secrets.values for trying the chart, and restarts pods when it changes', () => {
@@ -172,6 +173,11 @@ describe('the Helm chart', { skip }, () => {
     const gitlabToken = deployment.spec.template.spec.volumes.find((v) => v.name === 'gitlab-token');
     assert.deepEqual(gitlabToken.secret, { secretName: 'chainwright', items: [{ key: 'gitlab-token', path: 'token' }] });
     assert.ok(deployment.spec.template.spec.containers[0].volumeMounts.some((m) => m.name === 'gitlab-token' && m.mountPath === '/run/chainwright/gitlab' && m.readOnly));
+    assert.equal(api.CW_BITBUCKET_TOKEN_FILE, '/run/chainwright/bitbucket/token');
+    assert.deepEqual(api.CW_BITBUCKET_WEBHOOK_SECRET, { secretKeyRef: { name: 'chainwright', key: 'bitbucket-webhook-secret', optional: true } });
+    const bitbucketToken = deployment.spec.template.spec.volumes.find((v) => v.name === 'bitbucket-token');
+    assert.deepEqual(bitbucketToken.secret, { secretName: 'chainwright', items: [{ key: 'bitbucket-token', path: 'token' }] });
+    assert.ok(deployment.spec.template.spec.containers[0].volumeMounts.some((m) => m.name === 'bitbucket-token' && m.mountPath === '/run/chainwright/bitbucket' && m.readOnly));
     const gateway = find(objects, 'Deployment', 'cw-chainwright-llm-gateway');
     assert.deepEqual(gateway.spec.template.spec.containers[0].envFrom, [{ secretRef: { name: 'chainwright-providers' } }]);
     assert.equal(find(objects, 'ConfigMap', 'cw-chainwright-llm-gateway').data['llm-gateway.yaml'], 'routes:\n  default: nvidia-nemotron-3.5-super\n');

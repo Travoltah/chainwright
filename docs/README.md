@@ -22,6 +22,7 @@
 - [CI integration](guides/ci-integration.md): Jenkins, GitHub Actions, GitLab CI
 - [Tests from GitHub](guides/github.md): create the Chainwright GitHub App and link projects to repositories
 - [Tests from GitLab](guides/gitlab.md): give the API a GitLab access token and link projects to GitLab projects
+- [Tests from Bitbucket](guides/bitbucket.md): give the API a Bitbucket access token and link projects to Bitbucket Cloud repositories
 - [Defects in Jira](guides/jira.md): file failing tests as Jira issues, with a link back to the run
 - [Results in TestRail](guides/testrail.md): send each run's results to a TestRail test run, with a link back to the run
 - [Results in Zephyr Scale](guides/zephyr.md): send each run's results to a Zephyr Scale test cycle in Jira

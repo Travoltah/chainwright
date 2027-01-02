@@ -115,7 +115,7 @@ export function checksText(checks: ChecksView | null | undefined, branch: string
 
 /** What the person typed into the link form. */
 export interface RepositoryForm {
-  /** github or gitlab; GitHub when empty. */
+  /** github, gitlab or bitbucket; GitHub when empty. */
   provider?: string;
   repository: string;
   branch: string;
@@ -133,7 +133,7 @@ export function parseRepository(input: string, provider: GitProvider = 'github')
   let s = input.trim();
   s = s.replace(/^git@[^:]+:/, '');
   s = s.replace(/^[a-z]+:\/\/[^/]+\//i, '');
-  s = s.replace(/^(www\.)?git(hub|lab)\.com\//i, '');
+  s = s.replace(/^(www\.)?(git(hub|lab)\.com|bitbucket\.org)\//i, '');
   if (provider === 'gitlab') {
     // A link to a page inside a GitLab project (…/-/tree/main/flows) names the project before the /-/.
     s = s.replace(/\/-(\/.*)?$/, '');
@@ -156,15 +156,17 @@ export function parseRepository(input: string, provider: GitProvider = 'github')
 export function repositoryBody(form: RepositoryForm): { body?: { provider: GitProvider; owner: string; repo: string; branch?: string; path?: string }; errors: FormErrors } {
   const errors = noErrors();
   const chosen = (form.provider ?? '').trim() || 'github';
-  const provider: GitProvider = chosen === 'gitlab' ? 'gitlab' : 'github';
-  if (chosen !== 'github' && chosen !== 'gitlab') errors.fields['provider'] = 'Choose GitHub or GitLab.';
+  const provider: GitProvider = chosen === 'gitlab' || chosen === 'bitbucket' ? chosen : 'github';
+  if (chosen !== 'github' && chosen !== 'gitlab' && chosen !== 'bitbucket') errors.fields['provider'] = 'Choose GitHub, GitLab or Bitbucket.';
   const named = parseRepository(form.repository, provider);
   if (form.repository.trim() === '') errors.fields['repository'] = 'Enter the repository, for example acme/payments-tests.';
   else if (!named) {
     errors.fields['repository'] =
       provider === 'gitlab'
         ? 'Enter the project as group/name, for example acme/payments-tests or acme/qa/payments-tests, or paste its GitLab address.'
-        : 'Enter the repository as owner/name, for example acme/payments-tests, or paste its GitHub address.';
+        : provider === 'bitbucket'
+          ? 'Enter the repository as workspace/name, for example acme/payments-tests, or paste its Bitbucket address.'
+          : 'Enter the repository as owner/name, for example acme/payments-tests, or paste its GitHub address.';
   }
   const branch = form.branch.trim();
   if (branch !== '' && (/\s/.test(branch) || branch.includes('..') || branch.startsWith('-'))) {
@@ -192,7 +194,7 @@ export function repositoryErrors(status: number, body: unknown): FormErrors {
   }
   const message = error?.message ?? `The API answered ${status}. Try again.`;
   // The API's own words say which part was wrong; put them by that field.
-  const field = { repository_not_found: 'repository', app_not_installed: 'repository', token_auth: 'repository', github_not_configured: 'provider', gitlab_not_configured: 'provider', git_host_unknown: 'provider', branch_not_found: 'branch', repository_path_not_found: 'path' }[error?.code ?? ''];
+  const field = { repository_not_found: 'repository', app_not_installed: 'repository', token_auth: 'repository', github_not_configured: 'provider', gitlab_not_configured: 'provider', bitbucket_not_configured: 'provider', git_host_unknown: 'provider', branch_not_found: 'branch', repository_path_not_found: 'path' }[error?.code ?? ''];
   if (field) out.fields[field] = message;
   else out.general.push(message);
   return out;

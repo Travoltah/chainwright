@@ -130,9 +130,9 @@ export default async function ProjectSettings({ params, searchParams }: { params
           </>
         ) : (
           <p className="hint">
-            The tests come from the folder <span className="mono">{project.flowsPath}</span>. Link a GitHub or GitLab repository to take them from a branch instead;
-            on GitHub the Chainwright GitHub App must be installed on it, on GitLab the server&apos;s access token must reach it (see the GitHub and GitLab guides in
-            the docs).
+            The tests come from the folder <span className="mono">{project.flowsPath}</span>. Link a GitHub, GitLab or Bitbucket repository to take them from a
+            branch instead; on GitHub the Chainwright GitHub App must be installed on it, on GitLab and Bitbucket the server&apos;s access token must reach it (see
+            the guides in the docs).
           </p>
         )}
         {mayEdit ? (
@@ -150,7 +150,7 @@ export default async function ProjectSettings({ params, searchParams }: { params
           <p className="hint">
             The tests run from each {words.request}&apos;s own commit when it is opened or gets new commits, and the {words.request} shows a status named{' '}
             <span className="mono">chainwright/{project.slug}</span>. {Request}s from forks are not run, because the tests would use this project&apos;s environment and
-            its secrets. {repo.provider === 'gitlab' ? "The project's webhook must be set up" : "The GitHub App's webhook must be set up"} (see the {words.host} guide in the
+            its secrets. {repo.provider === 'gitlab' ? "The project's webhook must be set up" : repo.provider === 'bitbucket' ? "The repository's webhook must be set up" : "The GitHub App's webhook must be set up"} (see the {words.host} guide in the
             docs).
           </p>
           {mayEdit ? (

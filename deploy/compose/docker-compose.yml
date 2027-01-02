@@ -141,7 +141,7 @@ services:
       # The studio's plain-English editor runs the AI Author through the gateway (ADR 0027).
       CW_GATEWAY_URL: http://llm-gateway:8090
       CW_GATEWAY_TOKEN: ${CW_GATEWAY_TOKEN}
-      # Projects linked to GitHub or GitLab (ADRs 0030 and 0073): checkouts go in the repos volume, shared with the orchestrator.
+      # Projects linked to GitHub, GitLab or Bitbucket (ADRs 0030, 0073 and 0074): checkouts go in the repos volume, shared with the orchestrator.
       CW_REPOS_DIR: /repos
       # Optional: the Chainwright GitHub App (docs/guides/github.md). Set CW_GITHUB_APP_ID in .env and save the
       # app's private key as deploy/compose/github/app.pem; without the id, GitHub stays off.
@@ -154,6 +154,11 @@ services:
       CW_GITLAB_TOKEN_FILE: ${CW_GITLAB_URL:+/run/chainwright/gitlab/token}
       # Optional: the secret token of GitLab's webhook, for merge request checks (docs/guides/gitlab.md, step 4).
       CW_GITLAB_WEBHOOK_SECRET: ${CW_GITLAB_WEBHOOK_SECRET:-}
+      # Optional: Bitbucket Cloud (docs/guides/bitbucket.md). Set CW_BITBUCKET=on in .env and save an access token as
+      # deploy/compose/bitbucket/token; without it, Bitbucket stays off.
+      CW_BITBUCKET_TOKEN_FILE: ${CW_BITBUCKET:+/run/chainwright/bitbucket/token}
+      # Optional: the secret of Bitbucket's webhook, for pull request checks (docs/guides/bitbucket.md, step 4).
+      CW_BITBUCKET_WEBHOOK_SECRET: ${CW_BITBUCKET_WEBHOOK_SECRET:-}
       CW_GIT_SYNC_SECONDS: ${CW_GIT_SYNC_SECONDS:-300}
       # Optional, with --profile analytics: copy finished runs to ClickHouse for trends (ADR 0064). Set
       # CW_CLICKHOUSE_HOST=clickhouse and CLICKHOUSE_PASSWORD in .env; without the host nothing is copied.
@@ -174,6 +179,7 @@ services:
       - ./secrets:/run/chainwright/secrets:ro
       - ./github:/run/chainwright/github:ro
       - ./gitlab:/run/chainwright/gitlab:ro
+      - ./bitbucket:/run/chainwright/bitbucket:ro
       - repos:/repos
     depends_on:
       postgres:

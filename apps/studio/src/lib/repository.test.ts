@@ -24,10 +24,21 @@ describe('repository form', () => {
     for (const input of ['acme', 'acme//tests', 'acme/../tests', 'acme/q a/tests']) assert.equal(parseRepository(input, 'gitlab'), undefined, input);
   });
 
+  it('reads Bitbucket workspaces and the Bitbucket addresses people paste', () => {
+    for (const input of ['acme/tests', 'https://bitbucket.org/acme/tests', 'https://amina@bitbucket.org/acme/tests.git', 'git@bitbucket.org:acme/tests.git', 'https://bitbucket.org/acme/tests/src/main/flows']) {
+      assert.deepEqual(parseRepository(input, 'bitbucket'), { owner: 'acme', repo: 'tests' }, input);
+    }
+    assert.deepEqual(repositoryBody({ provider: 'bitbucket', repository: 'https://bitbucket.org/acme/tests', branch: '', path: '' }).body, { provider: 'bitbucket', owner: 'acme', repo: 'tests' });
+    assert.match(repositoryBody({ provider: 'bitbucket', repository: 'acme', branch: '', path: '' }).errors.fields['repository'] ?? '', /workspace\/name.*Bitbucket address/);
+    assert.deepEqual(repositoryErrors(409, { error: { code: 'bitbucket_not_configured', message: 'no Bitbucket' } }).fields, { provider: 'no Bitbucket' });
+    assert.deepEqual(gitWords('bitbucket'), { host: 'Bitbucket', request: 'pull request', mark: '#' });
+    assert.equal(requestLinkText(3, 'bitbucket'), 'Open pull request #3 on Bitbucket');
+  });
+
   it('sends the chosen host, GitHub when none is chosen', () => {
     assert.deepEqual(repositoryBody({ provider: 'gitlab', repository: 'https://gitlab.com/acme/qa/tests', branch: '', path: 'flows' }).body, { provider: 'gitlab', owner: 'acme/qa', repo: 'tests', path: 'flows' });
     assert.equal(repositoryBody({ repository: 'acme/tests', branch: '', path: '' }).body?.provider, 'github');
-    assert.match(repositoryBody({ provider: 'bitbucket', repository: 'acme/tests', branch: '', path: '' }).errors.fields['provider'] ?? '', /GitHub or GitLab/);
+    assert.match(repositoryBody({ provider: 'sourcehut', repository: 'acme/tests', branch: '', path: '' }).errors.fields['provider'] ?? '', /GitHub, GitLab or Bitbucket/);
     assert.match(repositoryBody({ provider: 'gitlab', repository: 'acme', branch: '', path: '' }).errors.fields['repository'] ?? '', /group\/name.*GitLab address/);
   });
 

@@ -1,10 +1,10 @@
 /**
  * The Git hosts a project can take its tests from, and each one's own words (build plan slice 24.2c, ADR 0073):
- * GitHub has pull requests numbered #7, GitLab has merge requests numbered !7.
+ * GitHub and Bitbucket have pull requests numbered #7, GitLab has merge requests numbered !7.
  */
 
 /** The Git hosts a project can take its flows from. */
-export type GitProvider = 'github' | 'gitlab';
+export type GitProvider = 'github' | 'gitlab' | 'bitbucket';
 
 /** Each host's own words: its name, what it calls a pull request, and the mark before a request's number. */
 export interface GitWords {
@@ -16,6 +16,7 @@ export interface GitWords {
 const WORDS: Record<GitProvider, GitWords> = {
   github: { host: 'GitHub', request: 'pull request', mark: '#' },
   gitlab: { host: 'GitLab', request: 'merge request', mark: '!' },
+  bitbucket: { host: 'Bitbucket', request: 'pull request', mark: '#' },
 };
 
 /** The words for a host; GitHub's when the host is not known (links saved before GitLab). */

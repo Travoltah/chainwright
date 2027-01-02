@@ -54,5 +54,5 @@ branch name with a slash cannot be used where a path follows.
 - Labels in the description can be edited by people; a `Labels:` line someone removes is added again on the next save.
 - Slice 24.3b adds the API settings (`CW_BITBUCKET_TOKEN_FILE`, `CW_BITBUCKET_URL`, `CW_BITBUCKET_API_URL`,
   `CW_BITBUCKET_WEBHOOK_SECRET`), linking with `"provider": "bitbucket"` and the `POST /v1/webhooks/bitbucket` route;
-  `projects.repo_provider` accepts `bitbucket` (migration 0029). Slice 24.3c adds the studio, the Compose and Helm
-  settings and the guide.
+  `projects.repo_provider` accepts `bitbucket` (migration 0029). Slice 24.3c adds Bitbucket to the studio's choice of
+  host, the Compose (`CW_BITBUCKET=on`) and Helm (`bitbucket.enabled`) settings and the guide.

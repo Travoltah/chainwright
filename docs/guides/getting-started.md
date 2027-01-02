@@ -118,7 +118,7 @@ route uses NVIDIA's free Nemotron model: get a key at build.nvidia.com, add `NVI
 - [The end-to-end demo](demo.md): a cash-out across an API, a database and a web portal, a bug that only the database
   check catches, and the failure filed in Jira, all on this machine (`npm install`, `npm run build`, then
   `npm run demo:seed`).
-- Link a project to [GitHub](github.md), [GitLab](gitlab.md) or [Jira](jira.md).
+- Link a project to [GitHub](github.md), [GitLab](gitlab.md), [Bitbucket](bitbucket.md) or [Jira](jira.md).
 
 **Stop the stack** with `docker compose down`; your projects, runs and evidence are kept in Docker volumes.
 `docker compose down -v` deletes them too, and the next start adds the sample data again.

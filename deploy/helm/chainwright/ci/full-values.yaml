@@ -27,6 +27,8 @@ github:
   apiUrl: https://github.example.com/api/v3
 gitlab:
   url: https://gitlab.example.com
+bitbucket:
+  enabled: true
 jira:
   httpHosts: jira.internal
 secrets:

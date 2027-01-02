@@ -154,7 +154,7 @@ export function ProjectSettingsForm({ project, name, flowsPath, linked = false }
   );
 }
 
-/** Link the project to a GitHub or GitLab repository, or change which one, which branch or which folder. */
+/** Link the project to a GitHub, GitLab or Bitbucket repository, or change which one, which branch or which folder. */
 export function RepositoryForm({ project, current }: { project: string; current?: { provider: string; repository: string; branch: string; path: string } }) {
   const [state, action] = useActionState(linkRepository, initial);
   const f = state.errors?.fields ?? {};
@@ -164,11 +164,12 @@ export function RepositoryForm({ project, current }: { project: string; current?
     <form action={action} noValidate>
       <Problems errors={state.errors} />
       <input type="hidden" name="project" value={project} />
-      <Field id="provider" label="Git host" hint="Where the repository is. The host must be set up on the server first (see the GitHub or GitLab guide in the docs)." error={f['provider']}>
+      <Field id="provider" label="Git host" hint="Where the repository is. The host must be set up on the server first (see the GitHub, GitLab or Bitbucket guide in the docs)." error={f['provider']}>
         {/* Keyed by its value: after a refused save, React resets the form, and a select keeps its first default otherwise. */}
         <select key={`provider:${provider}`} id="provider" name="provider" defaultValue={provider} aria-invalid={Boolean(f['provider'])} aria-describedby={describedBy('provider', f['provider'], true)}>
           <option value="github">GitHub</option>
           <option value="gitlab">GitLab</option>
+          <option value="bitbucket">Bitbucket</option>
         </select>
       </Field>
       <Field id="repository" label="Repository" hint="owner/name, for example acme/payments-tests (on GitLab the group can have subgroups, acme/qa/payments-tests), or paste its address." error={f['repository']}>

@@ -103,6 +103,11 @@ spec:
               value: /run/chainwright/gitlab/token
             {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_GITLAB_WEBHOOK_SECRET" "key" "gitlab-webhook-secret" "optional" true) | nindent 12 }}
             {{- end }}
+            {{- if .Values.bitbucket.enabled }}
+            - name: CW_BITBUCKET_TOKEN_FILE
+              value: /run/chainwright/bitbucket/token
+            {{- include "chainwright.secretEnv" (dict "root" . "name" "CW_BITBUCKET_WEBHOOK_SECRET" "key" "bitbucket-webhook-secret" "optional" true) | nindent 12 }}
+            {{- end }}
             - name: CW_GIT_SYNC_SECONDS
               value: {{ .Values.github.syncSeconds | quote }}
             - name: CW_JIRA_HTTP_HOSTS
@@ -120,6 +125,11 @@ spec:
             {{- if .Values.gitlab.url }}
             - name: gitlab-token
               mountPath: /run/chainwright/gitlab
+              readOnly: true
+            {{- end }}
+            {{- if .Values.bitbucket.enabled }}
+            - name: bitbucket-token
+              mountPath: /run/chainwright/bitbucket
               readOnly: true
             {{- end }}
           readinessProbe:
@@ -154,6 +164,14 @@ spec:
             secretName: {{ include "chainwright.secretName" . }}
             items:
               - key: gitlab-token
+                path: token
+        {{- end }}
+        {{- if .Values.bitbucket.enabled }}
+        - name: bitbucket-token
+          secret:
+            secretName: {{ include "chainwright.secretName" . }}
+            items:
+              - key: bitbucket-token
                 path: token
         {{- end }}
 ---

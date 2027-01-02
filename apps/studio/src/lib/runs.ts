@@ -117,7 +117,7 @@ export interface Run {
 
 /** The pull request a run checked, and its commit. */
 export interface PullRequestRun {
-  /** github or gitlab; missing from APIs before slice 24.2c, which only knew GitHub. */
+  /** github, gitlab or bitbucket; missing from APIs before slice 24.2c, which only knew GitHub. */
   provider?: GitProvider;
   repository: string;
   number: number;
