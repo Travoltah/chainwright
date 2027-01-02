@@ -50,8 +50,8 @@ A slice is finished only when all of these are true, in one commit:
 ## Current position
 
 - **Milestone:** M24 More Git hosts (Phase 3; Phase 1 was released as v0.1.0, Phase 2 as v0.2.0)
-- **Next slice:** 24.3b
-- **Last completed:** 24.3a Bitbucket Cloud as a Git host
+- **Next slice:** 24.3c
+- **Last completed:** 24.3b Projects from Bitbucket in the API
 
 ### Waiting on you
 
@@ -797,7 +797,7 @@ Goal: tests from GitLab, Bitbucket and Azure DevOps, as from GitHub today.
   Bitbucket has no pull request labels, so labels go in the description), Bitbucket's webhook signature in the SDK's
   webhook schemes, and a stand-in Bitbucket for tests.
   *Done when:* `gitHostContract` passes against the stand-in Bitbucket.
-- [ ] **24.3b Projects from Bitbucket in the API.** API settings for Bitbucket, linking a project to a Bitbucket
+- [x] **24.3b Projects from Bitbucket in the API.** API settings for Bitbucket, linking a project to a Bitbucket
   repository, saves as pull requests, and pull request checks at `POST /v1/webhooks/bitbucket` with build statuses.
   *Done when:* an API integration test runs the loop (link, pull, run, check, save) against a stand-in Bitbucket.
 - [ ] **24.3c Projects from Bitbucket in the studio.** Bitbucket in the studio's choice of host, its settings in

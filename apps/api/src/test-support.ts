@@ -106,6 +106,10 @@ export async function startTestApi(
     gitlab?: ApiConfig['gitlab'];
     /** CW_GITLAB_WEBHOOK_SECRET. */
     gitlabWebhookSecret?: string;
+    /** The Bitbucket settings, for example a stand-in Bitbucket's (ADR 0074). */
+    bitbucket?: ApiConfig['bitbucket'];
+    /** CW_BITBUCKET_WEBHOOK_SECRET. */
+    bitbucketWebhookSecret?: string;
     /** CW_STUDIO_URL, for links in commit statuses. */
     studioUrl?: string;
     /** How often pull request checks deliver statuses; default 200 ms in tests. */
@@ -147,6 +151,8 @@ export async function startTestApi(
   if (options.githubWebhookSecret !== undefined) config.githubWebhookSecret = options.githubWebhookSecret;
   if (options.gitlab !== undefined) config.gitlab = options.gitlab;
   if (options.gitlabWebhookSecret !== undefined) config.gitlabWebhookSecret = options.gitlabWebhookSecret;
+  if (options.bitbucket !== undefined) config.bitbucket = options.bitbucket;
+  if (options.bitbucketWebhookSecret !== undefined) config.bitbucketWebhookSecret = options.bitbucketWebhookSecret;
   if (options.studioUrl !== undefined) config.studioUrl = options.studioUrl;
   if (options.gatewayUrl !== undefined) config.gatewayUrl = options.gatewayUrl;
   if (options.clickhouse !== undefined) config.clickhouse = options.clickhouse;

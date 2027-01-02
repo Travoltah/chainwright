@@ -254,6 +254,12 @@ describe('OpenAPI response schemas (integration)', { skip: pgSkip }, () => {
     const gitlabParsed = ROUTES.find((r) => r.path === '/v1/webhooks/gitlab')?.responses[409]?.schema?.safeParse(await gitlab.json());
     assert.ok(gitlabParsed?.success, `POST /v1/webhooks/gitlab 409: ${JSON.stringify(gitlabParsed?.error?.issues)}`);
     checked.add('post /v1/webhooks/gitlab');
+    // Nor Bitbucket settings; the Bitbucket loop is in bitbucket.integration.test.ts.
+    const bitbucket = await fetch(`${api.base}/v1/webhooks/bitbucket`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-event-key': 'repo:push', 'x-hub-signature': 'sha256=00' }, body: '{}' });
+    assert.equal(bitbucket.status, 409);
+    const bitbucketParsed = ROUTES.find((r) => r.path === '/v1/webhooks/bitbucket')?.responses[409]?.schema?.safeParse(await bitbucket.json());
+    assert.ok(bitbucketParsed?.success, `POST /v1/webhooks/bitbucket 409: ${JSON.stringify(bitbucketParsed?.error?.issues)}`);
+    checked.add('post /v1/webhooks/bitbucket');
     assert.equal((await call('DELETE', '/v1/projects/linked/repository')).status, 204);
     assert.equal((await call('POST', '/v1/projects/linked/repository/sync')).status, 404);
 

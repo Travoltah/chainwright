@@ -23,6 +23,7 @@ export type BitbucketErrorCode =
   | 'token_auth'
   | 'repository_not_found'
   | 'branch_not_found'
+  | 'commit_not_found'
   | 'file_changed'
   | 'status_refused'
   | 'bitbucket_unreachable'
@@ -127,6 +128,16 @@ export class BitbucketClient {
     const body = (await res.json()) as { target?: { hash?: string } };
     if (!body.target?.hash) throw new BitbucketError('bitbucket_error', `Bitbucket did not say which commit ${branch} points at.`);
     return body.target.hash;
+  }
+
+  /** The full id of a commit named by a short hash, as Bitbucket's webhooks do; `commit_not_found` when there is none. */
+  async commit(workspace: string, key: string, ref: string, label: string): Promise<string> {
+    const res = await this.call('GET', `${this.repo(workspace, key)}/commit/${enc(ref)}?fields=hash`, `commit ${ref}`, {
+      404: () => new BitbucketError('commit_not_found', `${label} has no commit ${ref}. It may have been removed by a force push; push the pull request again.`),
+    });
+    const body = (await res.json()) as { hash?: string };
+    if (!body.hash) throw new BitbucketError('bitbucket_error', `Bitbucket did not say which commit ${ref} is.`);
+    return body.hash;
   }
 
   /**

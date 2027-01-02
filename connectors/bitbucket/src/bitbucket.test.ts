@@ -85,6 +85,14 @@ describe('Bitbucket connector', () => {
     });
   });
 
+  it('finds the full commit from the short hash a webhook names', async () => {
+    const host = bitbucketHost(client());
+    const repo = { owner: 'acme', name: 'payments-tests', access: bb.uuid(FULL) };
+    const head = bb.head(FULL, 'main');
+    assert.equal(await host.commit?.(repo, head.slice(0, 12)), head);
+    await assert.rejects(host.commit!(repo, 'f'.repeat(12)), (e: unknown) => e instanceof BitbucketError && e.code === 'commit_not_found' && /push the pull request again/.test(e.message));
+  });
+
   it('checks its health by the token', async () => {
     const ctx = { settings: {}, secret: async () => undefined, log: () => undefined };
     assert.deepEqual(await bitbucketConnector(client()).health(ctx), { state: 'ok', message: 'Signed in to Bitbucket as Chainwright (test).' });

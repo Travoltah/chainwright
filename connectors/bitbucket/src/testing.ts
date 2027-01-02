@@ -216,6 +216,10 @@ export async function startFakeBitbucket(options: { token?: string } = {}): Prom
         return json(200, prJson(r, p));
       }
     }
+    if (section === 'commit' && rest.length === 1 && req.method === 'GET') {
+      const full = /^[0-9a-f]{7,40}$/.test(rest[0] ?? '') ? tryGit(r.bare, ['rev-parse', '--verify', '--quiet', `${rest[0]}^{commit}`]) : undefined;
+      return full ? json(200, { hash: full, type: 'commit' }) : error(404, `Commit ${rest[0] ?? ''} not found`);
+    }
     if (section === 'commit' && rest[1] === 'statuses' && rest[2] === 'build' && req.method === 'POST') {
       const sha = rest[0] ?? '';
       if (!isCommit(r.bare, sha)) return error(404, `Commit ${sha} not found`);

@@ -1,9 +1,10 @@
 /**
- * Projects that take their flows from a Git repository on GitHub or GitLab (build plan slices 5.2 and 24.2b,
- * ADR 0030, ADR 0072, ADR 0073).
+ * Projects that take their flows from a Git repository on GitHub, GitLab or Bitbucket Cloud (build plan slices 5.2,
+ * 24.2b and 24.3b, ADR 0030, ADR 0072, ADR 0073, ADR 0074).
  *
  * - PUT    /v1/projects/:projectId/repository       links a repository (Admin): finds how the host reaches it (the
- *                                                    GitHub App's installation, the GitLab project's id), pulls the
+ *                                                    GitHub App's installation, the GitLab project's id, the Bitbucket
+ *                                                    repository's UUID), pulls the
  *                                                    branch and checks it out before anything is saved.
  * - GET    /v1/projects/:projectId/repository       shows the link, the commit the flows come from and the last sync.
  * - POST   /v1/projects/:projectId/repository/sync  pulls now (Runner).
@@ -18,6 +19,7 @@ import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { GitHostError, type GitHost, type RepositoryRef } from '@chainwright/connector-sdk';
 import { GitError, GitHubApp, gitHubHost, isBranchName, removeProjectRepository, syncRepository } from '@chainwright/github';
+import { BitbucketClient, bitbucketHost } from '@chainwright/bitbucket';
 import { GitLabClient, gitLabHost } from '@chainwright/gitlab';
 import { z } from 'zod';
 import { writeAudit } from '../audit.js';
@@ -36,12 +38,12 @@ const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})$/;
 const GROUP = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})(?:\/[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})){0,19}$/;
 
 /** The Git hosts a project can be linked to, and their names for people. */
-export const GIT_HOSTS: Record<GitProvider, string> = { github: 'GitHub', gitlab: 'GitLab' };
+export const GIT_HOSTS: Record<GitProvider, string> = { github: 'GitHub', gitlab: 'GitLab', bitbucket: 'Bitbucket' };
 
 export const LinkRepositoryBody = z.strictObject({
-  /** Where the repository is: `github` (the default) or `gitlab` (ADR 0073). */
-  provider: z.enum(['github', 'gitlab']).optional(),
-  owner: z.string().trim().regex(GROUP, 'owner is the GitHub user or organisation, or the GitLab group (with its subgroups, for example "acme/qa")'),
+  /** Where the repository is: `github` (the default), `gitlab` (ADR 0073) or `bitbucket` (ADR 0074). */
+  provider: z.enum(['github', 'gitlab', 'bitbucket']).optional(),
+  owner: z.string().trim().regex(GROUP, 'owner is the GitHub user or organisation, the GitLab group (with its subgroups, for example "acme/qa") or the Bitbucket workspace'),
   repo: z
     .string()
     .trim()
@@ -62,7 +64,7 @@ export const LinkRepositoryBody = z.strictObject({
     .optional(),
 }).refine((b) => b.provider === 'gitlab' || NAME.test(b.owner), {
   path: ['owner'],
-  message: 'owner is a GitHub user or organisation, such as "acme"; only GitLab groups have subgroups',
+  message: 'owner is a GitHub user or organisation or a Bitbucket workspace, such as "acme"; only GitLab groups have subgroups',
 });
 type LinkRepositoryBody = z.infer<typeof LinkRepositoryBody>;
 
@@ -99,6 +101,8 @@ export function repositoryView(p: Project): RepositoryView | null {
 
 const NOT_CONFIGURED =
   'This API is not connected to GitHub. Create the Chainwright GitHub App, then set CW_GITHUB_APP_ID and CW_GITHUB_APP_PRIVATE_KEY_FILE on the API and restart it (see the GitHub guide).';
+const BITBUCKET_NOT_CONFIGURED =
+  'This API is not connected to Bitbucket. Create an access token for the repository, its project or its workspace, then set CW_BITBUCKET_TOKEN_FILE on the API and restart it (see the Bitbucket guide).';
 const GITLAB_NOT_CONFIGURED =
   'This API is not connected to GitLab. Create an access token with the api scope, then set CW_GITLAB_TOKEN_FILE (and CW_GITLAB_URL for a self-managed GitLab) on the API and restart it (see the GitLab guide).';
 
@@ -127,6 +131,7 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly running = new Map<string, Promise<Project>>();
   private app: GitHubApp | undefined;
   private gitlab: GitLabClient | undefined;
+  private bitbucketClient: BitbucketClient | undefined;
   private hosts = new Map<string, GitHost>();
   private timer: NodeJS.Timeout | undefined;
   private round: Promise<void> | undefined;
@@ -137,7 +142,7 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   onApplicationBootstrap(): void {
-    if ((!this.config.github && !this.config.gitlab) || this.config.gitSyncSeconds === 0) return;
+    if ((!this.config.github && !this.config.gitlab && !this.config.bitbucket) || this.config.gitSyncSeconds === 0) return;
     this.timer = setInterval(() => {
       this.round ??= this.syncAll().finally(() => (this.round = undefined));
     }, this.config.gitSyncSeconds * 1000);
@@ -172,6 +177,17 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
     return this.gitlab;
   }
 
+  /** The Bitbucket client; throws a plain 409 when the API has no Bitbucket settings (ADR 0074). */
+  bitbucket(): BitbucketClient {
+    if (!this.config.bitbucket) throw new ApiError(409, 'bitbucket_not_configured', BITBUCKET_NOT_CONFIGURED);
+    try {
+      this.bitbucketClient ??= new BitbucketClient(this.config.bitbucket);
+    } catch (err) {
+      throw apiErrorFrom(err);
+    }
+    return this.bitbucketClient;
+  }
+
   /**
    * The Git host a project's repository is on (ADR 0072), by `projects.repo_provider`; GitHub when none is given.
    * Throws a plain 409 when the API is not connected to that host.
@@ -183,7 +199,8 @@ export class RepositorySync implements OnApplicationBootstrap, OnModuleDestroy {
     let host: GitHost;
     if (id === 'github') host = gitHubHost(this.github());
     else if (id === 'gitlab') host = gitLabHost(this.gitLab());
-    else throw new ApiError(409, 'git_host_unknown', `This API does not know the Git host "${id}". It can link repositories on ${Object.values(GIT_HOSTS).join(' and ')}.`);
+    else if (id === 'bitbucket') host = bitbucketHost(this.bitbucket());
+    else throw new ApiError(409, 'git_host_unknown', `This API does not know the Git host "${id}". It can link repositories on ${Object.values(GIT_HOSTS).join(', ')}.`);
     this.hosts.set(id, host);
     return host;
   }

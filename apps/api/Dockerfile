@@ -88,6 +88,7 @@ COPY --from=build /repo/packages/author/dist packages/author/dist
 COPY --from=build /repo/packages/connector-sdk/dist packages/connector-sdk/dist
 COPY --from=build /repo/connectors/github/dist connectors/github/dist
 COPY --from=build /repo/connectors/gitlab/dist connectors/gitlab/dist
+COPY --from=build /repo/connectors/bitbucket/dist connectors/bitbucket/dist
 COPY --from=build /repo/connectors/jira/dist connectors/jira/dist
 COPY --from=build /repo/connectors/slack/dist connectors/slack/dist
 COPY --from=build /repo/connectors/teams/dist connectors/teams/dist

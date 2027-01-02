@@ -226,6 +226,27 @@ describe('loadConfig', () => {
       assert.match(e.message, /CW_GITLAB_WEBHOOK_SECRET is too short/);
       return true;
     });
+    // Bitbucket Cloud (ADR 0074): a token file turns it on; bitbucket.org and its API unless set otherwise.
+    const bbDir = mkdtempSync(join(tmpdir(), 'cw-bb-config-'));
+    try {
+      const tokenFile = join(bbDir, 'token');
+      writeFileSync(tokenFile, 'bb-not-a-real-token\n');
+      assert.deepEqual(loadConfig({ ...baseEnv, CW_BITBUCKET_TOKEN_FILE: tokenFile }).bitbucket, { apiUrl: 'https://api.bitbucket.org/2.0', gitUrl: 'https://bitbucket.org', token: 'bb-not-a-real-token' });
+      const own = loadConfig({ ...baseEnv, CW_BITBUCKET_TOKEN_FILE: tokenFile, CW_BITBUCKET_API_URL: 'http://127.0.0.1:9/2.0/', CW_BITBUCKET_WEBHOOK_SECRET: 'a-bitbucket-secret-long-enough' });
+      assert.deepEqual([own.bitbucket?.apiUrl, own.bitbucket?.gitUrl, own.bitbucketWebhookSecret], ['http://127.0.0.1:9/2.0', 'https://bitbucket.org', 'a-bitbucket-secret-long-enough']);
+      writeFileSync(tokenFile, '  \n');
+      assert.throws(() => loadConfig({ ...baseEnv, CW_BITBUCKET_TOKEN_FILE: tokenFile }), /CW_BITBUCKET_TOKEN_FILE is ".*", but that file is empty/);
+    } finally {
+      rmSync(bbDir, { recursive: true, force: true });
+    }
+    assert.equal(loadConfig(baseEnv).bitbucket, undefined);
+    assert.throws(() => loadConfig({ ...baseEnv, CW_BITBUCKET_URL: 'https://bitbucket.example', CW_BITBUCKET_WEBHOOK_SECRET: 'short' }), (e: unknown) => {
+      assert.ok(e instanceof ConfigError);
+      assert.match(e.message, /CW_BITBUCKET_URL or CW_BITBUCKET_API_URL is set, but CW_BITBUCKET_TOKEN_FILE is not/);
+      assert.match(e.message, /CW_BITBUCKET_WEBHOOK_SECRET is set, but CW_BITBUCKET_TOKEN_FILE is not/);
+      assert.match(e.message, /CW_BITBUCKET_WEBHOOK_SECRET is too short/);
+      return true;
+    });
     assert.throws(() => loadConfig({ ...baseEnv, CW_STUDIO_URL: 'studio' }), /CW_STUDIO_URL is "studio"/);
     assert.equal(loadConfig({ ...baseEnv, CW_STUDIO_URL: 'https://studio.example/' }).studioUrl, 'https://studio.example');
     assert.throws(() => loadConfig({ ...baseEnv, CW_GIT_SYNC_SECONDS: '5' }), /CW_GIT_SYNC_SECONDS is "5"; set it to 0 \(off\) or a whole number of seconds from 30 up/);

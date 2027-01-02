@@ -95,6 +95,7 @@ runs pull request checks:
 | `repository(repo)` | Linking: the default branch |
 | `clone(repo)` | Pulling: the clone address and a short-lived token sent as a header |
 | `branchHead`, `fileAt` | Saves: the branch's commit and a file's text and version on it |
+| `commit(repo, ref)` | Checks, optional: the full commit for a webhook that names a short hash (Bitbucket) |
 | `createBranch`, `putFile` | Saves: the person's branch and the commit on it; a stale version fails with `file_changed` |
 | `pullRequest`, `openPullRequest`, `addLabels` | Saves: the person's open pull request, a new one, and its labels |
 | `setStatus(repo, sha, status)` | Checks: the `chainwright/<project>` commit status; a missing commit fails with `status_refused` |
@@ -147,7 +148,9 @@ as a bearer token, and by Git with the user name `x-token-auth`):
   check that the token works.
 
 Tests use `@chainwright/bitbucket/testing`, a stand-in Bitbucket on a local port with local bare repositories. The API
-and the studio come in slices 24.3b and 24.3c.
+links projects to Bitbucket (`"provider": "bitbucket"`) and takes its webhooks at `POST /v1/webhooks/bitbucket`,
+finding the full commit from the webhook's short hash with `GitHost.commit` (slice 24.3b,
+[control plane](control-plane.md#flows-from-bitbucket-built-in-slice-243b)); the studio comes in 24.3c.
 
 ## GitHub
 

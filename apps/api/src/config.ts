@@ -28,6 +28,13 @@ export interface ApiConfig {
   gitlab?: { apiUrl: string; gitUrl: string; token: string };
   /** The secret token GitLab sends with its webhooks (CW_GITLAB_WEBHOOK_SECRET); without it they are refused. */
   gitlabWebhookSecret?: string;
+  /**
+   * Bitbucket Cloud (CW_BITBUCKET_*, ADR 0074): the REST API, where repositories are cloned from, and the access
+   * token. Without it, projects cannot be linked to Bitbucket repositories.
+   */
+  bitbucket?: { apiUrl: string; gitUrl: string; token: string };
+  /** The secret Bitbucket signs its webhooks with (CW_BITBUCKET_WEBHOOK_SECRET); without it they are refused. */
+  bitbucketWebhookSecret?: string;
   /** How often linked repositories are pulled, in seconds (CW_GIT_SYNC_SECONDS); 0 turns the background pull off. */
   gitSyncSeconds: number;
   /**
@@ -185,6 +192,34 @@ function readGitLab(env: Env, problems: string[]): ApiConfig['gitlab'] {
   return { apiUrl, gitUrl, token };
 }
 
+/**
+ * The Bitbucket Cloud settings, when CW_BITBUCKET_TOKEN_FILE is set (ADR 0074). The token is read from a file, never
+ * from a variable. Repositories are cloned from https://bitbucket.org and the REST API is https://api.bitbucket.org/2.0
+ * unless CW_BITBUCKET_URL and CW_BITBUCKET_API_URL say otherwise (for a proxy, or a stand-in in tests).
+ */
+function readBitbucket(env: Env, problems: string[]): ApiConfig['bitbucket'] {
+  const tokenFile = readOptional(env, 'CW_BITBUCKET_TOKEN_FILE');
+  const url = readOptional(env, 'CW_BITBUCKET_URL');
+  const api = readOptional(env, 'CW_BITBUCKET_API_URL');
+  if (tokenFile === undefined) {
+    if (url !== undefined || api !== undefined) problems.push('CW_BITBUCKET_URL or CW_BITBUCKET_API_URL is set, but CW_BITBUCKET_TOKEN_FILE is not. Set it to the path of a file holding a Bitbucket access token.');
+    return undefined;
+  }
+  let token = '';
+  try {
+    token = readFileSync(tokenFile, 'utf8').trim();
+    if (!token) problems.push(`CW_BITBUCKET_TOKEN_FILE is "${tokenFile}", but that file is empty. Put a Bitbucket access token in it.`);
+  } catch {
+    problems.push(`CW_BITBUCKET_TOKEN_FILE is "${tokenFile}", but that file cannot be read. Check the path and that the API can read it.`);
+  }
+  const gitUrl = (url ?? 'https://bitbucket.org').replace(/\/+$/, '');
+  const apiUrl = (api ?? 'https://api.bitbucket.org/2.0').replace(/\/+$/, '');
+  for (const [name, value] of [['CW_BITBUCKET_URL', gitUrl], ['CW_BITBUCKET_API_URL', apiUrl]] as const) {
+    if (!/^(https?|file):\/\/\S+/.test(value)) problems.push(`${name} is "${value}"; set it to a URL such as https://bitbucket.org.`);
+  }
+  return { apiUrl, gitUrl, token };
+}
+
 /** Reads the API configuration. Database settings are separate fields, never a connection URL. */
 export function loadConfig(env: Env): ApiConfig {
   const problems: string[] = [];
@@ -261,6 +296,14 @@ export function loadConfig(env: Env): ApiConfig {
     if (!gitlab) problems.push('CW_GITLAB_WEBHOOK_SECRET is set, but CW_GITLAB_TOKEN_FILE is not. Connect the API to GitLab first (see the GitLab guide), or unset the webhook secret.');
     if (gitlabSecret.length < 16) problems.push('CW_GITLAB_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the secret token of the webhook in GitLab.');
     config.gitlabWebhookSecret = gitlabSecret;
+  }
+  const bitbucket = readBitbucket(env, problems);
+  if (bitbucket) config.bitbucket = bitbucket;
+  const bitbucketSecret = readOptional(env, 'CW_BITBUCKET_WEBHOOK_SECRET');
+  if (bitbucketSecret !== undefined) {
+    if (!bitbucket) problems.push('CW_BITBUCKET_WEBHOOK_SECRET is set, but CW_BITBUCKET_TOKEN_FILE is not. Connect the API to Bitbucket first (see the Bitbucket guide), or unset the webhook secret.');
+    if (bitbucketSecret.length < 16) problems.push('CW_BITBUCKET_WEBHOOK_SECRET is too short; use at least 16 random characters, and set the same value as the secret of the webhook in Bitbucket.');
+    config.bitbucketWebhookSecret = bitbucketSecret;
   }
   const studioUrl = readOptional(env, 'CW_STUDIO_URL');
   if (studioUrl !== undefined) {

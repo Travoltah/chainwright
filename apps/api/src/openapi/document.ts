@@ -498,6 +498,22 @@ export const ROUTES: RouteDoc[] = [
     },
   },
   {
+    method: 'post',
+    path: '/v1/webhooks/bitbucket',
+    tag: 'Webhooks',
+    summary: "Bitbucket's webhook",
+    description:
+      "Checked by its X-Hub-Signature (HMAC-SHA256 with CW_BITBUCKET_WEBHOOK_SECRET) instead of an API token. A pull request into a linked branch that is created or updated runs the project's checks on its commit (each commit once); a push to a linked branch pulls it. Answers at once; runs and build statuses follow (ADR 0074).",
+    role: null,
+    responses: {
+      202: ok('Verified; what happens for each linked project', S.WebhookAnswer),
+      400: ok('The body is not JSON', S.ErrorResponse),
+      401: ok('The signature is missing or wrong', S.ErrorResponse),
+      409: ok('The API is not connected to Bitbucket', S.ErrorResponse),
+      503: ok('The API has no Bitbucket webhook secret', S.ErrorResponse),
+    },
+  },
+  {
     method: 'get',
     path: '/v1/projects/:projectId/environments',
     tag: 'Environments',

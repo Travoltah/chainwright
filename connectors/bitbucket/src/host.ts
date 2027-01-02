@@ -16,6 +16,7 @@ export function bitbucketHost(client: BitbucketClient): GitHost {
     repository: async (repo) => (await client.repository(repo.owner, repo.access)).info,
     clone: async (repo) => ({ url: client.cloneUrl(repo.owner, repo.name), token: client.settings.token, username: 'x-token-auth' }),
     branchHead: (repo, branch) => client.branchHead(repo.owner, repo.access, branch, label(repo)),
+    commit: (repo, ref) => client.commit(repo.owner, repo.access, ref, label(repo)),
     fileAt: (repo, path, ref) => client.fileAt(repo.owner, repo.access, path, ref, label(repo)),
     createBranch: (repo, branch, from) => client.createBranch(repo.owner, repo.access, branch, from, label(repo)),
     putFile: (repo, change) => client.putFile(repo.owner, repo.access, change, label(repo)),

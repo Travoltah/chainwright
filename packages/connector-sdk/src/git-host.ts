@@ -126,6 +126,11 @@ export interface GitHost {
   clone(repo: RepositoryRef): Promise<{ url: string; token?: string; username?: string }>;
   /** The commit a branch points at now. */
   branchHead(repo: RepositoryRef, branch: string): Promise<string>;
+  /**
+   * The full id of a commit, for hosts whose webhooks name it by a short hash (Bitbucket, ADR 0074). Hosts whose
+   * webhooks carry the full id leave it out.
+   */
+  commit?(repo: RepositoryRef, ref: string): Promise<string>;
   /** A file's text on a branch or commit, or undefined when it is not there. */
   fileAt(repo: RepositoryRef, path: string, ref: string): Promise<RepositoryFile | undefined>;
   /** Creates `branch` at commit `from`. */

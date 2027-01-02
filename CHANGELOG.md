@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Projects from Bitbucket Cloud in the API (ADR 0074): `PUT /v1/projects/:projectId/repository` takes
+  `"provider": "bitbucket"`; saves become pull requests (labels on the description's last line);
+  `POST /v1/webhooks/bitbucket` runs checks on pull requests (reported as build statuses, the full commit found from the
+  webhook's short hash) and pulls on pushes. New settings `CW_BITBUCKET_TOKEN_FILE`, `CW_BITBUCKET_URL`,
+  `CW_BITBUCKET_API_URL` and `CW_BITBUCKET_WEBHOOK_SECRET`; migration 0029. `GitHost` gains an optional `commit`.
 - Bitbucket Cloud as a Git host (ADR 0074): a new `@chainwright/bitbucket` connector signs in with an access token and
   passes the Git host contract (repositories by UUID, saves through `/src`, pull requests with labels on a description
   line, build statuses, signed `pullrequest:*` and `repo:push` webhooks). The SDK adds `BITBUCKET_WEBHOOK`. Projects

@@ -35,7 +35,7 @@ import { FlowsController } from './projects/flows.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { TemplatesController } from './projects/templates.controller.js';
 import { ConnectorOutbox } from './connectors.js';
-import { GitHubWebhookController, GitLabWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
+import { BitbucketWebhookController, GitHubWebhookController, GitLabWebhookController, PullRequestChecks, RepositoryChecksController } from './projects/checks.js';
 import { DefectReporter, JiraController } from './projects/jira.js';
 import { NotificationsController, RunNotifier } from './projects/notifications.js';
 import { TestRailController, TestRailReporter } from './projects/testrail.js';
@@ -93,6 +93,7 @@ export const CONTROLLERS = [
   RepositoryChecksController,
   GitHubWebhookController,
   GitLabWebhookController,
+  BitbucketWebhookController,
   JiraController,
   NotificationsController,
   TestRailController,

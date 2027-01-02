@@ -8,6 +8,7 @@
  *                                                      a pull request runs the checks on its head commit, a push to
  *                                                      the linked branch pulls it.
  * - POST   /v1/webhooks/gitlab                         GitLab's webhook, with CW_GITLAB_WEBHOOK_SECRET as its secret
+ * - POST   /v1/webhooks/bitbucket                      Bitbucket's webhook, signed with CW_BITBUCKET_WEBHOOK_SECRET
  *                                                      token: the same for merge requests and pushes (24.2b).
  *
  * Each Git host has its own webhook route (`/v1/webhooks/<host>`), read through its GitHost. A check reports a commit
@@ -92,7 +93,16 @@ const WEBHOOKS: Record<string, HostWebhook> = {
     notConfigured: 'This API is not connected to GitLab, so it does not take GitLab webhooks. Connect it first (see the GitLab guide).',
     noSecret: 'This API has no GitLab webhook secret, so it cannot check that a webhook came from GitLab. Set CW_GITLAB_WEBHOOK_SECRET on the API to the secret token set on the webhook in GitLab, and restart it.',
   },
+  bitbucket: {
+    configured: (c) => Boolean(c.bitbucket),
+    secret: (c) => c.bitbucketWebhookSecret,
+    notConfigured: 'This API is not connected to Bitbucket, so it does not take Bitbucket webhooks. Connect it first (see the Bitbucket guide).',
+    noSecret: 'This API has no Bitbucket webhook secret, so it cannot check that a webhook came from Bitbucket. Set CW_BITBUCKET_WEBHOOK_SECRET on the API to the secret set on the webhook in Bitbucket, and restart it.',
+  },
 };
+
+/** A commit id in full, as Git writes it; Bitbucket's webhooks name only a short one. */
+const FULL_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/i;
 
 /** The commit status that reports a finished run. */
 export function finalStatus(run: { status: string; summary: Record<string, unknown> | null; message: string | null }): { state: CommitState; description: string } {
@@ -131,7 +141,7 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
   ) {}
 
   onApplicationBootstrap(): void {
-    if (!this.config.github && !this.config.gitlab) return;
+    if (!this.config.github && !this.config.gitlab && !this.config.bitbucket) return;
     this.timer = setInterval(() => {
       this.sweeping ??= this.reportFinished()
         .catch((err: unknown) => this.logger.warn(`Reporting finished checks failed: ${err instanceof Error ? err.message : String(err)}`))
@@ -226,9 +236,9 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
 
   /** Checks the pull request's commit out and starts the run; reports pending, or an error status when it cannot start. */
   private async runCheck(project: Project, decision: Extract<TriggerDecision, { action: 'run' }>, event: WebhookEvent, provider: string): Promise<void> {
-    const report = decision.reportTo as unknown as PullRequestReport;
+    let report = decision.reportTo as unknown as PullRequestReport;
     const pr = report.pullRequest;
-    const key = `pr:${pr.number}:${report.sha}`;
+    let key = `pr:${pr.number}:${report.sha}`;
     const access = project.repo_installation_id ?? '';
     const status = (state: CommitState, description: string, idempotencyKey: string, runId?: string) =>
       this.outbox.enqueue({
@@ -239,10 +249,16 @@ export class PullRequestChecks implements OnApplicationBootstrap, OnModuleDestro
         payload: { owner: report.owner, repo: report.repo, sha: report.sha, access, state, context: report.context, description, ...this.link(project.slug, runId) } satisfies CommitStatusPayload as unknown as Record<string, unknown>,
       });
     try {
+      // A webhook that names the commit by a short hash (Bitbucket): find the full one first, to check it out and report on it.
+      const host = this.repos.host(provider);
+      if (!FULL_SHA.test(report.sha) && host.commit) {
+        report = { ...report, sha: await host.commit({ owner: report.owner, name: report.repo, access }, report.sha) };
+        key = `pr:${pr.number}:${report.sha}`;
+      }
       const done = await this.db.selectFrom('runs').select('id').where('project_id', '=', project.id).where('trigger_key', '=', key).executeTakeFirst();
       if (done) return;
       this.connector(provider);
-      const clone = await this.repos.host(provider).clone({ owner: report.owner, name: report.repo, access });
+      const clone = await host.clone({ owner: report.owner, name: report.repo, access });
       await checkoutCommit({
         reposDir: this.config.reposDir,
         projectId: project.id,
@@ -338,6 +354,19 @@ export class GitLabWebhookController {
   @HttpCode(202)
   async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
     return this.checks.receive('gitlab', { headers: req.headers, body: req.rawBody });
+  }
+}
+
+/** Bitbucket Cloud's webhook (ADR 0074). Public: it is checked by its signature instead of an API token. */
+@Controller('webhooks/bitbucket')
+export class BitbucketWebhookController {
+  constructor(@Inject(PullRequestChecks) private readonly checks: PullRequestChecks) {}
+
+  @Post()
+  @Public()
+  @HttpCode(202)
+  async receive(@Req() req: Request & { rawBody?: Buffer }): Promise<WebhookAnswer> {
+    return this.checks.receive('bitbucket', { headers: req.headers, body: req.rawBody });
   }
 }
 

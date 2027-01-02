@@ -46,9 +46,13 @@ branch name with a slash cannot be used where a path follows.
 ## Consequences
 
 - The Bitbucket connector passes `gitHostContract` against its stand-in with no change to the contract.
-- Bitbucket's webhooks carry the head commit's 12-character short hash. The event passes it on as it is; slice 24.3b
-  makes the API find the full commit before it checks out and reports on a pull request from Bitbucket.
+- Bitbucket's webhooks carry the head commit's 12-character short hash. The event passes it on as it is, and
+  `GitHost` gains an optional `commit(repo, ref)` that gives the full id (Bitbucket: `GET /commit/<hash>`); the API calls
+  it before it checks out and reports on a pull request whose commit is not a full id (slice 24.3b).
 - Reading a file takes three calls (the branch head, the file's meta and content, and its history), and a save two
   more; Chainwright reads only the files people open or save, so this is acceptable.
 - Labels in the description can be edited by people; a `Labels:` line someone removes is added again on the next save.
-- Slice 24.3b adds the API settings and routes, and 24.3c the studio, Compose and Helm settings and the guide.
+- Slice 24.3b adds the API settings (`CW_BITBUCKET_TOKEN_FILE`, `CW_BITBUCKET_URL`, `CW_BITBUCKET_API_URL`,
+  `CW_BITBUCKET_WEBHOOK_SECRET`), linking with `"provider": "bitbucket"` and the `POST /v1/webhooks/bitbucket` route;
+  `projects.repo_provider` accepts `bitbucket` (migration 0029). Slice 24.3c adds the studio, the Compose and Helm
+  settings and the guide.
